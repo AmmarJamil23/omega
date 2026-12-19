@@ -20,7 +20,7 @@ function capture(): { readonly io: { stdout: { write(v: string): boolean }; isTt
 
 describe("shared clipboard probe (OMEGA-QA-043)", () => {
   it("reports the OS bridge when one accepts the text", () => {
-    expect(deliverClipboardText("hi", { spawn: okSpawn, platform: "darwin" })).toBe("clipboard");
+    expect(deliverClipboardText("hi", { spawn: okSpawn, platform: "darwin", env: {} })).toBe("clipboard");
   });
 
   it("falls back to OSC-52 when no bridge accepts it, and says so", () => {
@@ -28,6 +28,7 @@ describe("shared clipboard probe (OMEGA-QA-043)", () => {
     const delivery = deliverClipboardText("hi", {
       spawn: failSpawn,
       platform: "linux",
+      env: {},
       writeEscape: (s) => { escapes.push(s); }
     });
     expect(delivery).toBe("osc52");
@@ -36,7 +37,7 @@ describe("shared clipboard probe (OMEGA-QA-043)", () => {
   });
 
   it("reports none — and never success — when neither route is available", () => {
-    const delivery = deliverClipboardText("hi", { spawn: failSpawn, platform: "linux" });
+    const delivery = deliverClipboardText("hi", { spawn: failSpawn, platform: "linux", env: {} });
     expect(delivery).toBe("none");
     expect(clipboardDeliveryLanded(delivery)).toBe(false);
   });
@@ -77,10 +78,10 @@ import { terminalClipboardCopyText } from "./clipboard-delivery.js";
 describe("terminalClipboardCopyText — the TUI's copy route (its stdout is a transcript capture)", () => {
   it("succeeds when a route landed and throws when none did, so no receipt can claim a copy that never happened", () => {
     const escapes: string[] = [];
-    expect(() => terminalClipboardCopyText({ spawn: okSpawn, platform: "darwin" })("x")).not.toThrow();
-    expect(() => terminalClipboardCopyText({ spawn: failSpawn, platform: "linux", writeEscape: (s) => { escapes.push(s); } })("x")).not.toThrow();
+    expect(() => terminalClipboardCopyText({ spawn: okSpawn, platform: "darwin", env: {} })("x")).not.toThrow();
+    expect(() => terminalClipboardCopyText({ spawn: failSpawn, platform: "linux", env: {}, writeEscape: (s) => { escapes.push(s); } })("x")).not.toThrow();
     expect(escapes).toHaveLength(1);
-    expect(() => terminalClipboardCopyText({ spawn: failSpawn, platform: "linux" })("x")).toThrow(/no clipboard route/);
+    expect(() => terminalClipboardCopyText({ spawn: failSpawn, platform: "linux", env: {} })("x")).toThrow(/no clipboard route/);
   });
 
   it("/copy-context with an injected copyText reports the copy that copyText made", async () => {
@@ -99,7 +100,7 @@ describe("terminalClipboardCopyText — the TUI's copy route (its stdout is a tr
   it("/copy-context whose copyText finds no route says so and hands over the text", async () => {
     const out = capture();
     await handleCopyCommand({
-      io: { ...out.io, copyText: terminalClipboardCopyText({ spawn: failSpawn, platform: "linux" }) },
+      io: { ...out.io, copyText: terminalClipboardCopyText({ spawn: failSpawn, platform: "linux", env: {} }) },
       json: false,
       text: "context blob",
       target: "context"
