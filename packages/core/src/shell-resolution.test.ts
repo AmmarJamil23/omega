@@ -21,7 +21,7 @@ describe("resolveShell", () => {
     expect(terminalExecSpawnArgv(planTerminalExecCommand("echo selected && true", [], "darwin"), shell.executable)).toEqual([
       "/opt/bin/zsh",
       "-lc",
-      "echo selected"
+      "echo selected && true"
     ]);
   });
 
