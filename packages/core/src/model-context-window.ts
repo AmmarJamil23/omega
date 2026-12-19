@@ -212,7 +212,7 @@ export function modelContextWindow(model: ModelProvider | string | undefined): M
   const id = modelIdOf(spec);
   const described = BUILTIN_MODELS.find((descriptor) => descriptor.id.toLowerCase() === id);
   const catalogued = windowOfLimits(described?.limits);
-  if (catalogued !== undefined) return { tokens: catalogued, source: "catalog", model: spec };
+  if (catalogued !== undefined) return { tokens: catalogued.tokens, source: "catalog", model: spec };
   const family = MODEL_FAMILY_WINDOWS.find((entry) => entry.match.test(id) && entry.except?.test(id) !== true);
   if (family !== undefined) return { tokens: family.inputTokens ?? family.contextTokens, source: "family", model: spec };
   return { tokens: DEFAULT_CONTEXT_WINDOW_TOKENS, source: "default", model: spec };
