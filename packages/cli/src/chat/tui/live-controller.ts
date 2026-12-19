@@ -6481,11 +6481,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // card showed, so `always` needs the gate's explicit say-so.
               // Saved rules are honoured only in a trusted directory, so a reduced one never offers `always`
               // (its receipt would promise a skip that does not happen).
-              const canAlways = request.refusalReason === undefined && request.origin === undefined
+              const trustOk = directoryTrustAllowsRelaxations({
+                workspaceRoot: options.workspaceRoot,
+                env: options.io.env ?? process.env
+              });
+              const canAlways = trustOk && request.refusalReason === undefined && request.origin === undefined
                 && (request.grants === undefined || request.grants.includes("always"))
                 && !looksUnclassifiedDestructive(request.command)
-                && !looksOpaqueOrEgressCapable(request.command)
-                && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env });
+                && !looksOpaqueOrEgressCapable(request.command);
               if (canAlways && request.hasHiddenControlCharacters !== true && !hasHiddenApprovalText(request.command)) {
                 const rulesSnapshot = loadApprovalRules(options.workspaceRoot, options.io.env);
                 if (rulesSnapshot.chainOk && matchApprovalRule(rulesSnapshot.rules, request.ruleKey ?? request.command) !== undefined) {
