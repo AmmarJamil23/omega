@@ -93,6 +93,11 @@ export interface ChatBrowserConfig {
   readonly blockIpLiterals?: boolean;
 }
 
+/** Scoped private/fake-IP ranges permitted by `web_fetch`; public destinations stay allowed by default. */
+export interface ChatWebFetchConfig {
+  readonly allowCidrs?: readonly string[];
+}
+
 /** Gateway-specific chat configuration (`~/.omega/config.json` `chat.gateway` or `.omega/chat.config.json` `gateway`). */
 export interface ChatGatewayConfig {
   /** Context window size in tokens for models served behind `--backend gateway`. */
@@ -126,6 +131,7 @@ export interface ChatConfig {
   readonly setup?: ChatSetupConfig;
   readonly mcpServers?: readonly ChatMcpServerConfig[];
   readonly browser?: ChatBrowserConfig;
+  readonly webFetch?: ChatWebFetchConfig;
   readonly gateway?: ChatGatewayConfig;
   readonly instructions?: {
     readonly maxFileChars?: number;
@@ -281,6 +287,15 @@ function pickChatGatewayConfig(raw: unknown): ChatGatewayConfig | undefined {
   return undefined;
 }
 
+function pickChatWebFetchConfig(raw: unknown): ChatWebFetchConfig | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  if (!Array.isArray(record.allowCidrs)) return undefined;
+  const allowCidrs = record.allowCidrs.filter((cidr): cidr is string => typeof cidr === "string" && cidr.trim().length > 0)
+    .map((cidr) => cidr.trim());
+  return allowCidrs.length > 0 ? { allowCidrs } : undefined;
+}
+
 export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {
   if (raw === undefined) {
     return {};
@@ -346,6 +361,10 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   const browser = pickChatBrowserConfig(chat.browser);
   if (browser !== undefined) {
     out.browser = browser;
+  }
+  const webFetch = Object.hasOwn(chat, "webFetch") ? pickChatWebFetchConfig(chat.webFetch) : undefined;
+  if (webFetch !== undefined) {
+    out.webFetch = webFetch;
   }
   const gateway = Object.hasOwn(chat, "gateway") ? pickChatGatewayConfig(chat.gateway) : undefined;
   if (gateway !== undefined) {
@@ -535,7 +554,7 @@ export function loadChatConfigWithDiagnostics(
   // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
-    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined) ||
+    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.webFetch === undefined) ||
     directoryTrustAllowsRelaxations({ workspaceRoot, env });
   const trustWithheld = dirTrusted
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
@@ -941,8 +960,8 @@ function mergeBrowserConfig(
   };
 }
 
-function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway"> {
-  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway"> = {};
+function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway" | "webFetch"> {
+  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway" | "webFetch"> = {};
   const instructions = mergeOptionalRecord(user.instructions, project.instructions);
   if (instructions !== undefined) out.instructions = instructions;
   const terminalPreferences = mergeOptionalRecord(user.terminalPreferences, project.terminalPreferences);
@@ -952,6 +971,10 @@ function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConf
   const gateway = mergeOptionalRecord(user.gateway, project.gateway);
   if (gateway !== undefined) {
     out.gateway = gateway;
+  }
+  const webFetch = mergeOptionalRecord(user.webFetch, project.webFetch);
+  if (webFetch !== undefined) {
+    out.webFetch = webFetch;
   }
   const setup = mergeSetupConfig(user.setup, project.setup);
   if (setup !== undefined) {
@@ -983,6 +1006,17 @@ function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { re
       file,
       path: "permissionMode",
       message: "Project chat config permissionMode relaxation not used: this directory is not trusted."
+    });
+  }
+  if (sanitizedProject.webFetch !== undefined) {
+    const { webFetch: _withheldWebFetch, ...rest } = sanitizedProject;
+    sanitizedProject = rest;
+    diagnostics.push({
+      code: "trust-withheld",
+      source: "project",
+      file,
+      path: "webFetch",
+      message: "Project chat config webFetch.allowCidrs not used: this directory is not trusted (trust it with /trust, or configure it in the user chat config)."
     });
   }
   const setup = sanitizedProject.setup;

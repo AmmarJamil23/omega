@@ -1410,9 +1410,11 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // Production deliberately stays on the DNS-pinned native transport. An explicit host adapter
     // is a trusted embedding/test seam and must be forwarded; silently discarding it made the TUI
     // attempt real network traffic even when its caller supplied a controlled fetch implementation.
-    const webFetchPort = createHttpWebFetchPort(
-      options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }
-    );
+    const webFetchPort = createHttpWebFetchPort({
+      env: runtimeEnv,
+      ...(options.config.webFetch?.allowCidrs !== undefined ? { allowCidrs: options.config.webFetch.allowCidrs } : {}),
+      ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch })
+    });
     // gate web_fetch workspace artifact writes through chat's write-approval policy so
     // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {

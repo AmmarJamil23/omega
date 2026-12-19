@@ -86,7 +86,49 @@ describe("native web_fetch destination policy", () => {
     });
 
     await expect(port.fetchPage("https://service.example/data")).rejects.toThrow(/DNS includes a non-public/i);
+    await expect(port.fetchPage("https://service.example/data")).rejects.toThrow(/OMEGA_WEB_FETCH_ALLOW_CIDRS/);
     expect(requests).toBe(0);
+  });
+
+  it("allows only the configured CIDR, including when configured through the environment", async () => {
+    let requests = 0;
+    const port = createHttpWebFetchPort({
+      env: { OMEGA_WEB_FETCH_ALLOW_CIDRS: "198.18.0.0/15" },
+      nativeRequestImpl: async (input) => {
+        requests += 1;
+        expect(input.address).toBe("198.18.0.7");
+        return fixtureResponse(200, "fake-IP service");
+      }
+    });
+
+    await expect(port.fetchPage("http://198.18.0.7/status")).resolves.toMatchObject({ text: "fake-IP service" });
+    expect(requests).toBe(1);
+    await expect(createHttpWebFetchPort({
+      env: { OMEGA_WEB_FETCH_ALLOW_CIDRS: "198.18.0.0/15" },
+      nativeRequestImpl: async () => fixtureResponse(200, "must not connect")
+    }).fetchPage("http://10.1.2.3/status")).rejects.toThrow(/OMEGA_WEB_FETCH_ALLOW_CIDRS/);
+  });
+
+  it("honors HTTP_PROXY without resolving the target hostname", async () => {
+    let target = "";
+    const proxy = createServer((request, response) => {
+      target = request.url ?? "";
+      response.writeHead(200, { "content-type": "text/plain" });
+      response.end("proxy result");
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const address = proxy.address() as AddressInfo;
+    try {
+      const port = createHttpWebFetchPort({
+        env: { HTTP_PROXY: `http://127.0.0.1:${address.port}`, NO_PROXY: "" },
+        dnsLookupImpl: async () => { throw new Error("target DNS must not run when a proxy is configured"); }
+      });
+      await expect(port.fetchPage("http://internal.example/data")).resolves.toMatchObject({ text: "proxy result" });
+      expect(target).toBe("http://internal.example/data");
+    } finally {
+      proxy.closeAllConnections?.();
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
+    }
   });
 
   it("rejects the entire DNS answer set when public and private answers are mixed", async () => {
