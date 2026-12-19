@@ -723,7 +723,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
   // Derived from the live sandbox policy, never restated by hand: `writableRoots`/`readRoots` are
   // the FILE-TOOL claim, and a spawned shell honours a different (weaker) boundary. `enforcement`
   // is the part that says so, and it is what a reader must believe when the two disagree.
-  const { enforcement: confinement, tempDirectory, networkNone } = chatSandboxReceipt(
+  const { enforcement: confinement, tempDirectory, networkNone, omegaIgnoreFiles } = chatSandboxReceipt(
     input.workspaceRoot,
     input.operator.extraReadDirs,
     input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
