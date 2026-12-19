@@ -18,7 +18,7 @@ describe("resolveShell", () => {
 
     expect(shell).toEqual({ name: "zsh", executable: "/opt/bin/zsh", source: "OMEGA_SHELL" });
     expect(shellResolutionDescription(shell)).toBe("zsh (/opt/bin/zsh, from OMEGA_SHELL)");
-    expect(terminalExecSpawnArgv(planTerminalExecCommand("echo selected", [], "darwin"), shell.executable)).toEqual([
+    expect(terminalExecSpawnArgv(planTerminalExecCommand("echo selected && true", [], "darwin"), shell.executable)).toEqual([
       "/opt/bin/zsh",
       "-lc",
       "echo selected"
