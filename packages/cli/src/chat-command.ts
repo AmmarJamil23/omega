@@ -2279,8 +2279,7 @@ async function runChatCommand(
       ...(userId !== undefined ? { userId } : {}),
       history, workspaceRoot,
     });
-    // Memory stores the typed line, not the file bodies or frames added for this turn only.
-    const runInput = prompt.trim().length > 0 ? { ...workflowRun.runInput, memoryText: prompt } : workflowRun.runInput;
+    const runInput = prompt.trim().length > 0 ? { ...workflowRun.runInput, memoryText: prompt } : workflowRun.runInput; // memory stores the typed line, not this turn's file bodies or frames
 
     // S5 Glass Mind — PER-RUN TRACE SINK (item 2): snapshot the shared trace event count BEFORE the
     // run. After the run completes, we slice from this index to produce a per-turn InMemoryTraceSink

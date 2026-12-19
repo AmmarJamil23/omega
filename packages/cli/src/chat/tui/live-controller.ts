@@ -114,8 +114,7 @@ import {
 import {
   chatAgent,
   chatMemberBaseAgentSpec,
-  createChatViewImageTool,
-  withoutAutomaticConversationWrites,
+  createChatViewImageTool, withoutAutomaticConversationWrites,
   resolveMemoryStorePath,
   resolveChatUserId,
   resolveProjectId,
@@ -3105,15 +3104,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let turn = 0;
   let lastAssistantMessage = "";
   let lastRunOutput: RunOutput | undefined;
-  let lastTraceSink: InMemoryTraceSink | undefined;
-  // A failed memory write and a memory store warning are TUI notices, each text once per session.
-  const shownMemoryNotices = new Set<string>();
-  const showMemoryNotice = (text: string): boolean => {
-    if (handlers === undefined) return false;
-    if (!shownMemoryNotices.has(text)) { shownMemoryNotices.add(text); handlers.onMessage({ id: `memory-notice-${createIdentifierSuffix()}`, role: "system", text }); }
-    return true;
-  };
-  const restoreMemoryWarnings = routeMemoryWarnings(showMemoryNotice);
+  let lastTraceSink: InMemoryTraceSink | undefined; const shownMemoryNotices = new Set<string>(); const showMemoryNotice = (text: string): boolean => { if (handlers === undefined) return false; if (!shownMemoryNotices.has(text)) { shownMemoryNotices.add(text); handlers.onMessage({ id: `memory-notice-${createIdentifierSuffix()}`, role: "system", text }); } return true; }; const restoreMemoryWarnings = routeMemoryWarnings(showMemoryNotice); // a failed memory write and a memory store warning are notices, each text once per session
   let liveRuntimeTrace: InMemoryTraceSink | undefined; const warnLifecycleHookConfig = createLifecycleHookConfigWarner((text) => { handlers?.onMessage({ id: `hooks-config-${createIdentifierSuffix()}`, role: "system", text }); }); // skipped .omega/hooks.json entries, once per error set
   let realtimeAttachment: ReturnType<typeof restoreRealtimeAttachment>;
   let runTurn: ((
@@ -9019,9 +9010,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               turnUploadFiles = []; // the files were dropped from the turn, so they are not offered for upload either
             }
             if (imageParts.length === 0) modelInput = stripLocalImageRefs(text); // no image sent: keep its URL as text
-          }
-          // What the user typed, before this turn's recalled facts, cautions and @file bodies join it: memory stores only this.
-          const typedTurnText = modelInput;
+          } const typedTurnText = modelInput; // what the user typed, before recalled facts, cautions and @file bodies join it: memory stores only this
           // `@file` mention parity (Gemini CLI / Claude Code): expand @paths into governed file context
           // the model sees, before the turn. Anti-leak enforced by the sandbox. Runs on `modelInput` (image
           // refs already stripped) so an `@image.png` isn't double-handled as a text file.
@@ -9773,8 +9762,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const controlledHistory = statusControl !== undefined ? [...turnHistory, statusControl] : turnHistory;
           const liveReceiptSession = sessionStore === undefined ? undefined : liveChatSessionRef(sessionStore);
           const runInput: RunInput = {
-            input: turnInput, sessionId: liveReceiptSession?.sessionId ?? activeSessionId, workspaceId,
-            ...(typedTurnText.trim().length > 0 ? { memoryText: typedTurnText } : {}),
+            input: turnInput, sessionId: liveReceiptSession?.sessionId ?? activeSessionId, workspaceId, ...(typedTurnText.trim().length > 0 ? { memoryText: typedTurnText } : {}),
             ...(userId !== undefined ? { userId } : {}),
             ...(controlledHistory.length > 0 ? { history: tagSyntheticHistoryTurns(controlledHistory) } : {}),
           };
@@ -11585,9 +11573,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           lastTraceSink = perTurnTraceSink(liveRuntimeTrace, turnTraceStart, {
             anchor: turnTraceAnchor,
             ...(lastRunOutput?.traceId !== undefined ? { traceId: lastRunOutput.traceId } : {})
-          });
-          const memoryWriteNotice = memoryWriteFailureNotice(memoryWriteWarnings(lastTraceSink.events));
-          if (memoryWriteNotice !== undefined) showMemoryNotice(memoryWriteNotice);
+          }); const memoryWriteNotice = memoryWriteFailureNotice(memoryWriteWarnings(lastTraceSink.events)); if (memoryWriteNotice !== undefined) showMemoryNotice(memoryWriteNotice);
           if (workflowReceipt !== undefined) {
             lastWorkflowReceipt = workflowReceipt;
             if (
@@ -13618,8 +13604,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     stop() {
       if (stopped) { return; }
-      stopped = true;
-      restoreMemoryWarnings();
+      stopped = true; restoreMemoryWarnings();
       controlPrompts.close();
       rollbackActiveAutomaticFailover(false);
       settleOutstandingForegroundToolCalls(

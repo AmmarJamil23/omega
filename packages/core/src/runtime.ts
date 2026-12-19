@@ -3962,8 +3962,7 @@ export class OmegaRuntime {
           : [...pendingToolTurn.messages.slice(0, -1)];
         throwIfRuntimeAborted(runSignal); if (this.screenUntrustedToolResults && pendingToolTurn === undefined) noteRunInjectionFromMessages(context, messages); // OME-151: a flagged result in the caller's history taints the run
         const latestUserContent = [...messages].reverse().find((message) => message.role === "user")?.content; rememberConversationUserTurns(messages, pendingToolTurn === undefined);
-        const semanticGoal = projectSemanticGoal(latestUserContent ?? input.input);
-        const storedUserTurn = runInputMemoryText(input, latestUserContent) ?? semanticGoal;
+        const semanticGoal = projectSemanticGoal(latestUserContent ?? input.input); const storedUserTurn = runInputMemoryText(input, latestUserContent) ?? semanticGoal; // the automatic user write stores RunInput.memoryText when the turn holds it
         const pendingAssistant = pendingToolTurn?.messages.at(-1);
         const pendingResponse: ModelResponse | undefined = pendingAssistant === undefined
           ? undefined : { content: pendingAssistant.content, toolCalls: [...pendingAssistant.toolCalls!] };

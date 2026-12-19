@@ -116,8 +116,7 @@ import {
   chatAgent,
   latestAssistantMessageText,
   nthLatestAssistantMessageText,
-  resolveMemoryStorePath,
-  withoutAutomaticConversationWrites
+  resolveMemoryStorePath, withoutAutomaticConversationWrites
 } from "./agent-runtime.js";
 import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
@@ -1629,8 +1628,7 @@ export function createChatSlashComposition(
           summaryRun = { id, traceId: id, content: response.content };
         } else {
           // Keep manual compaction's memory selection and metering, but pin the complete rendered
-          // transcript outside its context manager's evictable working set. The summary prompt and its
-          // answer are not conversation: nothing of this run is written to memory.
+          // transcript outside its context manager's evictable working set. Nothing of this run is written to memory.
           const { toolAccess: _toolAccess, ...restrictedAgent } = withoutAutomaticConversationWrites(agent);
           const run = await input.app.runtime.run({ ...restrictedAgent, tools: [], handoffs: [] }, {
             input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [transcript],

@@ -310,6 +310,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 | `enableViewImage` | `boolean` | No | — | Register `view_image` only when the active model transport preserves image-bearing tool results. |
 | `terminalExecShellLines` | `"refuse"` \| `"shell"` | No | `"refuse"` | What `terminal_exec` does when `command` is a whole shell line with no `args` (`npm test 2>&1 \| tail`, `a && b`). A plain word list such as `npm test` is always split into its argv and spawned directly, on every surface. |
 | `maxBinaryWriteBytes` | `number` | No | — | Largest decoded file `file_write` takes as base64 (`encoding: "base64"`). Default 16 MiB; at most 32 MiB, the managed exec-workspace transport's per-file bound. Larger binaries come from a script. |
+| `fileMutationGuard` | `FileMutationGuard` | No | — | Checked under the file's lock before `file_write` writes; a returned reason refuses the write. |
 | `maxOutputChars` | `number` | No | — | Cap on returned characters: grep matches and fetch_url bodies (default 20000), and each shell stream (default 25000, shown as a 20,000-character head and a 5,000-character tail). A shell stream over its cap comes back as its head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/` at the root) for the model to read. |
 | `salienceCompression` | `boolean` | No | — | Enable salience-preserving structured compression on shell streams (collapses progress bars and repetitive template lines and extracts mid-log diagnostic hunks while saving the full raw stream). Default false. |
 | `findFilesTimeoutMs` | `number` | No | — | Timeout for recursive file discovery. Defaults to defaultTimeoutMs; interactive callers can tighten it. |
@@ -697,6 +698,7 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 | `enableViewImage` | `boolean` | No | — | Register `view_image` only when the active model transport preserves image-bearing tool results. |
 | `terminalExecShellLines` | `"refuse"` \| `"shell"` | No | `"refuse"` | What `terminal_exec` does when `command` is a whole shell line with no `args` (`npm test 2>&1 \| tail`, `a && b`). A plain word list such as `npm test` is always split into its argv and spawned directly, on every surface. |
 | `maxBinaryWriteBytes` | `number` | No | — | Largest decoded file `file_write` takes as base64 (`encoding: "base64"`). Default 16 MiB; at most 32 MiB, the managed exec-workspace transport's per-file bound. Larger binaries come from a script. |
+| `fileMutationGuard` | `FileMutationGuard` | No | — | Checked under the file's lock before `file_write` writes; a returned reason refuses the write. |
 
 <!-- /fields -->
 
@@ -719,6 +721,7 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 | `loginShell` | `boolean` | No | — | Run bash as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
 | `shellApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. |
 | `editApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
+| `fileMutationGuard` | `FileMutationGuard` | No | — | Checked under the file's lock before `edit_file` reads it; a returned reason refuses the edit. |
 | `multiFilePatch` | `boolean` | No | — | — |
 | `networkApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | Approval policy for `fetch_url`. It decides who is asked; `fetch_url` refuses non-public destinations either way. |
 | `allowNetwork` | `boolean` | No | — | Disable fetch_url (e.g. an offline/no-egress agent). |
