@@ -94,7 +94,7 @@ export interface AuthActionResult {
 export function foundLoginHint(agentId: string, env: Readonly<Record<string, string | undefined>> = {}): string {
   if (agentId === "codex") return AUTH_MENU_REUSABLE_LOGINS.includes("codex")
     ? "login available (reuse via /login)"
-    : "login found (/login does not reuse it; omega auth login --openai --reuse imports it)";
+    : "login found (omega auth login --openai --reuse imports it)";
   if (agentId === "claude-code") {
     return `Claude subscription: existing Claude Code login can be reused read-only via /login (or runs through ${CLAUDE_CODE_ROUTE_COMMAND})`;
   }

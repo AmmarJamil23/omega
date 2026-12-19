@@ -291,13 +291,14 @@ The backend order is `resolveChatBackend`, `packages/cli/src/chat/backend-resolu
 | `omega login <vendor> --api-key` | An API key for any vendor in the table above, typed at a masked prompt. Add `--key <value>` in a script |
 | `omega login` | Nothing at first. Opens an interactive picker: Anthropic Claude Pro/Max native subscription OAuth, Claude subscription via local Claude Code, Anthropic Console API key, OpenAI API key, OAuth / subscription sign-in (9 providers), or any vendor API key |
 | `omega login claude` | An Anthropic API key: it opens the Anthropic Console's API-keys page in your browser, then asks for the key you create there at a masked prompt. Usage is metered |
-| `omega login --reuse` / `omega login claude-code --reuse` | Reuses a Claude Code login from `~/.claude/.credentials.json` (read-only) and stores the OAuth credential in Omega's own store |
+| `omega login --reuse` / `omega login claude --oauth` | No Claude token stored: checks `claude auth status --json` on your unmodified local Claude Code CLI (`claude`), launches `claude auth login --claudeai` interactively if needed, and sets `claude-code` (`omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`) |
+| `/login` → `Reuse existing login` | Reads an existing Codex login (`~/.codex/auth.json`) or Claude Code login (`~/.claude/.credentials.json`, or the macOS `Claude Code-credentials` Keychain item) without changing it, copies the API key or subscription token into Omega's own credential store, and makes `openai` or `anthropic` available to `/model` |
 | `omega login --pair` | A credential for a box with no browser, approved from another Omega install that shares its Omega home (`$OMEGA_HOME`, such as a mounted home directory). Approval from a browser on another machine needs a pairing endpoint the public CLI does not ship; the box prints an approval link only when `OMEGA_PAIR_URL_BASE` names one |
 | `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter) for a built-in OAuth vendor (`anthropic`, `openai`, `openai-chatgpt`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google`) or a config-declared one, stored mode `0600`. Config-declared providers use `oauth` endpoints from `~/.omega/providers.json`, or RFC 8414 discovery when only `issuer` is supplied. Shows only that vendor's terms notice; unsupported vendors exit `2`. |
 | `omega login --api-key <key> [--gateway-url <url>]` | Future AGI AI Gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models |
 | `omega auth status` | Nothing: it lists each vendor's state without printing a secret |
 
-`/login`, or Enter on **connect a model** at first launch, opens the menu below; Enter picks the highlighted row; digits `1`–`4` quick-pick a row:
+`/login`, or Enter on **connect a model** at first launch, opens the menu below; Enter picks the highlighted row; digits `1`–`5` quick-pick a row:
 
 In line mode, `/login` prints the commands to run in a shell (and `/login --json` lists every API key, OAuth, gateway, Console, and Claude Code command).
 
@@ -307,6 +308,7 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 | `2. Sign in with a subscription / OAuth` | Opens the per-provider picker leading with **Anthropic Claude Pro/Max (native subscription OAuth)** plus **Claude Pro/Max (via local Claude Code)** and the 9 direct OAuth vendors (`anthropic`, `openai`, `openai-chatgpt`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google`), displays each provider's available sign-in methods, and shows **only that vendor's own terms card** before starting OAuth |
 | `3. Sign in to the Anthropic Console` | Opens the Console's API-keys page in your browser, then the same masked entry for the key you create there |
 | `4. Future AGI AI Gateway` | Shows the one-key Future AGI AI Gateway login command (`omega login --api-key <key> --gateway-url <url>`) |
+| `5. Reuse existing login` | Offers a read-only import of an existing Codex or Claude Code login into Omega's own store; it reports a clear error when neither credential is available |
 
 ## Subscriptions and OAuth
 
