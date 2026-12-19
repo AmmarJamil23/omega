@@ -665,6 +665,7 @@ import {
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "../session-switch.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
+import { formatContextRecoveryNotices } from "./context-recovery-notice.js";
 import {
   formatChatBackgroundMergeReceiptNotice,
   recordChatBackgroundMergeReceipt,
@@ -11894,6 +11895,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             anchor: turnTraceAnchor,
             ...(lastRunOutput?.traceId !== undefined ? { traceId: lastRunOutput.traceId } : {})
           });
+          if (!signal.aborted && ownsTurn()) {
+            for (const [index, text] of formatContextRecoveryNotices(lastTraceSink.events).entries()) {
+              h.onMessage({
+                id: `context-recovery-${turn}-${index}-${createIdentifierSuffix()}`,
+                role: "system",
+                text
+              });
+            }
+          }
           if (workflowReceipt !== undefined) {
             lastWorkflowReceipt = workflowReceipt;
             if (

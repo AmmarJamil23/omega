@@ -180,6 +180,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/recap` | `/summary` | recap what happened this session | instant |
 | `/export` |  | export the current transcript as markdown — `/export [workspace-relative-file]` | instant |
 | `/fork` |  | fork this transcript into a new resumable session — `/fork [session-id]` | instant |
+| `/checkpoint-fresh` | `/continue-fresh`, `/fresh-start` | checkpoint the task and continue in a fresh session from a compact brief | instant |
 | `/archive` |  | archive/checkpoint this session transcript | instant |
 | `/delete` |  | clear this session transcript — requires `/delete confirm` | instant |
 | `/resume` | `/continue` | load another session transcript into this chat — `/resume <n\|session-id>` · `omega chat --continue` reopens the last | instant |

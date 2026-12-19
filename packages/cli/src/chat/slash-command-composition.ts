@@ -90,6 +90,7 @@ import { createHistoryCharCount, type HistoryCharCount } from "./tui/history-cha
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
+import { createFreshStartSlashCommand } from "./fresh-start-surface.js";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import path from "node:path";
 import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
@@ -1113,6 +1114,32 @@ export function createChatSlashComposition(
       return restored.length;
     }
   });
+  const freshStartSlashCommand = createFreshStartSlashCommand<ChatSlashContext>({
+    io,
+    json: input.json,
+    sessionStore: input.sessionStore,
+    agent: input.getAgent().spec,
+    sessionId: input.sessionId,
+    sessionRecordId: input.sessionRecord.id,
+    projectId: input.projectId,
+    ...(input.userId !== undefined ? { userId: input.userId } : {}),
+    history: input.history,
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    afterFreshStart: async (turns) => {
+      input.invalidateContextLedger?.();
+      historyCharCount.replace(input.history);
+      input.editUndoStack.length = 0;
+      input.editRedoStack.length = 0;
+      input.onClearEditUndoStack?.();
+      input.resetChatUsageAccounting?.();
+      input.setLastAssistantMessage("");
+      input.setLastRunOutput(undefined);
+      input.setLastTraceSink(undefined);
+      input.setLastCognitionClass(undefined);
+      input.setLastWorkflowReceipt(undefined);
+      input.setTurn(turns);
+    }
+  });
   const editHistorySlashCommands = createEditHistorySlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
@@ -2021,7 +2048,7 @@ export function createChatSlashComposition(
         },
       },
     ],
-    sessionLifecycle: sessionLifecycleSlashCommands,
+    sessionLifecycle: [...sessionLifecycleSlashCommands, freshStartSlashCommand],
     terminalPreferences: terminalPreferenceSlashCommands,
     agentControl: agentControlSlashCommand,
     safetyControls: safetyControlSlashCommands,
