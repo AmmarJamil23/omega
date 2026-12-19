@@ -1038,6 +1038,9 @@ export async function resolveConnectBackend(
 }
 
 /**
+/** Retained export for setup compatibility; Anthropic OAuth credentials are now usable. */
+export const UNUSED_CLAUDE_TOKEN_REASON = "Anthropic OAuth credentials are available for use.";
+
 const MAX_CONNECT_PRINCIPAL_BYTES = 1_024;
 
 function credentialPrincipal(
