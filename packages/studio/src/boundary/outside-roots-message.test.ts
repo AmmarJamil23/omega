@@ -43,11 +43,15 @@ describe("a module outside the admitted roots is refused by name", () => {
     mkdirSync(runtime);
     const outside = file(path.join(dir, "elsewhere", "helper.mjs"));
     const error = refusal(() =>
-      admitLocation(pathToFileURL(outside).href, { projectRoot: project, installedRuntimeRoot: runtime }, "project")
+      admitLocation(
+        pathToFileURL(outside).href,
+        { projectRoot: project, installedRuntimeRoot: runtime },
+        "project",
+      ),
     );
     expect(error.code).toBe("POLICY_DENIED");
     expect(error.message).toBe(
-      `The module file ${outside} is outside the admitted project root (${project}) and the installed Omega runtime directory (${runtime}).`
+      `The module file ${outside} is outside the admitted project root (${project}) and the installed Omega runtime directory (${runtime}).`,
     );
   });
 
@@ -60,11 +64,15 @@ describe("a module outside the admitted roots is refused by name", () => {
     mkdirSync(runtime, { recursive: true });
     const dependency = file(path.join(workspace, "node_modules", "zod", "index.js"));
     const error = refusal(() =>
-      admitLocation(pathToFileURL(dependency).href, { projectRoot: project, installedRuntimeRoot: runtime }, "project")
+      admitLocation(
+        pathToFileURL(dependency).href,
+        { projectRoot: project, installedRuntimeRoot: runtime },
+        "project",
+      ),
     );
     expect(error.code).toBe("POLICY_DENIED");
     expect(error.message).toBe(
-      `The module file ${dependency} is outside the admitted project root (${project}) and the installed Omega runtime directory (${runtime}).`
+      `The module file ${dependency} is outside the admitted project root (${project}) and the installed Omega runtime directory (${runtime}).`,
     );
   });
 
@@ -75,11 +83,15 @@ describe("a module outside the admitted roots is refused by name", () => {
     mkdirSync(runtime);
     const early = file(path.join(project, "workflow.mjs"));
     const error = refusal(() =>
-      admitLocation(pathToFileURL(early).href, { projectRoot: project, installedRuntimeRoot: runtime }, "bootstrap")
+      admitLocation(
+        pathToFileURL(early).href,
+        { projectRoot: project, installedRuntimeRoot: runtime },
+        "bootstrap",
+      ),
     );
     expect(error.code).toBe("POLICY_DENIED");
     expect(error.message).toBe(
-      `The module file ${early} is outside the installed Omega runtime directory (${runtime}); no project root is admitted before the project loads.`
+      `The module file ${early} is outside the installed Omega runtime directory (${runtime}); no project root is admitted before the project loads.`,
     );
   });
 });
