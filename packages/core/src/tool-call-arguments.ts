@@ -17,17 +17,31 @@ const CONTROL_PROTOCOL_MARKERS = [
   "<｜tool▁call▁begin｜>", "<｜tool▁call▁argument▁begin｜>", "<｜tool▁call▁argument▁end｜>", "<｜tool▁call▁end｜>"
 ] as const;
 
-const FUNCTION_MARKER = /<function=[^>\r\n]{1,128}>/u;
-const CONTROL_PROTOCOL_ARGUMENTS_ERROR =
+const FUNCTION_MARKER = /^<function=[^>\r\n]{1,128}>$/u;
+export const CONTROL_PROTOCOL_ARGUMENTS_ERROR =
   "arguments contain chat-template or tool-protocol control text; re-send the call without protocol markers";
 
+// These fields are the payload a user is asking Omega to write or search for. A protocol token is
+// data there, not evidence that the model escaped its tool-call envelope.
+const CONTENT_ARGUMENT_KEYS = new Set(["content", "contents", "oldstring", "newstring", "old_string", "new_string", "patch", "body"]);
+
+function looksLikeControlProtocolText(value: string): boolean {
+  const text = value.trim();
+  return CONTROL_PROTOCOL_MARKERS.some((marker) => {
+    if (text === marker) return true;
+    const suffix = text.slice(marker.length).trimStart();
+    return text.startsWith(marker) && /^(?:assistant|user|system|tool|function|function_call|call|return|[\\[{])/iu.test(suffix);
+  }) || FUNCTION_MARKER.test(text);
+}
+
 function containsControlProtocolMarker(value: unknown, seen = new Set<object>()): boolean {
-  if (typeof value === "string") {
-    return CONTROL_PROTOCOL_MARKERS.some((marker) => value.includes(marker)) || FUNCTION_MARKER.test(value);
-  }
+  if (typeof value === "string") return looksLikeControlProtocolText(value);
   if (value === null || typeof value !== "object" || seen.has(value)) return false;
   seen.add(value);
-  return (Array.isArray(value) ? value : Object.values(value)).some((child) => containsControlProtocolMarker(child, seen));
+  if (Array.isArray(value)) return value.some((child) => containsControlProtocolMarker(child, seen));
+  return Object.entries(value).some(([key, child]) =>
+    !CONTENT_ARGUMENT_KEYS.has(key.toLowerCase()) && containsControlProtocolMarker(child, seen)
+  );
 }
 
 function safeArguments(value: JsonObject): { arguments: JsonObject; argumentsError?: string } {

@@ -29,10 +29,23 @@ describe("toolCallArguments", () => {
     "<|START_OF_FUNCTION_CALL|>",
     "<start_of_turn>",
     "<｜tool▁call▁begin｜>"
-  ])("refuses leaked protocol marker %s before execution", (marker) => {
-    expect(toolCallArguments(JSON.stringify({ path: `src/file.ts${marker}` }))).toEqual({
+  ])("refuses a structural protocol marker %s before execution", (marker) => {
+    expect(toolCallArguments(JSON.stringify({ name: `${marker}assistant` }))).toEqual({
       arguments: {},
       argumentsError: "arguments contain chat-template or tool-protocol control text; re-send the call without protocol markers"
+    });
+  });
+
+  it("keeps protocol-looking text that is legitimate tool data", () => {
+    const write = { path: "templates/chat.jinja", content: "{{ '<|im_start|>' + message.role }}" };
+    const edit = { path: "src/file.ts", edits: [{ oldString: "<|user|>", newString: "<function=write>" }] };
+    expect(toolCallArguments(write)).toEqual({ arguments: write });
+    expect(toolCallArguments(edit)).toEqual({ arguments: edit });
+    expect(toolCallArguments({ command: "grep -rn '<tool_call>' src" })).toEqual({
+      arguments: { command: "grep -rn '<tool_call>' src" }
+    });
+    expect(toolCallArguments({ path: "src/file.ts<|im_start|>" })).toEqual({
+      arguments: { path: "src/file.ts<|im_start|>" }
     });
   });
 
@@ -40,7 +53,7 @@ describe("toolCallArguments", () => {
     expect(toolCallArguments({ path: "src/file.ts", edits: [{ oldString: "[not a marker]", newString: "clean" }] })).toEqual({
       arguments: { path: "src/file.ts", edits: [{ oldString: "[not a marker]", newString: "clean" }] }
     });
-    expect(toolCallArguments({ path: "src/file.ts", edits: [{ oldString: "clean", newString: "<function=write>" }] })).toEqual({
+    expect(toolCallArguments({ name: "<function=write>" })).toEqual({
       arguments: {},
       argumentsError: "arguments contain chat-template or tool-protocol control text; re-send the call without protocol markers"
     });
