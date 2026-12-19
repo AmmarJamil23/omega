@@ -29,6 +29,8 @@ export interface ConnectOAuthProviderConfig {
   readonly authorizeUrl: string;
   /** Token exchange and refresh endpoint. */
   readonly tokenUrl: string;
+  /** Optional fallback endpoint for providers with a compatible legacy token service. */
+  readonly tokenUrlFallback?: string;
   /** RFC 8628 device authorization endpoint (for `headlessMode: "device-code"`). */
   readonly deviceAuthorizationUrl?: string;
   /** Optional fallback verification URL displayed during device-code login. */
@@ -93,6 +95,29 @@ export interface ConnectOAuthProviderConfig {
  * `omega login <vendor> --api-key`.
  */
 export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuthProviderConfig>> = {
+  anthropic: {
+    vendor: "anthropic",
+    label: "Anthropic Claude Pro/Max",
+    clientId: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+    clientIdEnv: "OMEGA_OAUTH_ANTHROPIC_CLIENT_ID",
+    authorizeUrl: "https://claude.ai/oauth/authorize",
+    tokenUrl: "https://platform.claude.com/v1/oauth/token",
+    tokenUrlFallback: "https://console.anthropic.com/v1/oauth/token",
+    redirectHost: "localhost",
+    headlessRedirectUri: "https://console.anthropic.com/oauth/code/callback",
+    headlessExtraAuthorizeParams: { code: "true" },
+    scopes: ["org:create_api_key", "user:profile", "user:inference"],
+    headlessMode: "code-paste",
+    defaultFlow: "browser",
+    tokenContentType: "json",
+    resultAuthMode: "oauth",
+    planLabel: "Anthropic Claude Pro / Max (native subscription OAuth)",
+    termsNotice:
+      "Anthropic Claude Pro/Max OAuth signs in with your Claude subscription through Anthropic's official OAuth flow. " +
+      "Usage is subject to Anthropic's subscription terms and plan limits.",
+    confidence: "high",
+    caveat: "This sign-in uses your Claude Pro/Max subscription limits rather than metered API billing."
+  },
   openai: {
     vendor: "openai",
     label: "ChatGPT (OpenAI)",
@@ -287,7 +312,11 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
 };
 
 /** Ordered list of Connect vendors that support OAuth / subscription sign-in. */
+/** Required by Anthropic's native Claude subscription OAuth requests. */
+export const ANTHROPIC_OAUTH_BETA = "oauth-2025-04-20";
+
 export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
+  "anthropic",
   "openai",
   "github-copilot",
   "xai",

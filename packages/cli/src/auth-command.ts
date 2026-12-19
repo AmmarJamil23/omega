@@ -37,7 +37,7 @@ import {
   runOAuthLogin,
   type DevicePromptInfo
 } from "./connect/oauth-flow.js";
-import { readCodexCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
+import { readClaudeCodeCredential, readCodexCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
 import type { ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
 import {
   CLAUDE_CODE_BACKEND,
@@ -47,7 +47,6 @@ import {
   type RunClaudeCodeLoginResult
 } from "./chat/claude-code-backend.js";
 import {
-  NO_CLAUDE_BROWSER_LOGIN,
   claudeCodeStatusLine,
   claudeCodeSubscriptionRoute,
   confirmRemoveUnusedClaudeToken,
@@ -92,6 +91,8 @@ export interface AuthCommandIo {
   readonly readCodex?: typeof readCodexCredential;
   /** OpenCode credential reader override (tests inject fixtures instead of the real file). */
   readonly readOpenCode?: typeof readOpenCodeCredential;
+  /** Claude Code credential reader override (tests inject fixtures instead of the real file). */
+  readonly readClaudeCode?: typeof readClaudeCodeCredential;
   /** False when `prompt` only handles terms cards (TUI) and cannot read a pasted OAuth code. */
   readonly supportsCodePastePrompt?: boolean;
   /**
@@ -412,10 +413,18 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     return await runClaudeCodeLoginAndPersist(io, store, env, hasFlag(args, "--default") || hasFlag(args, "--set-default"), args);
   }
 
+  // The legacy top-level `omega login --reuse` remains the local Claude Code bridge. Direct
+  // credential import is explicit through `omega auth login --anthropic --reuse` / the TUI.
+  const vendorArgument = resolveVendorArgument(args);
+  if (hasFlag(args, "--reuse") && vendorArgument.kind === "none") {
+    const env = io.env ?? process.env;
+    const store = io.store ?? new OmegaConnectStore({ env });
+    return await runClaudeCodeLoginAndPersist(io, store, env, hasFlag(args, "--default") || hasFlag(args, "--set-default"), args);
+  }
+
   // A token in vendor position that names no vendor is refused HERE, before the method flag can
   // carry it into `auth login` as the default vendor. `omega login invalid-vendor --api-key --key X`
   // used to arrive at `auth login --anthropic --api-key --key X` and overwrite the real credential.
-  const vendorArgument = resolveVendorArgument(args);
   if (vendorArgument.kind === "unknown") {
     writeErr(io, unknownVendorMessage(vendorArgument.token, "login", vendorNameFlag(args)));
     return UNKNOWN_VENDOR_EXIT_CODE; // 2, a usage error naming the closest vendors
@@ -857,14 +866,11 @@ async function authLogin(
     hasFlag(rest, "--headless") ||
     hasFlag(rest, "--browser") ||
     valueAfter(rest, "--enterprise-url") !== undefined;
-  if (vendor === "anthropic" && (hasFlag(rest, "--reuse") || wantsOAuth)) {
-    return await runClaudeCodeLoginAndPersist(
-      io,
-      store,
-      env,
-      hasFlag(rest, "--default") || hasFlag(rest, "--set-default"),
-      rest
-    );
+  if (vendor === "anthropic" && hasFlag(rest, "--reuse")) {
+    return await reuseForeignCredential(io, store, env, vendor, {
+      acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
+      yesPassed: hasFlag(rest, "--yes")
+    });
   }
 
   // --- Subscription / OAuth paths: vendor support is validated BEFORE any terms gate! ---
@@ -1119,9 +1125,6 @@ export async function loginViaOAuth(
 
 /** Format the exact refusal line when a vendor does not support direct Connect OAuth sign-in. */
 export function unsupportedOAuthVendorMessage(vendor: string): string {
-  if (vendor.trim().toLowerCase() === "anthropic") {
-    return NO_CLAUDE_BROWSER_LOGIN;
-  }
   const safe = maskEchoedSpan(vendor);
   return `OAuth sign-in isn't available for ${safe}; use \`omega login ${safe} --api-key\`.\n`;
 }
@@ -1331,7 +1334,7 @@ async function reuseForeignCredential(
   options: { readonly acceptSubscriptionTerms?: boolean; readonly yesPassed?: boolean } = {}
 ): Promise<number> {
   const provider = CONNECT_OAUTH_PROVIDERS[vendor];
-  if (provider === undefined || (vendor !== "openai" && vendor !== "opencode")) {
+  if (provider === undefined || (vendor !== "openai" && vendor !== "opencode" && vendor !== "anthropic")) {
     writeErr(io, unsupportedOAuthVendorMessage(vendor));
     return 2;
   }
@@ -1347,7 +1350,9 @@ async function reuseForeignCredential(
   }
   const result = vendor === "opencode"
     ? await (io.readOpenCode ?? readOpenCodeCredential)({ env })
-    : await (io.readCodex ?? readCodexCredential)({});
+    : vendor === "anthropic"
+      ? await (io.readClaudeCode ?? readClaudeCodeCredential)({ env })
+      : await (io.readCodex ?? readCodexCredential)({});
   if (!result.ok || result.credential === undefined) {
     writeErr(io, `Could not reuse ${maskEchoedSpan(vendor)} credentials: ${maskEchoedValue(result.reason ?? "unknown reason")}\n`);
     return 1;

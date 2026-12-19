@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CODEX_LAST_REFRESH_META, readCodexCredential, readOpenCodeCredential } from "./foreign-readers.js";
+import { CODEX_LAST_REFRESH_META, readClaudeCodeCredential, readCodexCredential, readOpenCodeCredential } from "./foreign-readers.js";
 
 describe("readCodexCredential (read-only reuse)", () => {
   let dir: string;
@@ -201,5 +201,33 @@ describe("readOpenCodeCredential (read-only reuse)", () => {
     const injected = await readOpenCodeCredential({ env: { XDG_DATA_HOME: injectedXdg } as NodeJS.ProcessEnv });
     expect(injected.ok).toBe(true);
     expect(injected.credential?.secret.reveal()).toBe("oc-injected-ok");
+  });
+});
+
+describe("readClaudeCodeCredential (read-only reuse)", () => {
+  it("imports Claude Code's OAuth fixture without modifying the file or exposing secrets", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-claude-code-"));
+    try {
+      const file = path.join(dir, ".credentials.json");
+      const before = JSON.stringify({
+        claudeAiOauth: {
+          accessToken: "claude-access-secret",
+          refreshToken: "claude-refresh-secret",
+          expiresAt: 1_900_000_000_000
+        }
+      });
+      writeFileSync(file, before, "utf8");
+      const result = await readClaudeCodeCredential({ authPath: file });
+      expect(result.ok).toBe(true);
+      expect(result.credential?.vendor).toBe("anthropic");
+      expect(result.credential?.authMode).toBe("oauth");
+      expect(result.credential?.secret.reveal()).toBe("claude-access-secret");
+      expect(result.credential?.refreshToken?.reveal()).toBe("claude-refresh-secret");
+      expect(result.credential?.expiresAt).toBe(1_900_000_000_000);
+      expect(`${JSON.stringify(result)}\n${inspect(result)}`).not.toContain("claude-access-secret");
+      expect(readFileSync(file, "utf8")).toBe(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

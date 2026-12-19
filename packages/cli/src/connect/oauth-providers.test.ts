@@ -48,9 +48,10 @@ function sink(): { readonly stream: AuthCommandIo["stdout"]; readonly text: () =
   };
 }
 
-describe("CONNECT_OAUTH_PROVIDERS catalog (8 direct OAuth providers; Claude runs via local claude CLI)", () => {
-  it("registers all 8 direct OAuth providers with PKCE/Device configs, vendor-specific notices, and zero client secrets", () => {
+describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
+  it("registers all 9 direct OAuth providers with PKCE/Device configs, vendor-specific notices, and zero client secrets", () => {
     expect([...CONNECT_OAUTH_VENDORS]).toEqual([
+      "anthropic",
       "openai",
       "github-copilot",
       "xai",
@@ -60,7 +61,11 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (8 direct OAuth providers; Claude runs
       "openrouter",
       "google"
     ]);
-    expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
+    expect(CONNECT_OAUTH_PROVIDERS.anthropic).toMatchObject({
+      authorizeUrl: "https://claude.ai/oauth/authorize",
+      tokenUrl: "https://platform.claude.com/v1/oauth/token",
+      tokenUrlFallback: "https://console.anthropic.com/v1/oauth/token"
+    });
     for (const vendor of CONNECT_OAUTH_VENDORS) {
       const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
       expect(cfg, `${vendor} config missing`).toBeDefined();
@@ -493,33 +498,27 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(isTosAcknowledgedForVendor(cfg, "openai")).toBe(false);
   });
 
-  it("routes `auth login --anthropic --oauth` to local Claude Code CLI instead of direct Anthropic PKCE, and supports logout --claude-token", async () => {
+  it("routes `auth login --anthropic --oauth` through native Anthropic PKCE", async () => {
     const out = sink();
     const err = sink();
     const opened: string[] = [];
-    const code = await authCommand(["login", "--anthropic", "--oauth"], {
+    const code = await authCommand(["login", "--anthropic", "--oauth", "--accept-subscription-terms"], {
       stdout: out.stream,
       stderr: err.stream,
       env: {} as NodeJS.ProcessEnv,
       store,
       isTty: true,
-      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
-      probeClaudeCodeAuth: async () => ({
-        installed: true,
-        binaryPath: "/usr/local/bin/claude",
-        loggedIn: true,
-        subscriptionType: "max"
-      }),
       openBrowser: (url) => { opened.push(url); },
-      fetch: (async () => {
-        throw new Error("no network OAuth call should be made for local Claude Code");
+      autoCallback: (url) => ({ code: "anthropic-code", state: new URL(url).searchParams.get("state") ?? "" }),
+      fetch: (async (url: string | URL) => {
+        expect(String(url)).toBe(CONNECT_OAUTH_PROVIDERS.anthropic!.tokenUrl);
+        return Response.json({ access_token: "anthropic-access", refresh_token: "anthropic-refresh", expires_in: 3600 });
       }) as unknown as typeof fetch
     });
     expect(code).toBe(0);
-    expect(opened).toEqual([]);
-    expect(out.text()).toContain("Claude Code found: /usr/local/bin/claude (signed in · max)");
-    expect(out.text()).toContain("omega chat --backend claude-code");
-    expect((await store.load()).credentials.anthropic).toBeUndefined();
+    expect(opened).toHaveLength(1);
+    expect(out.text()).not.toContain("anthropic-access");
+    expect((await store.load()).credentials.anthropic?.authMode).toBe("oauth");
 
     // Headless code-paste works via OpenRouter PKCE (accepting code#state and verifying state)
     let headlessAuthUrl = "";
@@ -542,21 +541,14 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     });
     expect(pastedResult.accessToken.reveal()).toBe(FAKE_OR_KEY_1);
 
-    // Quarantined Claude token can be inspected (redacted) and removed via --claude-token --yes
-    await store.setCredential({
-      vendor: "anthropic",
-      authMode: "oauth",
-      secret: new RedactedSecret(["sk", "ant", "oat01", "QUARANTINED4455"].join("-"), "anthropic-oauth"),
-      source: "login"
-    });
+    // Native Claude OAuth is visible in status with a redacted token and can be logged out normally.
     const statusOut = sink();
     expect(await authCommand(["status"], { stdout: statusOut.stream, env: {} as NodeJS.ProcessEnv, store, locateClaudeCode: () => ({ ok: false, reason: "absent" }) })).toBe(0);
-    expect(statusOut.text()).toContain("not used, kept in quarantine");
-    expect(statusOut.text()).toContain("…4455");
-    expect(statusOut.text()).not.toContain("QUARANTINED4455");
+    expect(statusOut.text()).toContain("anthropic: oauth");
+    expect(statusOut.text()).not.toContain("anthropic-access");
 
     const logoutOut = sink();
-    expect(await authCommand(["logout", "--claude-token", "--yes"], { stdout: logoutOut.stream, env: {} as NodeJS.ProcessEnv, store })).toBe(0);
+    expect(await authCommand(["logout", "--anthropic", "--yes"], { stdout: logoutOut.stream, env: {} as NodeJS.ProcessEnv, store })).toBe(0);
     expect((await store.load()).credentials.anthropic).toBeUndefined();
   });
 
@@ -670,7 +662,7 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(err.text()).toBe("OAuth sign-in isn't available for groq; use `omega login groq --api-key`.\n");
   });
 
-  it("TUI /login sign-in catalog exposes local Claude Code first plus all 8 direct OAuth vendors with vendor-only terms notices", () => {
+  it("TUI /login sign-in catalog exposes local Claude Code first plus all 9 direct OAuth vendors with vendor-only terms notices", () => {
     expect(OAUTH_PROVIDER_MENU_ENTRIES.map((e) => e.vendor)).toEqual(["claude-code", ...CONNECT_OAUTH_VENDORS]);
     expect(OAUTH_PROVIDER_MENU_ENTRIES[0]!.method).toBe("claude-code");
     expect(oauthMethodToVendor("claude-code")).toBeUndefined();
@@ -684,8 +676,9 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
       expect(methods.some((m) => m.kind === "gateway")).toBe(true);
     }
 
-    // Anthropic offers API key, Console, Claude Code local binary, and Gateway (never direct Anthropic OAuth)
+    // Anthropic offers native subscription OAuth, API key, Console, Claude Code local binary, and Gateway.
     expect(providerSignInMethods("anthropic").map((m) => m.kind)).toEqual([
+      "oauth",
       "api-key",
       "console",
       "claude-code",
