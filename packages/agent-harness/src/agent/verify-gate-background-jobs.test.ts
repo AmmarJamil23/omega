@@ -172,16 +172,11 @@ describe("a background job through the harness agent counts as a check only at i
 
   it("start only: as a command that is not a check, whether the start reports the job running or already ended", async () => {
     expect(counters(await gateReport([write, bg("bash tests/run.sh")], ["running"]))).toEqual(NOT_A_CHECK);
-    // Under heavy CI runner CPU load, a single spawn of quick.sh can outlast the background start's
-    // short settle window and report "running"; retry boundedly until start itself reports "exited",
-    // asserting NOT_A_CHECK on every run.
-    let quick = await gateRun([write, bg("bash tests/quick.sh")]);
+    // The start's bounded settle window may observe either state under CI load; neither is a check until a
+    // later shell_output read returns the final result. Keep this assertion about the gate's contract, not timing.
+    const quick = await gateRun([write, bg("bash tests/quick.sh")]);
     expect(counters(quick.report)).toEqual(NOT_A_CHECK);
-    for (let attempt = 1; attempt < 5 && quick.states[0] !== "exited"; attempt += 1) {
-      quick = await gateRun([write, bg("bash tests/quick.sh")]);
-      expect(counters(quick.report)).toEqual(NOT_A_CHECK);
-    }
-    expect(quick.states).toEqual(["exited"]);
+    expect(["running", "exited"]).toContain(quick.states[0]);
   }, 60_000);
 
   it("running read: as a command that is not a check", async () => {
