@@ -97,6 +97,23 @@ describe("omega plugins registry safety", () => {
 });
 
 describe("omega plugins add", () => {
+  it("installs a command-only plugin and exposes its chat command", async () => {
+    const h = harness();
+    const root = writePlugin({
+      config: [],
+      contributes: {
+        commands: [{ name: "triage", summary: "Triage an issue", prompt: "Investigate the issue." }]
+      }
+    });
+    const code = await pluginCommand(["add", root, "--yes", "--json"], h.io);
+    expect(code).toBe(0);
+    const payload = JSON.parse(h.out()) as { commands: string[]; servers: string[] };
+    expect(payload.commands).toEqual(["/plugin:acme.wordcount:triage"]);
+    expect(payload.servers).toEqual([]);
+    const plugin = readPluginRegistry(h.env).plugins[0];
+    expect(plugin?.manifest.contributes.commands[0]?.prompt).toBe("Investigate the issue.");
+  });
+
   it("installs a valid plugin and records it in the registry", async () => {
     const root = writePlugin();
     const h = harness();

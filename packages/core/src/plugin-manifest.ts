@@ -2,7 +2,9 @@
  * `omega.plugin.json` — the DECLARED third-party extension manifest.
  *
  * The honest boundary this file encodes: a plugin declares what it contributes; it never ships code
- * that Omega loads into its own process. The ONE executable contribution `omega-plugin/v1` accepts is
+ * that Omega loads into its own process. Executable contributions are either isolated MCP servers or
+ * declarative prompt commands that only queue a normal model turn; plugin code is never executed in-process.
+ * The `omega-plugin/v1` MCP contribution
  * an MCP server, which runs as a SEPARATE process (or a remote endpoint) behind the existing MCP
  * client, supervisor, approval policy and syscall ledger. That is the sandbox: not a JS `vm` we have
  * to trust, but a process boundary we already hardened. Anything a manifest declares outside that set
@@ -68,7 +70,7 @@ export interface OmegaPluginManifest {
     readonly commands: readonly OmegaPluginCommandContribution[];
   };
   /**
-   * Contribution keys this manifest declared that v1 does NOT implement (commands, hooks, providers…).
+   * Contribution keys this manifest declared that v1 does NOT implement (hooks, providers…).
    * Kept so `inspect` can say "declared, NOT loaded" instead of pretending the manifest was honoured.
    */
   readonly unsupportedContributions: readonly string[];
