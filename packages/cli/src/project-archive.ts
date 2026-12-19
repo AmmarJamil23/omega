@@ -11,15 +11,34 @@ const WORKSPACE_PLACEHOLDER = "$OMEGA_WORKSPACE";
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
 const MAX_SESSIONS = 10_000;
 const CONFIG_KEYS = new Set([
-  "backend", "model", "maxRetries", "plain", "learning", "memoryBlocks", "verifyGate", "verifyMode",
-  "mcpDeferLoading", "telemetry", "thinking", "permissionMode", "societyAuto", "preactionDeny",
-  "tokenBudget", "costBudgetUsd", "terminalPreferences", "browser", "gateway", "instructions", "setup"
+  "backend",
+  "model",
+  "maxRetries",
+  "plain",
+  "learning",
+  "memoryBlocks",
+  "verifyGate",
+  "verifyMode",
+  "mcpDeferLoading",
+  "telemetry",
+  "thinking",
+  "permissionMode",
+  "societyAuto",
+  "preactionDeny",
+  "tokenBudget",
+  "costBudgetUsd",
+  "terminalPreferences",
+  "browser",
+  "gateway",
+  "instructions",
+  "setup",
 ]);
-const DROPPED_KEYS = /^(?:mcpServers|connectors?|skills?|memory(?:Store|Path)?|(?:external)?RunHistory)$/iu;
-const SECRET_KEY = /(?:api[-_]?key|secret|password|passwd|credential|authorization|cookie|private[-_]?key|access[-_]?token|refresh[-_]?token)/iu;
-const SECRET_VALUE = /(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[0-9A-Za-z-]{16,}|Bearer\s+\S+|-----BEGIN [A-Z ]*PRIVATE KEY-----)/u;
-const RUN_STATUSES = new Set(["queued", "running", "paused", "waiting_for_input", "succeeded", "failed", "cancelled"]);
-
+const DROPPED_KEYS =
+  /^(?:mcpServers|connectors?|skills?|memory(?:Store|Path)?|(?:external)?RunHistory)$/iu;
+const SECRET_KEY =
+  /(?:api[-_]?key|secret|password|passwd|credential|authorization|cookie|private[-_]?key|access[-_]?token|refresh[-_]?token)/iu;
+const SECRET_VALUE =
+  /(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[0-9A-Za-z-]{16,}|Bearer\s+\S+|-----BEGIN [A-Z ]*PRIVATE KEY-----)/u;
 interface ProjectArchive {
   readonly protocol: typeof PROJECT_ARCHIVE_PROTOCOL;
   readonly createdAt: string;
@@ -45,7 +64,11 @@ function safeKey(key: string): boolean {
   return key !== "__proto__" && key !== "prototype" && key !== "constructor";
 }
 
-function remapText(value: string, sourceRoot: string | undefined, targetRoot: string | undefined): string {
+function remapText(
+  value: string,
+  sourceRoot: string | undefined,
+  targetRoot: string | undefined,
+): string {
   if (sourceRoot !== undefined) {
     const resolvedSource = path.resolve(sourceRoot);
     const resolvedValue = path.resolve(value);
@@ -58,9 +81,17 @@ function remapText(value: string, sourceRoot: string | undefined, targetRoot: st
   return targetRoot === undefined ? value : value.replaceAll(WORKSPACE_PLACEHOLDER, targetRoot);
 }
 
-function sanitizeValue(value: unknown, sourceRoot?: string, targetRoot?: string, omitWorktrees = false): unknown {
+function sanitizeValue(
+  value: unknown,
+  sourceRoot?: string,
+  targetRoot?: string,
+  omitWorktrees = false,
+): unknown {
   if (typeof value === "string") {
-    const remapped = sourceRoot === undefined && targetRoot === undefined ? value : remapText(value, sourceRoot, targetRoot);
+    const remapped =
+      sourceRoot === undefined && targetRoot === undefined
+        ? value
+        : remapText(value, sourceRoot, targetRoot);
     return SECRET_VALUE.test(remapped) ? "[redacted]" : remapped;
   }
   if (Array.isArray(value)) {
@@ -69,7 +100,13 @@ function sanitizeValue(value: unknown, sourceRoot?: string, targetRoot?: string,
   if (!isRecord(value)) return value;
   const result: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
-    if (!safeKey(key) || (omitWorktrees && key === "worktree") || DROPPED_KEYS.test(key) || SECRET_KEY.test(key)) continue;
+    if (
+      !safeKey(key) ||
+      (omitWorktrees && key === "worktree") ||
+      DROPPED_KEYS.test(key) ||
+      SECRET_KEY.test(key)
+    )
+      continue;
     result[key] = sanitizeValue(child, sourceRoot, targetRoot, omitWorktrees);
   }
   return result;
@@ -94,10 +131,23 @@ function projectConfig(value: unknown, sourceRoot: string): Record<string, unkno
 function archiveMetadata(record: DurableRunRecord, sourceRoot: string): JsonObject {
   const source = record.metadata ?? {};
   const metadata: Record<string, unknown> = {};
-  for (const key of ["chatSessionId", "chatSessionProtocol", "projectId", "sessionTitle", "transcript", "backgroundTasks", "backgroundArtifacts"]) {
+  for (const key of [
+    "chatSessionId",
+    "chatSessionProtocol",
+    "projectId",
+    "sessionTitle",
+    "transcript",
+    "backgroundTasks",
+    "backgroundArtifacts",
+  ]) {
     const child = own(source, key);
     if (child === undefined) continue;
-    metadata[key] = sanitizeValue(child, sourceRoot, undefined, key === "backgroundTasks" || key === "backgroundArtifacts");
+    metadata[key] = sanitizeValue(
+      child,
+      sourceRoot,
+      undefined,
+      key === "backgroundTasks" || key === "backgroundArtifacts",
+    );
   }
   return safeJson(metadata) as JsonObject;
 }
@@ -107,7 +157,7 @@ function archiveRecord(record: DurableRunRecord, sourceRoot: string): DurableRun
     input: "",
     ...(typeof record.input.sessionId === "string" ? { sessionId: record.input.sessionId } : {}),
     ...(typeof record.input.userId === "string" ? { userId: record.input.userId } : {}),
-    workspaceId: own(record.metadata ?? {}, "projectId") as string | undefined
+    workspaceId: own(record.metadata ?? {}, "projectId") as string | undefined,
   };
   const value = {
     id: record.id,
@@ -121,7 +171,7 @@ function archiveRecord(record: DurableRunRecord, sourceRoot: string): DurableRun
     ...(record.startedAt !== undefined ? { startedAt: record.startedAt } : {}),
     ...(record.endedAt !== undefined ? { endedAt: record.endedAt } : {}),
     metadata: archiveMetadata(record, sourceRoot),
-    checkpoints: []
+    checkpoints: [],
   };
   return JSON.parse(stringifyRedacted(JSON.parse(JSON.stringify(value)), [])) as DurableRunRecord;
 }
@@ -131,24 +181,32 @@ async function exists(file: string): Promise<boolean> {
     await lstat(file);
     return true;
   } catch (error) {
-    if (error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      (error as NodeJS.ErrnoException).code === "ENOENT"
+    )
+      return false;
     throw error;
   }
 }
 
 async function assertRealDirectory(directory: string): Promise<void> {
   const stat = await lstat(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error(`omega project: expected a real directory: ${directory}`);
+  if (!stat.isDirectory() || stat.isSymbolicLink())
+    throw new Error(`omega project: expected a real directory: ${directory}`);
 }
 
 async function assertArchiveParent(file: string): Promise<void> {
   await assertRealDirectory(path.dirname(file));
-  if (await exists(file)) throw new Error(`omega project export: refusing to overwrite existing archive ${file}`);
+  if (await exists(file))
+    throw new Error(`omega project export: refusing to overwrite existing archive ${file}`);
 }
 
 async function readJsonFile(file: string): Promise<unknown> {
   const stat = await lstat(file);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_ARCHIVE_BYTES) throw new Error(`omega project: archive must be a regular file of at most 64 MiB`);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_ARCHIVE_BYTES)
+    throw new Error(`omega project: archive must be a regular file of at most 64 MiB`);
   try {
     return JSON.parse(await readFile(file, "utf8")) as unknown;
   } catch {
@@ -156,7 +214,10 @@ async function readJsonFile(file: string): Promise<unknown> {
   }
 }
 
-async function readProjectConfig(root: string, sourceRoot: string): Promise<Record<string, unknown> | undefined> {
+async function readProjectConfig(
+  root: string,
+  sourceRoot: string,
+): Promise<Record<string, unknown> | undefined> {
   const file = projectChatConfigPath(root);
   if (!(await exists(file))) return undefined;
   const parsed = JSON.parse(await readFile(file, "utf8")) as unknown;
@@ -171,12 +232,17 @@ async function readSessions(root: string): Promise<DurableRunRecord[]> {
   return store.list();
 }
 
-export async function exportProjectArchive(archiveFile: string, cwd = process.cwd()): Promise<{ readonly archive: string; readonly sessions: number }> {
+export async function exportProjectArchive(
+  archiveFile: string,
+  cwd = process.cwd(),
+): Promise<{ readonly archive: string; readonly sessions: number }> {
   const root = path.resolve(cwd);
   await assertRealDirectory(root);
   const output = path.resolve(root, archiveFile);
   await assertArchiveParent(output);
-  const sessions = (await readSessions(root)).slice(0, MAX_SESSIONS).map((record) => archiveRecord(record, root));
+  const sessions = (await readSessions(root))
+    .slice(0, MAX_SESSIONS)
+    .map((record) => archiveRecord(record, root));
   const config = await readProjectConfig(root, root);
   const values = await knownSecretValues(process.env);
   const archive: ProjectArchive = {
@@ -184,7 +250,7 @@ export async function exportProjectArchive(archiveFile: string, cwd = process.cw
     createdAt: new Date().toISOString(),
     sourceProject: path.basename(root) || "project",
     ...(config === undefined ? {} : { config }),
-    sessions
+    sessions,
   };
   const text = stringifyRedacted(archive, values, 2);
   await writeFile(output, `${text}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
@@ -193,7 +259,11 @@ export async function exportProjectArchive(archiveFile: string, cwd = process.cw
 }
 
 function validateArchive(value: unknown): ProjectArchive {
-  if (!isRecord(value) || own(value, "protocol") !== PROJECT_ARCHIVE_PROTOCOL || !Array.isArray(own(value, "sessions"))) {
+  if (
+    !isRecord(value) ||
+    own(value, "protocol") !== PROJECT_ARCHIVE_PROTOCOL ||
+    !Array.isArray(own(value, "sessions"))
+  ) {
     throw new Error("omega project import: unsupported project archive");
   }
   const sessions = own(value, "sessions") as unknown[];
@@ -202,21 +272,47 @@ function validateArchive(value: unknown): ProjectArchive {
   }
   const createdAt = own(value, "createdAt");
   const sourceProject = own(value, "sourceProject");
-  if (typeof createdAt !== "string" || typeof sourceProject !== "string") throw new Error("omega project import: archive metadata is invalid");
+  if (typeof createdAt !== "string" || typeof sourceProject !== "string")
+    throw new Error("omega project import: archive metadata is invalid");
   const config = own(value, "config");
-  if (config !== undefined && !isRecord(config)) throw new Error("omega project import: archive config is invalid");
-  return { protocol: PROJECT_ARCHIVE_PROTOCOL, createdAt, sourceProject, ...(config === undefined ? {} : { config }), sessions: sessions as DurableRunRecord[] };
+  if (config !== undefined && !isRecord(config))
+    throw new Error("omega project import: archive config is invalid");
+  return {
+    protocol: PROJECT_ARCHIVE_PROTOCOL,
+    createdAt,
+    sourceProject,
+    ...(config === undefined ? {} : { config }),
+    sessions: sessions as DurableRunRecord[],
+  };
 }
 
-function importedMetadata(record: DurableRunRecord, targetProject: string, targetRoot: string): JsonObject {
+function importedMetadata(
+  record: DurableRunRecord,
+  targetProject: string,
+  targetRoot: string,
+): JsonObject {
   const source = record.metadata ?? {};
   const metadata: Record<string, unknown> = {};
-  for (const key of ["chatSessionId", "chatSessionProtocol", "sessionTitle", "transcript", "backgroundTasks", "backgroundArtifacts"]) {
+  for (const key of [
+    "chatSessionId",
+    "chatSessionProtocol",
+    "sessionTitle",
+    "transcript",
+    "backgroundTasks",
+    "backgroundArtifacts",
+  ]) {
     const child = own(source, key);
     if (child === undefined) continue;
-    let next = sanitizeValue(child, undefined, targetRoot, key === "backgroundTasks" || key === "backgroundArtifacts");
+    let next = sanitizeValue(
+      child,
+      undefined,
+      targetRoot,
+      key === "backgroundTasks" || key === "backgroundArtifacts",
+    );
     if (key === "backgroundTasks" && Array.isArray(next)) {
-      next = next.map((task) => isRecord(task) && own(task, "status") === "running" ? { ...task, status: "stale" } : task);
+      next = next.map((task) =>
+        isRecord(task) && own(task, "status") === "running" ? { ...task, status: "stale" } : task,
+      );
     }
     metadata[key] = next;
   }
@@ -224,7 +320,11 @@ function importedMetadata(record: DurableRunRecord, targetProject: string, targe
   return safeJson(metadata) as JsonObject;
 }
 
-function importRecord(record: DurableRunRecord, targetProject: string, targetRoot: string): DurableRunRecord {
+function importRecord(
+  record: DurableRunRecord,
+  targetProject: string,
+  targetRoot: string,
+): DurableRunRecord {
   const status = record.status === "running" ? "failed" : record.status;
   return {
     id: record.id,
@@ -236,9 +336,11 @@ function importRecord(record: DurableRunRecord, targetProject: string, targetRoo
     createdAt: record.createdAt,
     updatedAt: new Date().toISOString(),
     ...(record.startedAt !== undefined ? { startedAt: record.startedAt } : {}),
-    ...(status === "failed" && record.status === "running" ? { error: "Imported snapshot; the previous process was not restored." } : {}),
+    ...(status === "failed" && record.status === "running"
+      ? { error: "Imported snapshot; the previous process was not restored." }
+      : {}),
     checkpoints: [],
-    metadata: importedMetadata(record, targetProject, targetRoot)
+    metadata: importedMetadata(record, targetProject, targetRoot),
   };
 }
 
@@ -248,11 +350,15 @@ async function assertImportTarget(root: string): Promise<void> {
   if (await exists(omega)) await assertRealDirectory(omega);
   const managed = ["chat-sessions.json", "chat-sessions.v2", "chat.config.json"];
   for (const item of managed) {
-    if (await exists(path.join(omega, item))) throw new Error(`omega project import: refusing to overwrite existing .omega/${item}`);
+    if (await exists(path.join(omega, item)))
+      throw new Error(`omega project import: refusing to overwrite existing .omega/${item}`);
   }
 }
 
-export async function importProjectArchive(archiveFile: string, cwd = process.cwd()): Promise<{ readonly archive: string; readonly sessions: number; readonly staleTasks: number }> {
+export async function importProjectArchive(
+  archiveFile: string,
+  cwd = process.cwd(),
+): Promise<{ readonly archive: string; readonly sessions: number; readonly staleTasks: number }> {
   const root = path.resolve(cwd);
   await assertImportTarget(root);
   const archive = validateArchive(await readJsonFile(path.resolve(root, archiveFile)));
@@ -260,17 +366,30 @@ export async function importProjectArchive(archiveFile: string, cwd = process.cw
   const sessions = archive.sessions.map((record) => importRecord(record, targetProject, root));
   const staleTasks = sessions.reduce((count, record) => {
     const tasks = record.metadata?.["backgroundTasks"];
-    return count + (Array.isArray(tasks) ? tasks.filter((task) => isRecord(task) && own(task, "status") === "stale").length : 0);
+    return (
+      count +
+      (Array.isArray(tasks)
+        ? tasks.filter((task) => isRecord(task) && own(task, "status") === "stale").length
+        : 0)
+    );
   }, 0);
   const omega = path.join(root, ".omega");
   await mkdir(omega, { recursive: true, mode: 0o700 });
   await chmod(omega, 0o700).catch(() => undefined);
   if (sessions.length > 0) {
-    await writeFile(path.join(omega, "chat-sessions.json"), `${JSON.stringify(sessions, null, 2)}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
+    await writeFile(
+      path.join(omega, "chat-sessions.json"),
+      `${JSON.stringify(sessions, null, 2)}\n`,
+      { encoding: "utf8", mode: 0o600, flag: "wx" },
+    );
   }
   if (archive.config !== undefined) {
     const config = safeJson(archive.config, undefined, root, false);
-    await writeFile(projectChatConfigPath(root), `${JSON.stringify(config, null, 2)}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
+    await writeFile(projectChatConfigPath(root), `${JSON.stringify(config, null, 2)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,
+      flag: "wx",
+    });
   }
   return { archive: path.resolve(root, archiveFile), sessions: sessions.length, staleTasks };
 }
@@ -284,11 +403,15 @@ export function projectArchiveHelp(): string {
     "Snapshots carry chat sessions, transcripts, resumable background task/artifact records, and .omega/chat.config.json.",
     "Credentials, connectors, skills, memory, external run history, and live worktrees are never carried.",
     "Import targets the current directory and refuses to overwrite existing managed .omega state.",
-    ""
+    "",
   ].join("\n");
 }
 
-function parseProjectArgs(args: readonly string[]): { readonly action: "export" | "import"; readonly archive: string; readonly json: boolean } {
+function parseProjectArgs(args: readonly string[]): {
+  readonly action: "export" | "import";
+  readonly archive: string;
+  readonly json: boolean;
+} {
   const action = args[0];
   if (action !== "export" && action !== "import") throw new Error(projectArchiveHelp());
   const positional: string[] = [];
@@ -302,18 +425,32 @@ function parseProjectArgs(args: readonly string[]): { readonly action: "export" 
   return { action, archive: positional[0]!, json };
 }
 
-export async function projectArchiveCommand(args: readonly string[], io: ProjectCommandIo = {}): Promise<number> {
+export async function projectArchiveCommand(
+  args: readonly string[],
+  io: ProjectCommandIo = {},
+): Promise<number> {
   if (args.length === 0 || args.includes("--help") || args.includes("-h")) {
     (io.print ?? ((line) => process.stdout.write(`${line}\n`)))(projectArchiveHelp());
     return 0;
   }
   const parsed = parseProjectArgs(args);
-  const result = parsed.action === "export"
-    ? await exportProjectArchive(parsed.archive, io.cwd)
-    : await importProjectArchive(parsed.archive, io.cwd);
-  const payload = parsed.action === "export"
-    ? { action: parsed.action, archive: result.archive, sessions: result.sessions }
-    : { action: parsed.action, archive: result.archive, sessions: result.sessions, staleTasks: result.staleTasks };
-  (io.print ?? ((line) => process.stdout.write(`${line}\n`)))(parsed.json ? JSON.stringify(payload) : `${parsed.action === "export" ? "Exported" : "Imported"} project snapshot ${result.archive} (${result.sessions} session${result.sessions === 1 ? "" : "s"}).`);
+  const result =
+    parsed.action === "export"
+      ? await exportProjectArchive(parsed.archive, io.cwd)
+      : await importProjectArchive(parsed.archive, io.cwd);
+  const payload =
+    parsed.action === "export"
+      ? { action: parsed.action, archive: result.archive, sessions: result.sessions }
+      : {
+          action: parsed.action,
+          archive: result.archive,
+          sessions: result.sessions,
+          staleTasks: result.staleTasks,
+        };
+  (io.print ?? ((line) => process.stdout.write(`${line}\n`)))(
+    parsed.json
+      ? JSON.stringify(payload)
+      : `${parsed.action === "export" ? "Exported" : "Imported"} project snapshot ${result.archive} (${result.sessions} session${result.sessions === 1 ? "" : "s"}).`,
+  );
   return 0;
 }

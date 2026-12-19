@@ -11,7 +11,13 @@ import {
 
 const session = (workspace: string) => ({
   id: "record-1",
-  agent: { id: "chat", name: "Chat", instructions: "Use the local workspace", model: "echo", skills: ["private-skill"] },
+  agent: {
+    id: "chat",
+    name: "Chat",
+    instructions: "Use the local workspace",
+    model: "echo",
+    skills: ["private-skill"],
+  },
   input: { input: "", sessionId: "session-1", workspaceId: path.basename(workspace) },
   status: "running",
   sessionId: "session-1",
@@ -24,16 +30,41 @@ const session = (workspace: string) => ({
     chatSessionProtocol: "omega-chat-session-transcript/v0",
     projectId: path.basename(workspace),
     transcript: [{ role: "user", content: "Keep this local conversation" }],
-    backgroundTasks: [{
-      id: "task-1", target: "coder", task: "work", status: "running", startedAt: "2026-12-20T00:00:00.000Z", carriedTurns: 0,
-      worktree: { path: path.join(workspace, ".omega", "worktrees", "task-1"), branch: "task-1", baseRef: "main", createdAt: "2026-12-20T00:00:00.000Z" }
-    }],
-    backgroundArtifacts: [{
-      id: "artifact-1", taskId: "task-1", agent: "coder", scope: "all", task: "work", result: "done",
-      createdAt: "2026-12-20T00:00:00.000Z", carriedTurns: 0,
-      worktree: { path: path.join(workspace, ".omega", "worktrees", "task-1"), branch: "task-1", baseRef: "main", createdAt: "2026-12-20T00:00:00.000Z" }
-    }]
-  }
+    backgroundTasks: [
+      {
+        id: "task-1",
+        target: "coder",
+        task: "work",
+        status: "running",
+        startedAt: "2026-12-20T00:00:00.000Z",
+        carriedTurns: 0,
+        worktree: {
+          path: path.join(workspace, ".omega", "worktrees", "task-1"),
+          branch: "task-1",
+          baseRef: "main",
+          createdAt: "2026-12-20T00:00:00.000Z",
+        },
+      },
+    ],
+    backgroundArtifacts: [
+      {
+        id: "artifact-1",
+        taskId: "task-1",
+        agent: "coder",
+        scope: "all",
+        task: "work",
+        result: "done",
+        createdAt: "2026-12-20T00:00:00.000Z",
+        carriedTurns: 0,
+        worktree: {
+          path: path.join(workspace, ".omega", "worktrees", "task-1"),
+          branch: "task-1",
+          baseRef: "main",
+          createdAt: "2026-12-20T00:00:00.000Z",
+        },
+      },
+    ],
+  },
 });
 
 describe("project archive", () => {
@@ -41,18 +72,27 @@ describe("project archive", () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "omega-project-archive-"));
     const source = path.join(root, "source");
     const target = path.join(root, "relocated");
-    await Promise.all([writeFile(path.join(root, ".keep"), "fixture"), writeFile(path.join(root, "unused"), "fixture")]);
+    await Promise.all([
+      writeFile(path.join(root, ".keep"), "fixture"),
+      writeFile(path.join(root, "unused"), "fixture"),
+    ]);
     await mkdir(path.join(source, ".omega"), { recursive: true });
     await mkdir(target, { recursive: true });
-    await writeFile(path.join(source, ".omega", "chat-sessions.json"), `${JSON.stringify([session(source)], null, 2)}\n`);
-    await writeFile(path.join(source, ".omega", "chat.config.json"), JSON.stringify({
-      backend: "echo",
-      model: "echo",
-      apiKey: "sk-this-must-not-travel",
-      mcpServers: [{ name: "connector", command: "secret-tool" }],
-      memoryStore: ".omega/memory.json",
-      setup: { sandboxRoots: [path.join(source, "src")] }
-    }));
+    await writeFile(
+      path.join(source, ".omega", "chat-sessions.json"),
+      `${JSON.stringify([session(source)], null, 2)}\n`,
+    );
+    await writeFile(
+      path.join(source, ".omega", "chat.config.json"),
+      JSON.stringify({
+        backend: "echo",
+        model: "echo",
+        apiKey: "sk-this-must-not-travel",
+        mcpServers: [{ name: "connector", command: "secret-tool" }],
+        memoryStore: ".omega/memory.json",
+        setup: { sandboxRoots: [path.join(source, "src")] },
+      }),
+    );
 
     const archive = path.join(root, "project.omega.json");
     await exportProjectArchive(archive, source);
@@ -65,13 +105,21 @@ describe("project archive", () => {
     const imported = await importProjectArchive(archive, target);
     expect(imported.sessions).toBe(1);
     expect(imported.staleTasks).toBe(1);
-    const restored = JSON.parse(await readFile(path.join(target, ".omega", "chat-sessions.json"))) as { metadata: Record<string, unknown>; status: string }[];
+    const restored = JSON.parse(
+      await readFile(path.join(target, ".omega", "chat-sessions.json")),
+    ) as { metadata: Record<string, unknown>; status: string }[];
     expect(restored[0]!.metadata.projectId).toBe(path.basename(target));
     expect(restored[0]!.status).toBe("failed");
     expect(restored[0]!.metadata.backgroundTasks).toMatchObject([{ status: "stale" }]);
     expect(JSON.stringify(restored)).not.toContain("worktree");
-    const config = JSON.parse(await readFile(path.join(target, ".omega", "chat.config.json"))) as Record<string, unknown>;
-    expect(config).toEqual({ backend: "echo", model: "echo", setup: { sandboxRoots: [path.join(target, "src")] } });
+    const config = JSON.parse(
+      await readFile(path.join(target, ".omega", "chat.config.json")),
+    ) as Record<string, unknown>;
+    expect(config).toEqual({
+      backend: "echo",
+      model: "echo",
+      setup: { sandboxRoots: [path.join(target, "src")] },
+    });
     await rm(root, { recursive: true, force: true });
   });
 
@@ -86,7 +134,9 @@ describe("project archive", () => {
     await exportProjectArchive(archive, source);
     const existing = "do not overwrite";
     await writeFile(path.join(target, ".omega", "chat.config.json"), existing);
-    await expect(importProjectArchive(archive, target)).rejects.toThrow("refusing to overwrite existing .omega/chat.config.json");
+    await expect(importProjectArchive(archive, target)).rejects.toThrow(
+      "refusing to overwrite existing .omega/chat.config.json",
+    );
     expect(await readFile(path.join(target, ".omega", "chat.config.json"), "utf8")).toBe(existing);
     await rm(root, { recursive: true, force: true });
   });
