@@ -85,7 +85,7 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
       .map((line) => JSON.parse(line) as Record<string, unknown>);
 
   it("a positional prompt is answered: one JSON turn record, exit 0", () => {
-    const result = run(["chat", "--json", "hello"]);
+    const result = run(["chat", "--json", "--backend", "echo", "hello"]);
     expect(result.status, result.stderr).toBe(0);
     const turns = records(result.stdout);
     expect(turns).toHaveLength(1);
