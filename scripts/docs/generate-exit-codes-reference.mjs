@@ -399,7 +399,7 @@ export const SECTIONS = [
         args: ["chat", "--backend", "opneai", "hello"],
         expect: 2,
         says: 'Omega can\'t chat yet: no backend named "opneai"',
-        note: "A prompt given as an argument prints its one-turn card, which names the closest backend, and exits 2 (`packages/cli/src/chat-command/startup.ts:123-131`)."
+        note: "A prompt given as an argument prints its one-turn card, which names the closest backend, and exits 2 (`packages/cli/src/chat-command/startup.ts:130-138`)."
       }
     ]
   },
