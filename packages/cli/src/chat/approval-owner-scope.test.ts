@@ -93,7 +93,10 @@ describe("approval cards raised for a society member", () => {
   it("can be labelled with the member: the owner is still current where the surface is asked", async () => {
     const { askers, gate } = gateWithOpenCards();
     const member = new AbortController();
-    const decision = askingForOwner({ signal: member.signal, label: "team member researcher" }, () => gate(call));
+    const decision = askingForOwner(
+      { signal: member.signal, label: "team member researcher" },
+      () => gate(call),
+    );
     await vi.waitFor(() => expect(askers).toEqual(["team member researcher"]));
     member.abort();
     await decision;
@@ -104,9 +107,27 @@ describe("approval cards raised for a society member", () => {
     const io = {
       stdinIsTty: true,
       readControlLine: async () => "deny",
-      stdout: { write: (chunk: string) => { printed += chunk; return true; } },
+      stdout: {
+        write: (chunk: string) => {
+          printed += chunk;
+          return true;
+        },
+      },
     } as unknown as ChatCommandIo;
-    const gate = makeChatApproveTool(io, true, sandbox, false, () => [], undefined, undefined, () => "default", undefined, () => true, () => "auto", () => true);
+    const gate = makeChatApproveTool(
+      io,
+      true,
+      sandbox,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      () => "default",
+      undefined,
+      () => true,
+      () => "auto",
+      () => true,
+    );
     const member = await askingForOwner({ label: "team member researcher" }, () => gate(call));
     expect(member).toMatchObject({ approved: false });
     expect(printed).toMatch(/from[^\n]*team member researcher/);
@@ -116,7 +137,11 @@ describe("approval cards raised for a society member", () => {
     await gate(call);
     expect(printed).toMatch(/from[^\n]*foreground/);
     // Display only: the same choices and every other line, apart from who asks.
-    const withoutFrom = (card: string) => card.split("\n").filter((line) => !/\bfrom\b/.test(line)).join("\n");
+    const withoutFrom = (card: string) =>
+      card
+        .split("\n")
+        .filter((line) => !/\bfrom\b/.test(line))
+        .join("\n");
     expect(withoutFrom(memberCard)).toBe(withoutFrom(printed));
   });
 
@@ -182,7 +207,10 @@ describe("approval cards raised for a society member", () => {
       sessionId: "s",
       workspaceId: "w",
     });
-    await runner({ question: "Why?", unit: { id: "u0", subtask: "Look into it" } } as ElasticMemberRunnerInput);
+    await runner({
+      question: "Why?",
+      unit: { id: "u0", subtask: "Look into it" },
+    } as ElasticMemberRunnerInput);
     expect(seen?.label).toBe("team member");
     expect(currentApprovalOwner()).toBeUndefined();
   });
