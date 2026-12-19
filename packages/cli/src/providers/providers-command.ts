@@ -394,7 +394,10 @@ async function rotateAccount(input: {
   }
   const vendor = CONNECT_VENDORS.find((candidate) => candidate === account.providerId);
   if (vendor !== undefined) {
-    const verification = await verifyVendorApiKey(vendor, raw, { env: input.io.env, ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {}) });
+    const verification = await verifyVendorApiKey(vendor, raw, {
+      ...(input.io.env !== undefined ? { env: input.io.env } : {}),
+      ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {})
+    });
     if (verification.status !== "verified") {
       input.warn(`New key was not accepted for ${maskEchoedSpan(account.providerId)} (${verification.status}: ${maskEchoedSpan(verification.reason ?? "verification failed")}). The old key is still active.`);
       return 1;

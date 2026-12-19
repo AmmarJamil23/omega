@@ -1250,12 +1250,14 @@ function editProvider(args: readonly string[], io: ModelRegistryCommandIo, out: 
   if (baseUrl === undefined && label === undefined && headers === undefined && defaultModel === undefined) {
     throw new UsageError("Provide --openai-compatible, --label, --header or --default-model to change.");
   }
+  if (label !== undefined && label.trim() === "") throw new UsageError("--label needs a value.");
+  if (defaultModel !== undefined && defaultModel.trim() === "") throw new UsageError("--default-model needs a value.");
   const provider: OverlayProvider = {
     ...existing,
     ...(baseUrl !== undefined && baseUrl !== "" ? { baseUrl: baseUrl.replace(/\/+$/, "") } : {}),
-    ...(label !== undefined ? { label: label.trim() || undefined } : {}),
+    ...(label !== undefined ? { label: label.trim() } : {}),
     ...(headers !== undefined ? { headers } : {}),
-    ...(defaultModel !== undefined ? { defaultModel: defaultModel.trim() || undefined } : {}),
+    ...(defaultModel !== undefined ? { defaultModel: defaultModel.trim() } : {}),
   };
   overlay.doc = { ...overlay.doc, providers: { ...(overlay.doc.providers ?? {}), [id]: provider } };
   if (!save(overlay, out)) return 1;

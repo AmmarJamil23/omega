@@ -33,6 +33,11 @@ function io(extra: Partial<Parameters<typeof providersCommand>[1]> = {}) {
 
 const all = (): string => `${out.join("")}${err.join("")}`;
 
+async function storedKey(accountId: string): Promise<string | undefined> {
+  const material = await store.resolveSecret(accountId);
+  return material?.kind === "api-key" ? material.secret.reveal() : undefined;
+}
+
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "omega-providers-cmd-"));
   store = new OmegaProviderStore({ dir, env: {} });
@@ -258,7 +263,7 @@ describe("omega providers edit / rotate", () => {
     expect(await providersCommand(["edit", account.id, "--label", "work"], io())).toBe(0);
     expect(out.join("")).toContain('"work"');
     expect((await store.account(account.id))?.label).toBe("work");
-    expect((await store.resolveSecret(account.id))?.kind === "api-key" && (await store.resolveSecret(account.id))!.secret.reveal()).toBe("old-key");
+    expect(await storedKey(account.id)).toBe("old-key");
   });
 
   it("verifies a replacement before committing it", async () => {
@@ -269,7 +274,7 @@ describe("omega providers edit / rotate", () => {
       fetch: async () => new Response(JSON.stringify({ error: "invalid" }), { status: 401 }),
     }));
     expect(rejected).toBe(1);
-    expect((await store.resolveSecret(account.id))?.kind === "api-key" && (await store.resolveSecret(account.id))!.secret.reveal()).toBe("old-key");
+    expect(await storedKey(account.id)).toBe("old-key");
     expect(all()).not.toContain("new-key");
   });
 
@@ -280,7 +285,7 @@ describe("omega providers edit / rotate", () => {
       readStdin: async () => "new-key",
       fetch: async () => new Response(null, { status: 200 }),
     }))).toBe(0);
-    expect((await store.resolveSecret(account.id))?.kind === "api-key" && (await store.resolveSecret(account.id))!.secret.reveal()).toBe("new-key");
+    expect(await storedKey(account.id)).toBe("new-key");
   });
 });
 

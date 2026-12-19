@@ -195,11 +195,16 @@ export class OmegaProviderStore {
       if (account === undefined) return undefined;
       const label = input.label?.trim();
       if (input.label !== undefined && (label === undefined || label.length === 0)) return undefined;
-      const next: ProviderAccount = {
+      let next: ProviderAccount = {
         ...account,
         ...(label !== undefined ? { label } : {}),
-        ...(input.endpointId === null ? { endpointId: undefined } : input.endpointId !== undefined ? { endpointId: input.endpointId } : {}),
+        ...(input.endpointId !== undefined && input.endpointId !== null ? { endpointId: input.endpointId } : {}),
       };
+      if (input.endpointId === null) {
+        const withoutEndpoint: Record<string, unknown> = { ...next };
+        delete withoutEndpoint.endpointId;
+        next = withoutEndpoint as unknown as ProviderAccount;
+      }
       await this.writeNative({
         ...current,
         accounts: current.accounts.map((candidate) => candidate.id === accountId ? next : candidate),
@@ -220,7 +225,7 @@ export class OmegaProviderStore {
       else next.hint = hint;
       await this.writeNative({
         ...current,
-        accounts: current.accounts.map((candidate) => candidate.id === accountId ? next as ProviderAccount : candidate),
+        accounts: current.accounts.map((candidate) => candidate.id === accountId ? next as unknown as ProviderAccount : candidate),
         secrets: { ...current.secrets, [accountId]: materialToDisk(material) },
       });
       return next as ProviderAccount;
