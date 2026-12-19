@@ -288,6 +288,16 @@ a.brand:hover { background: var(--ds-bg-hover); }
   .header-places-head { padding: 6px 12px 2px; font-size: 12px; font-weight: 500; color: var(--text-2); }
   .header-places .header-place.menu-refused { flex-direction: column; align-items: flex-start; justify-content: center; padding-top: 4px; padding-bottom: 4px; max-width: 240px; text-align: left; }
 }
+/* Behind omega serve the caller chip is the one control of the row that gives way once the crumbs have none left (as on a phone,
+   below): its name is cut further, never below its icon, so a conversation with a step waiting stays inside the window. */
+@media (min-width: 600px) {
+  .header:has(.caller) .crumbs { flex-shrink: 1000; }
+  .header:has(.caller) .header-side { flex: 0 1 auto; min-width: 0; }
+  .header:has(.caller) .header-side > * { flex-shrink: 0; }
+  .header:has(.caller) .header-side > .caller { flex: 0 1 auto; min-width: 44px; }
+  .header:has(.caller) .caller-chip { min-width: 0; max-width: 100%; }
+  .header:has(.caller) .caller-chip-icon { flex: none; }
+}
 /* Home with a refused Deploy or Stop or resume (behind omega serve, as a viewer) carries each reason in words beside it, and that row
    needs about 1160 px: up to 1199 px its places and deployment controls are the same one menu button as above. */
 @media (min-width: 900px) and (max-width: 1199px) {

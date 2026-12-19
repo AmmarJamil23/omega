@@ -281,6 +281,15 @@ describe("the stylesheet draws it only inside an agent from 900 px (each control
     );
   });
 
+  it("behind omega serve from 600 px, the caller chip gives way (never below its icon) so the row stays inside the window", () => {
+    expect(css).toMatch(
+      /@media \(min-width: 600px\) \{\s*\.header:has\(\.caller\) \.crumbs \{ flex-shrink: 1000; \}\s*\.header:has\(\.caller\) \.header-side \{ flex: 0 1 auto; min-width: 0; \}/,
+    );
+    expect(css).toContain(
+      ".header:has(.caller) .header-side > .caller { flex: 0 1 auto; min-width: 44px; }",
+    );
+  });
+
   it("up to 1199 px on Home with a refused control (its reason beside it), the same ☰ menu holds them", () => {
     const serveHome = [
       ...css.matchAll(/@media \(min-width: 900px\) and \(max-width: 1199px\) \{([\s\S]*?)\n\}/g),
