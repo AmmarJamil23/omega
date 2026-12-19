@@ -32,6 +32,8 @@ export interface PlatformAgentToolsOptions {
   readonly enableBrowser?: boolean;
   /** Run the browser headless. Default true. */
   readonly browserHeadless?: boolean;
+  /** Attach to an already-running Chromium DevTools endpoint instead of launching a local browser. */
+  readonly browserCdpEndpoint?: string;
   /** Optional exact-origin browser network allowlist. Omit to preserve the provider default. */
   readonly browserAllowedOrigins?: readonly string[];
   /** Exact origins and `*.host` patterns the browser may not reach, even when allowed. Omit or pass an empty list for none. */
@@ -137,7 +139,8 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
   if (options.enableBrowser !== false) {
     try {
       const mod = await import("@omega/browser-tools-provider");
-      if (!mod.chromiumExecutableAvailable()) {
+      const cdpEndpoint = browserCdpEndpoint(options);
+      if (cdpEndpoint === undefined && !mod.chromiumExecutableAvailable()) {
         notes.push("browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx -y playwright@1.65.1 install chromium`; `omega doctor` shows what is missing)");
       } else {
         const headless = options.browserHeadless !== false;
@@ -159,6 +162,7 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
             ? { deniedOrigins: options.browserDeniedOrigins }
             : {}),
           ...(options.browserBlockIpLiterals === true ? { blockIpLiterals: true } : {}),
+          ...(cdpEndpoint !== undefined ? { cdpEndpoint } : {}),
           ...(resolveUploadAttachment !== undefined ? { resolveUploadAttachment } : {})
         };
         // DEFECT C — two-step construction so the PROVIDER HANDLE survives. `createOmegaBrowserTools` is
@@ -171,7 +175,9 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
         browserProvider = provider;
         uploadAttachments = store;
         tools.push(...browserTools);
-        notes.push(`browser: enabled (${options.browserHeadless === false ? "visible/headed" : "headless"} Chromium, ${browserTools.length} tools)`);
+        notes.push(cdpEndpoint === undefined
+          ? `browser: enabled (${options.browserHeadless === false ? "visible/headed" : "headless"} Chromium, ${browserTools.length} tools)`
+          : `browser: enabled (attached over CDP, ${browserTools.length} tools)`);
       }
     } catch (err) {
       notes.push(maskCaughtErrorText(err, browserUnavailableNote(err)));
@@ -219,6 +225,15 @@ export interface PlatformAgentTools {
 
 /** The environment variable that turns browser file uploads off. */
 export const BROWSER_UPLOADS_ENV = "OMEGA_BROWSER_UPLOADS";
+/** Environment variable for attaching chat's browser tools to a managed Chromium/CDP container. */
+export const BROWSER_CDP_ENDPOINT_ENV = "OMEGA_BROWSER_CDP_ENDPOINT";
+
+function browserCdpEndpoint(options: PlatformAgentToolsOptions): string | undefined {
+  const explicit = options.browserCdpEndpoint;
+  if (explicit !== undefined) return explicit.trim();
+  const configured = (options.env ?? process.env)[BROWSER_CDP_ENDPOINT_ENV];
+  return configured?.trim() || undefined;
+}
 
 function browserUploadsOn(options: PlatformAgentToolsOptions): boolean {
   if (Object.hasOwn(options, "browserUploads") && options.browserUploads === false) return false;
