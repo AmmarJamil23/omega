@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { lstat, mkdir, readFile as readFileFromDisk, writeFile as writeFileToDisk } from "node:fs/promises";
+import { lstat, mkdir, readFile as readFileFromDisk, rename, unlink, writeFile as writeFileToDisk } from "node:fs/promises";
 import path from "node:path";
 import type {
   LocalSandbox,
@@ -386,22 +386,60 @@ function workspaceStateRoot(sandbox: Sandbox): string | undefined {
   }
 }
 
+async function validateWorkspaceIndexDiskPath(root: string): Promise<void> {
+  const directory = path.join(root, ".omega");
+  const directoryStat = await lstat(directory);
+  if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
+    throw new Error("Workspace inventory state directory is not a real directory.");
+  }
+  try {
+    const fileStat = await lstat(path.join(directory, "workspace-index.json"));
+    if (!fileStat.isFile() || fileStat.isSymbolicLink()) {
+      throw new Error("Workspace inventory state file is not a real regular file.");
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+}
+
+async function readWorkspaceIndexFromDisk(filePath: string): Promise<string> {
+  const fileStat = await lstat(filePath);
+  if (!fileStat.isFile() || fileStat.isSymbolicLink()) {
+    throw new Error("Workspace inventory state file is not a real regular file.");
+  }
+  return readFileFromDisk(filePath, "utf8");
+}
+
 async function readWorkspaceIndex(sandbox: Sandbox): Promise<string> {
+  const root = workspaceStateRoot(sandbox);
+  if (root !== undefined) {
+    try {
+      await validateWorkspaceIndexDiskPath(root);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
   try {
     return await sandbox.readFile(WORKSPACE_INDEX_FILE);
   } catch (error) {
-    const root = workspaceStateRoot(sandbox);
     if (root === undefined) throw error;
-    return readFileFromDisk(path.join(root, WORKSPACE_INDEX_FILE), "utf8");
+    return readWorkspaceIndexFromDisk(path.join(root, WORKSPACE_INDEX_FILE));
   }
 }
 
 async function writeWorkspaceIndex(sandbox: Sandbox, content: string): Promise<void> {
+  const root = workspaceStateRoot(sandbox);
+  if (root !== undefined) {
+    try {
+      await validateWorkspaceIndexDiskPath(root);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
   try {
     await sandbox.writeFile(WORKSPACE_INDEX_FILE, content);
     return;
   } catch (error) {
-    const root = workspaceStateRoot(sandbox);
     if (root === undefined) throw error;
     const directory = path.join(root, ".omega");
     await mkdir(directory, { recursive: true });
@@ -409,7 +447,24 @@ async function writeWorkspaceIndex(sandbox: Sandbox, content: string): Promise<v
     if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
       throw new Error("Workspace inventory state directory is not a real directory.");
     }
-    await writeFileToDisk(path.join(directory, "workspace-index.json"), content, "utf8");
+    const indexPath = path.join(directory, "workspace-index.json");
+    try {
+      const fileStat = await lstat(indexPath);
+      if (!fileStat.isFile() || fileStat.isSymbolicLink()) {
+        throw new Error("Workspace inventory state file is not a real regular file.");
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const temporaryPath = `${indexPath}.${process.pid}.${randomUUID()}.tmp`;
+    try {
+      // O_EXCL prevents a pre-created temporary symlink from being followed. Renaming the verified
+      // temporary file replaces a leaf symlink itself rather than writing through it.
+      await writeFileToDisk(temporaryPath, content, { encoding: "utf8", flag: "wx", mode: 0o600 });
+      await rename(temporaryPath, indexPath);
+    } finally {
+      await unlink(temporaryPath).catch(() => undefined);
+    }
   }
 }
 
@@ -520,6 +575,7 @@ class WorkspaceInventory {
   };
   private scanRequested = false;
   private scanPromise: Promise<void> | undefined;
+  private scanAbortController: AbortController | undefined;
 
   constructor(private readonly sandbox: Sandbox) {
     this.persistent = supportsWorkspaceInventoryPersistence(sandbox);
@@ -528,15 +584,36 @@ class WorkspaceInventory {
   async snapshot(options: WorkspaceSnapshotOptions = {}): Promise<WorkspaceInventorySnapshot> {
     await this.load();
     if (options.refresh) this.scanRequested = false;
-    if (!this.scanRequested) this.startScan(options.signal);
+    // A turn's signal must not cancel the session-wide scan. An already-aborted request simply
+    // observes the current inventory; the next request can start a fresh scan.
+    if (!this.scanRequested && options.signal?.aborted !== true) this.startScan();
     if (options.waitForReady && this.scanPromise !== undefined) {
-      await this.scanPromise;
+      await this.waitForScan(options.signal);
     }
     return this.currentSnapshot();
   }
 
-  async waitForScan(): Promise<void> {
-    if (this.scanPromise !== undefined) await this.scanPromise;
+  async waitForScan(signal?: AbortSignal): Promise<void> {
+    const scan = this.scanPromise;
+    if (scan === undefined || signal?.aborted === true) return;
+    if (signal === undefined) {
+      await scan;
+      return;
+    }
+    await Promise.race([
+      scan,
+      new Promise<void>((resolve) => {
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      })
+    ]);
+  }
+
+  cancelScan(): void {
+    this.scanAbortController?.abort();
+  }
+
+  scanPromiseIsIdle(): boolean {
+    return this.scanPromise === undefined;
   }
 
   private currentSnapshot(): WorkspaceInventorySnapshot {
@@ -592,13 +669,19 @@ class WorkspaceInventory {
     return [...this.entries.values()].filter((entry) => entry.ignored).length;
   }
 
-  private startScan(signal?: AbortSignal): void {
+  private startScan(): void {
     this.scanRequested = true;
     if (this.scanPromise !== undefined) return;
-    const scan = this.scan(signal)
-      .catch(() => undefined)
+    const controller = new AbortController();
+    this.scanAbortController = controller;
+    const scan = this.scan(controller.signal)
+      .catch(() => {
+        // A failed or cancelled scan must be retryable without requiring /map-refresh.
+        this.scanRequested = false;
+      })
       .finally(() => {
         this.scanPromise = undefined;
+        this.scanAbortController = undefined;
       });
     this.scanPromise = scan;
   }
@@ -733,13 +816,60 @@ function workspaceInventoryFor(sandbox: Sandbox): WorkspaceInventory {
   return inventory;
 }
 
-export async function flushWorkspaceInventories(): Promise<void> {
+export async function flushWorkspaceInventories(options: { readonly timeoutMs?: number } = {}): Promise<void> {
   const inventories = [...activeWorkspaceInventories];
-  await Promise.all(inventories.map((inventory) => inventory.waitForScan()));
-  for (const inventory of inventories) activeWorkspaceInventories.delete(inventory);
+  if (inventories.length === 0) return;
+  const pending = Promise.all(inventories.map((inventory) => inventory.waitForScan()));
+  const timeoutMs = Math.max(0, options.timeoutMs ?? 2_000);
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    pending,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        resolve();
+      }, timeoutMs);
+      timer.unref?.();
+    })
+  ]);
+  if (timer !== undefined) clearTimeout(timer);
+  if (timedOut) {
+    // Dispose is bounded by the TUI's exit deadline. Cancel the shared scans rather than leaving
+    // them running against a sandbox whose session teardown may already have started.
+    for (const inventory of inventories) inventory.cancelScan();
+  }
+  for (const inventory of inventories) {
+    if (inventory.scanPromiseIsIdle()) activeWorkspaceInventories.delete(inventory);
+  }
 }
 
-function workspaceMapFromInventory(snapshot: WorkspaceInventorySnapshot, queryInput?: string): ChatWorkspaceMap {
+async function workspaceSourcesFromInventory(
+  sandbox: Sandbox,
+  entries: readonly WorkspaceIndexEntry[]
+): Promise<Map<string, string>> {
+  const sources = new Map<string, string>();
+  let symbolFiles = 0;
+  for (const entry of entries) {
+    if (entry.ignored || entry.kind !== "file" || languageForPath(entry.path) === undefined) continue;
+    let raw: string;
+    try {
+      raw = await sandbox.readFile(entry.path);
+    } catch {
+      continue;
+    }
+    symbolFiles += 1;
+    if (raw.length <= WORKSPACE_MAP_MAX_SYMBOL_FILE_CHARS) sources.set(entry.path, raw);
+    if (symbolFiles >= WORKSPACE_MAP_MAX_SYMBOL_FILES) break;
+  }
+  return sources;
+}
+
+async function workspaceMapFromInventory(
+  sandbox: Sandbox,
+  snapshot: WorkspaceInventorySnapshot,
+  queryInput?: string
+): Promise<ChatWorkspaceMap> {
   const allEntries = snapshot.entries.filter((entry) => !entry.ignored).map((entry) => entry.path);
   const filtered = allEntries.slice(0, WORKSPACE_MAP_MAX_ENTRIES);
   const symbols = snapshot.entries.flatMap((entry) => entry.symbols ?? []);
@@ -750,6 +880,7 @@ function workspaceMapFromInventory(snapshot: WorkspaceInventorySnapshot, queryIn
   const matchedSymbols = query !== undefined
     ? rankWorkspaceMapSymbols(symbols, query).slice(0, WORKSPACE_MAP_MAX_SYMBOLS)
     : symbols.slice(0, WORKSPACE_MAP_MAX_SYMBOLS);
+  const sources = query !== undefined ? await workspaceSourcesFromInventory(sandbox, snapshot.entries) : new Map<string, string>();
   const omitted: ChatWorkspaceMapOmission[] = [];
   const omittedByKind = new Map<ChatWorkspaceMapOmission["kind"], number>();
   for (const entry of snapshot.entries) {
@@ -769,7 +900,7 @@ function workspaceMapFromInventory(snapshot: WorkspaceInventorySnapshot, queryIn
     protocol: "omega-chat-workspace-map/v0",
     entries: matchedEntries,
     symbols: matchedSymbols,
-    ...(query !== undefined ? { impact: workspaceSymbolImpact(symbols, new Map(), query.input) } : {}),
+    ...(query !== undefined ? { impact: workspaceSymbolImpact(symbols, sources, query.input) } : {}),
     ...(query !== undefined
       ? {
           query: {
@@ -853,7 +984,7 @@ export async function buildWorkspaceMap(
     const coldMap = await buildLegacyWorkspaceMap(sandbox, queryInput);
     return { ...coldMap, inventory: snapshot.status };
   }
-  return workspaceMapFromInventory(snapshot, queryInput);
+  return workspaceMapFromInventory(sandbox, snapshot, queryInput);
 }
 
 export async function searchWorkspaceInventory(

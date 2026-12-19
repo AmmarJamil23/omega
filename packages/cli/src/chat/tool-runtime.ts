@@ -1579,13 +1579,13 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(platform.browserProvider !== undefined ? { browserProvider: platform.browserProvider } : {}),
     ...(platform.uploadAttachments !== undefined ? { uploadAttachments: platform.uploadAttachments } : {}),
     async dispose(disposeOptions) {
-      // Let a bounded workspace inventory finish before a scripted session exits, so the next session
-      // can start from the saved index rather than losing the background scan with the process.
-      await flushWorkspaceInventories();
       // First: the TUI stops waiting for teardown after a few seconds, and a hung close must not keep the files.
       platform.uploadAttachments?.clear();
       await closeMcpClients(openMcpClients);
       await platform.browserProvider?.close().catch(() => undefined);
+      // Give the background inventory a short chance to persist, but never let a large workspace
+      // scan hold up teardown. The scan is cancelled on timeout and will be retried next session.
+      await flushWorkspaceInventories({ timeoutMs: 2_000 });
       // The session's temp directory goes with the session. The sandbox stays usable: a later command gets a new one.
       if (benchmarkIsolation === undefined && disposeOptions?.keepSessionSandbox !== true) await mentionSandbox.dispose();
     }
