@@ -3,7 +3,8 @@ import path from "node:path";
 import { isDurableRunRecord, type DurableRunRecord, type JsonObject } from "@omega/core";
 import { knownSecretValues, stringifyRedacted } from "./connect/known-secret-values.js";
 import { projectChatConfigPath } from "./chat/config.js";
-import { chatSessionStoreV2Root, openChatSessionStore, resolveSessionStorePath } from "./chat/session-controls.js";
+import { openChatSessionStore, resolveSessionStorePath } from "./chat/session-controls.js";
+import { chatSessionStoreV2Root } from "./chat/session-store-v2.js";
 
 export const PROJECT_ARCHIVE_PROTOCOL = "omega-project-snapshot/v1" as const;
 const WORKSPACE_PLACEHOLDER = "$OMEGA_WORKSPACE";
