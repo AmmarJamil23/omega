@@ -14,7 +14,21 @@
  *      and exit with the remote exit code.
  */
 
-import { ownField, regExpReplace, regExpTest } from "./own-fields.js";
+import { cutForDisplay } from "./display-cut.js";
+import { ownField, regExpReplace, regExpTest, splitLiteral } from "./own-fields.js";
+
+const MAX_ERROR_BODY_BYTES = 65_536;
+
+export class SandboxShellError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "SandboxShellError";
+  }
+}
 
 export const SANDBOX_CHANNEL_SUBPROTOCOL = "omega.channel.v1";
 export const SANDBOX_CHANNEL_TOKEN_PREFIX = "omega.token.";
@@ -325,6 +339,153 @@ function parseJsonObject(bytes: Uint8Array): Record<string, unknown> {
   return asObject(parsed) ?? {};
 }
 
+function extractSecretValues(
+  headers: Readonly<Record<string, string>>,
+  extra: readonly string[] = [],
+): string[] {
+  const secrets: string[] = [];
+  for (const [key, value] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (
+      (lower === "authorization" || lower === "x-api-key" || lower === "x-secret-key") &&
+      value.length > 0
+    ) {
+      secrets.push(value);
+      if (lower === "authorization") {
+        const stripped = regExpReplace(value, /^bearer\s+/i, "").trim();
+        if (stripped.length > 0 && stripped !== value) {
+          secrets.push(stripped);
+        }
+      }
+    }
+  }
+  for (const item of extra) {
+    if (item.length > 0) secrets.push(item);
+  }
+  return secrets;
+}
+
+function sanitizeErrorText(raw: string, secrets: readonly string[]): string {
+  const redacted = secrets.reduce(
+    (acc, secret) => splitLiteral(acc, secret).join("[redacted]"),
+    raw,
+  );
+  const cleaned = regExpReplace(
+    regExpReplace(redacted, /[\p{C}\p{Zl}\p{Zp}]/gu, " "),
+    /\s+/g,
+    " ",
+  ).trim();
+  return cutForDisplay(cleaned, 512, "", secrets);
+}
+
+async function readMintError(
+  response: Response,
+  secrets: readonly string[],
+): Promise<SandboxShellError> {
+  const status = response.status;
+  if (response.type === "opaqueredirect" || (status >= 300 && status < 400)) {
+    await response.body?.cancel();
+    const label = status > 0 ? `HTTP ${status}` : "redirect";
+    return new SandboxShellError(
+      `Failed to mint sandbox channel token (${label}: redirects are not allowed).`,
+      status > 0 ? status : undefined,
+      "redirect_blocked",
+    );
+  }
+  if (status < 400 || response.body === null) {
+    await response.body?.cancel();
+    return new SandboxShellError(`Failed to mint sandbox channel token (HTTP ${status}).`, status);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (size + value.byteLength > MAX_ERROR_BODY_BYTES) {
+        const remaining = MAX_ERROR_BODY_BYTES - size;
+        if (remaining > 0) chunks.push(value.subarray(0, remaining));
+        await reader.cancel();
+        break;
+      }
+      size += value.byteLength;
+      chunks.push(value);
+    }
+  } catch {
+    // Ignore body read errors and fall back to status-only error.
+  } finally {
+    reader.releaseLock();
+  }
+  const combined = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const raw = new TextDecoder("utf-8", { fatal: false }).decode(combined).trim();
+  if (raw.length === 0) {
+    return new SandboxShellError(`Failed to mint sandbox channel token (HTTP ${status}).`, status);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    if (!regExpTest(/^<(?:!doctype|html)\b/i, raw)) {
+      const text = sanitizeErrorText(raw, secrets);
+      if (text.length > 0) {
+        return new SandboxShellError(
+          `Failed to mint sandbox channel token (HTTP ${status}): ${text}`,
+          status,
+        );
+      }
+    }
+    return new SandboxShellError(`Failed to mint sandbox channel token (HTTP ${status}).`, status);
+  }
+  const parsedObj = asObject(parsed);
+  const rawErr = parsedObj !== undefined ? ownField(parsedObj, "error") : undefined;
+  const errObj = asObject(rawErr);
+  const rawCode =
+    (errObj !== undefined ? ownField(errObj, "code") : undefined) ??
+    (parsedObj !== undefined ? ownField(parsedObj, "code") : undefined);
+  const rawMessage =
+    (errObj !== undefined ? ownField(errObj, "message") : undefined) ??
+    (parsedObj !== undefined ? ownField(parsedObj, "message") : undefined) ??
+    (parsedObj !== undefined ? ownField(parsedObj, "detail") : undefined) ??
+    (parsedObj !== undefined ? ownField(parsedObj, "reason") : undefined) ??
+    (typeof rawErr === "string" ? rawErr : undefined);
+  const code =
+    typeof rawCode === "string" && rawCode.trim().length > 0
+      ? sanitizeErrorText(rawCode, secrets)
+      : undefined;
+  const message =
+    typeof rawMessage === "string" && rawMessage.trim().length > 0
+      ? sanitizeErrorText(rawMessage, secrets)
+      : undefined;
+  if (code !== undefined && message !== undefined) {
+    return new SandboxShellError(
+      `Failed to mint sandbox channel token (HTTP ${status}, ${code}): ${message}`,
+      status,
+      code,
+    );
+  }
+  if (message !== undefined) {
+    return new SandboxShellError(
+      `Failed to mint sandbox channel token (HTTP ${status}): ${message}`,
+      status,
+      code,
+    );
+  }
+  if (code !== undefined) {
+    return new SandboxShellError(
+      `Failed to mint sandbox channel token (HTTP ${status}, ${code}).`,
+      status,
+      code,
+    );
+  }
+  return new SandboxShellError(`Failed to mint sandbox channel token (HTTP ${status}).`, status);
+}
+
 export async function runSandboxShell(options: SandboxShellOptions): Promise<SandboxShellResult> {
   const fetchFn = ownField(options, "fetchImpl") ?? globalThis.fetch;
   const wsFactory = ownField(options, "webSocketFactory") ?? defaultWebSocketFactory;
@@ -332,6 +493,7 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
   const baseOrigin = new URL(cleanBase).origin;
   const tokenEndpoint = `${cleanBase}/workspace/sandboxes/${encodeURIComponent(options.id)}/channel/token`;
 
+  const mintSecrets = extractSecretValues(options.headers);
   const timeoutMs = ownField(options, "timeoutMs") ?? 30000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -340,17 +502,24 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
     tokenResponse = await fetchFn(tokenEndpoint, {
       method: "POST",
       headers: { ...options.headers, accept: "application/json" },
+      redirect: "manual",
       signal: controller.signal,
     });
   } finally {
     clearTimeout(timer);
   }
 
-  if (!tokenResponse.ok) {
-    throw new Error(`Failed to mint sandbox channel token (HTTP ${tokenResponse.status}).`);
+  if (
+    tokenResponse.type === "opaqueredirect" ||
+    !tokenResponse.ok ||
+    tokenResponse.status < 200 ||
+    tokenResponse.status >= 300
+  ) {
+    throw await readMintError(tokenResponse, mintSecrets);
   }
 
   const parsedToken = parseChannelTokenResponse(await tokenResponse.json());
+  const sessionSecrets = extractSecretValues(options.headers, [parsedToken.token]);
   const wsUrl = buildChannelWebSocketUrl(cleanBase, options.id, parsedToken.url);
   const ws = wsFactory(wsUrl, parsedToken.protocols, baseOrigin);
   ws.binaryType = "arraybuffer";
@@ -453,7 +622,7 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
       settled = true;
       detachStdin();
       try {
-        ws.close(1011, "client_error");
+        ws.close(4000, "client_error");
       } catch {
         // ignore close errors
       }
@@ -537,7 +706,9 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
       } else if (frame.type === ServerFrame.window) {
         if (frame.stream !== streamId) return;
         if (frame.payload.byteLength !== 4) {
-          fail(new Error("Sandbox channel window frame must carry a 4-byte credit grant."));
+          fail(
+            new SandboxShellError("Sandbox channel window frame must carry a 4-byte credit grant."),
+          );
           return;
         }
         const grant = new DataView(
@@ -576,21 +747,30 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
           ...(durationMs !== undefined ? { durationMs } : {}),
         });
       } else if (frame.type === ServerFrame.error) {
-        const info = parseJsonObject(frame.payload);
+        let info: Record<string, unknown>;
+        try {
+          info = parseJsonObject(frame.payload);
+        } catch {
+          info = {};
+        }
         const rawMessage = ownField(info, "message");
         const rawCode = ownField(info, "code");
+        const code =
+          typeof rawCode === "string" && rawCode.trim().length > 0
+            ? sanitizeErrorText(rawCode, sessionSecrets)
+            : undefined;
         const message =
-          typeof rawMessage === "string" && rawMessage.length > 0
-            ? rawMessage
-            : typeof rawCode === "string"
-              ? rawCode
+          typeof rawMessage === "string" && rawMessage.trim().length > 0
+            ? sanitizeErrorText(rawMessage, sessionSecrets)
+            : code !== undefined
+              ? code
               : "Sandbox channel error.";
-        fail(new Error(message));
+        fail(new SandboxShellError(message, undefined, code));
       }
     });
 
     ws.addEventListener("error", () => {
-      fail(new Error("Sandbox shell WebSocket connection failed."));
+      fail(new SandboxShellError("Sandbox shell WebSocket connection failed."));
     });
 
     ws.addEventListener("close", (event: unknown) => {
@@ -599,8 +779,15 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
       const rawCode = eventObj !== undefined ? ownField(eventObj, "code") : undefined;
       const rawReason = eventObj !== undefined ? ownField(eventObj, "reason") : undefined;
       const code = typeof rawCode === "number" ? rawCode : 1006;
-      const reason = typeof rawReason === "string" ? rawReason : "";
-      fail(new Error(`Sandbox shell closed unexpectedly (${code}${reason ? `: ${reason}` : ""}).`));
+      const reason =
+        typeof rawReason === "string" && rawReason.trim().length > 0
+          ? sanitizeErrorText(rawReason, sessionSecrets)
+          : "";
+      fail(
+        new SandboxShellError(
+          `Sandbox shell closed unexpectedly (${code}${reason ? `: ${reason}` : ""}).`,
+        ),
+      );
     });
   });
 }

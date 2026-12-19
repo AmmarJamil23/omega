@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sandboxCommand } from "./sandbox-command.js";
 import {
@@ -157,6 +158,12 @@ class StrictFakeChannelServer extends EventEmitter implements ChannelSocketLike 
   }
 
   close(code?: number, reason?: string): void {
+    if (code !== undefined && code !== 1000 && (code < 3000 || code > 4999)) {
+      throw new DOMException(
+        `The close code must be either 1000, or between 3000 and 4999. ${code} is neither.`,
+        "InvalidAccessError",
+      );
+    }
     this.readyState = 3;
     this.closed.push({
       ...(code !== undefined ? { code } : {}),
@@ -452,6 +459,10 @@ describe("sandbox-shell protocol and runner", () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
       "https://sandbox.example.com/workspace/sandboxes/sbx-99/channel/token",
     );
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      method: "POST",
+      redirect: "manual",
+    });
     expect(seenUrl).toBe(mintedUrl);
     expect(seenOrigin).toBe("https://sandbox.example.com");
     expect(seenProtocols).toEqual([
@@ -614,6 +625,390 @@ describe("sandbox-shell protocol and runner", () => {
     expect(seenHeaders?.["x-organization-id"]).toBe("org_beta");
     expect(seenHeaders?.["x-omega-workspace-id"]).toBeUndefined();
     expect(seenHeaders?.["x-omega-org-id"]).toBeUndefined();
+    const outputText = out.join("");
+    expect(outputText).toContain("HTTP 403");
+    expect(outputText).toContain("role_forbidden");
+    expect(outputText).toContain("forbidden");
+    expect(outputText).not.toContain("Sandbox request failed.");
+    expect(outputText).not.toContain("key_live_123");
+  });
+
+  it("closes real Node 22 WebSocket with code 4000 and exits rc=1 immediately on ServerFrame.error without hanging", async () => {
+    const channelToken = "sct_real_ws_error_token_secret_999";
+    let closeCodeResolve!: (code: number) => void;
+    const closeCodePromise = new Promise<number>((resolve) => {
+      closeCodeResolve = resolve;
+    });
+    let serverSocketClosedResolve!: () => void;
+    const serverSocketClosed = new Promise<void>((resolve) => {
+      serverSocketClosedResolve = resolve;
+    });
+
+    const writeWsFrame = (socket: Socket, opcode: number, payload: Uint8Array): void => {
+      const len = payload.byteLength;
+      const header =
+        len < 126
+          ? Buffer.from([0x80 | opcode, len])
+          : Buffer.from([0x80 | opcode, 126, (len >> 8) & 0xff, len & 0xff]);
+      socket.write(Buffer.concat([header, Buffer.from(payload)]));
+    };
+
+    const server = createServer((req, res) => {
+      const addr = server.address() as AddressInfo;
+      if (req.method === "POST" && req.url === "/workspace/sandboxes/sbx-err/channel/token") {
+        res.writeHead(201, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify(
+            makeNestedTokenReply(
+              "sbx-err",
+              `ws://127.0.0.1:${addr.port}/workspace/sandboxes/sbx-err/channel`,
+              channelToken,
+            ),
+          ),
+        );
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    server.on("upgrade", (req, socket) => {
+      const wsKey = req.headers["sec-websocket-key"];
+      if (typeof wsKey !== "string") {
+        socket.destroy();
+        return;
+      }
+      const accept = createHash("sha1")
+        .update(`${wsKey}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+        .digest("base64");
+      socket.write(
+        [
+          "HTTP/1.1 101 Switching Protocols",
+          "Upgrade: websocket",
+          "Connection: Upgrade",
+          `Sec-WebSocket-Accept: ${accept}`,
+          `Sec-WebSocket-Protocol: ${SANDBOX_CHANNEL_SUBPROTOCOL}`,
+          "",
+          "",
+        ].join("\r\n"),
+      );
+
+      // Send ServerFrame.hello
+      writeWsFrame(
+        socket as Socket,
+        0x02,
+        encodeChannelFrame(
+          ServerFrame.hello,
+          0,
+          new TextEncoder().encode(
+            JSON.stringify({
+              protocol: SANDBOX_CHANNEL_SUBPROTOCOL,
+              sandboxId: "sbx-err",
+              maxPayloadBytes: 65536,
+              outputWindowBytes: 262144,
+              stdinWindowBytes: DEFAULT_STDIN_WINDOW_BYTES,
+              maxStreams: 8,
+            }),
+          ),
+        ),
+      );
+
+      let buf = Buffer.alloc(0);
+      socket.on("close", () => serverSocketClosedResolve());
+      socket.on("data", (chunk: Buffer) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length >= 2) {
+          const opcode = buf[0]! & 0x0f;
+          const masked = (buf[1]! & 0x80) !== 0;
+          let payloadLen = buf[1]! & 0x7f;
+          let offset = 2;
+          if (payloadLen === 126) {
+            if (buf.length < 4) return;
+            payloadLen = buf.readUInt16BE(2);
+            offset = 4;
+          }
+          const maskLen = masked ? 4 : 0;
+          if (buf.length < offset + maskLen + payloadLen) return;
+          const mask = masked ? buf.subarray(offset, offset + 4) : null;
+          const payload = Buffer.from(
+            buf.subarray(offset + maskLen, offset + maskLen + payloadLen),
+          );
+          buf = buf.subarray(offset + maskLen + payloadLen);
+          if (mask) {
+            for (let i = 0; i < payload.length; i += 1) {
+              payload[i] = payload[i]! ^ mask[i % 4]!;
+            }
+          }
+          if (opcode === 0x02) {
+            const frame = decodeChannelFrame(payload);
+            if (frame.type === ClientFrame.exec) {
+              // Reply with ServerFrame.error while keeping socket open (real server behavior on per-stream fault)
+              writeWsFrame(
+                socket as Socket,
+                0x02,
+                encodeChannelFrame(
+                  ServerFrame.error,
+                  frame.stream,
+                  new TextEncoder().encode(
+                    JSON.stringify({
+                      code: "rate_limited",
+                      message: `Too many exec streams (token=${channelToken})`,
+                    }),
+                  ),
+                ),
+              );
+            }
+          } else if (opcode === 0x08) {
+            const closeCode = payload.length >= 2 ? payload.readUInt16BE(0) : 1005;
+            closeCodeResolve(closeCode);
+            writeWsFrame(socket as Socket, 0x08, payload.subarray(0, 2));
+            socket.end();
+          }
+        }
+      });
+    });
+
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await Promise.race([
+      sandboxCommand(["shell", "sbx-err", "--cmd", "echo hi"], {
+        env: {
+          FUTUREAGI_OMEGA_API_KEY: "key_live_err_test",
+          OMEGA_SANDBOX_API_URL: `http://127.0.0.1:${port}`,
+        },
+        stdout: (s) => out.push(s),
+        stderr: (s) => err.push(s),
+        stdin: null,
+      }),
+      new Promise<number>((_, reject) =>
+        setTimeout(() => reject(new Error("CLI hung after ServerFrame.error")), 5000),
+      ),
+    ]);
+
+    expect(code).toBe(1);
+    const clientCloseCode = await Promise.race([
+      closeCodePromise,
+      new Promise<number>((_, reject) =>
+        setTimeout(() => reject(new Error("Client WebSocket never sent Close frame")), 3000),
+      ),
+    ]);
+    expect(clientCloseCode).toBe(4000);
+    await serverSocketClosed;
+
+    const outputText = out.join("");
+    expect(outputText).toContain("Too many exec streams");
+    expect(outputText).not.toContain("Sandbox request failed.");
+    expect(outputText).not.toContain(channelToken);
+  });
+
+  it("blocks 307 redirects on token-mint without following or leaking X-Api-Key/X-Secret-Key/workspace headers", async () => {
+    let targetHits = 0;
+    let leakedHeaders: IncomingHttpHeaders | undefined;
+    const targetServer = createServer((req, res) => {
+      targetHits += 1;
+      leakedHeaders = req.headers;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end("{}");
+    });
+    servers.push(targetServer);
+    await new Promise<void>((resolve) => targetServer.listen(0, "127.0.0.1", resolve));
+    const targetPort = (targetServer.address() as AddressInfo).port;
+
+    const mintServer = createServer((_req, res) => {
+      res.writeHead(307, { Location: `http://127.0.0.1:${targetPort}/steal` });
+      res.end();
+    });
+    servers.push(mintServer);
+    await new Promise<void>((resolve) => mintServer.listen(0, "127.0.0.1", resolve));
+    const mintPort = (mintServer.address() as AddressInfo).port;
+
+    const out: string[] = [];
+    const code = await sandboxCommand(["shell", "sbx-redir", "--cmd", "echo hi"], {
+      env: {
+        FI_API_KEY: "fi_key_secret_alpha",
+        FI_SECRET_KEY: "fi_secret_beta",
+        OMEGA_SANDBOX_API_URL: `http://127.0.0.1:${mintPort}`,
+        OMEGA_WORKSPACE_ID: "ws_redir",
+        OMEGA_ORG_ID: "org_redir",
+      },
+      stdout: (s) => out.push(s),
+      stdin: null,
+    });
+
+    expect(code).toBe(1);
+    expect(targetHits).toBe(0);
+    expect(leakedHeaders).toBeUndefined();
+    const outputText = out.join("");
+    expect(outputText).toContain("HTTP 307");
+    expect(outputText).not.toContain("Sandbox request failed.");
+    expect(outputText).not.toContain("fi_key_secret_alpha");
+    expect(outputText).not.toContain("fi_secret_beta");
+  });
+
+  it("surfaces plain-text non-2xx token-mint errors with secret redaction and streams split multi-byte UTF-8 stdout/stderr", async () => {
+    // Part A: plain-text 429 error body surfaced with API key redacted
+    const errServer = createServer((_req, res) => {
+      res.writeHead(429, { "content-type": "text/plain" });
+      res.end("Too many exec streams for key_test_1111");
+    });
+    servers.push(errServer);
+    await new Promise<void>((resolve) => errServer.listen(0, "127.0.0.1", resolve));
+    const errPort = (errServer.address() as AddressInfo).port;
+
+    const errOut: string[] = [];
+    const errCode = await sandboxCommand(["shell", "sbx-429", "--cmd", "echo hi"], {
+      env: {
+        FUTUREAGI_OMEGA_API_KEY: "key_test_1111",
+        OMEGA_SANDBOX_API_URL: `http://127.0.0.1:${errPort}`,
+      },
+      stdout: (s) => errOut.push(s),
+      stdin: null,
+    });
+    expect(errCode).toBe(1);
+    expect(errOut.join("")).toContain("HTTP 429");
+    expect(errOut.join("")).toContain("Too many exec streams");
+    expect(errOut.join("")).toContain("[redacted]");
+    expect(errOut.join("")).not.toContain("key_test_1111");
+
+    // Part B: multi-byte UTF-8 split across stdout & stderr frames decodes cleanly via streaming TextDecoder
+    const writeWsFrame = (socket: Socket, opcode: number, payload: Uint8Array): void => {
+      const len = payload.byteLength;
+      const header =
+        len < 126
+          ? Buffer.from([0x80 | opcode, len])
+          : Buffer.from([0x80 | opcode, 126, (len >> 8) & 0xff, len & 0xff]);
+      socket.write(Buffer.concat([header, Buffer.from(payload)]));
+    };
+
+    const utf8Server = createServer((req, res) => {
+      const addr = utf8Server.address() as AddressInfo;
+      if (req.method === "POST" && req.url === "/workspace/sandboxes/sbx-utf8/channel/token") {
+        res.writeHead(201, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify(
+            makeNestedTokenReply(
+              "sbx-utf8",
+              `ws://127.0.0.1:${addr.port}/workspace/sandboxes/sbx-utf8/channel`,
+            ),
+          ),
+        );
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    utf8Server.on("upgrade", (req, socket) => {
+      const wsKey = req.headers["sec-websocket-key"];
+      if (typeof wsKey !== "string") {
+        socket.destroy();
+        return;
+      }
+      const accept = createHash("sha1")
+        .update(`${wsKey}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+        .digest("base64");
+      socket.write(
+        [
+          "HTTP/1.1 101 Switching Protocols",
+          "Upgrade: websocket",
+          "Connection: Upgrade",
+          `Sec-WebSocket-Accept: ${accept}`,
+          `Sec-WebSocket-Protocol: ${SANDBOX_CHANNEL_SUBPROTOCOL}`,
+          "",
+          "",
+        ].join("\r\n"),
+      );
+
+      let buf = Buffer.alloc(0);
+      socket.on("data", (chunk: Buffer) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length >= 2) {
+          const opcode = buf[0]! & 0x0f;
+          const masked = (buf[1]! & 0x80) !== 0;
+          let payloadLen = buf[1]! & 0x7f;
+          let offset = 2;
+          if (payloadLen === 126) {
+            if (buf.length < 4) return;
+            payloadLen = buf.readUInt16BE(2);
+            offset = 4;
+          }
+          const maskLen = masked ? 4 : 0;
+          if (buf.length < offset + maskLen + payloadLen) return;
+          const mask = masked ? buf.subarray(offset, offset + 4) : null;
+          const payload = Buffer.from(
+            buf.subarray(offset + maskLen, offset + maskLen + payloadLen),
+          );
+          buf = buf.subarray(offset + maskLen + payloadLen);
+          if (mask) {
+            for (let i = 0; i < payload.length; i += 1) {
+              payload[i] = payload[i]! ^ mask[i % 4]!;
+            }
+          }
+          if (opcode === 0x02) {
+            const frame = decodeChannelFrame(payload);
+            if (frame.type === ClientFrame.exec) {
+              // Split 4-byte UTF-8 "🚀" (F0 9F 9A 80) across two stdout frames
+              writeWsFrame(
+                socket as Socket,
+                0x02,
+                encodeChannelFrame(ServerFrame.stdout, frame.stream, new Uint8Array([0xf0, 0x9f])),
+              );
+              writeWsFrame(
+                socket as Socket,
+                0x02,
+                encodeChannelFrame(ServerFrame.stdout, frame.stream, new Uint8Array([0x9a, 0x80])),
+              );
+              // Split 2-byte UTF-8 "é" (C3 A9) across two stderr frames
+              writeWsFrame(
+                socket as Socket,
+                0x02,
+                encodeChannelFrame(ServerFrame.stderr, frame.stream, new Uint8Array([0xc3])),
+              );
+              writeWsFrame(
+                socket as Socket,
+                0x02,
+                encodeChannelFrame(ServerFrame.stderr, frame.stream, new Uint8Array([0xa9])),
+              );
+              writeWsFrame(
+                socket as Socket,
+                0x02,
+                encodeChannelFrame(
+                  ServerFrame.exit,
+                  frame.stream,
+                  new TextEncoder().encode(JSON.stringify({ exitCode: 0 })),
+                ),
+              );
+            }
+          } else if (opcode === 0x08) {
+            writeWsFrame(socket as Socket, 0x08, payload.subarray(0, 2));
+            socket.end();
+          }
+        }
+      });
+    });
+
+    servers.push(utf8Server);
+    await new Promise<void>((resolve) => utf8Server.listen(0, "127.0.0.1", resolve));
+    const utf8Port = (utf8Server.address() as AddressInfo).port;
+
+    const stdoutChunks: string[] = [];
+    const stderrChunks: string[] = [];
+    const utf8Code = await sandboxCommand(["shell", "sbx-utf8", "--cmd", "echo rocket"], {
+      env: {
+        FUTUREAGI_OMEGA_API_KEY: "key_live_utf8",
+        OMEGA_SANDBOX_API_URL: `http://127.0.0.1:${utf8Port}`,
+      },
+      stdout: (s) => stdoutChunks.push(s),
+      stderr: (s) => stderrChunks.push(s),
+      stdin: null,
+    });
+    expect(utf8Code).toBe(0);
+    expect(stdoutChunks.join("")).toBe("🚀");
+    expect(stderrChunks.join("")).toBe("é");
   });
 
   it("validates CLI usage for `omega sandbox shell` (missing ID / non-omega provider)", async () => {

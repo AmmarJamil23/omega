@@ -18,7 +18,7 @@ import {
 } from "@omega/sandbox-hosted-provider";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "./own-fields.js";
 import { cutForDisplay } from "./display-cut.js";
-import { runSandboxShell } from "./sandbox-shell.js";
+import { runSandboxShell, SandboxShellError } from "./sandbox-shell.js";
 
 type Provider = "e2b" | "daytona" | "omega" | "modal";
 export interface SandboxCommandIo {
@@ -859,25 +859,55 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
       const shellCmd = options.get("--cmd");
       const shellCwd = options.get("--cwd");
       const stdinOpt = ownField(io, "stdin");
-      const result = await runSandboxShell({
-        id: idPos,
-        base: config.base,
-        headers,
-        ...(shellCmd !== undefined ? { cmd: shellCmd } : {}),
-        ...(shellCwd !== undefined ? { cwd: shellCwd } : {}),
-        timeoutMs: config.timeoutMs,
-        jsonOut,
-        writeStdout: (chunk) => {
-          out(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
-        },
-        writeStderr: (chunk) => {
-          const textChunk = typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
-          const stderrWriter = ownField(io, "stderr");
-          if (typeof stderrWriter === "function") stderrWriter(textChunk);
-          else process.stderr.write(textChunk);
-        },
-        stdin: stdinOpt !== undefined ? stdinOpt : process.stdin
-      });
+      const stdoutDecoder = new TextDecoder("utf-8", { fatal: false });
+      const stderrDecoder = new TextDecoder("utf-8", { fatal: false });
+      const writeStderrText = (textChunk: string): void => {
+        if (textChunk.length === 0) return;
+        const stderrWriter = ownField(io, "stderr");
+        if (typeof stderrWriter === "function") stderrWriter(textChunk);
+        else process.stderr.write(textChunk);
+      };
+      const flushDecoders = (): void => {
+        if (jsonOut) return;
+        const tailOut = stdoutDecoder.decode();
+        if (tailOut.length > 0) out(tailOut);
+        const tailErr = stderrDecoder.decode();
+        if (tailErr.length > 0) writeStderrText(tailErr);
+      };
+      let result: Awaited<ReturnType<typeof runSandboxShell>>;
+      try {
+        result = await runSandboxShell({
+          id: idPos,
+          base: config.base,
+          headers,
+          ...(shellCmd !== undefined ? { cmd: shellCmd } : {}),
+          ...(shellCwd !== undefined ? { cwd: shellCwd } : {}),
+          timeoutMs: config.timeoutMs,
+          jsonOut,
+          writeStdout: (chunk) => {
+            const textChunk = typeof chunk === "string" ? chunk : stdoutDecoder.decode(chunk, { stream: true });
+            if (textChunk.length > 0) out(textChunk);
+          },
+          writeStderr: (chunk) => {
+            const textChunk = typeof chunk === "string" ? chunk : stderrDecoder.decode(chunk, { stream: true });
+            writeStderrText(textChunk);
+          },
+          stdin: stdinOpt !== undefined ? stdinOpt : process.stdin
+        });
+      } catch (error) {
+        if (error instanceof SandboxShellError) {
+          const errStatus = ownField(error, "status");
+          const errCode = ownField(error, "code");
+          throw new RemoteError(
+            sanitizeRemoteErrorText(config, error.message),
+            typeof errStatus === "number" ? errStatus : undefined,
+            typeof errCode === "string" ? sanitizeRemoteErrorText(config, errCode) : undefined
+          );
+        }
+        throw error;
+      } finally {
+        flushDecoders();
+      }
       if (jsonOut) {
         out(`${JSON.stringify({ id: clean(idPos), provider: config.provider, ...result })}\n`);
       }
