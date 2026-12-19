@@ -96,6 +96,13 @@ describe("applyVimKey (K2)", () => {
     expect(run("ab\ncd", 2, ["x"]).value).toBe("ab\ncd");
   });
 
+  it("a on a line break appends on the same line", () => {
+    const a = run("ab\ncd", 2, ["a"]);
+    expect(a.cursor).toBe(2);
+    expect(a.vim.mode).toBe("insert");
+    expect(run("a\n\nb", 2, ["a"]).cursor).toBe(2);
+  });
+
   it("arrows, Home/End and the composer's editing chords pass through to the composer in NORMAL", () => {
     for (const k of [{ upArrow: true }, { downArrow: true }, { leftArrow: true }, { rightArrow: true }, { home: true }, { end: true }]) {
       expect(applyVimKey(VIM_NORMAL, "ab\ncd", 4, "", key(k)), JSON.stringify(k)).toEqual({ kind: "passthrough" });

@@ -150,7 +150,7 @@ export function fileTuiKeymapStore(filePath = tuiKeymapFilePath()): TuiKeymapSto
         if (parsed === null || typeof parsed !== "object") return {};
         const out: Record<string, string> = {};
         for (const [k, v] of Object.entries(parsed)) {
-          if (isTuiKeymapAction(k) && typeof v === "string") out[k] = v;
+          if (isTuiKeymapAction(k) && typeof v === "string" && parseBindingSpec(v).ok) out[k] = v;
         }
         return out;
       } catch {

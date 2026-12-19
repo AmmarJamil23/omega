@@ -194,7 +194,8 @@ export function applyVimKey(
     }
     case "d": return { kind: "state", vim: { mode: "normal", pendingOp: "d" } };
     case "i": return { kind: "edit", vim: VIM_INSERT, edit: { value, cursor } };
-    case "a": return { kind: "edit", vim: VIM_INSERT, edit: { value, cursor: Math.min(value.length, graphemeAfter(value, cursor)) } };
+    // On a line break (an empty line, or past the last char) `a` appends on this line, not the next.
+    case "a": return { kind: "edit", vim: VIM_INSERT, edit: { value, cursor: value[cursor] === "\n" ? cursor : Math.min(value.length, graphemeAfter(value, cursor)) } };
     case "I": return { kind: "edit", vim: VIM_INSERT, edit: { value, cursor: lineStart(value, cursor) } };
     case "A": return { kind: "edit", vim: VIM_INSERT, edit: { value, cursor: lineEnd(value, cursor) } };
     case "o": {

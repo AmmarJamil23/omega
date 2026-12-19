@@ -114,6 +114,20 @@ describe("fileTuiKeymapStore (K1)", () => {
     expect(store.load()).toEqual({ palette: "ctrl+o" });
   });
 
+  it("drops a saved chord that is now reserved, keeping the other overrides and allowing new rebinds", () => {
+    const file = path.join(dir, "keymap3.json");
+    const store = fileTuiKeymapStore(file);
+    store.save({ palette: "ctrl+d", sessions: "ctrl+o" });
+    const loaded = store.load();
+    expect(loaded).toEqual({ sessions: "ctrl+o" });
+    const set = applyKeymapCommand(loaded, "set", "editor", "ctrl+b");
+    expect(set.ok).toBe(true);
+    if (set.ok) {
+      expect(formatBinding(set.keymap.get("palette")!)).toBe("ctrl+p");
+      expect(formatBinding(set.keymap.get("sessions")!)).toBe("ctrl+o");
+    }
+  });
+
   it("defaults to the connect home dir ($OMEGA_HOME / profile-aware), like the neighboring stores", () => {
     expect(tuiKeymapFilePath({ OMEGA_HOME: dir })).toBe(path.join(dir, "tui-keymap.json"));
     expect(tuiKeymapFilePath({ OMEGA_HOME: dir, OMEGA_PROFILE: "work" })).toBe(
