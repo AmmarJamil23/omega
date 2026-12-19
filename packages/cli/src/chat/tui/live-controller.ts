@@ -9202,7 +9202,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       emitLifecycle("turn.accepted");
       const replyBeforeTurn = lastAssistantMessage;
       let turnError: unknown;
-      let failedTurnRecordPromise: ReturnType<typeof createFailedTurnRecord> | undefined;
+      let failedTurnRecordPromise: Promise<Awaited<ReturnType<typeof createFailedTurnRecord>> | undefined> | undefined;
       let out: RunOutput | void = undefined;
       let turnUsageRecorded = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
@@ -12042,7 +12042,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           failedTurnRecordPromise = createFailedTurnRecord({
             assistantContent: turnAcc,
             error: err,
-            toolCalls: turnToolTraceMessages.flatMap((message) => message.toolCalls ?? []).map(toToolCallRecord),
+            toolCalls: turnToolTraceMessages.flatMap((message) => message.toolCalls ?? []).map((call) => toToolCallRecord(call)),
             toolResults: [...turnToolTraceResults],
           }).catch(() => undefined);
           emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(err));
