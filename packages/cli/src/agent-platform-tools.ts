@@ -15,7 +15,7 @@
  * `search_connectors` is always attached: it searches bundled public metadata offline, with no key or binary.
  * The result is task-agnostic ToolDefinitions plus human-readable notes describing what was enabled/skipped.
  */
-import type { SearchFetch, ToolDefinition } from "@omega/core";
+import type { JsonObject, SearchFetch, ToolDefinition } from "@omega/core";
 import { SEARCH_PROVIDER_AUTO_ORDER, createWebSearchTool, firstKeyedSearchProvider, resolveSearchProvider, searchProviderById } from "@omega/core";
 import { createSearchConnectorsTool } from "./chat/search-connectors-tool.js";
 
@@ -37,7 +37,9 @@ export interface PlatformAgentToolsOptions {
   /** Exact origins and `*.host` patterns the browser may not reach, even when allowed. Omit or pass an empty list for none. */
   readonly browserDeniedOrigins?: readonly string[];
   /** Refuse every request whose host is an IP literal. Default false. */
-  readonly browserBlockIpLiterals?: boolean; /** Asks the person whether a consequential browser call (submit, pay, send, delete, a password or card form) may run; absent, such a call is refused. */ readonly browserConfirmConsequential?: (request: { readonly tool: string; readonly reason: string; readonly origin?: string }) => boolean | Promise<boolean>;
+  readonly browserBlockIpLiterals?: boolean;
+  /** Asks the person whether a consequential browser call (submit, pay, send, delete, a password or card form) may run; absent, such a call is refused. */
+  readonly browserConfirmConsequential?: (request: { readonly tool: string; readonly reason: string; readonly origin?: string }) => boolean | Promise<boolean>;
 }
 
 export interface PlatformAgentTools {
@@ -55,6 +57,8 @@ export interface PlatformAgentTools {
 
 /** The provider surface the CLI actually uses (teardown + human take-over). */
 export interface PlatformBrowserProvider {
+  /** Optional on older/test providers; web_fetch only enables its fallback when present. */
+  open?(input: JsonObject & { readonly url: string }, signal?: AbortSignal): Promise<JsonObject>;
   close(): Promise<void>;
   lockAgentInput(): void;
   unlockAgentInput(): void;
