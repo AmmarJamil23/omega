@@ -216,12 +216,12 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     const machine = freshMachine();
     const first = drive(machine, 80, 24, [
       ["send", "\u001b"], ["wait", "how do you want to start", 30], ["quiet", 1, 15], ["sleep", 1],
-      ["send", "\u001b"], ["wait", "won't auto-open again", 30], ["wait", "offline echo — type /login to connect a model", 30], ["quiet", 0.8, 15],
+      ["send", "\u001b"], ["wait", "won't auto-open again", 30], ["wait", "type a task, or /login to connect a model", 30], ["quiet", 0.8, 15],
     ]);
     expect(first.failedWait, plain(first.raw)).toBeNull();
     // The status bar is the bottom row with content (the row under it holds the cursor).
     const closed = (await screenAt(first.raw, 80, 24)).viewport.filter((row) => row.trim().length > 0);
-    expect(closed.at(-1)).toContain("offline echo — /login to connect a model");
+    expect(closed.at(-1)).toContain("no model — /login to connect a model");
 
     const second = drive(machine, 80, 24, [["wait", "type a task, or /login to connect a model", 60], ["quiet", 1, 15], ["sleep", 1.5]], ANSWER_TRUST);
     expect(second.failedWait, plain(second.raw)).toBeNull();
@@ -290,7 +290,7 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
       ["send", "\u001b"], ["wait", "OpenRouter browser login cancelled — closed the sign-in listener", 30],
       ["wait", "how do you want to start", 30], ["sleep", 1.5], ["mark"],
       // Close setup, then /login again: the slot is free (no "already waiting"), and /login cancel stops it.
-      ["send", "\u001b"], ["wait", "won't auto-open again", 30], ["wait", "offline echo — type /login to connect a model", 30], ["quiet", 0.8, 15],
+      ["send", "\u001b"], ["wait", "won't auto-open again", 30], ["wait", "type a task, or /login to connect a model", 30], ["quiet", 0.8, 15],
       ["send", "/login"], ["sleep", 1], ["send", "\r"], ["wait", "log in / add a provider", 30], ["quiet", 0.8, 15],
       ["send", "2"], ["wait", "enter choose · esc back", 30], ["quiet", 0.8, 15],
       ["send", OPENROUTER_DIGIT], ["wait", "waiting for OpenRouter browser login", 60], ["sleep", 1.5],

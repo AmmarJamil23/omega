@@ -84,7 +84,7 @@ export function firstEnvKeyVendor(env: NodeJS.ProcessEnv): ConnectVendor | undef
 
 /**
  * The actionable notice for headless launches. These launches must not return an echo that a script can mistake for
- * model output; they fail before the prompt is sent and leave the guidance on stderr (or in the JSON error record).
+ * model output; they fail before the prompt is sent and leave the guidance on stderr.
  */
 export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
   "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
@@ -240,7 +240,7 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
-  options?: { readonly config?: ChatConfig },
+  options?: { readonly config?: ChatConfig; readonly processTty?: boolean },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
@@ -497,8 +497,10 @@ export async function resolveChatBackend(
       const configuredVendor = stored ?? envKey;
       // A prompt argument and JSON output are machine-facing launches. Never let an implicit echo response become
       // successful-looking output for a script; explicit `--backend echo` and `--model echo` remain deliberate offline
-      // requests and are handled above.
-      if ((io.oneShot === true || io.isTty === false || hasFlag(args, "--json")) && requestedModel === undefined) {
+      // requests and are handled above. An embedded caller's explicit TTY classification wins over the real process
+      // streams; the latter is only the default for the CLI path.
+      const processIsHeadless = io.isTty === undefined && io.stdout?.isTTY !== true && options?.processTty === false;
+      if ((io.oneShot === true || io.isTty === false || processIsHeadless || hasFlag(args, "--json")) && requestedModel === undefined) {
         return { ok: false, message: keylessFallbackRefusalMessage(configuredVendor) };
       }
       const notice =

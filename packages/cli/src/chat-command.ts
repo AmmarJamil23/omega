@@ -471,12 +471,11 @@ export async function chatCommand(
   args: readonly string[],
   io: ChatCommandIo = {}
 ): Promise<number> {
-  // Make the process streams explicit for headless diagnostics and classify a real CLI pipe before backend
-  // resolution. Tests may inject both streams; the defaults preserve the normal CLI wiring.
+  // Make the process stderr explicit for headless diagnostics. Leave the caller's TTY classification alone:
+  // embedded terminals may expose a TTY output stream even when the host process is not attached to one.
   io = {
     ...io,
-    stderr: io.stderr ?? process.stderr,
-    isTty: io.isTty ?? (process.stdin.isTTY === true && process.stdout.isTTY === true)
+    stderr: io.stderr ?? process.stderr
   };
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
