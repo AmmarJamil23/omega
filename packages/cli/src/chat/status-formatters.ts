@@ -3018,6 +3018,8 @@ export interface ChatContextSnapshotInput {
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
   readonly tools: readonly ToolDefinition[];
   readonly mcpToolNames: ReadonlySet<string>;
+  /** The exact system instructions carried by the next request, when the host can provide them. */
+  readonly systemPrompt?: string;
   readonly operator: ChatOperatorSnapshot;
 }
 
@@ -3070,6 +3072,10 @@ export interface ChatContextBudget {
   readonly historyMessages: number;
   readonly historyChars: number;
   readonly estimatedHistoryTokens: number;
+  readonly systemPromptChars?: number;
+  readonly estimatedSystemPromptTokens?: number;
+  readonly toolSchemaChars?: number;
+  readonly estimatedToolSchemaTokens?: number;
   readonly pinnedContexts: number;
   readonly sourceRefs: number;
   readonly toolDefinitions: number;
@@ -3104,6 +3110,14 @@ export interface ChatContextRepairLink {
   readonly path?: string;
 }
 
+function estimatedContextTokens(chars: number): number {
+  return chars <= 0 ? 0 : Math.ceil(chars / 4);
+}
+
+function toolSchemaCharCount(tool: ToolDefinition): number {
+  return tool.name.length + tool.description.length + String(JSON.stringify(tool.inputSchema) ?? "").length;
+}
+
 export function buildContextSnapshot(input: ChatContextSnapshotInput): ChatContextSnapshot {
   const userMessages = input.history.filter((message) => message.role === "user");
   const assistantMessages = input.history.filter((message) => message.role === "assistant");
@@ -3127,6 +3141,8 @@ export function buildContextSnapshot(input: ChatContextSnapshotInput): ChatConte
   });
   const snapshotPreviewChars = [lastUser, lastAssistant].reduce((total, preview) => total + (preview?.length ?? 0), 0);
   const historyChars = input.history.reduce((total, message) => total + contentCharLength(message.content), 0);
+  const systemPromptChars = input.systemPrompt?.length ?? 0;
+  const toolSchemaChars = input.tools.reduce((total, tool) => total + toolSchemaCharCount(tool), 0);
   return {
     [CONTEXT_TRANSCRIPT_TURNS]: countTranscriptTurns(input.history),
     protocol: "omega-chat-context/v0",
@@ -3145,7 +3161,11 @@ export function buildContextSnapshot(input: ChatContextSnapshotInput): ChatConte
     budget: {
       historyMessages: input.history.length,
       historyChars,
-      estimatedHistoryTokens: Math.ceil(historyChars / 4),
+      estimatedHistoryTokens: estimatedContextTokens(historyChars),
+      systemPromptChars,
+      estimatedSystemPromptTokens: estimatedContextTokens(systemPromptChars),
+      toolSchemaChars,
+      estimatedToolSchemaTokens: estimatedContextTokens(toolSchemaChars),
       pinnedContexts: input.pinnedContexts.length,
       sourceRefs: sourceRefs.length,
       toolDefinitions: input.tools.length,
@@ -3280,7 +3300,8 @@ export function renderContextSnapshotText(snapshot: ChatContextSnapshot, memoryB
     `    pinned context   : ${snapshot.pinnedContexts.length} item(s)`,
     ...(memoryBlocks !== undefined ? renderContextMemoryBlockLines(memoryBlocks) : []),
     `    source refs      : ${snapshot.sourceRefs.length} ref(s), ${snapshot.budget.omittedItems} omitted preview item(s)`,
-    `    budget estimate  : ~${snapshot.budget.estimatedHistoryTokens} history token(s), ${snapshot.budget.historyChars} char(s)`,
+    `    budget estimate  : ~${snapshot.budget.estimatedHistoryTokens} history · ~${snapshot.budget.estimatedSystemPromptTokens ?? 0} system prompt · ~${snapshot.budget.estimatedToolSchemaTokens ?? 0} tool schema token(s)`,
+    `    budget chars     : ${snapshot.budget.historyChars} history · ${snapshot.budget.systemPromptChars ?? 0} system prompt · ${snapshot.budget.toolSchemaChars ?? 0} tool schema`,
     `    context pack     : ${snapshot.contextPack.status} · ${snapshot.contextPack.next}`,
     ...(snapshot.workflow !== undefined ? [`    last turn        : ${formatWorkflowCockpitSummaryForUser(snapshot.workflow)}`] : []),
     `    tools            : ${snapshot.tools.total} total · ${snapshot.tools.readOnly} read-only · ${snapshot.tools.mcp} MCP`,
