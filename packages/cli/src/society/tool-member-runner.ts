@@ -389,7 +389,7 @@ export function createToolCapableElasticMemberRunner(
       suppressEmbodimentEpisodeWrites: true,
       // Raw member arguments are subtask-local orchestration data, not reusable global recipes.
       suppressAdaptiveToolObservations: true,
-      onModelResponse: (response) => input.onUsage?.(response.usage),
+      onModelResponse: (response) => input.onUsage?.(response.usage, memberAgent.model),
       onToolPlan: async (calls, context) => {
         identities.plan(calls, context);
         for (const call of calls) {
@@ -463,7 +463,7 @@ export function createToolCapableSocietyMemberRunner(
       suppressEmbodimentEpisodeWrites: true,
       // Preserve existing adaptive recall without teaching global organs provisional member args.
       suppressAdaptiveToolObservations: true,
-      onModelResponse: (response) => input.onUsage?.(response.usage),
+      onModelResponse: (response) => input.onUsage?.(response.usage, memberAgent.model),
       onToolPlan: async (calls, context) => {
         identities.plan(calls, context);
         const plannedAtMs = Date.now();

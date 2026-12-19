@@ -360,7 +360,7 @@ export function createChatSessionSpend(input: {
       input.onAdd?.(usage, billed, source, child);
     },
     settleTurn(lead) {
-      const leadCost = lead === undefined ? undefined : addToCost(lead, input.foreground);
+      const leadCost = lead === undefined ? undefined : addToCost(lead, input.foreground ?? { id: "foreground", model: input.getModel() });
       const leadUsd = leadCost?.usd;
       const side = pending;
       pending = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, any: false };
@@ -397,7 +397,7 @@ export function createChatSessionSpend(input: {
     society(options) {
       const stopped = (reason: string): void => { societyStops.push(reason); };
       return options?.live === true
-        ? { add: (usage) => spend.add(usage, "society"), blockReason: () => blockReason(), stopped }
+        ? { add: (usage, child) => spend.add(usage, "society", child), blockReason: () => blockReason(), stopped }
         : { blockReason: (own) => blockReason(own), stopped };
     },
   };

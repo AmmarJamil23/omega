@@ -31,6 +31,32 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     expect(spend.takePending()).toBeUndefined();
   });
 
+  it("attributes society provider calls to the participant and model that ran them", async () => {
+    const cost = freshCost();
+    const spend = createChatSessionSpend({
+      cost,
+      getModel: () => "session-model",
+      priceUsage: () => ({ usd: 0.01 }),
+    });
+    const ledger = createSocietyUsageLedger({ session: spend.society({ live: true }) });
+    const provider = ledger.providerFor({
+      id: "provider-model",
+      supports: ["text"],
+      generate: async () => ({ content: "ok", usage }),
+    }, "member-a", "member");
+
+    await provider.generate({
+      agent: { id: "member-agent", name: "Member", instructions: "", model: "member-model" } as never,
+      messages: [],
+      tools: [],
+      modalities: ["text"],
+    });
+
+    expect(cost.children).toEqual([
+      expect.objectContaining({ id: "member-a", model: "member-model", inputTokens: 1_000, outputTokens: 100, usd: 0.01, priced: true })
+    ]);
+  });
+
   it("does not fall back to model-name prices for plan or unreported gateway usage", () => {
     for (const billing of ["plan", "gateway"] as const) {
       const route = { providerId: "openai", endpointId: "fixture", modelId: "gpt-4o" };

@@ -1720,7 +1720,6 @@ async function runChatCommand(
   const sessionSpend = createChatSessionSpend({
     cost: sessionCost,
     getModel: () => model,
-    foreground: { id: "foreground", model, },
     priceUsage: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: activeProvider.route }),
     billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals (thinking tokens included)
     ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
