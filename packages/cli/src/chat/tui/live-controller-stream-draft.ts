@@ -25,6 +25,8 @@
 
 /** The runtime's retraction reason for a run that failed (core runtime.ts, read-only verification draft `fail`). */
 export const RUN_FAILED_RETRACTION_REASON = "run_failed";
+/** A text-only transport cut is a replaceable draft, not a failed answer. */
+export const STREAM_CUT_AFTER_OUTPUT_REASON = "stream_cut_after_output";
 
 /** The runtime's retraction reason for a draft discarded because the verifier did not pass it (core runtime.ts). */
 export const VERIFICATION_NOT_PASSED_RETRACTION_REASON = "verification_not_passed";
@@ -110,6 +112,36 @@ export function createProvisionalStreamDraft(): ProvisionalStreamDraft {
     withheldAnswer(accumulatedLength, acceptedText) {
       if (discardedAt === undefined || accumulatedLength > discardedAt) return undefined;
       return acceptedText.trim().length > 0 ? acceptedText : undefined;
+    },
+  };
+}
+
+/** A normal live answer draft that may be withdrawn only for a text-only post-output reconnect. */
+export interface ReplaceableStreamDraft {
+  noteDelta(accumulatedLength: number, painted: boolean): void;
+  reset(): void;
+  withdraw(reason: string | undefined, accumulatedLength: number, settledLength: number): ProvisionalStreamWithdrawal | undefined;
+}
+
+export function createReplaceableStreamDraft(): ReplaceableStreamDraft {
+  let start: number | undefined;
+  let wasPainted = false;
+  return {
+    noteDelta(accumulatedLength, painted) {
+      if (start === undefined) start = Math.max(0, accumulatedLength);
+      wasPainted ||= painted;
+    },
+    reset() {
+      start = undefined;
+      wasPainted = false;
+    },
+    withdraw(reason, accumulatedLength, settledLength) {
+      if (reason !== STREAM_CUT_AFTER_OUTPUT_REASON || start === undefined) return undefined;
+      const keepLength = Math.min(accumulatedLength, Math.max(start, settledLength, 0));
+      const withdrawal = { keepLength, painted: wasPainted };
+      start = undefined;
+      wasPainted = false;
+      return withdrawal;
     },
   };
 }

@@ -561,6 +561,41 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     ).toBe(true);
   });
 
+  it("runtime fails closed when a half-answer has a client tool-call delta before the cut", async () => {
+    let calls = 0;
+    const provider: ModelProvider = {
+      id: "rt-half-tool-cut",
+      supports: ["text"],
+      async generate() {
+        return { content: "unused" };
+      },
+      async *stream() {
+        calls += 1;
+        yield { kind: "model.stream.delta", content: "half an answer" };
+        if (calls === 1) {
+          yield { kind: "model.stream.tool_call_delta", toolCallDelta: { index: 0, name: "get_weather", argumentsDelta: "{}" } };
+          throw new ModelStreamInterruptedError("rt-half-tool-cut", "test", "model.stream.completed", undefined, {
+            transportCut: true,
+            eventsReceived: 2,
+            cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+          });
+        }
+        yield { kind: "model.stream.delta", content: " recovered" };
+        yield { kind: "model.stream.completed", response: { content: "half an answer recovered" } };
+      },
+    };
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      streaming: "required",
+      modelRetry: { enabled: true, maxRetries: 1, baseDelayMs: 0, sleep: async () => {}, resendStreamCutAfterOutput: true },
+    });
+    await expect(runtime.run(
+      { id: "a", name: "A", model: provider.id, instructions: "Go", tools: [], sandbox: { mode: "none" } },
+      { input: "hi" },
+    )).rejects.toBeInstanceOf(ModelStreamInterruptedError);
+    expect(calls).toBe(1);
+  });
+
   it("postOutputCutGrant vetoes Responses mcpServers, :online models, and unreadable-body providers even when resendStreamCutAfterOutput is true", async () => {
     const cutErr = () =>
       new TypeError("terminated", {

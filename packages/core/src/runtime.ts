@@ -150,6 +150,7 @@ import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOne
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
 import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js";
 import { modelErrorHttpStatus, withModelTransportRetryObserver } from "./model-retry.js";
+import { modelRequestDispatchState } from "./model-provider-http-error.js";
 import {
   ZERO_SPEND,
   MEMORY_SELECTOR_BUDGET_CAP_REACHED,
@@ -5481,7 +5482,7 @@ export class OmegaRuntime {
         // later capable rebind while ensuring evidence never claims bytes the transport did not see.
         // Each physical call of the turn records what it sends, a context-overflow refit included.
         // One monotonic origin across provider attempts/backoff, before the logical request starts.
-        const streamTiming = { startedAt: performance.now(), firstChunkMs: undefined as number | undefined, outputSeen: false, userVisibleTextEmitted: false };
+        const streamTiming: RuntimeStreamTiming = { startedAt: performance.now(), firstChunkMs: undefined, outputSeen: false, textOutputSeen: false, toolCallEvidenceSeen: false, providerActivitySeen: false, opaqueRawSeen: false, userVisibleTextEmitted: false };
         // The provider defaults the last recorded request applied, read from what the provider builds for it; the response hook receives them.
         let turnAppliedDefaults: JsonObject | undefined;
         const hardBudgetHint = { hardBudget: this.spendBudget !== undefined && (this.spendBudget.mode ?? "block") === "block" };
@@ -5494,7 +5495,7 @@ export class OmegaRuntime {
           // A refit records a new call; transport retries/backoff still share their request's origin.
           if (refit !== undefined) {
             streamTiming.startedAt = performance.now();
-            streamTiming.firstChunkMs = undefined; streamTiming.outputSeen = false;
+            streamTiming.firstChunkMs = undefined; streamTiming.outputSeen = false; streamTiming.textOutputSeen = false; streamTiming.toolCallEvidenceSeen = false; streamTiming.providerActivitySeen = false; streamTiming.opaqueRawSeen = false;
           }
           const wireAgent = modelRequestRecallAgent(sent.agent);
           if (wireAgent !== sent.agent) sent = carryProviderRequestMask(sent, { ...sent, agent: wireAgent });
@@ -5901,7 +5902,7 @@ export class OmegaRuntime {
                 let attemptNoSend: ReturnType<typeof createModelNoSendAttempt> | undefined;
                 return retryTransientModelCall(
                   async () => {
-                    streamTiming.startedAt = performance.now(); streamTiming.firstChunkMs = undefined; streamTiming.outputSeen = false; streamTiming.userVisibleTextEmitted = false;
+                    streamTiming.startedAt = performance.now(); streamTiming.firstChunkMs = undefined; streamTiming.outputSeen = false; streamTiming.textOutputSeen = false; streamTiming.toolCallEvidenceSeen = false; streamTiming.providerActivitySeen = false; streamTiming.opaqueRawSeen = false; streamTiming.userVisibleTextEmitted = false;
                     const gatewayReplay = createOneKeyGatewayReplayScope(); const noSend = createModelNoSendAttempt(callProvider, request, callProvider.stream ?? callProvider.generate); attemptNoSend = noSend;
                     try {
                       return await noSend.run(() => gatewayReplay.run(() => toolWireAliases.run(() => this.generateModelResponse(callProvider, request, context, turn, onModelStreamEvent, streamTiming,
@@ -5920,9 +5921,9 @@ export class OmegaRuntime {
                   {
                     policy: retryPolicy,
                     signal: runSignal,
-                    canRetryError: (error) => canRetryRuntimeStreamError(streamTiming.outputSeen || streamTiming.firstChunkMs !== undefined, retryPolicy, error, attemptNoSend, request),
+                    canRetryError: (error) => canRetryRuntimeStreamError(streamTiming, retryPolicy, error, attemptNoSend, request),
                     onRetry: async ({ attempt, errorClass, delayMs }) => {
-                      if (streamTiming.outputSeen || streamTiming.firstChunkMs !== undefined) await emitRuntimeStreamCutRetracted(inputTrace, traceId, runId, turn, callProvider.id, request.agent.model, attempt, retryPolicy.maxRetries, onModelStreamEvent, context);
+                      if (streamTiming.textOutputSeen) await emitRuntimeStreamCutRetracted(inputTrace, traceId, runId, turn, callProvider.id, request.agent.model, attempt, retryPolicy.maxRetries, onModelStreamEvent, context);
                       await inputTrace.record(traceEvent(traceId, runId, "model.call.retried", {
                         turn,
                         attempt,
@@ -10360,7 +10361,7 @@ export class OmegaRuntime {
     context: RuntimeContext,
     turn: number,
     onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,
-    streamTiming: { startedAt: number; firstChunkMs: number | undefined; outputSeen?: boolean; userVisibleTextEmitted?: boolean },
+    streamTiming: RuntimeStreamTiming,
     onProduced?: () => void,
     trace = this.isolatedInputTrace(context.traceId, context.runId),
     onFailure?: RuntimeModelFailureHandler, admitModelDispatch?: () => void
@@ -10389,7 +10390,7 @@ export class OmegaRuntime {
     context: RuntimeContext,
     turn: number,
     onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,
-    streamTiming: { startedAt: number; firstChunkMs: number | undefined; outputSeen?: boolean; userVisibleTextEmitted?: boolean },
+    streamTiming: RuntimeStreamTiming,
     onProduced?: () => void,
     trace = this.isolatedInputTrace(context.traceId, context.runId),
     onFailure?: RuntimeModelFailureHandler, admitModelDispatch?: () => void
@@ -10564,8 +10565,12 @@ export class OmegaRuntime {
           if (kind === "model.stream.failed") streamFailed = true;
           else if (kind === "model.stream.retracted") streamFailed = false;
           const output = streamTiming.firstChunkMs === undefined || streamTiming.outputSeen !== true ? modelStreamEventHasOutput(event) : false;
+          if (runtimeStreamEventHasText(event)) streamTiming.textOutputSeen = true;
+          if (runtimeStreamEventHasToolEvidence(event)) streamTiming.toolCallEvidenceSeen = true;
+          if (kind === "model.stream.raw" && runtimeProviderActivityHint(event.raw)) streamTiming.providerActivitySeen = true;
           // Once a raw payload could hide earlier output, omit this call rather than guess its receipt.
-          if (kind === "model.stream.raw" && output === undefined) unrecognizedRaw = true; if (output === true || (kind === "model.stream.raw" && output === undefined)) streamTiming.outputSeen = true;
+          if (kind === "model.stream.raw" && output === undefined) { unrecognizedRaw = true; streamTiming.opaqueRawSeen = true; }
+          if (output === true || (kind === "model.stream.raw" && output === undefined)) streamTiming.outputSeen = true;
           if (!unrecognizedRaw && streamTiming.firstChunkMs === undefined && output === true) {
             // Buffered routers carry a non-enumerable receipt; replay time is not first-chunk time.
             const receipt = Object.getOwnPropertyDescriptor(event, Symbol.for("omega.modelStream.receivedAt"));
@@ -13737,8 +13742,89 @@ async function replayMiddlewareSuppliedFailure(params: {
   };
 }
 
+interface RuntimeStreamTiming {
+  startedAt: number;
+  firstChunkMs: number | undefined;
+  outputSeen: boolean;
+  textOutputSeen: boolean;
+  toolCallEvidenceSeen: boolean;
+  providerActivitySeen: boolean;
+  opaqueRawSeen: boolean;
+  userVisibleTextEmitted: boolean;
+}
+
+function runtimeField(value: unknown, key: string): unknown {
+  if (value === null || typeof value !== "object" || !Object.hasOwn(value, key)) return undefined;
+  try { return (value as Record<string, unknown>)[key]; } catch { return undefined; }
+}
+
+function runtimeTextContent(value: unknown): boolean {
+  if (typeof value === "string") return value.length > 0;
+  return Array.isArray(value) && value.some((part) => runtimeField(part, "type") === "text" && runtimeTextContent(runtimeField(part, "text")));
+}
+
+function runtimeProviderActivityHint(value: unknown, depth = 0): boolean {
+  if (depth > 8 || value === null || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.some((entry) => runtimeProviderActivityHint(entry, depth + 1));
+  for (const [key, entry] of Object.entries(value)) {
+    if (/mcp|web[_-]?search|search[_-]?preview|grounding|computer|code[_-]?interpreter|file[_-]?search|server[_-]?tool|plugin|container/u.test(key)) return true;
+    if (typeof entry === "string" && /(?:^|[_-])(mcp|web[_-]?search|grounding|computer|code[_-]?interpreter|file[_-]?search|server[_-]?tool)(?:$|[_-])/iu.test(entry)) return true;
+    if (runtimeProviderActivityHint(entry, depth + 1)) return true;
+  }
+  return false;
+}
+
+function runtimeRequestHasProviderActivity(request: ModelRequest): boolean {
+  return /(?::online|sonar|perplexity|search-preview)/iu.test(request.agent.model)
+    || runtimeProviderActivityHint(request.metadata);
+}
+
+function runtimeStreamEventHasText(event: ModelStreamEvent): boolean {
+  if (event.kind === "model.stream.delta") return runtimeTextContent(event.content);
+  if (event.kind !== "model.stream.raw") return false;
+  const raw = event.raw;
+  const type = runtimeField(raw, "type");
+  const delta = runtimeField(raw, "delta");
+  if (type === "content_block_delta") return runtimeField(delta, "type") === "text_delta" && runtimeTextContent(runtimeField(delta, "text"));
+  if (type === "response.output_text.delta" || type === "content-delta") return runtimeTextContent(runtimeField(raw, "delta")) || runtimeTextContent(runtimeField(runtimeField(delta, "message"), "content"));
+  if (type === "response.refusal.delta") return runtimeTextContent(runtimeField(raw, "delta"));
+  const choices = runtimeField(raw, "choices");
+  if (Array.isArray(choices)) return choices.some((choice) => runtimeTextContent(runtimeField(runtimeField(choice, "delta"), "content")));
+  const candidates = runtimeField(raw, "candidates");
+  if (Array.isArray(candidates)) return candidates.some((candidate) => {
+    const parts = runtimeField(runtimeField(candidate, "content"), "parts");
+    return Array.isArray(parts) && parts.some((part) => runtimeTextContent(runtimeField(part, "text")));
+  });
+  const message = runtimeField(raw, "message");
+  return runtimeTextContent(runtimeField(message, "content"));
+}
+
+function runtimeStreamEventHasToolEvidence(event: ModelStreamEvent): boolean {
+  if (event.kind === "model.stream.tool_call" || event.kind === "model.stream.tool_call_delta") return true;
+  if (event.kind !== "model.stream.raw") return false;
+  const raw = event.raw;
+  const type = runtimeField(raw, "type");
+  if (type === "tool-call-start" || type === "tool-call-delta" || type === "response.function_call_arguments.delta" || type === "response.function_call_arguments.done") return true;
+  if (type === "content_block_start" && runtimeField(runtimeField(raw, "content_block"), "type") === "tool_use") return true;
+  if (type === "content_block_delta" && runtimeField(runtimeField(raw, "delta"), "type") === "input_json_delta") return true;
+  if (runtimeField(runtimeField(runtimeField(raw, "contentBlockStart"), "start"), "toolUse") !== undefined) return true;
+  if (runtimeField(runtimeField(runtimeField(raw, "contentBlockDelta"), "delta"), "toolUse") !== undefined) return true;
+  if (runtimeField(runtimeField(raw, "message"), "tool_calls") !== undefined) return true;
+  const choices = runtimeField(raw, "choices");
+  if (Array.isArray(choices) && choices.some((choice) => runtimeField(runtimeField(choice, "delta"), "tool_calls") !== undefined)) return true;
+  const candidates = runtimeField(raw, "candidates");
+  return Array.isArray(candidates) && candidates.some((candidate) => {
+    const parts = runtimeField(runtimeField(candidate, "content"), "parts");
+    return Array.isArray(parts) && parts.some((part) => runtimeField(part, "functionCall") !== undefined);
+  });
+}
+
+function runtimeErrorIsAbort(error: unknown): boolean {
+  return runtimeField(error, "name") === "AbortError" || runtimeField(error, "code") === "ABORT_ERR";
+}
+
 function canRetryRuntimeStreamError(
-  outputSeen: boolean,
+  streamTiming: RuntimeStreamTiming,
   policy: ResolvedRuntimeModelRetryPolicy,
   error: unknown,
   attempt: ModelResendVetoAttempt | undefined,
@@ -13746,10 +13832,14 @@ function canRetryRuntimeStreamError(
 ): boolean {
   const isTransportCut = error instanceof ModelStreamInterruptedError
     && Object.getOwnPropertyDescriptor(error, "transportCut")?.value === true;
-  if (!outputSeen) {
-    return isTransportCut ? !isModelResendVetoed(attempt, request) : true;
-  }
+  if (request.signal?.aborted === true || runtimeErrorIsAbort(error) || runtimeField(request.metadata, "idempotent") === false ||
+      streamTiming.toolCallEvidenceSeen || streamTiming.providerActivitySeen || streamTiming.opaqueRawSeen ||
+      runtimeRequestHasProviderActivity(request)) return false;
+  const dispatched = modelRequestDispatchState(error);
+  if (dispatched === true || dispatched === "unknown") return false;
+  if (!streamTiming.outputSeen) return isTransportCut ? !isModelResendVetoed(attempt, request) : true;
   return policy.resendStreamCutAfterOutput
+    && streamTiming.textOutputSeen
     && isTransportCut
     && !isModelResendVetoed(attempt, request);
 }

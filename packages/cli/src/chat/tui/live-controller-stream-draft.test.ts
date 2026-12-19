@@ -5,8 +5,10 @@
 import { describe, expect, it } from "vitest";
 import {
   RUN_FAILED_RETRACTION_REASON,
+  STREAM_CUT_AFTER_OUTPUT_REASON,
   VERIFICATION_NOT_PASSED_RETRACTION_REASON,
   createProvisionalStreamDraft,
+  createReplaceableStreamDraft,
   streamRetractionReason,
 } from "./live-controller-stream-draft.js";
 
@@ -49,6 +51,19 @@ describe("provisional draft withdrawal", () => {
     draft.noteDelta(0, true, true);
     draft.noteDelta(5, false, true);
     expect(draft.withdraw("verification_not_passed", 9, 0)).toBeUndefined();
+  });
+});
+
+describe("replaceable post-output stream draft", () => {
+  it("withdraws the painted half-answer for a reconnect and accepts the replacement", () => {
+    const draft = createReplaceableStreamDraft();
+    draft.noteDelta(0, true);
+    draft.noteDelta(5, true);
+    expect(draft.withdraw(STREAM_CUT_AFTER_OUTPUT_REASON, 10, 0)).toEqual({ keepLength: 0, painted: true });
+    expect(draft.withdraw(STREAM_CUT_AFTER_OUTPUT_REASON, 12, 0)).toBeUndefined();
+
+    draft.noteDelta(0, true);
+    expect(draft.withdraw("run_failed", 8, 0)).toBeUndefined();
   });
 });
 
