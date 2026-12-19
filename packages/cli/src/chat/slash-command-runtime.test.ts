@@ -87,7 +87,7 @@ describe("slash-command runtime extension registration", () => {
 
     const ctx: TestContext = { pendingTurnInput: undefined, log: [] };
     await expect(registry.dispatch("/plugin:acme.wordcount:triage crash on boot", ctx)).resolves.toBe(true);
-    expect(ctx.pendingTurnInput).toBe("Investigate the issue.\\n\\ncrash on boot");
+    expect(ctx.pendingTurnInput).toBe("Investigate the issue.\n\ncrash on boot");
     expect(registry.resolve("/plugin:acme.wordcount:triage")?.command.source).toBe("extension");
     expect(writes.join("")).toContain("plugins: loaded 1 command");
   });
