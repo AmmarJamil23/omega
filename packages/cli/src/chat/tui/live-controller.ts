@@ -141,6 +141,7 @@ import {
   resolveToolRepetitionGuardMode,
   shouldDeliverToolRepetitionNotice,
   sourceDiversityContinuationPolicy,
+  toolCallCapStopReceipt,
   toolRepetitionGuardResponse,
   toolRepetitionVisibleReceipt,
 } from "./tool-repetition-guard.js";
@@ -3306,6 +3307,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // One ledger owns root calls plus every member/background runtime spawned by the turn. It is
   // replaced only at user-turn admission; off/advisory modes preserve their uncapped behavior.
   let activeTurnToolCallBudget: TurnToolCallBudget | undefined;
+  let turnToolBudgetStartAdmitted = 0;
   let strictTaskToolCapWitnessWritten = false;
   const persistStrictTaskToolCapWitness = (assertConsumersQuiescent: () => void): void => {
     if (!strictTaskToolCap) return;
@@ -9167,6 +9169,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? undefined
           : createTurnToolCallBudget(maxToolCallsPerTurn);
       }
+      turnToolBudgetStartAdmitted = activeTurnToolCallBudget?.snapshot().admitted ?? 0;
       turnBoundariesDrained = 0; // T6 — a new turn has reached no steer boundary yet; never inherit
       // W3-08 — vendors already failed over to this turn, so a multi-brownout turn can't ping-pong.
       const failoverTriedVendors = new Set<string>([activeProvider]);
@@ -10408,6 +10411,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
           let providerRecoveryFailed = false;
           let suppressAutomaticContinuations = false;
+          const toolCallCapReached = (): boolean => {
+            const budget = activeTurnToolCallBudget;
+            if (maxToolCallsPerTurn === undefined || budget === undefined || signal.aborted) return false;
+            const snapshot = budget.snapshot();
+            return snapshot.remaining === 0 && snapshot.admitted > turnToolBudgetStartAdmitted;
+          };
           // Verified task retry (OMEGA_VERIFIED_RETRY): both flags are turn-scoped, so the retry
           // is structurally bounded to ONE fresh sub-context pass per turn, strictly after the
           // source-diversity gate's own bounce.
@@ -11778,6 +11787,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             workflowReceiptPersistedBeforePresentation = true;
           }
           const terminalCandidateMemoryAuthority = workflowReceipt?.execution.candidateResolution;
+          const capStopped = toolCallCapReached();
+          if (capStopped) {
+            const capReceipt = toolCallCapStopReceipt(maxToolCallsPerTurn!);
+            // Keep the original task resumable after a normal settle. `/continue` consumes this
+            // input and starts a new submitted turn, which creates a fresh non-strict budget.
+            lastInterruptedInput = activeTurnInput;
+            appendHistory({
+              role: "system",
+              content: "[the previous turn reached its tool-call limit; /continue resumes the task with a fresh tool budget]",
+            });
+            h.onMessage({
+              id: `tool-call-cap-${turn}-${createIdentifierSuffix()}`,
+              role: "system",
+              text: capReceipt,
+            });
+          }
           if (finalText.length > 0) {
             // The truncation notice is presentation only: subsequent turns and /copy must retain
             // the model's answer, while the workflow receipt retains the structured outcome.
@@ -13003,6 +13028,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (lastInterruptedInput !== undefined) {
         const input = lastInterruptedInput;
         lastInterruptedInput = undefined;
+        // A cap stop is a completed submitted turn, but /continue is an explicit new attempt. Do
+        // not carry a strict benchmark ledger into that attempt: the user-facing contract promises
+        // a fresh tool budget while the normal strict-turn sharing rules remain unchanged elsewhere.
+        activeTurnToolCallBudget = undefined;
         handlers?.onMessage({ id: `resume-${createIdentifierSuffix()}`, role: "system", text: "↺ resuming the cancelled work — continuing from where it stopped…" });
         resumingInterruptedTurn = true;
         try {
