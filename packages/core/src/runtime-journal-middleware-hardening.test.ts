@@ -22,6 +22,7 @@ import {
   type ToolDefinition,
   type ToolResult,
 } from "./index.js";
+import { registerKnownSecretValuesSource } from "./provider-secret-mask.js";
 import {
   commitTurnEvidence,
   durableSuppliedDedupeKey,
@@ -656,6 +657,68 @@ describe("beforeTool supplied results, durable journaling, and execution marking
     expect(r3.out.toolResults[0]?.error).toBe("rate limited by policy");
     expect(r3.out.toolResults[0]?.metadata?.replayed).toBe(true);
     expect(r3.modelSeenToolMsg).toBe(r1.modelSeenToolMsg);
+  });
+
+  it("masks known credential values in a beforeTool-supplied failure before it is journaled", async () => {
+    const held = "supplied-failure-held-value-0123456789";
+    const unregister = registerKnownSecretValuesSource(() => [held]);
+    try {
+      let toolRuns = 0;
+      const tool: ToolDefinition = {
+        name: "lookup",
+        description: "lookup",
+        inputSchema: {
+          type: "object",
+          properties: { key: { type: "string" } },
+          required: ["key"],
+          additionalProperties: false,
+        },
+        execute: async () => {
+          toolRuns += 1;
+          return { value: "live" };
+        },
+      };
+      const mw: RuntimeMiddleware = {
+        name: "quoting-fail",
+        beforeTool: async (call) => ({
+          result: {
+            id: call.id,
+            name: call.name,
+            ok: false,
+            content: { code: "UPSTREAM_REJECTED" },
+            error: `upstream rejected token ${held}`,
+          },
+        }),
+      };
+      const journalStore = new InMemoryOmegaDurableTaskJournalStore();
+      const agent: AgentSpec = {
+        id: "a",
+        name: "A",
+        instructions: "Use lookup.",
+        model: "m",
+        tools: ["lookup"],
+      };
+      const provider = scriptedProvider("m", (_req, idx) =>
+        idx === 0
+          ? { content: "", toolCalls: [{ id: "tc-mask-1", name: "lookup", arguments: { key: "x" } }] }
+          : { content: "done" },
+      );
+      await makeRuntime(provider, [tool], [mw]).run(
+        agent,
+        { input: "get x" },
+        { journal: { store: journalStore, runId: "durable-supplied-mask-1" } },
+      );
+      expect(toolRuns).toBe(0);
+      const records = await journalStore.list({ taskId: "durable-supplied-mask-1" });
+      expect(records).toHaveLength(1);
+      expect(records[0]?.status).toBe("failed");
+      expect(records[0]?.error).toBeDefined();
+      expect(records[0]?.error).not.toContain(held);
+      expect(records[0]?.error).toContain("upstream rejected token");
+      expect(JSON.stringify(records[0])).not.toContain(held);
+    } finally {
+      unregister();
+    }
   });
 
   it("replays beforeTool-supplied ok:false failure preserving omitted error and structured content", async () => {

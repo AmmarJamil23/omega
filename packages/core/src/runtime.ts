@@ -8005,7 +8005,9 @@ export class OmegaRuntime {
                 ...claim,
                 status: suppliedResult.ok ? "succeeded" : "failed",
                 result: suppliedResult.content as JsonValue,
-                ...(!suppliedResult.ok && suppliedResult.error !== undefined ? { error: suppliedResult.error } : {})
+                // Middleware-supplied error text is not screened by the tool path, so known credential values are masked
+                // before it is stored; a durable resume replays the stored text.
+                ...(!suppliedResult.ok && suppliedResult.error !== undefined ? { error: maskedErrorText(suppliedResult.error) } : {})
               });
               throwIfRuntimeAborted(runSignal);
               suppliedResult = {
