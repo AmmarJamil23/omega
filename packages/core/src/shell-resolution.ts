@@ -43,7 +43,7 @@ const DEFAULT_SHELL = "bash";
 function shellName(executable: string): SupportedShellName | undefined {
   const basename = path.posix.basename(executable.replaceAll("\\", "/"));
   return (SUPPORTED_SHELL_NAMES as readonly string[]).includes(basename)
-    ? basename as SupportedShellName
+    ? (basename as SupportedShellName)
     : undefined;
 }
 
@@ -104,7 +104,8 @@ function checkedShell(
  */
 export function resolveShell(options: ShellResolutionOptions = {}): ResolvedShell {
   const env = options.env ?? process.env;
-  const hasExecutable = options.hasExecutable ?? ((executable: string) => executableOnPath(executable, env));
+  const hasExecutable =
+    options.hasExecutable ?? ((executable: string) => executableOnPath(executable, env));
   const override = env.OMEGA_SHELL?.trim();
   if (override !== undefined && override.length > 0) {
     return checkedShell(override, "OMEGA_SHELL", hasExecutable);
@@ -123,5 +124,7 @@ export function shellResolutionDescription(shell: ResolvedShell): string {
 export function shellResolutionErrorDescription(error: unknown): string {
   return error instanceof ShellResolutionError
     ? error.message
-    : error instanceof Error ? error.message : String(error);
+    : error instanceof Error
+      ? error.message
+      : String(error);
 }
