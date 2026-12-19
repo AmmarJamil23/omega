@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   decorateTurnError,
   isAuthError,
+  isEntitlementError,
   isNetworkError,
   isQuotaError,
   isReasoningRepetitionError,
@@ -23,6 +24,16 @@ describe("isAuthError", () => {
     expect(isAuthError("503 Service Unavailable")).toBe(false);
     expect(isAuthError("tool execution timed out")).toBe(false);
     expect(isAuthError("rate limited (429)")).toBe(false);
+    expect(isAuthError("403 Model gpt-5 is banned")).toBe(false);
+  });
+});
+
+describe("isEntitlementError", () => {
+  it("recognises account and workspace access refusals without treating them as key failures", () => {
+    expect(isEntitlementError("403 Forbidden: Workspace policy does not allow this route")).toBe(true);
+    expect(isEntitlementError("Your account is not entitled to use this model")).toBe(true);
+    expect(isEntitlementError("license does not include this model")).toBe(true);
+    expect(isAuthError("403 Forbidden: Workspace policy does not allow this route")).toBe(false);
   });
 });
 
@@ -82,6 +93,25 @@ describe("error classification", () => {
 });
 
 describe("decorateTurnError", () => {
+  it("explains an entitlement refusal and shows only its redacted provider reason", () => {
+    const out = decorateTurnError(
+      'Model provider openrouter failed: 403 {"error":{"type":"forbidden","message":"Workspace policy blocks this route; key=sk-ant-entitlement-test-424242","request":{"prompt":"never render this request"}}}',
+    );
+    expect(out.split("\n")[0]).toBe("Message failed: your account is not allowed to use this model or route.");
+    expect(out).toContain("check your plan or workspace admin policy");
+    expect(out).toContain("Provider reason: Workspace policy blocks this route; key=[redacted-key]");
+    expect(out).not.toContain("Details withheld.");
+    expect(out).not.toContain("never render this request");
+    expect(out).not.toContain("sk-ant-entitlement-test-424242");
+  });
+
+  it("does not turn a model-level ban into an API-key diagnosis", () => {
+    const out = decorateTurnError("403 Model google/gemini-4-neon is banned");
+    expect(out).toContain("your account is not allowed to use this model or route");
+    expect(out).not.toMatch(/API key/i);
+    expect(out).toContain("Provider reason: Model google/gemini-4-neon is banned");
+  });
+
   it("leads an auth failure with the fix and withholds raw details", () => {
     const real = 'Model provider claude-opus-4-8 failed: 401\n{"type":"error","error":{"type":"authentication_error","message":"Invalid authentication credentials"},"request_id":"req_011CcQZZ"}';
     const out = decorateTurnError(real);

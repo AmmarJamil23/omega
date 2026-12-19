@@ -12,6 +12,19 @@ describe("formatTuiTurnError", () => {
     expect(text).not.toContain("Check the connection and configuration");
   });
 
+  it("an entitlement refusal names the policy next step and redacted provider reason", () => {
+    const text = formatTuiTurnError(new Error(
+      '403 {"error":{"message":"Enterprise license does not include this route; Bearer sk-ant-tui-entitlement-424242","request":{"prompt":"do not show this"}}}',
+    ));
+    expect(text).toContain("your account is not allowed to use this model or route");
+    expect(text).toContain("check your plan or workspace admin policy");
+    expect(text).toContain("Provider reason: Enterprise license does not include this route; Bearer [redacted]");
+    expect(text).not.toContain("sk-ant-tui-entitlement-424242");
+    expect(text).not.toContain("do not show this");
+    expect(text).not.toContain("Details withheld.");
+    expect(text).toContain("[TUI-TURN-001]");
+  });
+
   it("an unknown model names the miss and points at /model", () => {
     const text = formatTuiTurnError(new Error('Unknown model "gpt-9" for provider "openai"'));
     expect(text).toContain("that model isn't available");
