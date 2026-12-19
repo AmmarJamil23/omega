@@ -199,7 +199,8 @@ function shellPathTokens(text: string): ShellToken[] {
       index += 1;
     }
 
-    tokens.push({ start, end: index, quotedEnd, value: value.join("") });
+    const shellToken = { start, end: index, value: value.join("") };
+    tokens.push(quotedEnd === undefined ? shellToken : { ...shellToken, quotedEnd });
   }
 
   return tokens;
