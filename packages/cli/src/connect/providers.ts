@@ -73,7 +73,7 @@ export interface ConnectOAuthProviderConfig {
   readonly resultAuthMode?: "oauth" | "apiKey";
   /** Additional static query parameters appended to `authorizeUrl`. */
   readonly extraAuthorizeParams?: Readonly<Record<string, string>>;
-  /** True when the provider supports an enterprise host override (`--enterprise-url` / `GH_HOST`). */
+  /** True when the provider supports an enterprise host override (`--enterprise-url`, `GH_HOST`, or `GITLAB_INSTANCE_URL`). */
   readonly supportsEnterpriseHost?: boolean;
   /** Short plan / program badge displayed in `/login` and docs. */
   readonly planLabel?: string;
@@ -192,6 +192,28 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
       "with `omega login opencode --reuse`.",
     confidence: "high"
   },
+  gitlab: {
+    vendor: "gitlab",
+    label: "GitLab Duo / Agent Platform",
+    clientId: "fd180700a8f9c5d5557aca231632dd0611a1135a3bb510a741d5a988a3394fa7",
+    clientIdEnv: "GITLAB_OAUTH_CLIENT_ID",
+    authorizeUrl: "https://gitlab.com/oauth/authorize",
+    tokenUrl: "https://gitlab.com/oauth/token",
+    redirectUri: "http://127.0.0.1:8080/callback",
+    scopes: ["api"],
+    defaultFlow: "browser",
+    resultAuthMode: "oauth",
+    supportsEnterpriseHost: true,
+    planLabel: "GitLab Duo / Agent Platform",
+    termsNotice:
+      "GitLab OAuth signs in with your GitLab account and routes GitLab Duo / Agent Platform requests " +
+      "through GitLab's AI gateway under your GitLab subscription and organization policies. You can " +
+      "also use a GitLab token via `omega login gitlab --api-key`.",
+    confidence: "high",
+    caveat:
+      "GitLab self-managed instances need a public OAuth application with the exact callback " +
+      "http://127.0.0.1:8080/callback and the `api` scope; set GITLAB_OAUTH_CLIENT_ID."
+  },
   huggingface: {
     vendor: "huggingface",
     label: "Hugging Face",
@@ -295,7 +317,8 @@ export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "huggingface",
   "moonshot",
   "openrouter",
-  "google"
+  "google",
+  "gitlab"
 ];
 
 /**
@@ -303,7 +326,7 @@ export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
  * to its HTTPS origin + bare hostname. Rejects non-http(s) schemes and returns `undefined` for
  * github.com or empty values.
  */
-export function normalizeEnterpriseHost(raw: string | undefined): { readonly origin: string; readonly host: string } | undefined {
+export function normalizeEnterpriseHost(raw: string | undefined, defaultHost = "github.com"): { readonly origin: string; readonly host: string } | undefined {
   const trimmed = raw?.trim() ?? "";
   if (trimmed.length === 0) return undefined;
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
@@ -317,7 +340,8 @@ export function normalizeEnterpriseHost(raw: string | undefined): { readonly ori
     throw new Error(`Unsupported enterprise URL scheme "${parsed.protocol}". Use https://.`);
   }
   const host = parsed.host.toLowerCase();
-  if (host === "github.com" || host === "www.github.com") {
+  const normalizedDefaultHost = defaultHost.toLowerCase().replace(/^www\./u, "");
+  if (host === normalizedDefaultHost || host === `www.${normalizedDefaultHost}`) {
     return undefined;
   }
   return { origin: `${parsed.protocol}//${host}`, host };
@@ -325,8 +349,8 @@ export function normalizeEnterpriseHost(raw: string | undefined): { readonly ori
 
 /**
  * Resolve the effective OAuth provider configuration for `vendor`, applying any env/flag
- * public `clientId` override and (for GitHub Copilot) any GitHub Enterprise host override
- * (`--enterprise-url` or `GH_HOST`).
+ * public `clientId` override and any supported enterprise host override (`--enterprise-url`, `GH_HOST`,
+ * or `GITLAB_INSTANCE_URL`).
  */
 export function resolveOAuthProviderConfig(
   vendor: ConnectVendor,
@@ -349,16 +373,24 @@ export function resolveOAuthProviderConfig(
   let resolved: ConnectOAuthProviderConfig = clientId !== base.clientId ? { ...base, clientId } : base;
 
   if (base.supportsEnterpriseHost) {
-    const rawHost = options.enterpriseUrl?.trim() || env["GH_HOST"]?.trim();
-    const enterprise = normalizeEnterpriseHost(rawHost);
+    const rawHost = vendor === "gitlab"
+      ? options.enterpriseUrl?.trim() || env["GITLAB_HOST"]?.trim() || env["GITLAB_INSTANCE_URL"]?.trim()
+      : options.enterpriseUrl?.trim() || env["GH_HOST"]?.trim();
+    const enterprise = normalizeEnterpriseHost(rawHost, vendor === "gitlab" ? "gitlab.com" : "github.com");
     if (enterprise !== undefined) {
-      resolved = {
-        ...resolved,
-        authorizeUrl: `${enterprise.origin}/login/oauth/authorize`,
-        tokenUrl: `${enterprise.origin}/login/oauth/access_token`,
-        deviceAuthorizationUrl: `${enterprise.origin}/login/device/code`,
-        verificationUri: `${enterprise.origin}/login/device`
-      };
+      resolved = vendor === "gitlab"
+        ? {
+            ...resolved,
+            authorizeUrl: `${enterprise.origin}/oauth/authorize`,
+            tokenUrl: `${enterprise.origin}/oauth/token`
+          }
+        : {
+            ...resolved,
+            authorizeUrl: `${enterprise.origin}/login/oauth/authorize`,
+            tokenUrl: `${enterprise.origin}/login/oauth/access_token`,
+            deviceAuthorizationUrl: `${enterprise.origin}/login/device/code`,
+            verificationUri: `${enterprise.origin}/login/device`
+          };
     }
   }
 

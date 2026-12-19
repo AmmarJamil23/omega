@@ -323,6 +323,14 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     modelEnv: "OMEGA_OPENCODE_MODEL",
     kind: "openai-compatible",
     baseUrl: "https://opencode.ai/zen/v1"
+  },
+  gitlab: {
+    label: "GitLab Duo / Agent Platform",
+    defaultModel: "duo-chat",
+    apiKeyEnv: "GITLAB_TOKEN",
+    modelEnv: "OMEGA_GITLAB_MODEL",
+    kind: "openai-compatible",
+    baseUrl: "https://cloud.gitlab.com/ai/v1/proxy/openai/v1"
   }
 };
 

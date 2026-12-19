@@ -346,6 +346,16 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     oauthLabel: "OpenCode Console (Device OAuth)"
   },
   {
+    id: "gitlab",
+    label: "GitLab Duo / Agent Platform",
+    baseUrl: "https://cloud.gitlab.com/ai/v1/proxy/openai/v1",
+    defaultModel: "duo-chat",
+    apiKeyEnv: "GITLAB_TOKEN",
+    modelEnv: "OMEGA_GITLAB_MODEL",
+    catalogProviderId: "gitlab",
+    oauthLabel: "GitLab Duo / Agent Platform (OAuth)"
+  },
+  {
     id: "ollama",
     label: "Ollama (local)",
     baseUrl: "http://localhost:11434/v1",
@@ -509,7 +519,7 @@ function compatibleEndpoint(vendor: CompatibleVendor): EndpointDescriptor {
   };
 }
 
-/** All 19 in-repo providers: 18 Connect vendors + Vertex as a second `google` endpoint. */
+/** All 20 in-repo providers: 19 Connect vendors + Vertex as a second `google` endpoint. */
 export const BUILTIN_PROVIDERS: readonly ProviderDescriptor[] = Object.freeze([
   ...NATIVE_PROVIDERS,
   ...COMPATIBLE_VENDORS.map(compatibleProvider)

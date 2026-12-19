@@ -1137,7 +1137,11 @@ function createOAuthTokenManager(
     env,
     // Refresh with the client ID the login used (`--client-id` or its env variable); the token belongs to that client.
     ...(credential.meta?.oauthClientId !== undefined ? { clientId: credential.meta.oauthClientId } : {}),
-    ...(credential.meta?.enterpriseHost !== undefined ? { enterpriseUrl: credential.meta.enterpriseHost } : {})
+    ...(credential.meta?.enterpriseHost !== undefined
+      ? { enterpriseUrl: credential.meta.enterpriseHost }
+      : credential.meta?.gitlabInstanceUrl !== undefined
+        ? { enterpriseUrl: credential.meta.gitlabInstanceUrl }
+        : {})
   });
   const fetchImpl = options.fetch ?? fetch;
   const store = options.store ?? new OmegaConnectStore({ env });
@@ -1522,9 +1526,30 @@ function buildProvider(
       ...chatCompletionsTransportFlags(routeCapabilities),
       ...vendorToolChoiceNoneOptions(vendor),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
-      fetch: vendor === "github-copilot" ? createCopilotOAuthFetch({ tokenManager, baseFetch, compatBaseUrl, enterpriseHost: credential.meta?.enterpriseHost, env: effectiveEnv }) : oauthFetch
+      fetch: vendor === "github-copilot"
+        ? createCopilotOAuthFetch({ tokenManager, baseFetch, compatBaseUrl, enterpriseHost: credential.meta?.enterpriseHost, env: effectiveEnv })
+        : vendor === "gitlab"
+          ? createGitLabOAuthFetch({
+              tokenManager,
+              baseFetch,
+              compatBaseUrl,
+              instanceUrl: credential.meta?.gitlabInstanceUrl?.trim() || effectiveEnv["GITLAB_INSTANCE_URL"]?.trim() || "https://gitlab.com"
+            })
+          : oauthFetch
     }));
   }
+  const gitlabApiKeyFetch = vendor === "gitlab"
+    ? createGitLabOAuthFetch({
+        tokenManager: {
+          getToken: () => credential.secret.reveal(),
+          ensureFresh: async () => undefined,
+          refreshOnUnauthorized: async () => false
+        },
+        baseFetch: options.fetch ?? fetch,
+        compatBaseUrl,
+        instanceUrl: credential.meta?.gitlabInstanceUrl?.trim() || effectiveEnv["GITLAB_INSTANCE_URL"]?.trim() || "https://gitlab.com"
+      })
+    : options.fetch;
   return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
     id: model,
     model,
@@ -1532,7 +1557,7 @@ function buildProvider(
     apiKey: credential.secret.reveal(),
     ...chatCompletionsTransportFlags(routeCapabilities),
     ...vendorToolChoiceNoneOptions(vendor),
-    ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
+    ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(gitlabApiKeyFetch !== undefined ? { fetch: gitlabApiKeyFetch } : {})
   }));
 }
 
@@ -1544,3 +1569,4 @@ import { regExpTest } from "../own-fields.js";
 import { pauseModelStreamFirstByte } from "@omega/core";
 // The GitHub Copilot OAuth route sends chat requests with a Copilot API token exchanged for the stored GitHub token.
 import { createCopilotOAuthFetch } from "./copilot-token-exchange.js";
+import { createGitLabOAuthFetch } from "./gitlab-token-exchange.js";

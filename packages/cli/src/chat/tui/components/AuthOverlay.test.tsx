@@ -98,7 +98,7 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("omega account login");
     expect(frame).toContain("email code");
   });
-  it("choosing 2 opens the 9-entry Subscription/OAuth sub-picker leading with local Claude Code plus 8 direct OAuth vendors", async () => {
+  it("choosing 2 opens the 10-entry Subscription/OAuth sub-picker leading with local Claude Code plus 9 direct OAuth vendors", async () => {
     const onChoose = vi.fn();
     const { stdin, lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
     stdin.write("2");
@@ -113,6 +113,7 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("Moonshot (Kimi)");
     expect(frame).toContain("OpenRouter");
     expect(frame).toContain("Google Gemini (AI Ultra — pilot)");
+    expect(frame).toContain("GitLab Duo / Agent Platform");
     expect(frame).toContain("available for anthropic:");
     await new Promise((r) => setTimeout(r, 25));
     stdin.write("1");
