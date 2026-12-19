@@ -93,7 +93,7 @@ export interface CreateChatAutonomyToolsOptions {
    * model call's usage to it, and a society or elastic node adds each of its calls and checks the session budget
    * before each member call.
    */
-  readonly getSessionSpend?: () => Pick<ChatSessionSpend, "add" | "society"> | undefined;
+  readonly getSessionSpend?: () => Pick<ChatSessionSpend, "add" | "society" | "reserve"> | undefined;
   readonly mergeCoordinator?: BackgroundMergeRequestCoordinator;
   readonly createElasticMemberRunner?: (hooks?: {
     readonly toolCallBudget?: RuntimeToolCallBudget;
