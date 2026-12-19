@@ -3,7 +3,11 @@ import type { Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER } from "../auto-compaction.js";
 import { resumedTranscriptMessages } from "../transcript-turns.js";
 import { buildTranscriptEntries, pagerLines } from "./transcript-source.js";
-import { liveHistoryContext, liveHistoryTrimStart, MAX_LIVE_HISTORY_MESSAGES } from "./history-window.js";
+import {
+  liveHistoryContext,
+  liveHistoryTrimStart,
+  MAX_LIVE_HISTORY_MESSAGES,
+} from "./history-window.js";
 
 const turn = (index: number): Message[] => [
   { role: "user", content: `question ${index}` },
@@ -59,7 +63,9 @@ describe("live history window", () => {
     const history = Array.from({ length: 40 }, (_, index) => turn(index)).flat();
     const resumed = resumedTranscriptMessages(history);
     const source = buildTranscriptEntries([], resumed);
-    const lines = pagerLines(source.entries, false).map((line) => line.text).join("\n");
+    const lines = pagerLines(source.entries, false)
+      .map((line) => line.text)
+      .join("\n");
 
     expect(resumed.map((message) => message.text).join("\n")).toContain("question 0");
     expect(source.entries.map((entry) => entry.rawText).join("\n")).toContain("answer 0");
@@ -71,7 +77,11 @@ describe("live history window", () => {
     const history: Message[] = [
       { role: "user", content: "original question" },
       { role: "assistant", content: "original answer" },
-      { role: "user", content: "[tool convergence guard] keep going", metadata: { omegaSyntheticTurn: "steering" } },
+      {
+        role: "user",
+        content: "[tool convergence guard] keep going",
+        metadata: { omegaSyntheticTurn: "steering" },
+      },
       { role: "assistant", content: "continued answer" },
       ...turn(1),
     ];
