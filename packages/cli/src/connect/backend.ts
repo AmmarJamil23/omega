@@ -997,6 +997,7 @@ export async function resolveConnectBackend(
             authMode: "oauth",
             secret: new RedactedSecret(rawAccess, `${vendor}-providers-v2-oauth`),
             source: "login",
+            ...(material.refresh !== undefined ? { refreshToken: material.refresh } : {}),
             ...(material.expiresAt !== undefined ? { expiresAt: material.expiresAt } : {})
           };
         }
@@ -1033,12 +1034,19 @@ export async function resolveConnectBackend(
     const entry = keyring.providers[vendor as keyof typeof keyring.providers];
     const token = entry?.accessToken?.trim();
     const authMode = entry?.authMethod?.includes("oauth") ? "oauth" : "apiKey";
+    const expiresAt = authMode === "oauth" ? parseOAuthExpiry(entry?.expiresAt) : undefined;
+    const refreshToken = authMode === "oauth" ? entry?.refreshToken?.trim() : undefined;
     if (token && token.length > 0 && !(vendor === "anthropic" && authMode === "oauth")) {
       const credential: ConnectCredential = {
         vendor,
         authMode,
         secret: new RedactedSecret(token, `${vendor}-auth-keyring`),
-        source: "login"
+        source: "login",
+        ...(refreshToken !== undefined && refreshToken.length > 0
+          ? { refreshToken: new RedactedSecret(refreshToken, `${vendor}-auth-keyring-refresh`) }
+          : {}),
+        ...(expiresAt !== undefined ? { expiresAt } : {}),
+        ...(authMode === "oauth" && entry?.clientId !== undefined ? { meta: { oauthClientId: entry.clientId } } : {})
       };
       return credentialResolution(credential, "store");
     }
@@ -1143,6 +1151,12 @@ function vendorBaseUrl(
 
 /** Proactive refresh window (60 seconds before expiry). */
 const OAUTH_PROACTIVE_REFRESH_LEEWAY_MS = 60_000;
+
+function parseOAuthExpiry(expiresAt: string | undefined): number | undefined {
+  if (expiresAt === undefined) return undefined;
+  const parsed = Date.parse(expiresAt);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
 
 /**
  * Shared automatic OAuth token manager for Anthropic and OpenAI-compatible OAuth providers
