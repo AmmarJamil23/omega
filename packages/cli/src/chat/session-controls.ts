@@ -100,9 +100,36 @@ export type TaskTreeReceiptPersistStatus = "stored" | "stale-origin" | "rejected
 /** A persisted transcript turn: a minimal `{ role, content }` projection that round-trips through JSON. */
 interface PersistedTranscriptMessage {
   readonly role: MessageRole;
-  readonly content: string;
+  /** Keep structured content and tool turns so a resumed session can replay its working context. */
+  readonly content: JsonValue;
+  readonly id?: string;
+  readonly name?: string;
+  readonly toolCalls?: Message["toolCalls"];
+  readonly toolCallId?: string;
+  readonly metadata?: JsonObject;
   /** On a `/compact` summary row: the number of turns it folded (S7). */
   readonly compactedTurns?: number; readonly author?: string;
+}
+
+/** Bound durable transcript rows without throwing away the tool context that follows a fold/resume. */
+const CHAT_TRANSCRIPT_MESSAGE_MAX_CHARS = 64_000;
+const CHAT_TRANSCRIPT_MAX_MESSAGES = 4_000;
+
+function boundedTranscriptContent(content: Message["content"]): JsonValue {
+  if (typeof content === "string") {
+    return content.length <= CHAT_TRANSCRIPT_MESSAGE_MAX_CHARS
+      ? content
+      : `${content.slice(0, CHAT_TRANSCRIPT_MESSAGE_MAX_CHARS)}\n[… transcript content truncated …]`;
+  }
+  const serialized = JSON.stringify(content) ?? "";
+  if (serialized.length <= CHAT_TRANSCRIPT_MESSAGE_MAX_CHARS) return content as unknown as JsonValue;
+  // Binary/tool payloads can be enormous. Preserve readable text parts and an explicit marker rather
+  // than writing an invalid partial JSON value into the session record.
+  const text = content
+    .filter((part) => part.type === "text")
+    .map((part) => part.text)
+    .join("\n");
+  return `${text.slice(0, CHAT_TRANSCRIPT_MESSAGE_MAX_CHARS)}\n[… structured content truncated …]`;
 }
 
 export interface ChatSessionBackgroundArtifact {
@@ -355,15 +382,28 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
     return [];
   }
   const messages: Message[] = [];
-  for (const entry of raw) {
+  for (const entry of raw.slice(-CHAT_TRANSCRIPT_MAX_MESSAGES)) {
     if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
       continue;
     }
     const entryObj = entry as Record<string, unknown>;
     const role = entryObj.role;
     const content = entryObj.content;
-    if ((role === "user" || role === "assistant") && typeof content === "string") {
-      const message: Message = { role, content: role === "user" ? fenceRestoredCompactSummary(content) : content };
+    if (
+      (role === "system" || role === "developer" || role === "user" || role === "assistant" || role === "tool")
+      && (typeof content === "string" || Array.isArray(content))
+    ) {
+      const message: Message = {
+        role,
+        content: role === "user" && typeof content === "string" ? fenceRestoredCompactSummary(content) : content as Message["content"],
+        ...(typeof entryObj.id === "string" ? { id: entryObj.id } : {}),
+        ...(typeof entryObj.name === "string" ? { name: entryObj.name } : {}),
+        ...(typeof entryObj.toolCallId === "string" ? { toolCallId: entryObj.toolCallId } : {}),
+        ...(Array.isArray(entryObj.toolCalls) ? { toolCalls: entryObj.toolCalls as Message["toolCalls"] } : {}),
+        ...(entryObj.metadata !== null && typeof entryObj.metadata === "object" && !Array.isArray(entryObj.metadata)
+          ? { metadata: entryObj.metadata as JsonObject }
+          : {})
+      };
       const compactedTurns = validCompactedTurns(ownField(entryObj, "compactedTurns"));
       messages.push(restoreTranscriptMessage(
         message,
@@ -1101,8 +1141,9 @@ function sanitizeChatSessionId(value: string): string | undefined {
 
 function transcriptMessages(history: readonly Message[]): PersistedTranscriptMessage[] {
   return history
-    .filter((message): message is Message & { content: string } => typeof message.content === "string")
-    .filter((message) => message.role === "user" || message.role === "assistant")
+    .filter((message) =>
+      message.role === "system" || message.role === "developer" || message.role === "user" || message.role === "assistant" || message.role === "tool")
+    .slice(-CHAT_TRANSCRIPT_MAX_MESSAGES)
     .map((message) => {
       const compactedTurns = compactedTurnsOf(message);
       return persistedTranscriptMessage(
@@ -1813,13 +1854,18 @@ function restoreTranscriptMessage(message: Message, compactedTurns: number | und
 }
 
 function persistedTranscriptMessage(
-  message: Message & { content: string },
+  message: Message,
   compactedTurns: number | undefined
 ): PersistedTranscriptMessage {
   const author = chatTurnAuthorOf(message);
   return {
     role: message.role,
-    content: message.content,
+    content: boundedTranscriptContent(message.content),
+    ...(message.id !== undefined ? { id: message.id } : {}),
+    ...(message.name !== undefined ? { name: message.name } : {}),
+    ...(message.toolCalls !== undefined ? { toolCalls: message.toolCalls } : {}),
+    ...(message.toolCallId !== undefined ? { toolCallId: message.toolCallId } : {}),
+    ...(message.metadata !== undefined ? { metadata: message.metadata } : {}),
     ...(compactedTurns !== undefined ? { compactedTurns } : {}),
     ...(author !== undefined ? { author } : {})
   };
