@@ -366,6 +366,22 @@ describe("chat input completion", () => {
     expect(completeSlashCommand("/memory s", ["/memo"])).toEqual([[], "/memory s"]);
   });
 
+  it("offers learned skills in the shared @ completion source", async () => {
+    const complete = createChatCompletionSource({
+      commandNames: [],
+      skillMentionNames: ["repo-scanner", "formatter"]
+    });
+
+    await expect(complete("inspect @rep")).resolves.toEqual([
+      ["@repo-scanner"],
+      "@rep"
+    ]);
+    await expect(complete("inspect @")).resolves.toEqual([
+      ["@formatter", "@repo-scanner"],
+      "@"
+    ]);
+  });
+
   it("completes path arguments for context slash commands through typed entries", async () => {
     const listedDirs: string[] = [];
     const complete = createChatCompletionSource({

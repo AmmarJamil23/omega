@@ -5586,6 +5586,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
+            skillMentionNames: controller.listSkillMentionNames?.() ?? [],
             onQuickHelp: stableQuickHelp,
             onPasteCollapsed: stablePasteCollapsed
           } : {})}
