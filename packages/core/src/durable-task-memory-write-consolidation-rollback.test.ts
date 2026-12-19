@@ -89,7 +89,7 @@ describe("durable memory_write with consolidation: record-scoped rollback", () =
 
   it("a step's receipt and its kept rollback bundle hold no record of another tenant", async () => {
     const { memory, rollbackStore, write } = await sharedStore();
-    await memory.put({ scope: "agent", agentId: "agent-a", orgId: "acme", kind: "semantic", content: "acme secret roadmap", tags: [], importance: 0.5 });
+    const roadmap = await memory.put({ scope: "agent", agentId: "agent-a", orgId: "acme", kind: "semantic", content: "acme secret roadmap", tags: [], importance: 0.5 });
     const acme = await write("agent-a", "task-a", new InMemoryOmegaDurableTaskJournalStore(), fact("agent-a", "acme", "acme invoices close on the 25th"));
     const globex = await write("agent-b", "task-b", new InMemoryOmegaDurableTaskJournalStore(), fact("agent-b", "globex", "globex invoices close on the 3rd"));
     expect([acme.status, globex.status]).toEqual(["succeeded", "succeeded"]);
@@ -99,10 +99,12 @@ describe("durable memory_write with consolidation: record-scoped rollback", () =
     expect(globex.rollbackRefs).toMatchObject({ rollbackBundleId: globex.rollbackBundle!.id, rollbackSnapshotId: globex.rollbackBundle!.snapshot.id });
     const kept = await rollbackStore.get(globex.rollbackRefs!.rollbackBundleId!);
     expect(kept?.records).toEqual([]);
+    // The step's result, journaled and returned, includes the apply result: its diff names the step's own record only.
     for (const text of [JSON.stringify(omegaDurableTaskMemoryWriteReceiptToJson(globex)), JSON.stringify(kept)]) {
-      expect(text).not.toContain("acme secret roadmap");
-      expect(text).not.toContain("acme invoices close on the 25th");
+      for (const other of ["acme secret roadmap", "acme invoices close on the 25th", roadmap.id, acme.memoryRecord!.id]) expect(text).not.toContain(other);
     }
+    const diff = (globex.result as { readonly consolidation?: { readonly applyResult?: { readonly diff?: { readonly records?: Record<string, ReadonlyArray<{ readonly id?: string }>> } } } } | undefined)?.consolidation?.applyResult?.diff;
+    expect(Object.values(diff?.records ?? {}).flat().map((item) => item.id)).toEqual([globex.memoryRecord!.id]);
   });
 
   it("a step re-run after its journal was lost replaces its record in place, and its undo puts the earlier record back under the same id", async () => {

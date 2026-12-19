@@ -2018,7 +2018,7 @@ async function applyOmegaDurableTaskMemoryWriteThroughConsolidation(
       plan: memoryConsolidationPlanToJson(planned.plan),
       receipt: memoryConsolidationReceiptToJson(receipt),
       rehearsal: memoryConsolidationApplyRehearsalToJson(rehearsal),
-      applyResult: memoryConsolidationApplyResultToJson(applyResult)
+      applyResult: omegaDurableTaskStepScopedApplyResultJson(memoryConsolidationApplyResultToJson(applyResult), planned.record.id)
     }
   });
 
@@ -3201,6 +3201,21 @@ async function omegaDurableTaskPutBackPriorRecord(memory: MemoryConnector, prior
     if ((await update.call(memory, prior.id, patch, { actor })) !== undefined) return;
   }
   await memory.put(prior, { actor });
+}
+
+/**
+ * The apply result a consolidated `memory_write` step journals and returns, with its diff cut to the step's own record.
+ * The apply compares the whole store, so its diff lists every record, block and link of every tenant, each with a label
+ * taken from its content; the step's result keeps only the entries of the record it wrote, and the diff's counts.
+ */
+function omegaDurableTaskStepScopedApplyResultJson(applyResult: JsonObject, recordId: string): JsonObject {
+  const diff = applyResult.diff;
+  if (!isJsonObject(diff)) return applyResult;
+  const scoped = (entities: JsonValue | undefined, keep: (item: JsonValue) => boolean): JsonValue | undefined => isJsonObject(entities)
+    ? Object.fromEntries(Object.entries(entities).map(([status, items]) => [status, Array.isArray(items) ? items.filter(keep) : items]))
+    : entities;
+  const ownRecord = (item: JsonValue) => isJsonObject(item) && item.id === recordId;
+  return { ...applyResult, diff: cleanObject<JsonObject>({ ...diff, records: scoped(diff.records, ownRecord), blocks: scoped(diff.blocks, () => false), links: scoped(diff.links, () => false) }) };
 }
 
 import type { MemoryOperationActor, MemoryRecordUpdate } from "@omega/memory/stores";
