@@ -1,6 +1,7 @@
 import {
   builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
   planTerminalExecCommand,
+  sandboxHomeShorthandRefusal,
   shellCommandWritesFiles,
   stripQuotedDataHeredocBodies,
   terminalExecArgumentsNeedShell,
@@ -31,7 +32,7 @@ import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-
 // The network half of a REDUCED directory is the rule `omega web` and `omega code-worker` share: a tool that
 // declares `openWorld` or a network permission is sent to this gate, which asks ({@link reducedDirectoryNetworkCall}).
 import { reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
-import { assessWebFetchEgress, isWebFetchToolName, webFetchEgressApprovalRequirement } from "./web-fetch-egress-gate.js";
+import { assessWebFetchEgress, extractWebFetchTargets, isWebFetchToolName, webFetchEgressApprovalRequirement, webFetchTargetRefusal } from "./web-fetch-egress-gate.js";
 import { matchApprovalRule, type ApprovalRule } from "./approval-rules.js";
 import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, isUnreviewableApprovalPreview, writeApprovalPreview } from "./approval-edit-preview.js";
 import { isTaskTreeOrchestrationRequest, taskTreeOrchestrationSummary } from "./approval-orchestration.js";
@@ -63,6 +64,9 @@ import {
   stringField,
   writeOut
 } from "./utils.js";
+
+/** Omega's own file tools whose `path` / `from` / `to` the sandbox resolves inside the workspace. */
+const OWN_FILE_PATH_TOOLS: ReadonlySet<string> = new Set(["file_write", "edit_file", "file_delete", "file_move"]);
 
 /**
  * X5 file_write diff-review (02-ux-spec §5.1). Interactive: render a diff card (current vs proposed)
@@ -676,6 +680,13 @@ function makeChatApproveToolBase(
         metadata: { posture: "plan" }
       };
     }
+    // The sandbox refuses a `~` path whatever the answer (it is never expanded), so no card asks about it.
+    const homeShorthand = OWN_FILE_PATH_TOOLS.has(builtIn)
+      ? ["path", "from", "to"].map((field) => stringField(request.arguments, field)).flatMap((value) => value === undefined ? [] : [sandboxHomeShorthandRefusal(value)]).find((refusal) => refusal !== undefined)
+      : undefined;
+    if (homeShorthand !== undefined) {
+      return { approved: false, reason: homeShorthand, reviewerId: CHAT_CONFIRM_REVIEWER };
+    }
     if (mode === "full-access") {
       // `rm` under kernel confinement is ASKED EVERY TIME — here too (it was refused in every mode; "ask" must not run it unasked).
       if (builtIn === "" && await runsConfinedDelete(sandbox, request)) return approveNonShellTool(request, io, isTty, sandbox); // lead ruling 152: not Omega's own, the same line asks
@@ -735,7 +746,10 @@ function makeChatApproveToolBase(
       let approved: boolean;
       let cause: ChatConfirmDeclineCause | undefined;
       const resumeActivity = pauseChatActivity(io);
-      const confirmRequest: ChatConfirmRequest = { command: `delete ${pathArg}`, risk: "high", factor: "file_delete", grants: [] };
+      const recursive = ownField(request.arguments, "recursive") === true;
+      const confirmRequest: ChatConfirmRequest = recursive
+        ? { command: `delete ${pathArg} and everything under it`, risk: "high", factor: "file_delete_recursive", grants: [] }
+        : { command: `delete ${pathArg}`, risk: "high", factor: "file_delete", grants: [] };
       try {
         if (io.confirm !== undefined) {
           ({ approved, cause } = await confirmOutcome(io, confirmRequest));
@@ -1325,6 +1339,17 @@ async function approveNonShellTool(
         : {})
     })
     : undefined;
+  // Omega's own fetcher refuses these targets whatever the answer, so no card offers to approve them.
+  const fetchRefusals = isOwnWebFetch && io.fetch === undefined
+    ? extractWebFetchTargets(toolName, ownField(request, "arguments")).map((target) => ({ url: target.rawUrl, refusal: webFetchTargetRefusal(target) }))
+    : [];
+  if (fetchRefusals.length > 0 && fetchRefusals.every((target) => target.refusal !== undefined)) {
+    return {
+      approved: false,
+      reason: `${toolName} not run. ${fetchRefusals.map((target) => `${target.url}: ${target.refusal}`).join(" ")} Only public http(s) URLs can be fetched.`,
+      reviewerId: CHAT_CONFIRM_REVIEWER
+    };
+  }
   if (webFetchEgress !== undefined && !webFetchEgress.requiresApproval && !reducedNetwork) {
     for (const host of webFetchEgress.hosts) {
       onEgressHostRecorded?.(host, "contacted");
