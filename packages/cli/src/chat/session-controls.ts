@@ -399,7 +399,7 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
         ...(typeof entryObj.id === "string" ? { id: entryObj.id } : {}),
         ...(typeof entryObj.name === "string" ? { name: entryObj.name } : {}),
         ...(typeof entryObj.toolCallId === "string" ? { toolCallId: entryObj.toolCallId } : {}),
-        ...(Array.isArray(entryObj.toolCalls) ? { toolCalls: entryObj.toolCalls as Message["toolCalls"] } : {}),
+        ...(Array.isArray(entryObj.toolCalls) ? { toolCalls: entryObj.toolCalls as NonNullable<Message["toolCalls"]> } : {}),
         ...(entryObj.metadata !== null && typeof entryObj.metadata === "object" && !Array.isArray(entryObj.metadata)
           ? { metadata: entryObj.metadata as JsonObject }
           : {})
