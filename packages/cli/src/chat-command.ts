@@ -168,7 +168,8 @@ import {
   type OmegaTuiSelfAwarenessMcpServer
 } from "./chat/tui-self-awareness.js";
 import { memberSafeTools } from "./society/tool-member-runner.js";
-import { createChatSessionSpend, priceChatTurn, type ChatSessionCost } from "./chat/turn-cost.js";
+import { chatModelPrice, createChatSessionSpend, priceChatTurn, type ChatSessionCost } from "./chat/turn-cost.js";
+import { previewInputCost as estimateInputPreview } from "./chat/input-cost-preview.js";
 import { CHAT_ALPHA_PARITY_COST_OPTIONS, createChatOmegaRuntime } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
 import { createChatMemoryTools } from "./chat/memory-tools.js";
@@ -1850,6 +1851,10 @@ async function runChatCommand(
     trajectDb: trajectDbBridge,
     livingMemory: livingMemoryCoordinator,
     mentionSandbox,
+    previewInputCost: (input) => {
+      const price = chatModelPrice(activeProviderId, activeProvider.route?.providerId);
+      return estimateInputPreview(input, mentionSandbox, price, price === undefined ? "price unknown for this model" : undefined);
+    },
     memory,
     operatorState,
     sessionStore,

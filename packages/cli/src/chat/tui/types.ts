@@ -13,6 +13,7 @@ import type { McpAddProbeOutcome } from "../mcp-probe.js";
 import type { ScheduledTask, ScheduleTrigger } from "../scheduler.js";
 import type { ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
+import type { ChatInputCostPreview } from "../input-cost-preview.js";
 import type { SocietyTree } from "../../society/contract.js";
 import type { RunningProcess } from "../process-registry.js";
 import type { ChatPermissionMode } from "../operator-state.js";
@@ -591,6 +592,8 @@ export interface ChatTuiController {
   setManagedAttachments?(attachments: readonly TuiManagedAttachmentInput[]): readonly TuiManagedAttachmentInput[];
   /** List a directory's governed entries for `@`-path mention completion in the composer (I4). */
   listPathEntries?: ChatCompletionListPathEntries;
+  /** Estimate newly attached @file or /load content without sending it. */
+  previewInputCost?: (input: string) => Promise<ChatInputCostPreview | undefined>;
   /** Toggle society mode (Phase F): when on, a turn runs through the multi-agent society + live tree. */
   setSocietyMode?(on: boolean): void;
   /** L4 dual-process AUTO routing: when on, the engagement gate decides per turn whether to engage the society. */
