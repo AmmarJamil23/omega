@@ -71,6 +71,7 @@ export const PROVIDER_LIST_VENDORS = [
   "google",
   "anthropic",
   "ollama",
+  "lmstudio",
 ] as const;
 export type ProviderListVendor = (typeof PROVIDER_LIST_VENDORS)[number];
 
@@ -424,10 +425,10 @@ async function planProviderListing(
   trigger: "startup" | "manual",
 ): Promise<ListingPlan> {
   const stored = config?.credentials[vendor];
-  if (vendor === "ollama") {
-    // Keyless and local: asked when configured (a stored entry or OLLAMA_HOST), and on every manual refresh.
-    // A manual refresh also asks an unconfigured local server, and says nothing when none is running.
-    if (stored !== undefined || ollamaHostBaseUrl(env) !== undefined) return { kind: "list" };
+  if (vendor === "ollama" || vendor === "lmstudio") {
+    // Keyless and local: ask when configured, and on every manual refresh so a newly started local
+    // server can teach Omega its installed models and context limits.
+    if (stored !== undefined || (vendor === "ollama" && ollamaHostBaseUrl(env) !== undefined)) return { kind: "list" };
     return trigger === "manual" ? { kind: "list", optional: true } : { kind: "absent" };
   }
   const fileKey = async (): Promise<string | undefined> =>
@@ -487,12 +488,13 @@ export async function listProviderModels(
 ): Promise<Settled> {
   try {
     switch (vendor) {
-      case "ollama": {
-        const probe = await probeLocalServer("ollama", {
+      case "ollama":
+      case "lmstudio": {
+        const probe = await probeLocalServer(vendor, {
           env,
           fetch: fetchImpl,
           timeoutMs: Math.min(timeoutMs, 2000),
-          includeModelDetails: true,
+          ...(vendor === "ollama" ? { includeModelDetails: true } : {})
         });
         if (!probe.running) return { ok: false, reason: "not running" };
         if (!probe.listed) {

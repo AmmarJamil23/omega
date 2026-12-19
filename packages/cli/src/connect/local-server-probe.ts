@@ -88,6 +88,23 @@ export interface ProbeLocalServerOptions {
 const remembered = new Map<LocalServerVendor, LocalServerProbeResult>();
 
 /** Best-effort Ollama `/api/show` lookup. A server may omit these fields; that leaves registry/family fallback intact. */
+function localListedModelLimits(body: unknown): Readonly<Record<string, ModelLimits>> {
+  if (body === null || typeof body !== "object") return {};
+  const rows = (body as Record<string, unknown>).data;
+  if (!Array.isArray(rows)) return {};
+  const out: Record<string, ModelLimits> = {};
+  for (const row of rows) {
+    if (row === null || typeof row !== "object") continue;
+    const record = row as Record<string, unknown>;
+    const id = record.id;
+    const context = record.context_length ?? record.contextLength ?? record.max_context_length;
+    if (typeof id === "string" && typeof context === "number" && Number.isSafeInteger(context) && context > 0) {
+      out[id] = { contextTokens: { value: context, source: "provider" } };
+    }
+  }
+  return out;
+}
+
 async function ollamaModelLimits(
   origin: string,
   models: readonly string[],
@@ -137,17 +154,21 @@ export async function probeLocalServer(vendor: LocalServerVendor, options: Probe
   try {
     const response = await doFetch(url, { method: "GET", headers: { accept: "application/json" }, signal: controller.signal });
     let models: readonly string[] | undefined;
+    let body: unknown;
     if (response.ok) {
       try {
-        models = localServerModelIds(vendor, await response.json());
+        body = await response.json();
+        models = localServerModelIds(vendor, body);
       } catch {
         models = undefined;
       }
     }
     const listed = models !== undefined;
     const limits = listed && vendor === "ollama" && options.includeModelDetails === true
-      ? await ollamaModelLimits(origin, models, doFetch, options.timeoutMs ?? LOCAL_SERVER_PROBE_TIMEOUT_MS)
-      : undefined;
+      ? await ollamaModelLimits(origin, models ?? [], doFetch, options.timeoutMs ?? LOCAL_SERVER_PROBE_TIMEOUT_MS)
+      : listed && vendor === "lmstudio"
+        ? localListedModelLimits(body)
+        : undefined;
     result = {
       vendor, origin, url, running: true, listed, models: models ?? [], status: response.status,
       ...(limits !== undefined && Object.keys(limits).length > 0 ? { limits } : {})
