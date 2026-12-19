@@ -44,7 +44,8 @@ export type ConnectVendor =
   | "telnyx"
   | "apertis"
   | "doubleword"
-  | "github-copilot" | "opencode";
+  | "github-copilot" | "opencode"
+  | (string & { readonly __configuredOAuthVendor?: never });
 
 const CONNECT_VENDOR_IDS = [
   "anthropic",

@@ -60,12 +60,16 @@ export function resolveVendorArgument(
   const resolveName = (name: string): ConnectVendor | undefined => vendorForBackend(name) ?? (configured.has(name) ? name as ConnectVendor : undefined);
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index] ?? "";
+    if (token === "--vendor" || token === "--provider") {
+      const value = args[index + 1]?.trim();
+      if (value === undefined || value.length === 0) return { kind: "unknown", token: "" };
+      index += 1;
+      const vendor = resolveName(value);
+      return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token: value };
+    }
     if (skipValueOf.has(token)) {
       index += 1; // the next token is this flag's value, never a vendor
       continue;
-    }
-    if (token === "--vendor" || token === "--provider") {
-      continue; // handled above; defensive when a caller passes a narrower valueFlags list
     }
     if (token.startsWith("--provider=")) {
       // `--provider=<name>` names the vendor as `--provider <name>` does: never ignored.

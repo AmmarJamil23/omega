@@ -830,7 +830,25 @@ export async function resolveConnectBackend(
   // default instead when the caller didn't ask for a specific model. Every other path keeps the
   // vendor's api-key default. Canonicalize a model-NAME shorthand (M7): `/model opus` →
   // `claude-opus-4-8`; canonical ids and unknown strings pass through untouched.
-  const model = canonicalizeModelAlias(vendor, explicitModel ?? defaultModelForVendor(vendor, storedUsable?.authMode));
+  const configuredOAuthForModel = resolveOAuthProviderConfig(vendor, {
+    env,
+    ...(storedUsable?.meta?.oauthClientId !== undefined ? { clientId: storedUsable.meta.oauthClientId } : {}),
+    ...(storedUsable?.meta?.oauthAuthorizeUrl !== undefined && storedUsable.meta.oauthTokenUrl !== undefined
+      ? {
+          oauthEndpoints: {
+            authorizeUrl: storedUsable.meta.oauthAuthorizeUrl,
+            tokenUrl: storedUsable.meta.oauthTokenUrl,
+            ...(storedUsable.meta.oauthDeviceAuthorizationUrl !== undefined
+              ? { deviceAuthorizationUrl: storedUsable.meta.oauthDeviceAuthorizationUrl }
+              : {})
+          }
+        }
+      : {})
+  });
+  const model = canonicalizeModelAlias(
+    vendor,
+    explicitModel ?? configuredOAuthForModel?.defaultModel ?? defaultModelForVendor(vendor, storedUsable?.authMode)
+  );
 
   // Connect is the common construction path for bare `--backend`, `/model`, daemon, auth-probe and
   // web-command providers. Stamp the route HERE, once, so none of those callers inherit a transport

@@ -1,4 +1,4 @@
-import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel, oauthProviderVendors } from "../../connect/providers.js";
+import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderIds, configuredOAuthProviderLabel, oauthProviderVendors } from "../../connect/providers.js";
 import type { ConnectVendor } from "../../connect/store.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import type { ReusableLoginVendor } from "../reusable-login.js";
@@ -57,7 +57,7 @@ export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod 
     case "moonshot": return "oauth-moonshot";
     case "google": return "oauth-google";
     case "openrouter": return "oauth-openrouter";
-    default: return `oauth-config:${vendor}`;
+    default: return configuredOAuthProviderIds().includes(vendor) ? `oauth-config:${vendor}` : undefined;
   }
 }
 
