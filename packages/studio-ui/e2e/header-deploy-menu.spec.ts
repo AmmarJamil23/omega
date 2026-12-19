@@ -142,6 +142,8 @@ describe("the Deploy menu inside an agent", () => {
 describe("an agent's tool calls on the map", () => {
   it("draws write_file under the assist card while it waits and once done, and opens assist's calls", async () => {
     const { watched, page } = await open("#/e/support-tools");
+    // The declared graph, once the map has drawn it.
+    await page.locator('[data-testid="studio-node"]').first().waitFor();
     const declared = await page.locator('[data-testid="studio-node"]').count();
     await page.locator(S.field("/note")).fill("Customer asked for a refund of order A-1001.");
     await page.locator(S.field("/file")).fill("refund-note.txt");
@@ -206,6 +208,8 @@ describe("an agent's tool calls on the map", () => {
     await page.locator('[data-testid="mode-graph"]').click();
     await page.waitForSelector('[data-testid="agent-graph"]');
     await page.waitForSelector('[data-testid="composer-message"]');
+    // The declared graph, once the map has drawn it.
+    await page.locator('[data-testid="studio-node"]').first().waitFor();
     const declared = await page.locator('[data-testid="studio-node"]').count();
     await page.locator('[data-testid="composer-message"]').fill("Where is order 42?");
     await page.locator(S.runSubmit).click();
