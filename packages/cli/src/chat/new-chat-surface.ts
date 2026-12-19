@@ -5,6 +5,7 @@ import {
   type NewChatResetTarget
 } from "./new-chat-reset-copy.js";
 import type { ChatCommandIo } from "./types.js";
+import type { ChatPlanAdoptionResult } from "./plan-file.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -20,6 +21,9 @@ export interface NewChatSlashCommandInput {
   readonly json: boolean;
   /** Returns where the reset landed (OMEGA-QA-044) so the receipt can describe the real outcome. */
   readonly resetChat: () => Promise<NewChatResetTarget | void>;
+  /** Optional plan adoption performed after the reset creates/binds the fresh session. */
+  readonly adoptPlan?: (sourceSessionId: string) => Promise<ChatPlanAdoptionResult> | ChatPlanAdoptionResult;
+  readonly refreshPlanContext?: () => Promise<void> | void;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
 
@@ -41,7 +45,11 @@ export function createNewChatSlashCommand<Ctx>(input: NewChatSlashCommandInput):
         ? buildWorkflowCockpitSummary(workflowReceipt)
         : undefined;
       const reset = (await input.resetChat()) ?? undefined;
-      writeOut(input.io, formatNewChatReceipt(parsed.json, workflow, reset));
+      const adopted = parsed.planSessionId !== undefined && input.adoptPlan !== undefined
+        ? await input.adoptPlan(parsed.planSessionId)
+        : undefined;
+      if (adopted?.ok === true) await input.refreshPlanContext?.();
+      writeOut(input.io, formatNewChatReceipt(parsed.json, workflow, reset, adopted));
     }
   };
 }
@@ -49,7 +57,8 @@ export function createNewChatSlashCommand<Ctx>(input: NewChatSlashCommandInput):
 function formatNewChatReceipt(
   json: boolean,
   workflow?: ChatWorkflowCockpitSummary,
-  reset?: NewChatResetTarget
+  reset?: NewChatResetTarget,
+  adopted?: ChatPlanAdoptionResult
 ): string {
   if (json) {
     return `${JSON.stringify({
@@ -60,6 +69,7 @@ function formatNewChatReceipt(
         transcriptReset: true,
         modelTurn: false,
         ...chatResetOutcomeJson(reset),
+        ...(adopted !== undefined ? { plan: adopted } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }
     })}\n`;
@@ -67,6 +77,7 @@ function formatNewChatReceipt(
   return [
     "",
     ...formatChatResetOutcomeLines("New chat context started.", reset),
+    ...(adopted !== undefined ? [adopted.ok ? `  Adopted saved plan from session ${adopted.sourceSessionId}.` : `  Could not adopt saved plan: ${adopted.reason ?? "unknown error"}.`] : []),
     ...(workflow !== undefined
       ? [
         `  Prior workflow: ${formatWorkflowCockpitSummary(workflow)}`,
@@ -80,9 +91,16 @@ function formatNewChatReceipt(
 function parseJsonOnlyNewChatArgs(
   line: string,
   globalJson: boolean
-): { readonly ok: true; readonly json: boolean } | { readonly ok: false; readonly json: boolean; readonly token: string; readonly args: string } {
+): { readonly ok: true; readonly json: boolean; readonly planSessionId?: string } | { readonly ok: false; readonly json: boolean; readonly token: string; readonly args: string } {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
+  const body = args.filter((arg) => arg !== "--json");
+  if (body.length === 0) {
+    return { ok: true, json };
+  }
+  if (body.length === 2 && body[0] === "--adopt-plan" && body[1]!.length > 0) {
+    return { ok: true, json, planSessionId: body[1]! };
+  }
   const extras = args.filter((arg) => arg !== "--json");
   if (extras.length === 0) {
     return { ok: true, json };
@@ -103,17 +121,18 @@ function formatNewChatArgumentError(line: string, token: string, args: string, j
     token,
     reason: "unexpected-arguments",
     args,
-    valid: ["--json"],
-    examples: ["/new --json", "/reset --json"]
+    valid: ["--json", "--adopt-plan <session-id>"],
+    examples: ["/new --json", "/new --adopt-plan chat-123 --json", "/reset --json"]
   };
   if (json) {
     return `${JSON.stringify({ commandError: error })}\n`;
   }
   return [
     "",
-    `  Command not run: ${token} only accepts --json.`,
+    `  Command not run: ${token} accepts --json or --adopt-plan <session-id>.`,
     `  Extra arguments: ${args}`,
     `  Try: ${token} --json`,
+    `  Adopt a saved plan: ${token} --adopt-plan <session-id> --json`,
     `  Search: /help ${helpToken}`,
     ""
   ].join("\n");
