@@ -69,7 +69,28 @@ export function compactionSummaryLabel(span: ResumedSummarySpan | undefined): st
  */
 export function resumedConversationMessages(messages: readonly Message[], rowTurns?: readonly ResumedSummarySpan[]): TuiMessage[] {
   const out: TuiMessage[] = [];
+  const toolResults = new Map<string, Message>();
+  for (const message of messages) {
+    if (message.role === "tool" && message.toolCallId !== undefined) toolResults.set(message.toolCallId, message);
+  }
+  const paintedToolResults = new Set<string>();
   messages.forEach((message, index) => {
+    if (message.role === "assistant" && message.toolCalls !== undefined && message.toolCalls.length > 0) {
+      const visibleText = typeof message.content === "string" ? message.content.trim() : "";
+      if (visibleText.length > 0) out.push({ id: `resumed-${index}`, role: "assistant", text: message.content as string });
+      for (const call of message.toolCalls) {
+        const result = toolResults.get(call.id);
+        if (result !== undefined) paintedToolResults.add(call.id);
+        out.push(resumedToolCard(index, call.id, call.name, call.arguments, result));
+      }
+      return;
+    }
+    if (message.role === "tool") {
+      if (message.toolCallId !== undefined && paintedToolResults.has(message.toolCallId)) return;
+      if (message.toolCallId !== undefined) paintedToolResults.add(message.toolCallId);
+      out.push(resumedToolCard(index, message.toolCallId ?? `tool-${index}`, message.name ?? "tool", undefined, message));
+      return;
+    }
     if (message.role !== "user" && message.role !== "assistant") return;
     if (typeof message.content !== "string" || message.content.trim().length === 0) return;
     const id = `resumed-${index}`;
@@ -85,6 +106,33 @@ export function resumedConversationMessages(messages: readonly Message[], rowTur
     out.push({ id, role: message.role, text: message.content });
   });
   return out;
+}
+
+function resumedToolCard(
+  index: number,
+  id: string,
+  name: string,
+  args: Record<string, unknown> | undefined,
+  result: Message | undefined,
+): TuiMessage {
+  const output = result === undefined
+    ? "Tool did not produce a result before the session was folded or stopped."
+    : typeof result.content === "string"
+      ? result.content
+      : result.content.map((part) => part.type === "text" ? part.text : `[${part.type}]`).join("\n");
+  const detail = args === undefined ? undefined : JSON.stringify(args);
+  return {
+    id: `resumed-tool-${index}-${id}`,
+    role: "tool",
+    text: "",
+    tool: {
+      name,
+      state: result === undefined ? "failed" : "ok",
+      ...(detail !== undefined ? { detail } : {}),
+      ...(output.length > 0 ? { output, raw: output } : {}),
+      ...(result === undefined ? { summary: "stopped before a result" } : {}),
+    },
+  };
 }
 
 /**

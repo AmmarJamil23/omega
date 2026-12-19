@@ -19,13 +19,20 @@ describe("resumed transcript repaint", () => {
       { role: "user", content: "[context budget guard]\nThe context window is 91% used." },
       { role: "user", content: "[browser dashboard scope guard]\nread the full table" },
       { role: "user", content: "[structured-row retrieval progress]\n3 rows covered" },
-      { role: "tool", content: "{\"ok\":true}" },
+      { role: "assistant", content: "", toolCalls: [{ id: "call-1", name: "read_file", arguments: { path: "calc.js" } }] },
+      { role: "tool", name: "read_file", toolCallId: "call-1", content: "const answer = 42;" },
       { role: "assistant", content: "Fixed add in calc.js." },
     ];
     expect(resumedConversationMessages(history).map((message) => `${message.role}:${message.text}`)).toEqual([
       "user:the test fails. fix it",
+      "tool:",
       "assistant:Fixed add in calc.js.",
     ]);
+    expect(resumedConversationMessages(history)[1]?.tool).toMatchObject({
+      name: "read_file",
+      state: "ok",
+      output: "const answer = 42;",
+    });
   });
 
   it("recognizes every notice the real implementation progress guard writes", () => {
