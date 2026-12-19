@@ -322,7 +322,8 @@ def _long_paste_turn(turn: int, *, backend: str, interval_seconds: float, timeou
 def _compact_actions(interval_seconds: float, *, backend: str, timeout: float) -> list[InputAction]:
     actions = [InputAction(interval_seconds, "write", b"/compact"), submit()]
     if backend == "echo":
-        actions.append(wait_for("/compact:", timeout=timeout))
+        # The compact receipt is a transient history row; search committed history rather than only the newest frame.
+        actions.append(wait_for("/compact:", timeout=timeout, latest=False))
         actions.append(wait_for("type a task", timeout=30.0, metric="maintenanceLatency"))
     else:
         actions.append(wait_for("type a task", timeout=timeout, metric="maintenanceLatency"))

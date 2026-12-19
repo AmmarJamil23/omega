@@ -75,6 +75,9 @@ class DriveMarathonSoakTests(unittest.TestCase):
         self.assertEqual(sum(action.data == b"\r" for action in actions), 204)
         self.assertEqual(sum(action.metric == "turnLatency" for action in actions), 200)
         self.assertEqual(sum(action.metric == "maintenanceLatency" for action in actions), 3)
+        compact_waits = [action for action in actions if action.data == b"/compact:"]
+        self.assertEqual(len(compact_waits), 1)
+        self.assertFalse(compact_waits[0].latest)
         self.assertTrue(all(action.delay >= 0 for action in actions))
 
     def test_schedule_has_a_minute_delay_before_each_turn(self) -> None:
