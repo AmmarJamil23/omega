@@ -115,7 +115,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/todos", "to-do list built from this session's checks and tasks (maintainers)"],
   ["/copy", "copy the latest assistant reply — /copy <n> picks an earlier one (TUI: pager entry n); /copy code [n] copies one code block"],
   ["/paste", "paste clipboard contents into the next prompt"],
-  ["/voice", "set up voice input — terminal system dictation; web microphone button with OMEGA_SPEECH_BASE_URL"],
+  ["/voice", "set up voice prompt input — terminal system dictation; web microphone button with OMEGA_SPEECH_BASE_URL"],
   ["/last", "show the latest assistant response"],
   ["/review", "code-review a diff — /review [--uncommitted|--staged|--base [ref]|--commit <ref>|scope]"],
   ["/code-review", "code-review a diff — /code-review [--uncommitted|--staged|--base [ref]|--commit <ref>|scope]"],
