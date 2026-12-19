@@ -256,6 +256,35 @@ describe("chat status formatters", () => {
     });
     expect(usage).toContain("1 cancelled");
 
+    const providerUsage = formatUsageStatus({
+      json: false,
+      turn: 1,
+      historyMessages: 2,
+      cost: { inputTokens: 10, outputTokens: 5, usd: 0, priced: false },
+      sentinel,
+      backgroundTasks: [],
+      providerUsage: {
+        limitRequests: 100,
+        remainingRequests: 7,
+        limitTokens: 10000,
+        remainingTokens: 250,
+        resetAtMs: Date.parse("2026-10-08T10:02:00Z")
+      }
+    });
+    expect(providerUsage).toContain("provider allowance");
+    expect(providerUsage).toContain("7 of 100 requests");
+    expect(providerUsage).toContain("250 of 10000 tokens");
+    const providerJson = JSON.parse(formatUsageStatus({
+      json: true,
+      turn: 1,
+      historyMessages: 2,
+      cost: { inputTokens: 10, outputTokens: 5, usd: 0, priced: false },
+      sentinel,
+      backgroundTasks: [],
+      providerUsage: { remainingRequests: 7, resetAtMs: Date.parse("2026-10-08T10:02:00Z") }
+    })) as { usage: { providerUsage: { remainingRequests: number } } };
+    expect(providerJson.usage.providerUsage.remainingRequests).toBe(7);
+
     const agentsHuman = formatAgentsStatus({
       json: false,
       mainAgentId: "omega-chat",

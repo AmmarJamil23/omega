@@ -7,7 +7,8 @@ import {
   isRateLimitError,
   isRevokedOAuthError,
   isTemporaryProviderRequestError,
-  isUsageLimitError
+  isUsageLimitError,
+  providerUsageStatusFromError
 } from "./auth-error-hint.js";
 
 describe("isAuthError", () => {
@@ -104,6 +105,29 @@ describe("decorateTurnError", () => {
     expect(out).toContain("Message failed: your provider account is out of credit.");
     expect(out).toContain("Fix: add credit with your provider, or switch providers with /login.");
     expect(out.split("\n").at(-1)).toBe("Details withheld.");
+  });
+
+  it("shows reset time and the provider's short message while withholding the full body", () => {
+    const now = Date.parse("2026-10-08T10:00:00Z");
+    const error = '429 {"error":{"type":"usage_limit_reached","message":"The usage limit has been reached","resets_in_seconds":6029}}';
+    const out = decorateTurnError(error, providerUsageStatusFromError(error, now));
+    expect(out).toContain("Provider: The usage limit has been reached");
+    expect(out).toContain("reset at 2026-10-08T11:40:29.000Z");
+    expect(out).toContain("Details withheld.");
+    expect(out).not.toContain("resets_in_seconds");
+  });
+
+  it("shows request and token allowance from typed provider headers", () => {
+    const out = decorateTurnError("429 Too Many Requests", {
+      limitRequests: 100,
+      remainingRequests: 7,
+      limitTokens: 10000,
+      remainingTokens: 250,
+      resetAtMs: Date.parse("2026-10-08T10:02:00Z")
+    });
+    expect(out).toContain("7 of 100 requests remaining");
+    expect(out).toContain("250 of 10000 tokens remaining");
+    expect(out).toContain("reset at 2026-10-08T10:02:00.000Z");
   });
 
   it("gives usage-window exhaustion a reset-or-switch fix without calling it a burst rate limit", () => {

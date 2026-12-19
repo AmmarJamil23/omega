@@ -1,3 +1,5 @@
+import { safeTuiDetailText } from "./tui/error-safety.js";
+
 /**
  * Turn a raw provider failure into an actionable message. Common auth, plan, provider, and network
  * failures each get one plain line of "what happened" plus the ONE fix action. Raw provider
@@ -156,71 +158,210 @@ export function isNetworkError(message: string): boolean {
   );
 }
 
-function withDetails(lines: readonly string[]): string {
-  return [...lines, "Details withheld."].join("\n");
+export interface ProviderUsageStatus {
+  readonly limitRequests?: number;
+  readonly remainingRequests?: number;
+  readonly limitTokens?: number;
+  readonly remainingTokens?: number;
+  readonly resetAtMs?: number;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object";
+}
+
+function finiteNonNegative(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
+  if (typeof value !== "string" || value.trim() === "") return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+function providerPayload(message: string): unknown {
+  const start = message.indexOf("{");
+  if (start < 0) return undefined;
+  try {
+    return JSON.parse(message.slice(start)) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+function bodyUsageStatus(message: string, now: number): ProviderUsageStatus | undefined {
+  const payload = providerPayload(message);
+  if (!isRecord(payload)) return undefined;
+  let limitRequests: number | undefined;
+  let remainingRequests: number | undefined;
+  let limitTokens: number | undefined;
+  let remainingTokens: number | undefined;
+  let resetAtMs: number | undefined;
+  const visit = (value: unknown, depth: number): void => {
+    if (depth > 8 || !isRecord(value)) return;
+    for (const [key, child] of Object.entries(value)) {
+      const name = key.toLowerCase().replace(/[- ]/g, "_");
+      const number = finiteNonNegative(child);
+      if (number !== undefined) {
+        if (name.includes("remaining") && name.includes("request")) remainingRequests ??= number;
+        else if (name.includes("limit") && name.includes("request")) limitRequests ??= number;
+        else if (name.includes("remaining") && name.includes("token")) remainingTokens ??= number;
+        else if (name.includes("limit") && name.includes("token")) limitTokens ??= number;
+        else if (name === "resets_in_seconds" || name === "reset_in_seconds" || name === "retry_after") resetAtMs ??= now + number * 1000;
+      } else if (typeof child === "string" && (name === "reset_at" || name === "resets_at" || name === "reset")) {
+        const parsed = Date.parse(child);
+        if (Number.isFinite(parsed)) resetAtMs ??= parsed;
+      }
+      visit(child, depth + 1);
+    }
+  };
+  visit(payload, 0);
+  if (limitRequests === undefined && remainingRequests === undefined && limitTokens === undefined && remainingTokens === undefined && resetAtMs === undefined) return undefined;
+  return {
+    ...(limitRequests !== undefined ? { limitRequests } : {}),
+    ...(remainingRequests !== undefined ? { remainingRequests } : {}),
+    ...(limitTokens !== undefined ? { limitTokens } : {}),
+    ...(remainingTokens !== undefined ? { remainingTokens } : {}),
+    ...(resetAtMs !== undefined ? { resetAtMs } : {})
+  };
+}
+
+function mergeProviderUsage(left: ProviderUsageStatus | undefined, right: ProviderUsageStatus | undefined): ProviderUsageStatus | undefined {
+  if (left === undefined) return right;
+  if (right === undefined) return left;
+  return {
+    ...(left.limitRequests !== undefined || right.limitRequests !== undefined ? { limitRequests: left.limitRequests ?? right.limitRequests } : {}),
+    ...(left.remainingRequests !== undefined || right.remainingRequests !== undefined ? { remainingRequests: left.remainingRequests ?? right.remainingRequests } : {}),
+    ...(left.limitTokens !== undefined || right.limitTokens !== undefined ? { limitTokens: left.limitTokens ?? right.limitTokens } : {}),
+    ...(left.remainingTokens !== undefined || right.remainingTokens !== undefined ? { remainingTokens: left.remainingTokens ?? right.remainingTokens } : {}),
+    ...(left.resetAtMs !== undefined || right.resetAtMs !== undefined ? { resetAtMs: left.resetAtMs ?? right.resetAtMs } : {})
+  };
+}
+
+/** Extract value-free allowance/reset facts from a provider error or its JSON body. */
+export function providerUsageStatusFromError(error: unknown, now: number = Date.now()): ProviderUsageStatus | undefined {
+  const message = typeof error === "string" ? error : error instanceof Error ? error.message : undefined;
+  const typed = isRecord(error) && isRecord(error.rateLimit) ? error.rateLimit : undefined;
+  const typedLimitRequests = typed === undefined ? undefined : finiteNonNegative(typed.limitRequests);
+  const typedRemainingRequests = typed === undefined ? undefined : finiteNonNegative(typed.remainingRequests);
+  const typedLimitTokens = typed === undefined ? undefined : finiteNonNegative(typed.limitTokens);
+  const typedRemainingTokens = typed === undefined ? undefined : finiteNonNegative(typed.remainingTokens);
+  const typedResetAtMs = typed === undefined ? undefined : finiteNonNegative(typed.resetAtMs);
+  const typedStatus = typed === undefined ? undefined : {
+    ...(typedLimitRequests !== undefined ? { limitRequests: typedLimitRequests } : {}),
+    ...(typedRemainingRequests !== undefined ? { remainingRequests: typedRemainingRequests } : {}),
+    ...(typedLimitTokens !== undefined ? { limitTokens: typedLimitTokens } : {}),
+    ...(typedRemainingTokens !== undefined ? { remainingTokens: typedRemainingTokens } : {}),
+    ...(typedResetAtMs !== undefined ? { resetAtMs: typedResetAtMs } : {})
+  } satisfies ProviderUsageStatus;
+  return mergeProviderUsage(typedStatus, message === undefined ? undefined : bodyUsageStatus(message, now));
+}
+
+/** A short provider explanation is useful; credentials and bearer values are not. */
+function providerShortMessage(message: string): string | undefined {
+  const payload = providerPayload(message);
+  if (!isRecord(payload)) return undefined;
+  let found: string | undefined;
+  const visit = (value: unknown, depth: number): void => {
+    if (found !== undefined || depth > 8 || !isRecord(value)) return;
+    for (const [key, child] of Object.entries(value)) {
+      if (key.toLowerCase() === "message" && typeof child === "string" && child.trim() !== "") {
+        found = child;
+        return;
+      }
+      visit(child, depth + 1);
+      if (found !== undefined) return;
+    }
+  };
+  visit(payload, 0);
+  if (found === undefined) return undefined;
+  return safeTuiDetailText(found.trim(), 180);
+}
+
+export function formatProviderUsageStatus(status: ProviderUsageStatus, now: number = Date.now()): string {
+  const allowances: string[] = [];
+  if (status.remainingRequests !== undefined) allowances.push(`${status.remainingRequests}${status.limitRequests !== undefined ? ` of ${status.limitRequests}` : ""} requests remaining`);
+  if (status.remainingTokens !== undefined) allowances.push(`${status.remainingTokens}${status.limitTokens !== undefined ? ` of ${status.limitTokens}` : ""} tokens remaining`);
+  const reset = status.resetAtMs !== undefined && Number.isFinite(status.resetAtMs)
+    ? `reset at ${new Date(status.resetAtMs).toISOString()}${status.resetAtMs > now ? "" : " (now)"}`
+    : undefined;
+  return [...allowances, reset].filter((part): part is string => part !== undefined).join(" · ");
+}
+
+function withDetails(lines: readonly string[], message?: string, status?: ProviderUsageStatus): string {
+  const extras: string[] = [];
+  if (message !== undefined) {
+    const provider = providerShortMessage(message);
+    if (provider !== undefined) extras.push(`Provider: ${provider}`);
+  }
+  const usage = status ?? (message === undefined ? undefined : providerUsageStatusFromError(message));
+  if (usage !== undefined) {
+    const summary = formatProviderUsageStatus(usage);
+    if (summary !== "") extras.push(`Allowance: ${summary}`);
+  }
+  return [...lines, ...extras, "Details withheld."].join("\n");
 }
 
 /**
  * Decorate a turn-error message: what happened in plain words first, the one fix action second,
  * and the withholding notice last. Unclassified errors keep the existing model-selection action.
  */
-export function decorateTurnError(message: string): string {
+export function decorateTurnError(message: string, metadata?: ProviderUsageStatus): string {
+  const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message));
   if (isRevokedOAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.revoked,
       "Fix: type /login to sign in again, then resend."
-    ]);
+    ], message, status);
   }
   if (isAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.auth,
       "Fix: type /login to sign in again or choose an API key."
-    ]);
+    ], message, status);
   }
   if (isSafetyRefusalError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.safety,
       "Fix: revise the prompt to avoid restricted or policy-flagged content."
-    ]);
+    ], message, status);
   }
   if (isUsageLimitError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.usage,
       "Fix: wait for the provider's usage window to reset, or switch providers with /login."
-    ]);
+    ], message, status);
   }
   if (isQuotaError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.quota,
       "Fix: add credit with your provider, or switch providers with /login."
-    ]);
+    ], message, status);
   }
   if (isRateLimitError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.rate,
       "Fix: wait a minute and resend, or switch models with /model."
-    ]);
+    ], message, status);
   }
   if (isTemporaryProviderRequestError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.temporary,
       "Fix: resend the request, or switch models with /model if it keeps happening."
-    ]);
+    ], message, status);
   }
   if (isStreamStallError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.stalled,
       "Fix: resend the request, or check your connection and provider status."
-    ]);
+    ], message, status);
   }
   if (isNetworkError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.network,
       "Fix: check your internet connection and resend."
-    ]);
+    ], message, status);
   }
   return withDetails([
     "Message failed.",
     "Use /model to choose another model."
-  ]);
+  ], message, status);
 }

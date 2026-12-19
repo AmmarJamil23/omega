@@ -2904,6 +2904,13 @@ export interface ChatUsageStatusInput {
   readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
   readonly sentinel: SentinelStatus;
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
+  readonly providerUsage?: {
+    readonly limitRequests?: number;
+    readonly remainingRequests?: number;
+    readonly limitTokens?: number;
+    readonly remainingTokens?: number;
+    readonly resetAtMs?: number;
+  };
   readonly health?: ChatHealthSnapshot;
 }
 
@@ -2922,6 +2929,7 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
       totalCostUsd: Number(input.sentinel.totalCostUsd.toFixed(6))
     },
     backgroundTasks: background,
+    ...(input.providerUsage !== undefined ? { providerUsage: input.providerUsage } : {}),
     ...(input.health !== undefined ? {
       health: input.health,
       sharedHealth: buildChatSharedHealthRef(input.health)
@@ -2939,6 +2947,11 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     `    tokens/cost       : ${cost}`,
     `    sentinel          : ${input.sentinel.level} · ${input.sentinel.summary}`,
     `    background tasks  : ${background.running} running · ${background.done} done · ${background.failed} failed · ${background.stale} stale · ${background.cancelled} cancelled`,
+    ...(input.providerUsage !== undefined ? [
+      `    provider allowance: ${input.providerUsage.remainingRequests !== undefined ? `${input.providerUsage.remainingRequests}${input.providerUsage.limitRequests !== undefined ? ` of ${input.providerUsage.limitRequests}` : ""} requests` : "unknown requests"}` +
+      `${input.providerUsage.remainingTokens !== undefined ? ` · ${input.providerUsage.remainingTokens}${input.providerUsage.limitTokens !== undefined ? ` of ${input.providerUsage.limitTokens}` : ""} tokens` : ""}` +
+      `${input.providerUsage.resetAtMs !== undefined ? ` · resets ${new Date(input.providerUsage.resetAtMs).toISOString()}` : ""}`
+    ] : []),
     ...(input.health !== undefined ? [`    health            : ${input.health.status} · ${input.health.healthId}`] : []),
     ""
   ].join("\n");

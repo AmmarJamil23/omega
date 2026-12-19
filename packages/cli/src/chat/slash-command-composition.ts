@@ -41,7 +41,7 @@ import { buildM1Readiness } from "./readiness-surface.js";
 import { createAuthSlashCommands } from "./auth-surface.js";
 import { createHealthSlashCommands } from "./health-surface.js";
 import type { SocietyLaneTreeSummary } from "./society-lane-tree.js";
-import type { ChatDebugFailure, ChatShellReadinessFailure } from "./status-formatters.js";
+import type { ChatDebugFailure, ChatShellReadinessFailure, ChatUsageStatusInput } from "./status-formatters.js";
 import { createCapabilitySlashCommands } from "./capability-surface.js";
 import { createRealtimeSlashCommand } from "./realtime-surface.js";
 import { createModelSlashCommands, type ChatModelSwitchResult, type ChatRequestedModelSlot } from "./model-surface.js";
@@ -333,6 +333,7 @@ export interface ChatSlashCompositionInput {
   readonly getLastCognitionClass: () => CognitionClassification | undefined;
   /** Redacted per-session controller failures for `/debug` (the live TUI keeps this record). */
   readonly getRecentFailures?: () => readonly ChatDebugFailure[];
+  readonly getProviderUsageStatus?: () => ChatUsageStatusInput["providerUsage"];
   readonly setLastCognitionClass: (classification: CognitionClassification | undefined) => void;
   readonly getRealtimeAttachment: () => ChatSessionRealtimeAttachment | undefined;
   readonly setRealtimeAttachment: (attachment: ChatSessionRealtimeAttachment | undefined) => void;
@@ -439,6 +440,7 @@ export function createChatSlashComposition(
     getCost: () => input.sessionCost,
     getSentinel: () => input.sentinel.status,
     getBackgroundTasks: () => input.backgroundTasks,
+    ...(input.getProviderUsageStatus !== undefined ? { getProviderUsageStatus: input.getProviderUsageStatus } : {}),
     ...(input.getSocietyLanes !== undefined ? { getSocietyLanes: input.getSocietyLanes } : {}),
     getMemoryStore: () => io.memory === undefined ? resolveMemoryStorePath(input.args, input.workspaceRoot) : "injected",
     getSessionStore: () => io.sessionStore === undefined ? resolveSessionStorePath(input.args, input.workspaceRoot) : "injected",
