@@ -184,6 +184,49 @@ export class OmegaProviderStore {
     });
   }
 
+  /** Update public account metadata without ever loading its secret into the returned value. */
+  async updateAccount(
+    accountId: string,
+    input: { readonly label?: string; readonly endpointId?: string | null },
+  ): Promise<ProviderAccount | undefined> {
+    return await this.withLock(async () => {
+      const current = await this.readNative();
+      const account = current.accounts.find((candidate) => candidate.id === accountId);
+      if (account === undefined) return undefined;
+      const label = input.label?.trim();
+      if (input.label !== undefined && (label === undefined || label.length === 0)) return undefined;
+      const next: ProviderAccount = {
+        ...account,
+        ...(label !== undefined ? { label } : {}),
+        ...(input.endpointId === null ? { endpointId: undefined } : input.endpointId !== undefined ? { endpointId: input.endpointId } : {}),
+      };
+      await this.writeNative({
+        ...current,
+        accounts: current.accounts.map((candidate) => candidate.id === accountId ? next : candidate),
+      });
+      return next;
+    });
+  }
+
+  /** Replace a stored credential atomically. The caller must validate the replacement first. */
+  async replaceSecret(accountId: string, material: ProviderSecretMaterial): Promise<ProviderAccount | undefined> {
+    return await this.withLock(async () => {
+      const current = await this.readNative();
+      const account = current.accounts.find((candidate) => candidate.id === accountId);
+      if (account === undefined) return undefined;
+      const hint = accountHint(material);
+      const next: Record<string, unknown> = { ...account, authMethod: material.kind === "api-key" ? "api-key" : account.authMethod };
+      if (hint === undefined) delete next.hint;
+      else next.hint = hint;
+      await this.writeNative({
+        ...current,
+        accounts: current.accounts.map((candidate) => candidate.id === accountId ? next as ProviderAccount : candidate),
+        secrets: { ...current.secrets, [accountId]: materialToDisk(material) },
+      });
+      return next as ProviderAccount;
+    });
+  }
+
   /** Remove an account and its secret. Legacy `connect-v1` rows are refused — `omega logout` owns those. */
   async removeAccount(accountId: string): Promise<boolean> {
     return await this.withLock(async () => {

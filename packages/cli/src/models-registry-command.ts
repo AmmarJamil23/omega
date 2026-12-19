@@ -18,6 +18,7 @@
  *   omega providers add --openai-compatible <base-url> [--id <id>] [--label <text>]
  *                 [--auth-env NAME | --key-stdin | --keyless] [--header Name=Value|Name=env:VAR]
  *                 [--default-model <id>] [--discover] [--project]
+ *   omega providers edit <custom id> [--label <text>] [--openai-compatible <base-url>] [--header Name=Value] [--default-model <id>]
  *   omega providers discover <id> · omega providers remove <custom id>
  *
  * `--project` edits `<cwd>/.omega/models.json` (it wins over the global file); the default is the global file.
@@ -128,6 +129,7 @@ export const MODELS_REGISTRY_USAGE = [
 export const PROVIDERS_REGISTRY_USAGE = [
   "omega providers add --openai-compatible <base-url> [--id <id>] [--label <text>] [--auth-env NAME | --key-stdin | --keyless]",
   "    [--header Name=Value|Name=env:VAR] [--default-model <id>] [--discover] [--project] [--json]",
+  "omega providers edit <id> [--openai-compatible <base-url>] [--label <text>] [--header Name=Value] [--default-model <id>]",
   "omega providers discover <id> [--json]     list the provider's /models and add what it serves",
   "omega providers remove <id>                remove a custom provider (and its models) from models.json",
   "",
@@ -181,6 +183,7 @@ const VALUE_FLAGS = new Set([
   "--header",
   "--default-model",
   "--openai-compatible",
+  "--base-url",
   "--auto-compact",
   "--forecast",
   "--strategy",
@@ -1009,6 +1012,10 @@ export function isProvidersRegistryInvocation(
       args.some((arg) => arg.startsWith("--openai-compatible="))
     );
   if (sub === "discover") return true;
+  if (sub === "edit") {
+    const id = args[1];
+    return id !== undefined && loadModelRegistry(locationOf(io)).providers.some((provider) => provider.id === id);
+  }
   if (sub === "remove" || sub === "rm") {
     const id = args[1];
     return (
@@ -1047,6 +1054,8 @@ export async function providersRegistryCommand(
     switch (args[0]) {
       case "add":
         return await addProvider(args, io, out);
+      case "edit":
+        return editProvider(args, io, out);
       case "discover":
         return await discoverCommand(args, io, out);
       case "remove":
@@ -1219,6 +1228,39 @@ async function addProvider(
         },
       }),
     );
+  return 0;
+}
+
+function editProvider(args: readonly string[], io: ModelRegistryCommandIo, out: Out): number {
+  const id = positionals(args)[0];
+  if (id === undefined) throw new UsageError("Usage: omega providers edit <id> [--openai-compatible <base-url>] [--label <text>] [--header Name=Value] [--default-model <id>]");
+  const layer = layerOf(args);
+  const overlay = openOrFail(layer, io, out);
+  if (overlay === undefined) return 1;
+  const existing = overlay.doc.providers?.[id];
+  if (existing === undefined) throw new UsageError(`No custom provider "${id}" in ${overlay.path}.`);
+  const baseUrl = (flagValue(args, "--openai-compatible") ?? flagValue(args, "--base-url"))?.trim();
+  if (baseUrl !== undefined && baseUrl !== "") {
+    const problem = baseUrlProblem(baseUrl);
+    if (problem !== undefined) throw new UsageError(`--openai-compatible ${problem}.`);
+  }
+  const label = flagValue(args, "--label");
+  const headers = parseHeaders(args);
+  const defaultModel = flagValue(args, "--default-model");
+  if (baseUrl === undefined && label === undefined && headers === undefined && defaultModel === undefined) {
+    throw new UsageError("Provide --openai-compatible, --label, --header or --default-model to change.");
+  }
+  const provider: OverlayProvider = {
+    ...existing,
+    ...(baseUrl !== undefined && baseUrl !== "" ? { baseUrl: baseUrl.replace(/\\/+$/, "") } : {}),
+    ...(label !== undefined ? { label: label.trim() || undefined } : {}),
+    ...(headers !== undefined ? { headers } : {}),
+    ...(defaultModel !== undefined ? { defaultModel: defaultModel.trim() || undefined } : {}),
+  };
+  overlay.doc = { ...overlay.doc, providers: { ...(overlay.doc.providers ?? {}), [id]: provider } };
+  if (!save(overlay, out)) return 1;
+  if (out.json) out.line(JSON.stringify({ modelRegistry: { action: "provider-edit", id, layer, path: overlay.path, provider } }));
+  else out.line(`Updated provider ${id} in ${overlay.path}`);
   return 0;
 }
 

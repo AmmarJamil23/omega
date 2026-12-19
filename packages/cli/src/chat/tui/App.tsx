@@ -806,7 +806,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   // W2-06 — a probed `/mcp add` success leaves a one-shot "bridge now? [Y/n/select]" offer; the
   // NEXT submitted line answers it (any non-answer input dismisses it and routes normally).
-  const pendingMcpBridgeRef = useRef<{ readonly name: string; readonly toolNames: readonly string[] } | undefined>(undefined); const sessionVendorRef = useRef<string | undefined>(undefined); const modelRegistrySlash = useRef(createModelRegistrySlash(() => ({ echo: (text) => dispatch({ type: "localEcho", text }), say: (text) => dispatch({ type: "system", text: safeTuiText(text) }), run: (argv) => runModelRegistryArgv(argv, { env: env ?? process.env, ...(workspaceRoot !== undefined ? { cwd: workspaceRoot } : {}), ...(sessionVendorRef.current !== undefined ? { sessionProvider: sessionVendorRef.current } : {}) }) }))).current; // `/model add`, `/models import`, `/provider add`: inline prompts; the next line answers
+  const pendingMcpBridgeRef = useRef<{ readonly name: string; readonly toolNames: readonly string[] } | undefined>(undefined); const sessionVendorRef = useRef<string | undefined>(undefined); const modelRegistrySlash = useRef(createModelRegistrySlash(() => ({ echo: (text) => dispatch({ type: "localEcho", text }), say: (text) => dispatch({ type: "system", text: safeTuiText(text) }), run: (argv, stdin) => runModelRegistryArgv(argv, { env: env ?? process.env, ...(workspaceRoot !== undefined ? { cwd: workspaceRoot } : {}), ...(sessionVendorRef.current !== undefined ? { sessionProvider: sessionVendorRef.current } : {}), ...(stdin !== undefined ? { stdin } : {}) }) }))).current; // `/model add`, `/models import`, `/provider add`: inline prompts; the next line answers
   const [commandNames, setCommandNames] = useState<readonly string[]>([]);
   const [commandEntries, setCommandEntries] = useState<readonly TuiSlashCommandInfo[]>([]);
   // OT-FIX-TUI-1-d: the maintainer commands and their aliases, in both settings (the lists offer them only with OMEGA_MAINTAINER=1); Enter runs them as typed.
@@ -5624,6 +5624,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // OMEGA-QA-003 — the footer advertises ⌃S only when a steer would actually register.
           modelTurnSteerable={steerController?.canSteerNow?.() ?? true}
           answeringQuestion={slashQuestion !== undefined}
+          maskedInput={modelRegistrySlash.pendingMasked()}
           draftStore={composerDraft}
           uncontrolledDraft={slashQuestion === undefined}
           value={slashAnswer?.draft ?? ""}

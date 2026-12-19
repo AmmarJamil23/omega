@@ -7,9 +7,8 @@
  * for each piece inline: the question is a system line, the next line typed answers it. A slash command typed
  * instead cancels the prompt and runs as usual; `cancel` just cancels.
  *
- * Keys are never asked for here: the provider prompt asks for the NAME of an environment variable. An answer shaped
- * like a key is refused without being echoed or saved, and the person is told to keep it in the environment (or to
- * pipe it to `omega providers add … --key-stdin` in a shell, which stores it in the secret store).
+ * Provider account keys are entered through a masked question for `/provider rotate`; add still asks for an
+ * environment variable name or uses the explicit `--key-stdin` shell path.
  */
 import { isEnvironmentVariableName } from "../../environment-variable-name.js";
 import { looksLikeSecretValue } from "../credential-value.js";
@@ -21,8 +20,10 @@ export interface ModelRegistrySlashHost {
   readonly echo: (text: string) => void;
   /** A system line (a question or a receipt). */
   readonly say: (text: string) => void;
-  /** Run `models …` / `providers …` argv and return everything it printed. */
-  readonly run: (argv: readonly string[]) => Promise<string>;
+  /** Run `models …` / `providers …` argv and return everything it printed. The second value is private stdin. */
+  readonly run: (argv: readonly string[], stdin?: string) => Promise<string>;
+  /** Open a masked input overlay and resolve with the answer. */
+  readonly prompt?: (question: string, options?: { readonly masked?: boolean }) => Promise<string>;
 }
 
 interface Question {
@@ -37,12 +38,16 @@ interface Question {
   ) => string | undefined;
   /** Do not echo the answer (it was refused as key-shaped, or echoing it adds nothing). */
   readonly quiet?: (answer: string) => boolean;
+  /** Never echo the answer; the TUI input layer should mask it as a credential. */
+  readonly masked?: boolean;
 }
 
 interface Wizard {
   readonly title: string;
   readonly questions: readonly Question[];
   readonly build: (answers: Readonly<Record<string, string>>) => readonly string[];
+  /** Optional private stdin payload; used for masked credential entry. */
+  readonly stdin?: (answers: Readonly<Record<string, string>>) => string | undefined;
 }
 
 const KEY_SHAPED =
@@ -220,10 +225,26 @@ export function wizardFor(argv: readonly string[]): Wizard | undefined {
       ],
     };
   }
+  if (family === "providers" && sub === "rotate" && !hasPositional(argv, 2)) {
+    return {
+      title: "/provider rotate (cancel to stop)",
+      questions: [{ key: "id", ask: "Which provider account? (account id)" }, { key: "key", ask: "New API key? (input is masked)", masked: true }],
+      build: (answers) => ["providers", "rotate", answers.id!, "--key-stdin"],
+      stdin: (answers) => answers.key,
+    };
+  }
+  if (family === "providers" && sub === "rotate" && hasPositional(argv, 2) && !rest.includes("--key-stdin")) {
+    return {
+      title: "/provider rotate (cancel to stop)",
+      questions: [{ key: "key", ask: "New API key? (input is masked)", masked: true }],
+      build: () => [...argv, "--key-stdin"],
+      stdin: (answers) => answers.key,
+    };
+  }
   const needsId =
     (family === "models" &&
       ["edit", "remove", "rm", "show", "hide", "unhide"].includes(sub ?? "")) ||
-    (family === "providers" && ["discover", "remove", "rm"].includes(sub ?? ""));
+    (family === "providers" && ["discover", "edit", "remove", "rm"].includes(sub ?? ""));
   if (needsId && !hasPositional(argv, 2)) {
     return {
       title: `${family === "models" ? "/model" : "/provider"} ${sub} (cancel to stop)`,
@@ -249,6 +270,8 @@ export interface ModelRegistrySlash {
   answer(line: string): boolean;
   /** Whether a question is waiting for an answer. */
   pending(): boolean;
+  /** Whether the current answer must be rendered as masked credential input. */
+  pendingMasked(): boolean;
 }
 
 /** One per TUI session. `host` is read at each use, so it may close over state that changes. */
@@ -257,10 +280,10 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
     | { readonly wizard: Wizard; readonly answers: Record<string, string>; index: number }
     | undefined;
 
-  const run = (argv: readonly string[]): void => {
+  const run = (argv: readonly string[], stdin?: string): void => {
     const h = host();
     void h
-      .run(argv)
+      .run(argv, stdin)
       .then((text) => {
         h.say(text.trimEnd() === "" ? "(done)" : text.trimEnd());
       })
@@ -276,8 +299,9 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
     const question = open.wizard.questions[open.index];
     if (question === undefined) {
       const argv = open.wizard.build(open.answers);
+      const stdin = open.wizard.stdin?.(open.answers);
       open = undefined;
-      run(argv);
+      run(argv, stdin);
       return;
     }
     host().say(`  ${question.ask}`);
@@ -313,7 +337,7 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
         return true;
       }
       const question = open.wizard.questions[open.index]!;
-      const quiet = question.quiet?.(text) === true;
+      const quiet = question.masked === true || question.quiet?.(text) === true;
       if (!quiet) h.echo(text === "" ? "(Enter)" : text);
       if (text === "" && question.optional === undefined) {
         h.say("  An answer is needed here (or type cancel).");
@@ -334,6 +358,9 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
     pending() {
       return open !== undefined;
     },
+    pendingMasked() {
+      return open !== undefined && open.wizard.questions[open.index]?.masked === true;
+    },
   };
 }
 
@@ -347,6 +374,7 @@ export async function runModelRegistryArgv(
     readonly env?: NodeJS.ProcessEnv;
     readonly cwd?: string;
     readonly sessionProvider?: string;
+    readonly stdin?: string;
   } = {},
 ): Promise<string> {
   let text = "";
@@ -359,8 +387,7 @@ export async function runModelRegistryArgv(
   const io = {
     stdout: sink,
     stderr: sink,
-    // The TUI owns the terminal's input: `--key-stdin` reads nothing here and says to pipe the key in a shell.
-    readStdin: async () => "",
+    readStdin: async () => options.stdin ?? "",
     ...(options.env !== undefined ? { env: options.env } : {}),
     ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
     ...(options.sessionProvider !== undefined ? { sessionProvider: options.sessionProvider } : {}),

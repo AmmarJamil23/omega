@@ -250,6 +250,40 @@ describe("omega providers check", () => {
   });
 });
 
+describe("omega providers edit / rotate", () => {
+  it("edits account metadata without changing its stored key", async () => {
+    await providersCommand(["add", "groq", "--key", "old-key", "--label", "old"], io());
+    const account = (await store.list()).accounts[0]!;
+    out = [];
+    expect(await providersCommand(["edit", account.id, "--label", "work"], io())).toBe(0);
+    expect(out.join("")).toContain('"work"');
+    expect((await store.account(account.id))?.label).toBe("work");
+    expect((await store.resolveSecret(account.id))?.kind === "api-key" && (await store.resolveSecret(account.id))!.secret.reveal()).toBe("old-key");
+  });
+
+  it("verifies a replacement before committing it", async () => {
+    await providersCommand(["add", "openrouter", "--key", "old-key"], io());
+    const account = (await store.list()).accounts[0]!;
+    const rejected = await providersCommand(["rotate", account.id, "--key-stdin"], io({
+      readStdin: async () => "new-key",
+      fetch: async () => new Response(JSON.stringify({ error: "invalid" }), { status: 401 }),
+    }));
+    expect(rejected).toBe(1);
+    expect((await store.resolveSecret(account.id))?.kind === "api-key" && (await store.resolveSecret(account.id))!.secret.reveal()).toBe("old-key");
+    expect(all()).not.toContain("new-key");
+  });
+
+  it("rotates through stdin after a successful check", async () => {
+    await providersCommand(["add", "openrouter", "--key", "old-key"], io());
+    const account = (await store.list()).accounts[0]!;
+    expect(await providersCommand(["rotate", account.id, "--key-stdin"], io({
+      readStdin: async () => "new-key",
+      fetch: async () => new Response(null, { status: 200 }),
+    }))).toBe(0);
+    expect((await store.resolveSecret(account.id))?.kind === "api-key" && (await store.resolveSecret(account.id))!.secret.reveal()).toBe("new-key");
+  });
+});
+
 describe("omega providers remove / default", () => {
   it("removes an account it owns", async () => {
     await providersCommand(["add", "groq", "--key", "a"], io());
