@@ -69,6 +69,8 @@ export interface ChatCommandTurnRuntimeInput {
   readonly turnLiveStream: boolean;
   readonly verboseTools: boolean;
   readonly maxRetries: number;
+  /** Largest provider Retry-After wait to honor before giving up this turn. */
+  readonly maxRetryAfterMs?: number;
   readonly sleep: (ms: number) => Promise<void>;
 }
 
@@ -249,7 +251,10 @@ export async function runChatCommandTurnRuntime(
     if (input.controller.signal.aborted) {
       break;
     }
-    if (runError !== undefined && attempt <= input.maxRetries && isTransientChatError(runError)) {
+    const requestedRetryAfterMs = retryAfterMsOf(runError);
+    const retryAfterTooLong = requestedRetryAfterMs !== undefined
+      && requestedRetryAfterMs > (input.maxRetryAfterMs ?? 60_000);
+    if (runError !== undefined && attempt <= input.maxRetries && isTransientChatError(runError) && !retryAfterTooLong) {
       input.activity.stop();
       const detail = cutForDisplay(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError)), 60);
       if (!input.json) {
@@ -260,7 +265,7 @@ export async function runChatCommandTurnRuntime(
         attempt: attempt + 1,
         detail,
       });
-      await input.sleep(retryDelayMs(attempt));
+      await input.sleep(Math.max(retryDelayMs(attempt), requestedRetryAfterMs ?? 0));
       // Legacy turn records clear failed-attempt data at the next loop boundary.
       if (input.eventStream !== undefined && input.controller.signal.aborted) break;
       input.activity.set({
@@ -281,6 +286,22 @@ export async function runChatCommandTurnRuntime(
     ...(output !== undefined ? { output } : {}),
     ...(runError !== undefined ? { runError } : {}),
   };
+}
+
+function retryAfterMsOf(error: unknown): number | undefined {
+  const chain: unknown[] = [];
+  const seen = new Set<unknown>();
+  let current = error;
+  while (current !== undefined && current !== null && !seen.has(current) && chain.length < 5) {
+    chain.push(current);
+    seen.add(current);
+    current = typeof current === "object" ? (current as { readonly cause?: unknown }).cause : undefined;
+  }
+  const waits = chain
+    .filter((entry): entry is { readonly retryAfterMs?: unknown } => typeof entry === "object" && entry !== null)
+    .map((entry) => entry.retryAfterMs)
+    .filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0);
+  return waits.length > 0 ? Math.max(...waits) : undefined;
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

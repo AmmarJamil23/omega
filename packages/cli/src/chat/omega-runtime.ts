@@ -81,7 +81,7 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly cfgArgs: readonly string[];
   readonly provider: ModelProvider;
   /** The provider-bound transport policy to bind into the canonical controller receipt. */
-  readonly transportRetryPolicy?: Pick<ModelTransportRetryPolicy, "maxRetries" | "baseDelayMs" | "maxDelayMs">;
+  readonly transportRetryPolicy?: Pick<ModelTransportRetryPolicy, "maxRetries" | "baseDelayMs" | "maxDelayMs" | "maxRetryAfterMs">;
   readonly getProvider?: () => ModelProvider;
   readonly model: string;
   readonly tools: readonly ToolDefinition[];

@@ -270,8 +270,9 @@ export async function resolveChatBackend(
       };
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
+      const maxRetryAfterMs = resolveExplicitMaxRetryAfterMs(args);
       const gatewayContextWindow = options?.config?.gateway?.contextWindow;
-      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model };
+      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, maxRetryAfterMs, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model };
     }
   }
 
@@ -414,11 +415,13 @@ export async function resolveChatBackend(
     // `--model` and OMEGA_MODEL go through the one resolver, so both send the same id, and the header shows it.
     const model = resolveGatewayModelId(effectiveEnv, normalizedRequestedModel);
     const maxRetries = resolveExplicitMaxRetries(args);
+    const maxRetryAfterMs = resolveExplicitMaxRetryAfterMs(args);
     const gatewayContextWindow = options?.config?.gateway?.contextWindow;
     return {
       ok: true,
       provider: createGatewayChatProvider(effectiveEnv, model, {
         maxRetries,
+        maxRetryAfterMs,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {})
       }),
@@ -611,4 +614,4 @@ function catalogMissMessage(typed: string, checked: string, providerId: string):
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
-import { resolveExplicitMaxRetries } from "./retry-policy.js";
+import { resolveExplicitMaxRetries, resolveExplicitMaxRetryAfterMs } from "./retry-policy.js";

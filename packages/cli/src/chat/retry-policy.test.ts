@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createRetryingModelProvider } from "@omega/core";
-import { isTransientChatError } from "./retry-policy.js";
+import { isTransientChatError, resolveExplicitMaxRetryAfterMs, resolveMaxRetryAfterMs } from "./retry-policy.js";
+
+describe("retry-after wait ceiling", () => {
+  it("reads the CLI override and keeps the default when absent or invalid", () => {
+    expect(resolveExplicitMaxRetryAfterMs(["--max-retry-after-ms", "120000"])).toBe(120000);
+    expect(resolveMaxRetryAfterMs([])).toBe(60000);
+    expect(resolveMaxRetryAfterMs(["--max-retry-after-ms", "-1"])).toBe(60000);
+  });
+});
 
 describe("errors the model retry wrapper already ruled on", () => {
   it("are never re-run by the turn loop, even when they look transient", async () => {
