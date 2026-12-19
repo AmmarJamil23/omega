@@ -34,8 +34,10 @@ export function parseWslUncPath(input: string): ParsedWslPath | undefined {
   const match = WSL_UNC_PATTERN.exec(input);
   if (match === null) return undefined;
   const rest = (match[2] ?? "").replaceAll("\\", "/");
+  const distro = match[1];
+  if (distro === undefined) return undefined;
   return {
-    distro: match[1],
+    distro,
     linuxPath: rest.length === 0 ? "/" : `/${rest.replace(/^\/+/, "")}`
   };
 }
@@ -59,7 +61,7 @@ export function toWslPath(input: string, workspace: WslWorkspace): string {
     return parsed.distro.toLowerCase() === workspace.distro.toLowerCase() ? parsed.linuxPath : input;
   }
   const drive = WINDOWS_DRIVE_PATTERN.exec(input);
-  if (drive !== null) {
+  if (drive !== null && drive[1] !== undefined && drive[2] !== undefined) {
     const rest = drive[2].replaceAll("\\", "/");
     return `/mnt/${drive[1].toLowerCase()}/${rest}`;
   }
