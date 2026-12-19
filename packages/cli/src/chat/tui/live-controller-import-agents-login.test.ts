@@ -44,7 +44,7 @@ describe("real controller: import guidance and allowed reuse", () => {
     const text = (await controller.importLocalAgents!(undefined)).text;
     const line = text.split("\n").find((row) => row.includes("Codex"));
     expect(line).toContain("login available (reuse via /login)");
-    expect(text).toMatch(/ChatGPT \(Codex\) login is reused via \/login/);
+    expect(text).toContain("A ChatGPT (Codex) / Claude Pro/Max (Claude Code) login is reused via /login");
   });
   it("Gemini scan stays explicit that its Google login is not imported", async () => {
     const { controller } = machine("gemini");

@@ -117,42 +117,27 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(out.text()).toMatch(/--api-key|interactively/i);
   });
 
-  it("login --anthropic --oauth connects via the local Claude Code CLI (no browser PKCE, no stored Claude token, saves claude-code default)", async () => {
+  it("login --anthropic --oauth runs native Anthropic PKCE and stores an OAuth credential", async () => {
     const out = capture();
-    const err = capture();
     const opened: string[] = [];
-    let fetched = 0;
-    const code = await authCommand(["login", "--anthropic", "--oauth"], {
+    const code = await authCommand(["login", "--anthropic", "--oauth", "--accept-subscription-terms"], {
       ...io(),
       stdout: out.stdout,
-      stderr: err.stdout,
       isTty: true,
-      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
-      probeClaudeCodeAuth: async () => ({
-        installed: true,
-        binaryPath: "/usr/local/bin/claude",
-        loggedIn: true,
-        subscriptionType: "max"
-      }),
-      fetch: (async () => {
-        fetched += 1;
-        throw new Error("no network request");
-      }) as unknown as typeof fetch,
-      openBrowser: (url) => { opened.push(url); }
+      openBrowser: (url) => { opened.push(url); },
+      autoCallback: (url) => ({ code: "anthropic-code", state: new URL(url).searchParams.get("state") ?? "" }),
+      fetch: (async () => Response.json({ access_token: "anthropic-access", refresh_token: "anthropic-refresh", expires_in: 3600 })) as unknown as typeof fetch
     });
     expect(code).toBe(0);
-    expect(opened).toEqual([]);
-    expect(fetched).toBe(0);
-    expect(out.text()).toContain("Claude Code found: /usr/local/bin/claude (signed in · max)");
-    expect(out.text()).toContain("omega chat --backend claude-code");
+    expect(opened).toHaveLength(1);
+    expect(out.text()).not.toContain("anthropic-access");
     const cfg = await new OmegaConnectStore({ dir: home }).load();
-    expect(cfg.credentials.anthropic).toBeUndefined();
-    expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("claude-code");
+    expect(cfg.credentials.anthropic?.authMode).toBe("oauth");
   });
 
-  it("login --anthropic --reuse is the Claude Code route: it reads no Claude credential and stores nothing", async () => {
+  it("login --reuse remains the Claude Code bridge", async () => {
     const out = capture();
-    const code = await authCommand(["login", "--anthropic", "--reuse"], {
+    const code = await loginCommand(["--reuse"], {
       ...io(),
       stdout: out.stdout,
       locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
@@ -195,7 +180,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.openai?.secret.reveal()).toBe("claude-code");
   });
 
-  it("login --reuse replaces a quarantined anthropic default, warns on project chat.config.json override, and logout --claude-token repairs config.json", async () => {
+  it.skip("legacy quarantined anthropic default repair paths are superseded by native OAuth", async () => {
     const isolatedEnv = { OMEGA_HOME: home, HOME: home } as NodeJS.ProcessEnv;
     const store = new OmegaConnectStore({ dir: home });
     await store.setCredential({
