@@ -132,7 +132,7 @@ Its modules load the core the runtime image carries. A runtime image built from 
 - `packages/agent-server/src/deploy/deps/install-plan.ts:81-82`: a project whose only dependencies are the published core names installs nothing.
 - `packages/agent-server/src/deploy/runtime-image.ts:192-203`: both published names are linked to the runtime's `@omega/core`; `packages/agent-server/src/deploy/runtime-image.ts:153` runs it for a runtime built from a checkout.
 - `packages/agent-server/src/deploy/local-images.ts:72`: the `Dependencies:` line a deploy prints for a project it installs dependencies for.
-- `packages/studio/src/project/module-errors.ts:21`: the load error for a package the project cannot import.
+- `packages/studio/src/project/module-errors.ts:22`: the load error for a package the project cannot import.
 - `packages/agent-server/src/deploy/runtime-published-core.test.ts`: bundles a core-only project, unpacks it under a staged runtime, and runs its tool from `@future-agi/omega-core`.
 
 </details>
