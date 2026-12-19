@@ -118,7 +118,7 @@ afterEach(async () => {
 });
 
 async function startTui(provider: ModelProvider, args: readonly string[]) {
-  const root = await mkdtemp(path.join(tmpdir(), "omega-ome-2868-"));
+  const root = await mkdtemp(path.join(tmpdir(), "omega-text-tools-"));
   workspaces.push(root);
   execFileSync("git", ["-C", root, "init", "--quiet"], { stdio: "ignore" });
   await writeFile(path.join(root, "needle.txt"), "needle\n", "utf8");
@@ -134,7 +134,7 @@ async function startTui(provider: ModelProvider, args: readonly string[]) {
   return { messages, root };
 }
 
-describe("OME-2868 TUI text tool-calling", () => {
+describe("TUI text tool-calling", () => {
   it("executes a ReAct text tool call and reaches the final answer with one notice", async () => {
     const provider = new TextToolFixtureProvider("no");
     const { messages } = await startTui(provider, []);
