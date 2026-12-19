@@ -1376,7 +1376,7 @@ describe("chat tool runtime", () => {
         mcpServers: [{ name: "docs", command: "omega-docs" }]
       },
       workspaceRoot,
-      io: {},
+      io: { env: {} },
       json: true,
       isTty: false,
       buildBaseTools: () => [tool("terminal_exec"), tool("file_read")],
@@ -1793,6 +1793,7 @@ describe("chat tool runtime", () => {
       config: {},
       workspaceRoot,
       io: {
+        env: {},
         stdout: {
           write: (chunk: string) => {
             writes.push(chunk);
@@ -1815,6 +1816,7 @@ describe("chat tool runtime", () => {
       config: {},
       workspaceRoot,
       io: {
+        env: {},
         stdout: {
           write: (chunk: string) => {
             writes.push(chunk);
