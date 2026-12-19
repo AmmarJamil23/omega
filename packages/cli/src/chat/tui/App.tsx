@@ -3234,7 +3234,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           text: renderSocietyModeSetReceipt(next ? "on" : "off")
         });
       },
-      talk: (target) => {
+      talk: (target, message) => {
         const clearWords = new Set(["all", "off", "none", "everyone", "clear"]);
         // `/talk` with no target → list the addressable solvers + the current one.
         if (target === undefined || target.trim().length === 0) {
@@ -3247,6 +3247,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setAddresseeState(undefined);
           controller.setAddressee?.(undefined);
           dispatch({ type: "system", text: "↩ addressing the whole society again (1 input, 1 answer)." });
+          if (message !== undefined) sendAsMessage(message, message);
           return;
         }
         if (controller.setAddressee === undefined || controller.setSocietyMode === undefined) {
@@ -3271,6 +3272,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           note += `\nnote: "${t}" isn't a standing role (${SOCIETY_ROLES.join(", ")}) — it'll be used as a hint.`;
         }
         dispatch({ type: "system", text: note });
+        if (message !== undefined) sendAsMessage(message, message);
       },
       processes: () => {
         selectProcessRow(refreshProcesses()[0]?.id); // the first row on open, as before

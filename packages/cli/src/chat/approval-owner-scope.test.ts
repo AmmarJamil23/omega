@@ -114,7 +114,7 @@ describe("approval cards raised for a society member", () => {
     await runner({
       subtaskId: "inspect",
       objective: "Inspect",
-      assignee: "ana",
+      assignee: "agent-2-researcher",
       societyId: "soc",
       meshInbox: "",
       context: {
@@ -128,6 +128,8 @@ describe("approval cards raised for a society member", () => {
     } as unknown as FixedSocietyMemberRunnerInput);
     expect(seen?.signal).toBe(member.signal);
     expect(seen?.pauseTimeout).toBe(pauseTimeout);
+    // The card names the member by its role, not "foreground" and not the engine's instance id.
+    expect(seen?.label).toBe("team member researcher");
     expect(currentApprovalOwner()).toBeUndefined();
   });
 });

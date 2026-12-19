@@ -6,6 +6,8 @@ export interface ApprovalOwner {
   readonly signal?: AbortSignal;
   /** Pauses the owner's own timeout while its card waits; the returned function resumes it. */
   readonly pauseTimeout?: () => () => void;
+  /** Who asks, for the card's "from" line (a society member's role). Display only. */
+  readonly label?: string;
 }
 
 const owners = new AsyncLocalStorage<ApprovalOwner | undefined>();

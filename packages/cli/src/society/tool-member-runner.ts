@@ -16,6 +16,7 @@ import type { ElasticMemberRunner, ElasticMemberRunnerInput } from "./elastic-tu
 import { MEMBER_SEARCH_QUERY_GUIDANCE } from "./society-turn.js"; import { countsAsReadOnlyTool, toolScopeHintsCount } from "../chat/approval-tool-source.js";
 import { createMemberToolIdentityTracker, type MemberToolIdentity, type MemberToolPlanContext, type MemberToolResultContext } from "./member-tool-identity.js";
 import { ownField } from "../own-fields.js"; import { askingForOwner } from "../chat/approval-owner-scope.js";
+import { roleOfMemberLabel } from "./roster.js";
 
 export interface ToolCapableMemberRuntime {
   /**
@@ -415,6 +416,11 @@ export function createToolCapableElasticMemberRunner(
   };
 }
 
+/** The approval card's "from" line for a member: its role, never the engine's instance id. */
+export function societyMemberCardLabel(assignee: string): string {
+  return `team member ${roleOfMemberLabel(assignee) ?? assignee}`;
+}
+
 export function createToolCapableSocietyMemberRunner(
   options: CreateToolCapableSocietyMemberRunnerOptions
 ): FixedSocietyMemberRunner {
@@ -453,7 +459,7 @@ export function createToolCapableSocietyMemberRunner(
       } satisfies JsonObject,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
-    const run = await runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => askingForOwner({ ...(input.signal !== undefined ? { signal: input.signal } : {}), ...(input.pauseTimeout !== undefined ? { pauseTimeout: input.pauseTimeout } : {}) }, () => options.runtime.run(agent, runInput, { // the member's cards: withdrawn when it stops, its timeout paused while they wait
+    const run = await runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => askingForOwner({ ...(input.signal !== undefined ? { signal: input.signal } : {}), ...(input.pauseTimeout !== undefined ? { pauseTimeout: input.pauseTimeout } : {}), label: societyMemberCardLabel(input.assignee) }, () => options.runtime.run(agent, runInput, { // the member's cards: withdrawn when it stops, its timeout paused while they wait
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(options.toolCallBudget !== undefined ? { toolCallBudget: options.toolCallBudget } : {}),
       // A nested member may execute only the read-only schemas explicitly mounted on its agent.

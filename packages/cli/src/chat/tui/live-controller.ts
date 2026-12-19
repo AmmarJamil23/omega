@@ -516,6 +516,7 @@ import {
 import { createSocietyTreeThrottle } from "./society-tree-throttle.js";
 import { summarizeSocietyRun } from "../../society/fold-tree.js";
 import { societyFanOutPlan, type SocietyRoute } from "../../society/engagement-gate.js";
+import { currentApprovalOwner } from "../approval-owner-scope.js";
 import { guardTaskTreeTurnFinalAnswer, presentSocietyFinalAnswer } from "../../society/final-answer.js";
 import { createExecutionVerifier, societyVerifyUnconfinedNotice } from "../../society/execution-verifier.js";
 import { parseForgedTools, forgedToolsAsDefinitions, type ForgedTool } from "../forged-tools.js";
@@ -6475,6 +6476,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             else tuiTurnApprovalsDenied += 1;
           },
           confirm: async (request: ChatConfirmRequest) => {
+            // Read here, in the asker's async context: a queued card is shown later, from another one.
+            const askingMember = currentApprovalOwner()?.label;
             const owner = request.signal ?? commandScopes.current()?.signal ?? (modelTurnActive ? abort?.signal : undefined);
             const decision = await controlPrompts.run(owner, (signal) => new Promise<boolean>((resolve) => {
               approvalSeq += 1;
@@ -6561,7 +6564,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 // Keep provenance visible even for legacy requests without a mapped display.
                 // It is a separate renderer field, never part of command identity or bytes.
                 command: request.command,
-                origin: request.origin ?? "foreground",
+                origin: request.origin ?? askingMember ?? "foreground",
                 ...(request.decisionIdentity !== undefined ? { decisionIdentity: request.decisionIdentity } : {}),
                 ...(request.decisionDisplay !== undefined ? { decisionDisplay: request.decisionDisplay } : {}),
                 ...(request.hasHiddenControlCharacters === true ? { hasHiddenControlCharacters: true } : {}),
@@ -9160,7 +9163,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // What the operator typed (a /goal iteration: its objective) — never the expanded @-mention
             // bodies in modelInput. The read-only team floor reads this.
             requestText: workflowRouteText,
-            ...(operatorWantsSocietyRoute ? { operatorRequested: true } : {}), ...(societyMemberCopies && workflowRouteMode !== "elastic" && !societyElasticMode ? { memberCopies: true } : {}),
+            ...(operatorWantsSocietyRoute ? { operatorRequested: true } : {}),
+            // `/talk <role>`: the addressed member leads, so a short question is not answered directly.
+            ...(addressee !== undefined && operatorWantsSocietyRoute ? { addressed: true } : {}), ...(societyMemberCopies && workflowRouteMode !== "elastic" && !societyElasticMode ? { memberCopies: true } : {}),
           });
           const deterministicSynthesisRequired = deterministicSynthesisCapacityRequired(routeText);
           let engageSociety = false;

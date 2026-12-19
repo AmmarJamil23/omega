@@ -1178,6 +1178,18 @@ describe("ChatApp — address control (Phase G: /talk, 1-in/1-out)", () => {
     expect(controller.societyMode?.()).toBe(true);         // addressing implies society routing
   });
 
+  it("/talk <role> <question> addresses the role AND sends the question", async () => {
+    const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const submitted: string[] = [];
+    const submit = controller.submit.bind(controller);
+    controller.submit = (text: string) => { submitted.push(text); submit(text); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/talk researcher what is a bloom filter");
+    await vi.waitFor(() => expect(submitted).toEqual(["what is a bloom filter"]));
+    expect(controller.addressee?.()).toBe("researcher");
+  });
+
   // NOTE: the REAL 1-in/1-out-under-addressing invariant is proven at the controller level
   // (live-controller.test.ts "Phase G: an ADDRESSED turn routes the address…" — the mock here ignores the
   // addressee, so this only proves the App settles a society turn into ONE message, which is still worth holding.)
