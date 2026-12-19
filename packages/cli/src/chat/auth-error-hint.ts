@@ -1,13 +1,15 @@
 /**
  * Turn a raw provider failure into an actionable message. Common auth, plan, provider, and network
  * failures each get one plain line of "what happened" plus the ONE fix action. Raw provider
- * details are withheld: redacting free text cannot reliably delimit a multi-word secret.
+ * details are withheld except for a short, redacted reason on entitlement failures.
  */
+import { safeTuiDetailText } from "./tui/error-safety.js";
 
 /** Closed set shared by the decorator, gateway and notification policy. */
 export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   revoked: "Message failed: this OAuth session was revoked or replaced.",
   auth: "Message failed: the AI provider rejected the current credential.",
+  entitlement: "Message failed: your account is not allowed to use this model or route.",
   usage: "Message failed: your provider plan's usage limit has been reached.",
   quota: "Message failed: your provider account is out of credit.",
   rate: "Message failed: the AI provider is rate-limiting or overloaded right now.",
@@ -39,6 +41,23 @@ export function isAuthError(message: string): boolean {
     m.includes("invalid api key") ||
     m.includes("unauthorized") ||
     m.includes("invalid x-api-key")
+  );
+}
+
+/** True when an account, workspace, license, or model route is not permitted. Never treats this as a bad API key. */
+export function isEntitlementError(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    hasStatusCode(m, "403") ||
+    m.includes("forbidden") ||
+    m.includes("license") ||
+    m.includes("licence") ||
+    m.includes("entitl") ||
+    m.includes("not allowed") ||
+    m.includes("workspace policy") ||
+    m.includes("organization policy") ||
+    m.includes("organisation policy") ||
+    m.includes("org policy")
   );
 }
 
@@ -156,6 +175,56 @@ export function isNetworkError(message: string): boolean {
   );
 }
 
+const PROVIDER_REASON_KEYS = ["message", "detail", "reason", "description"] as const;
+
+function providerReasonFromPayload(value: unknown, depth = 0): string | undefined {
+  if (depth > 4 || value === null) return undefined;
+  if (typeof value === "string") return value.trim() || undefined;
+  if (typeof value !== "object") return undefined;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const reason = providerReasonFromPayload(item, depth + 1);
+      if (reason !== undefined) return reason;
+    }
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of ["error", "errors"] as const) {
+    const reason = providerReasonFromPayload(record[key], depth + 1);
+    if (reason !== undefined) return reason;
+  }
+  for (const key of PROVIDER_REASON_KEYS) {
+    const candidate = record[key];
+    if (typeof candidate === "string" && candidate.trim().length > 0) return candidate.trim();
+  }
+  return undefined;
+}
+
+/** Extract only a provider's reason field; never render a request or the raw error envelope. */
+function providerReasonExcerpt(message: string): string {
+  const start = message.indexOf("{");
+  const end = message.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try {
+      const reason = providerReasonFromPayload(JSON.parse(message.slice(start, end + 1)));
+      if (reason !== undefined) return safeTuiDetailText(reason, 160);
+    } catch {
+      // Fall through to the first-line fallback for non-JSON provider errors.
+    }
+  }
+
+  const firstLine = message.split(/\r?\n/u).find((line) => line.trim().length > 0) ?? "";
+  const reason = firstLine
+    .replace(/^Model provider \S+ failed:\s*/iu, "")
+    .replace(/^(?:HTTP\s*)?\d{3}\s*/iu, "")
+    .replace(/^[:,-]\s*/u, "")
+    .trim();
+  return safeTuiDetailText(
+    reason.length > 0 && !/^[{[]/u.test(reason) ? reason : "the provider did not include a readable reason",
+    160,
+  );
+}
+
 function withDetails(lines: readonly string[]): string {
   return [...lines, "Details withheld."].join("\n");
 }
@@ -182,6 +251,13 @@ export function decorateTurnError(message: string): string {
       CLASSIFIED_TURN_FAILURE_HEADLINES.safety,
       "Fix: revise the prompt to avoid restricted or policy-flagged content."
     ]);
+  }
+  if (isEntitlementError(message)) {
+    return [
+      CLASSIFIED_TURN_FAILURE_HEADLINES.entitlement,
+      "Fix: check your plan or workspace admin policy, pick another model, or use another sign-in.",
+      `Provider reason: ${providerReasonExcerpt(message)}`
+    ].join("\n");
   }
   if (isUsageLimitError(message)) {
     return withDetails([
