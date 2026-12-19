@@ -76,9 +76,10 @@ const withoutIds = (messages: readonly Message[]): unknown =>
 describe("ContextOverflowGuard", () => {
   it("uses a conservative default when no context window is declared", () => {
     const run = new Run().read(60);
-    const fit = new ContextOverflowGuard({ defaultUndeclaredWindowBytes: resolveDefaultUndeclaredWindowBytes({}) }).fit(run.request(undefined));
+    const guard = new ContextOverflowGuard({ defaultUndeclaredWindowBytes: resolveDefaultUndeclaredWindowBytes({}) });
+    const fit = guard.fit(run.request(undefined));
     expect(fit.messages).not.toBe(run.transcript);
-    expect(fit.trim).toMatchObject({ limitSource: "default", limitTokens: 8_192, fits: true });
+    expect(fit.trim).toMatchObject({ limitSource: "default", limitTokens: 8_192, fits: true, assumedWindow: true });
     expect(receiptsIn(fit.messages).length).toBeGreaterThan(0);
   });
 

@@ -74,6 +74,8 @@ export class ContextOverflowGuard {
   private readonly maxRequestBytes: number | undefined;
   /** Default byte cap applied when the provider declares no context window or byte limit. */
   private readonly defaultUndeclaredWindowBytes: number | undefined;
+  /** Emits the assumed-window marker only on the first trim that uses the fallback. */
+  private defaultWindowReported = false;
 
   /**
    * `cacheSafe`: cut newest-eligible-first and name the stable message (see {@link ContextOverflowFit.stableMessage}).
@@ -251,6 +253,8 @@ export class ContextOverflowGuard {
     const stableMessage = stableAt === undefined ? undefined : receipts.get(stableAt) ?? stripped.get(stableAt) ?? original[stableAt];
     const cause: RequestLimitCause | undefined = (limitBytes !== undefined && overBytes) ? "body_too_large" : window?.source === "provider_refusal" ? "context_length" : undefined;
     const limitSource: ContextWindowSource = overTokens ? window!.source : usesDefaultWindow ? "default" : "payload_bytes";
+    const assumedWindow = usesDefaultWindow && !this.defaultWindowReported;
+    this.defaultWindowReported ||= usesDefaultWindow;
     const limitTokens = overTokens ? window!.tokens : (window?.tokens ?? (effectiveByteLimit !== undefined ? Math.ceil(effectiveByteLimit / 4) : 0));
     const budgetTokens = overTokens ? window!.budget : (window?.budget ?? (effectiveByteLimit !== undefined ? Math.ceil(effectiveByteLimit / 4) : 0));
     return {
@@ -269,7 +273,8 @@ export class ContextOverflowGuard {
         ...(strippedCount > 0 ? { reasoningStripped: strippedCount } : {}),
         fits: fitsTokens && fitsBytes,
         ...(cause !== undefined ? { cause } : {}),
-        ...(limitBytes !== undefined ? { limitBytes, bytes: bytesBefore, bytesAfter } : {})
+        ...(limitBytes !== undefined ? { limitBytes, bytes: bytesBefore, bytesAfter } : {}),
+        ...(assumedWindow ? { assumedWindow: true } : {})
       }
     };
   }
@@ -556,6 +561,8 @@ export interface ContextOverflowTrim {
   readonly bytes?: number;
   readonly bytesAfter?: number;
   readonly status?: number;
+  /** True only on the first trim that used the conservative fallback for an undeclared window. */
+  readonly assumedWindow?: boolean;
 }
 
 /**
