@@ -309,15 +309,6 @@ function findGitSubcommand(args: readonly string[]): { readonly subcommand: stri
       i += 1;
       continue;
     }
-    // These global options either take their value inline or are boolean. They must not become the
-    // apparent subcommand when a model reorders them around -C and other global options.
-    if (arg.startsWith("--git-dir=") || arg.startsWith("--work-tree=") || arg.startsWith("--namespace=") ||
-      arg.startsWith("--super-prefix=") || arg.startsWith("--attr-source=") || arg.startsWith("--config-env=") ||
-      arg === "--exec-path" || arg.startsWith("--exec-path=") || arg === "--list-cmds" || arg.startsWith("--list-cmds=") ||
-      arg === "--paginate" || arg === "--no-pager" || arg === "--no-replace-objects" || arg === "--no-lazy-fetch" ||
-      arg === "--no-optional-locks") {
-      continue;
-    }
     if (arg.startsWith("-")) continue;
     return { subcommand: arg.toLowerCase(), rest: args.slice(i + 1), hasHookConfig };
   }
@@ -348,14 +339,14 @@ function collectGitLocalDiscardHits(subcommand: string, args: readonly string[])
   const stagedOnly = args.some((arg) => arg === "--staged" || hasGitShortFlag([arg], "S"));
   const restoresWorktree = args.some((arg) => arg === "--worktree" || hasGitShortFlag([arg], "W"));
 
-  if ((subcommand === "checkout" && (hasSeparator || force)) ||
+  if ((subcommand === "checkout" && (hasSeparator || force || operation === ".")) ||
     (subcommand === "restore" && (!stagedOnly || restoresWorktree)) ||
     (subcommand === "switch" && force) ||
     (subcommand === "reset" && args.some((arg) => arg === "--hard" || arg.startsWith("--hard="))) ||
     (subcommand === "clean" && force) ||
-    (subcommand === "branch" && (hasGitShortFlag(args, "D") || (args.some((arg) => arg === "--delete") && force))) ||
+    (subcommand === "branch" && (hasGitShortFlag(args, "D") || (hasGitShortFlag(args, "d") && force) || (args.some((arg) => arg === "--delete") && force))) ||
     (subcommand === "stash" && (operation === "drop" || operation === "clear")) ||
-    (subcommand === "worktree" && operation === "restore")) {
+    (subcommand === "worktree" && operation === "remove" && force)) {
     return [{ level: "high", factor: GIT_LOCAL_DISCARD_FACTOR }];
   }
   return [];
@@ -369,7 +360,7 @@ function collectGitLocalDiscardHits(subcommand: string, args: readonly string[])
 export function classifyGitLocalOperationRisk(command: string): OmegaCommandRiskAssessment {
   let level: OmegaCommandRiskLevel = "low";
   const factors = new Set<string>();
-  const candidates = [...new Set([command, ...splitOmegaShellCommandSegments(command).all])];
+  const candidates = splitOmegaShellCommandSegments(command).all;
   for (const candidate of candidates) {
     const effective = peelToEffectiveProgram(tokenizeSegmentWords(candidate));
     if (effective?.program !== "git") continue;

@@ -1,5 +1,5 @@
 import {
-  builtInToolCallName, builtInToolIdentity, classifyGitLocalOperationRisk, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
+  builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
   planTerminalExecCommand,
   shellCommandWritesFiles,
   stripQuotedDataHeredocBodies,
@@ -1131,10 +1131,9 @@ async function approveTerminalCommand(
     command,
     ...(stdin !== undefined ? { stdin } : {})
   });
-  const gitLocalAssessment = classifyGitLocalOperationRisk(command);
   const assessment = {
-    level: maxOmegaRisk(maxOmegaRisk(baseAssessment.level, hardenedAssessment.level), gitLocalAssessment.level),
-    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors, ...gitLocalAssessment.factors])]
+    level: maxOmegaRisk(baseAssessment.level, hardenedAssessment.level),
+    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors])]
   };
   // Pre-release hardening (B1): only LOW-risk commands auto-run. `moderate` is, by the classifier's
   // own definition, the risky tier (network fetch, package installs, git-destructive-local) — and the
