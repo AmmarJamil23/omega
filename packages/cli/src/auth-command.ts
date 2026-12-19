@@ -23,8 +23,10 @@ import { getProviderCredential, normalizeProviderId, removeProviderCredential } 
 import {
   CONNECT_OAUTH_PROVIDERS,
   CONNECT_OAUTH_VENDORS,
+  configuredOAuthProviderLabel,
   normalizeEnterpriseHost,
-  resolveOAuthProviderConfig
+  oauthProviderVendors,
+  resolveOAuthProviderConfigAsync
 } from "./connect/providers.js";
 import { localServerLine, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "./chat/managed-settings.js";
@@ -139,14 +141,14 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
  * Returns the vendor, or `undefined` when the operator named one that does not exist — the caller
  * must then refuse before touching the store. An absent vendor is still the documented default.
  */
-function vendorFromArgs(args: readonly string[]): ConnectVendor | undefined {
-  const resolved = resolveVendorArgument(args);
+function vendorFromArgs(args: readonly string[], env: NodeJS.ProcessEnv = process.env): ConnectVendor | undefined {
+  const resolved = resolveVendorArgument(args, undefined, env);
   return resolved.kind === "unknown" ? undefined : resolved.kind === "vendor" ? resolved.vendor : "anthropic";
 }
 
 /** The token the operator typed in vendor position when it names no known vendor. */
-function unknownVendorToken(args: readonly string[]): string | undefined {
-  const resolved = resolveVendorArgument(args);
+function unknownVendorToken(args: readonly string[], env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const resolved = resolveVendorArgument(args, undefined, env);
   return resolved.kind === "unknown" ? resolved.token : undefined;
 }
 
@@ -263,7 +265,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
     }
     if (sub === "login") {
       const code = await authLogin(io, store, env, rest);
-      const vendor = vendorFromArgs(rest);
+      const vendor = vendorFromArgs(rest, env);
       const method = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
         ? "oauth-device"
         : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse")
@@ -415,7 +417,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   // A token in vendor position that names no vendor is refused HERE, before the method flag can
   // carry it into `auth login` as the default vendor. `omega login invalid-vendor --api-key --key X`
   // used to arrive at `auth login --anthropic --api-key --key X` and overwrite the real credential.
-  const vendorArgument = resolveVendorArgument(args);
+  const vendorArgument = resolveVendorArgument(args, undefined, io.env ?? process.env);
   if (vendorArgument.kind === "unknown") {
     writeErr(io, unknownVendorMessage(vendorArgument.token, "login", vendorNameFlag(args)));
     return UNKNOWN_VENDOR_EXIT_CODE; // 2, a usage error naming the closest vendors
@@ -589,7 +591,7 @@ async function anthropicConsoleLogin(
  * that happens to spell a vendor alias must never select that vendor.
  */
 function vendorMaybe(args: readonly string[]): ConnectVendor | undefined {
-  const resolved = resolveVendorArgument(args);
+  const resolved = resolveVendorArgument(args, undefined, io.env ?? process.env);
   return resolved.kind === "vendor" ? resolved.vendor : undefined;
 }
 
@@ -730,9 +732,9 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     }
     return code;
   }
-  const vendor = vendorFromArgs(rest);
+  const vendor = vendorFromArgs(rest, env);
   if (vendor === undefined) {
-    writeErr(io, unknownVendorMessage(unknownVendorToken(rest) ?? "", "auth logout", vendorNameFlag(rest)));
+    writeErr(io, unknownVendorMessage(unknownVendorToken(rest, env) ?? "", "auth logout", vendorNameFlag(rest)));
     return UNKNOWN_VENDOR_EXIT_CODE;
   }
   const loaded = await store.load();
@@ -823,9 +825,9 @@ async function authLogin(
   // Vendor validation is the FIRST thing this function does: an unknown vendor must not reach the
   // key prompt, the ToS gate, or `store.setCredential`. Falling back to the default here is how a
   // mistyped provider silently overwrote a real credential (OMEGA-QA-033).
-  const vendor = vendorFromArgs(rest);
+  const vendor = vendorFromArgs(rest, env);
   if (vendor === undefined) {
-    writeOut(io, unknownVendorMessage(unknownVendorToken(rest) ?? "", "login", vendorNameFlag(rest)));
+    writeOut(io, unknownVendorMessage(unknownVendorToken(rest, env) ?? "", "login", vendorNameFlag(rest)));
     return UNKNOWN_VENDOR_EXIT_CODE;
   }
   const loadedManaged = loadManagedSettings(env);
@@ -1139,10 +1141,11 @@ async function oauthLogin(
   // Never display another vendor's terms notice (e.g. ChatGPT's) for a vendor without OAuth.
   let provider;
   try {
-    provider = resolveOAuthProviderConfig(vendor, {
+    provider = await resolveOAuthProviderConfigAsync(vendor, {
       env,
       ...(options.enterpriseUrl !== undefined ? { enterpriseUrl: options.enterpriseUrl } : {}),
-      ...(options.clientId !== undefined ? { clientId: options.clientId } : {})
+      ...(options.clientId !== undefined ? { clientId: options.clientId } : {}),
+      ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
     });
   } catch (error) {
     writeErr(io, `${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
@@ -1266,6 +1269,13 @@ async function oauthLogin(
     if (provider.clientId !== CONNECT_OAUTH_PROVIDERS[vendor]?.clientId) {
       meta.oauthClientId = provider.clientId;
     }
+    // Config-declared providers keep discovered endpoints in non-secret credential metadata so
+    // refresh works without repeating discovery on every model request.
+    if (CONNECT_OAUTH_PROVIDERS[vendor] === undefined) {
+      meta.oauthAuthorizeUrl = provider.authorizeUrl;
+      meta.oauthTokenUrl = provider.tokenUrl;
+      if (provider.deviceAuthorizationUrl !== undefined) meta.oauthDeviceAuthorizationUrl = provider.deviceAuthorizationUrl;
+    }
     const credential: ConnectCredential = {
       vendor,
       authMode: storedAuthMode,
@@ -1295,10 +1305,12 @@ async function oauthLogin(
     }
     const replaceQuarantinedAnthropic =
       vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
-    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), {
-      onlyIfUnset: true,
-      ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
-    });
+    if (CONNECT_OAUTH_PROVIDERS[vendor] !== undefined) {
+      persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), {
+        onlyIfUnset: true,
+        ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
+      });
+    }
     const kindLabel = storedAuthMode === "apiKey" ? "API key (via OAuth PKCE)" : "OAuth token";
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
@@ -1473,12 +1485,13 @@ async function runInteractiveLoginPicker(
   }
   if (choice === "4") {
     writeOut(io, "Sign in with OAuth / subscription:\n");
-    for (let i = 0; i < CONNECT_OAUTH_VENDORS.length; i += 1) {
-      const v = CONNECT_OAUTH_VENDORS[i]!;
+    const oauthVendors = oauthProviderVendors(io.env ?? process.env);
+    for (let i = 0; i < oauthVendors.length; i += 1) {
+      const v = oauthVendors[i]!;
       const cfg = CONNECT_OAUTH_PROVIDERS[v];
-      writeOut(io, `  ${i + 1}) ${cfg?.label ?? v} (${v})\n`);
+      writeOut(io, `  ${i + 1}) ${cfg?.label ?? configuredOAuthProviderLabel(v, io.env ?? process.env) ?? v} (${v})\n`);
     }
-    const pick = (await prompt(`Choose provider [1-${CONNECT_OAUTH_VENDORS.length}] or name: `)).trim();
+    const pick = (await prompt(`Choose provider [1-${oauthVendors.length}] or name: `)).trim();
     if (pick.length === 0) {
       writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
       return 0;
@@ -1490,11 +1503,11 @@ async function runInteractiveLoginPicker(
       return await runClaudeCodeLoginAndPersist(io, store, env, false);
     }
     const chosenVendor: ConnectVendor | undefined =
-      Number.isInteger(idx) && String(idx) === pick && idx >= 1 && idx <= CONNECT_OAUTH_VENDORS.length
-        ? CONNECT_OAUTH_VENDORS[idx - 1]
-        : vendorForBackend(pick);
-    if (chosenVendor === undefined || CONNECT_OAUTH_PROVIDERS[chosenVendor] === undefined) {
-      writeErr(io, `Invalid OAuth provider "${maskEchoedSpan(pick)}". Supported: ${CONNECT_OAUTH_VENDORS.join(", ")}.\n`);
+      Number.isInteger(idx) && String(idx) === pick && idx >= 1 && idx <= oauthVendors.length
+        ? oauthVendors[idx - 1]
+        : (oauthVendors.find((candidate) => candidate === pick) ?? vendorForBackend(pick));
+    if (chosenVendor === undefined || (!oauthVendors.includes(chosenVendor) && CONNECT_OAUTH_PROVIDERS[chosenVendor] === undefined)) {
+      writeErr(io, `Invalid OAuth provider "${maskEchoedSpan(pick)}". Supported: ${oauthVendors.join(", ")}.\n`);
       return 2;
     }
     return await authCommand(["login", `--${chosenVendor}`, "--oauth"], { ...io, prompt });

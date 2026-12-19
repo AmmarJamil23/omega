@@ -162,7 +162,7 @@ The settings that choose a backend and its model:
 | `~/.omega/<vendor>.key` | file | none | A key in a file, for example `~/.omega/mistral.key` |
 | `.omega/chat.config.json` | file | none | The project's saved `backend` and `model`. `omega setup` and the `/model` picker write it |
 | `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_API_KEY` | URL, model id, secret | none, `omega-default`, none | The endpoint, model and key for `--backend gateway` |
-| `OMEGA_PROVIDERS_FILE` | path | `~/.omega/providers.json` | The file of custom providers |
+| `OMEGA_PROVIDERS_FILE` | path | `~/.omega/providers.json` | The file of custom providers; entries may declare an `oauth` block with explicit endpoints or an `issuer` for RFC 8414 discovery |
 | `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA`, `GOOGLE_APPLICATION_CREDENTIALS` | path | none | The service-account key file for `--backend vertex`; the first non-blank value in this order wins |
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | string | the key's `project_id`, `global` | The project Vertex AI bills, and its location |
 | `OMEGA_AGENT_LOOP_MODEL` | model id | `gemini-3.5-flash` | The Vertex AI model |
@@ -293,7 +293,7 @@ The backend order is `resolveChatBackend`, `packages/cli/src/chat/backend-resolu
 | `omega login claude` | An Anthropic API key: it opens the Anthropic Console's API-keys page in your browser, then asks for the key you create there at a masked prompt. Usage is metered |
 | `omega login --reuse` / `omega login claude --oauth` | No Claude token stored: checks `claude auth status --json` on your unmodified local Claude Code CLI (`claude`), launches `claude auth login --claudeai` interactively if needed, and sets `claude-code` (`omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`) |
 | `omega login --pair` | A credential for a box with no browser, approved from another Omega install that shares its Omega home (`$OMEGA_HOME`, such as a mounted home directory). Approval from a browser on another machine needs a pairing endpoint the public CLI does not ship; the box prints an approval link only when `OMEGA_PAIR_URL_BASE` names one |
-| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter) for a supported OAuth vendor (`openai`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google`), stored mode `0600`. Shows only that vendor's terms notice; unsupported vendors exit `2`. (`claude --oauth` delegates to your local Claude Code CLI.) |
+| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter) for a built-in or config-declared OAuth vendor, stored mode `0600`. Config-declared providers use `oauth` endpoints from `~/.omega/providers.json`, or RFC 8414 discovery when only `issuer` is supplied. (`claude --oauth` delegates to your local Claude Code CLI.) |
 | `omega login --api-key <key> [--gateway-url <url>]` | Future AGI AI Gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models |
 | `omega auth status` | Nothing: it lists each vendor's state without printing a secret |
 

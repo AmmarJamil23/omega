@@ -361,6 +361,7 @@ export function vendorForBackend(backend: string | undefined): ConnectVendor | u
 /** All API-key env var names accepted for `vendor`, primary first. */
 export function vendorApiKeyEnvNames(vendor: ConnectVendor): readonly string[] {
   const profile = VENDOR_PROFILES[vendor];
+  if (profile === undefined) return [];
   return profile.apiKeyEnvAliases !== undefined && profile.apiKeyEnvAliases.length > 0
     ? [profile.apiKeyEnv, ...profile.apiKeyEnvAliases]
     : [profile.apiKeyEnv];
