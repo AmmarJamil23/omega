@@ -389,7 +389,10 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   // Measured on the clean HEAD build before this change: chat 41 tools, web 10, and no note anywhere
   // said the GUI could not search. `buildLocalSurfaceTools` is the seam that states the invariant
   // once — a local surface has exactly one `web_search` — so it cannot be true of one surface only.
-  const { tools: fullToolkit, notes: toolkitNotes } = await buildLocalSurfaceTools(webTools(Object.hasOwn(options, "fetchUrl") ? options.fetchUrl : undefined), { env: options.env ?? process.env });
+  const { tools: fullToolkit, notes: toolkitNotes } = await buildLocalSurfaceTools(
+    webTools(Object.hasOwn(options, "fetchUrl") ? options.fetchUrl : undefined),
+    { env: options.env ?? process.env, workspaceRoot }
+  );
   // What this machine cannot offer and why (no Playwright browser, for one), for the Tools tab; notes that only say a family is on stay out.
   const unavailableToolNotes = toolkitNotes.filter((note) => /: unavailable\b/.test(note));
   // `--tools`: mount only the selected tools. Filtering here (not just in the agent spec) is what makes

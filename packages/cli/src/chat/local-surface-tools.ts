@@ -31,12 +31,16 @@
 import type { ToolDefinition } from "@omega/core";
 import { createDefaultWebSearchTool, createHttpWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
 import { discoverPlatformAgentTools, type PlatformAgentTools } from "../agent-platform-tools.js";
+import { createWorkspaceBrowserDownloadAcceptor } from "./browser-upload-attachments.js";
+import { webFetchUserAgentFromEnv } from "./web-fetch-settings.js";
 
 export const LOCAL_SURFACE_WEB_SEARCH_TOOL = "web_search";
 
 export interface LocalSurfaceToolsOptions {
   /** Environment the keyless search provider resolves from. Defaults to `process.env`. */
   readonly env?: NodeJS.ProcessEnv;
+  /** Workspace where approved browser downloads are stored. Omit to keep them as bounded session attachments. */
+  readonly workspaceRoot?: string;
   /**
    * Pre-computed platform discovery. Injectable so a surface that already ran discovery does not run
    * it twice, and so tests can drive the seam without a network or a Playwright install.
@@ -68,7 +72,12 @@ export async function buildLocalSurfaceTools(
   options: LocalSurfaceToolsOptions = {}
 ): Promise<LocalSurfaceTools> {
   const env = options.env ?? process.env;
-  const platform = options.platform ?? (await discoverPlatformAgentTools({ env }));
+  const platform = options.platform ?? (await discoverPlatformAgentTools({
+    env,
+    ...(options.workspaceRoot !== undefined
+      ? { acceptDownloadAttachment: createWorkspaceBrowserDownloadAcceptor(options.workspaceRoot) }
+      : {})
+  }));
   const tools: ToolDefinition[] = [...baseTools, ...platform.tools];
   const notes: string[] = [...platform.notes];
 
@@ -84,7 +93,7 @@ export async function buildLocalSurfaceTools(
 
   // Foraging's second action. Without it the agent can find a page and not read it.
   if (!tools.some((tool) => tool.name === "web_fetch")) {
-    const webFetchPort = createHttpWebFetchPort();
+    const webFetchPort = createHttpWebFetchPort({ userAgent: webFetchUserAgentFromEnv(env) });
     const approveArtifactWrite = options.approveWebFetchArtifactWrite ?? (() => false);
     tools.push(createWebFetchTool(webFetchPort, { approveArtifactWrite }));
     if (!tools.some((tool) => tool.name === "web_fetch_many")) {

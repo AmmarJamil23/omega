@@ -18,6 +18,18 @@
 import type { SearchFetch, ToolDefinition } from "@omega/core";
 import { SEARCH_PROVIDER_AUTO_ORDER, createWebSearchTool, firstKeyedSearchProvider, resolveSearchProvider, searchProviderById } from "@omega/core";
 import { createSearchConnectorsTool } from "./chat/search-connectors-tool.js";
+import {
+  CHAT_BROWSER_DOWNLOAD_MAX_BYTES,
+  createChatUploadAttachmentStore,
+  type ChatBrowserDownloadedFile,
+  type ChatUploadAttachment,
+  type ChatUploadAttachmentStore
+} from "./chat/browser-upload-attachments.js";
+
+export type PlatformDownloadAttachmentAcceptor = (
+  file: ChatBrowserDownloadedFile,
+  sessionId: string | undefined
+) => string | undefined | Promise<string | undefined>;
 
 export interface PlatformAgentToolsOptions {
   /** Where the search keys and `OMEGA_SEARCH_PROVIDER` are read. Default `process.env`. */
@@ -37,7 +49,13 @@ export interface PlatformAgentToolsOptions {
   /** Exact origins and `*.host` patterns the browser may not reach, even when allowed. Omit or pass an empty list for none. */
   readonly browserDeniedOrigins?: readonly string[];
   /** Refuse every request whose host is an IP literal. Default false. */
-  readonly browserBlockIpLiterals?: boolean; /** Asks the person whether a consequential browser call (submit, pay, send, delete, a password or card form) may run; absent, such a call is refused. */ readonly browserConfirmConsequential?: (request: { readonly tool: string; readonly reason: string; readonly origin?: string }) => boolean | Promise<boolean>;
+  readonly browserBlockIpLiterals?: boolean;
+  /** Capture browser downloads. Default true; `OMEGA_BROWSER_DOWNLOADS=0|false|no|off` disables it. */
+  readonly browserDownloads?: boolean;
+  /** Host-owned browser download sink. When omitted, a bounded per-session attachment store is used. */
+  readonly acceptDownloadAttachment?: PlatformDownloadAttachmentAcceptor;
+  /** Asks the person whether a consequential browser call (submit, pay, send, delete, a password or card form) may run; absent, such a call is refused. */
+  readonly browserConfirmConsequential?: (request: { readonly tool: string; readonly reason: string; readonly origin?: string }) => boolean | Promise<boolean>;
 }
 
 export interface PlatformAgentTools {
@@ -125,6 +143,7 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
   const tools: ToolDefinition[] = [createSearchConnectorsTool()];
   const notes: string[] = ["search_connectors: enabled (bundled registry, offline)"];
   let uploadAttachments: ChatUploadAttachmentStore | undefined;
+  let downloadAttachments: ChatUploadAttachmentStore | undefined;
   let browserProvider: PlatformBrowserProvider | undefined;
   try {
     const search = discoverWebSearch(searchEnv(options), options.fetchImpl);
@@ -146,6 +165,18 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
         const hostResolver = Object.hasOwn(options, "resolveUploadAttachment") ? options.resolveUploadAttachment : undefined;
         const store = uploads && hostResolver === undefined ? createChatUploadAttachmentStore() : undefined;
         const resolveUploadAttachment = uploads ? hostResolver ?? store?.resolve : undefined;
+        const downloads = browserDownloadsOn(options);
+        const hostDownloadAcceptor = Object.hasOwn(options, "acceptDownloadAttachment") ? options.acceptDownloadAttachment : undefined;
+        const downloadStore = downloads && hostDownloadAcceptor === undefined
+          ? createChatUploadAttachmentStore({ maxBytes: CHAT_BROWSER_DOWNLOAD_MAX_BYTES })
+          : undefined;
+        const acceptDownloadAttachment = downloads
+          ? hostDownloadAcceptor ?? ((file: ChatBrowserDownloadedFile) => downloadStore?.add({
+            name: file.name,
+            mimeType: file.mimeType ?? "application/octet-stream",
+            bytes: file.bytes
+          }))
+          : undefined;
         const browserOptions = {
           headless,
           // A visible browser window is a human affordance, not permission to attach a full-page PNG
@@ -159,7 +190,8 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
             ? { deniedOrigins: options.browserDeniedOrigins }
             : {}),
           ...(options.browserBlockIpLiterals === true ? { blockIpLiterals: true } : {}),
-          ...(resolveUploadAttachment !== undefined ? { resolveUploadAttachment } : {})
+          ...(resolveUploadAttachment !== undefined ? { resolveUploadAttachment } : {}),
+          ...(acceptDownloadAttachment !== undefined ? { acceptDownloadAttachment } : {})
         };
         // DEFECT C — two-step construction so the PROVIDER HANDLE survives. `createOmegaBrowserTools` is
         // literally these two calls with the provider dropped on the floor, which is why `close()` and the
@@ -170,6 +202,7 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
         const browserTools = mod.createBrowserToolsForProvider(provider, {});
         browserProvider = provider;
         uploadAttachments = store;
+        downloadAttachments = downloadStore;
         tools.push(...browserTools);
         notes.push(`browser: enabled (${options.browserHeadless === false ? "visible/headed" : "headless"} Chromium, ${browserTools.length} tools)`);
       }
@@ -182,7 +215,8 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
     tools,
     notes,
     ...(browserProvider !== undefined ? { browserProvider } : {}),
-    ...(uploadAttachments !== undefined ? { uploadAttachments } : {})
+    ...(uploadAttachments !== undefined ? { uploadAttachments } : {}),
+    ...(downloadAttachments !== undefined ? { downloadAttachments } : {})
   };
 }
 
@@ -192,8 +226,6 @@ import { maskCaughtErrorText } from "./environment-variable-name.js";
 // Browser file uploads. Declared below (interfaces merge, imports are hoisted) so the line numbers the docs cite above
 // are unchanged. Uploads are on: the provider gets a resolver backed by this session's attachment store
 // (`uploadAttachments`), so `browser_upload_file` can attach a file the user attached in the chat, by its id.
-import { createChatUploadAttachmentStore, type ChatUploadAttachment, type ChatUploadAttachmentStore } from "./chat/browser-upload-attachments.js";
-
 /** The browser provider's `resolveUploadAttachment`: the file for an attachment id, or `undefined` to refuse. */
 export type PlatformUploadAttachmentResolver = (attachmentId: string, sessionId: string | undefined) =>
   Promise<ChatUploadAttachment | undefined> | ChatUploadAttachment | undefined;
@@ -215,14 +247,24 @@ export interface PlatformAgentTools {
    * The chat surface adds the files the user attaches; the browser provider resolves their ids from it.
    */
   readonly uploadAttachments?: ChatUploadAttachmentStore;
+  /** Bounded browser downloads held by the host when no workspace sink was supplied. */
+  readonly downloadAttachments?: ChatUploadAttachmentStore;
 }
 
-/** The environment variable that turns browser file uploads off. */
+/** The environment variables that turn browser file transfer features off. */
 export const BROWSER_UPLOADS_ENV = "OMEGA_BROWSER_UPLOADS";
+export const BROWSER_DOWNLOADS_ENV = "OMEGA_BROWSER_DOWNLOADS";
 
 function browserUploadsOn(options: PlatformAgentToolsOptions): boolean {
   if (Object.hasOwn(options, "browserUploads") && options.browserUploads === false) return false;
   const env = options.env ?? process.env;
   const value = env[BROWSER_UPLOADS_ENV]?.trim().toLowerCase();
+  return value === undefined || !["0", "false", "no", "off"].includes(value);
+}
+
+function browserDownloadsOn(options: PlatformAgentToolsOptions): boolean {
+  if (Object.hasOwn(options, "browserDownloads") && options.browserDownloads === false) return false;
+  const env = options.env ?? process.env;
+  const value = env[BROWSER_DOWNLOADS_ENV]?.trim().toLowerCase();
   return value === undefined || !["0", "false", "no", "off"].includes(value);
 }

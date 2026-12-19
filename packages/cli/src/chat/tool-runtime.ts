@@ -49,6 +49,8 @@ import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visi
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
+import { createWorkspaceBrowserDownloadAcceptor } from "./browser-upload-attachments.js";
+import { webFetchUserAgentFromEnv } from "./web-fetch-settings.js";
 
 export interface ChatToolRuntime {
   /** The browser origin policy this runtime's browser tools were built with: one object, captured at creation. */
@@ -1332,6 +1334,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
       browserHeadless: !browserVisible,
       ...browserPolicyOptions(browserOriginPolicy),
+      acceptDownloadAttachment: createWorkspaceBrowserDownloadAcceptor(options.workspaceRoot),
       browserConfirmConsequential: browserConsequentialConfirmer(() => options.browserConfirm?.())
     })
     : discoverBenchmarkPlatformTools(benchmarkIsolation, runtimeEnv, options.io.fetch));
@@ -1410,9 +1413,10 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // Production deliberately stays on the DNS-pinned native transport. An explicit host adapter
     // is a trusted embedding/test seam and must be forwarded; silently discarding it made the TUI
     // attempt real network traffic even when its caller supplied a controlled fetch implementation.
-    const webFetchPort = createHttpWebFetchPort(
-      options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }
-    );
+    const webFetchPort = createHttpWebFetchPort({
+      ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
+      userAgent: webFetchUserAgentFromEnv(runtimeEnv)
+    });
     // gate web_fetch workspace artifact writes through chat's write-approval policy so
     // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
@@ -1577,9 +1581,11 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // with which to take it over.
     ...(platform.browserProvider !== undefined ? { browserProvider: platform.browserProvider } : {}),
     ...(platform.uploadAttachments !== undefined ? { uploadAttachments: platform.uploadAttachments } : {}),
+    ...(platform.downloadAttachments !== undefined ? { downloadAttachments: platform.downloadAttachments } : {}),
     async dispose(disposeOptions) {
       // First: the TUI stops waiting for teardown after a few seconds, and a hung close must not keep the files.
       platform.uploadAttachments?.clear();
+      platform.downloadAttachments?.clear();
       await closeMcpClients(openMcpClients);
       await platform.browserProvider?.close().catch(() => undefined);
       // The session's temp directory goes with the session. The sandbox stays usable: a later command gets a new one.
@@ -1600,6 +1606,8 @@ export interface ChatToolRuntime {
    * files the user attaches, and `browser_upload_file` resolves their ids from it. Cleared by `dispose`.
    */
   readonly uploadAttachments?: ChatUploadAttachmentStore;
+  /** Bounded browser downloads held by a custom platform discovery sink. Cleared by `dispose`. */
+  readonly downloadAttachments?: ChatUploadAttachmentStore;
   /** Omega MCP v3.1 progressive deferLoading / tool_search routing plan for bridged MCP tools. */
   readonly mcpSmartRouting?: McpSmartRoutingPlan;
   /** MCP servers contributed by installed `omega plugins` packages (each tagged with `pluginId`). */

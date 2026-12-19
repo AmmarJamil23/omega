@@ -41,6 +41,9 @@ import { DEFAULT_WEB_SEARCH_RETRIES, DEFAULT_WEB_SEARCH_RETRY_DELAY_MS, searchWi
 
 export const OMEGA_WEB_RESEARCH_PROTOCOL = "omega-web-research/v0" as const;
 export const OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL = "omega-web-fetch-artifact/v1" as const;
+/** Honest default identity for the native web_fetch transport. */
+export const DEFAULT_WEB_FETCH_USER_AGENT = "OmegaBot/1.0 (+https://docs.futureagi.com/)" as const;
+const WEB_FETCH_USER_AGENT_MAX_LENGTH = 256;
 /** Encoded artifacts above this on-disk bound stay preview-only instead of consuming workspace disk. */
 export const WEB_FETCH_ARTIFACT_MAX_BYTES = 8 * 1024 * 1024;
 /** No HTTP response body may cross this source-byte boundary. */
@@ -493,7 +496,14 @@ export function createHttpWebFetchPort(options: {
   /** @internal Trusted test seam for proving the selected address is the connection address. */
   readonly nativeRequestImpl?: NativeWebFetchRequest;
 } = {}): WebFetchPort {
-  const userAgent = options.userAgent ?? "OmegaBot/1.0 (+https://docs.futureagi.com/)";
+  const userAgent = options.userAgent ?? DEFAULT_WEB_FETCH_USER_AGENT;
+  if (
+    userAgent.length === 0 ||
+    userAgent.length > WEB_FETCH_USER_AGENT_MAX_LENGTH ||
+    !/^[\x20-\x7e]+$/u.test(userAgent)
+  ) {
+    throw new TypeError("createHttpWebFetchPort: userAgent must be 1 to 256 printable ASCII characters.");
+  }
   const headers = {
     Accept: "text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.9,*/*;q=0.8",
     // Keep the streamed byte limit meaningful without adding an unbounded decompression stage.
