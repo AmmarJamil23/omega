@@ -61,7 +61,7 @@ describe("prompt-cache expiry warning", () => {
       cacheWriteTracking: true,
       lastRequestAtMs: requestAt,
       contextUsed: 42_000,
-    }, requestAt + 5 * 60_000)).toBe("⚠ cache expired · next turn will re-send ~42k uncached tokens; /compact first?");
+    }, requestAt + 5 * 60_000)).toBe("⚠ next turn will re-send ~42k uncached tokens; /compact first?");
   });
 
   it("does not warn while a request is running or when the route has no cache TTL", () => {

@@ -69,7 +69,7 @@ export function cacheExpiryWarning(
   }
   const expiresAt = status.lastRequestAtMs + CACHE_TTL_MS[status.cacheWriteTtl];
   if (nowMs < expiresAt) return undefined;
-  return `⚠ cache expired · next turn will re-send ~${fmtTokens(status.contextUsed)} uncached tokens; /compact first?`;
+  return `⚠ next turn will re-send ~${fmtTokens(status.contextUsed)} uncached tokens; /compact first?`;
 }
 
 /**
