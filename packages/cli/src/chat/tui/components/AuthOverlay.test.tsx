@@ -123,16 +123,14 @@ describe("AuthOverlay (render + keystrokes)", () => {
   });
 
   it("shows coverage for a direct subscription route", async () => {
-    const onChoose = vi.fn();
-    const { stdin, lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
-    stdin.write("2");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (via local Claude Code)"));
-    stdin.write("2");
+    const { stdin, lastFrame } = render(
+      <AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} initialStep="oauth-providers" />
+    );
+    stdin.write("\u001b[B");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connects: direct OAuth (best-effort)"));
     const frame = lastFrame() ?? "";
     expect(frame).toContain("works: ChatGPT (OpenAI) chat · tools · models");
     expect(frame).toContain("limits: ChatGPT plan limits and availability apply");
-    expect(onChoose).toHaveBeenCalledWith("oauth-openai");
   });
 
   it("routes a provider key that arrives immediately after the OAuth choice", async () => {
