@@ -426,7 +426,7 @@ Parse failures become warnings at `packages/cli/src/chat/config.ts:178-211`; a c
 >
 >   Personality, output style, goal and side notes have no config key.
 >
-> - Notifications are delivered by the full-screen terminal, line mode, and headless runs.
+> - Notification hooks run in the full-screen terminal, line mode, and headless runs.
 >
 >   Line mode and headless runs do not render terminal chrome, but configured Notification hooks still run.
 >
