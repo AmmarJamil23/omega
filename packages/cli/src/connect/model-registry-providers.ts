@@ -9,7 +9,7 @@
  * A stored credential is used only when its account belongs to the provider that names it, so an overlay cannot
  * borrow another vendor's key for its own base URL.
  */
-import type { CustomProviderDef } from "../chat/custom-providers/types.js";
+import type { CustomProviderCapabilities, CustomProviderDef } from "../chat/custom-providers/types.js";
 import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import type { ModelLimits } from "@omega/core";
@@ -19,6 +19,7 @@ import {
   overlayModelsForVendor,
   type MergedModelRegistry,
   type MergedOverlayProvider,
+  type OverlayCapabilities,
 } from "./model-registry-overlay.js";
 
 /** Why an overlay provider is not offered, or undefined when it is. */
@@ -42,6 +43,18 @@ export function overlayProviderInactiveReason(
   return undefined;
 }
 
+function customProviderCapabilities(value: OverlayCapabilities | undefined): CustomProviderCapabilities | undefined {
+  if (value === undefined) return undefined;
+  const out: CustomProviderCapabilities = {
+    ...(value.temperature !== undefined ? { temperature: value.temperature } : {}),
+    ...(value.tokenParameter !== undefined ? { tokenParameter: value.tokenParameter } : {}),
+    ...(value.toolChoice !== undefined ? { toolChoice: value.toolChoice } : {}),
+    ...(value.strictTools !== undefined ? { strictTools: value.strictTools } : {}),
+    ...(value.reasoningField !== undefined ? { reasoningField: value.reasoningField } : {}),
+  };
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /** The overlay's usable providers, as custom provider definitions. */
 export function overlayCustomProviders(
   env: NodeJS.ProcessEnv = process.env,
@@ -54,6 +67,7 @@ export function overlayCustomProviders(
     const defaultModel = provider.defaultModel ?? models[0];
     if (defaultModel === undefined) continue;
     const auth = provider.auth;
+    const capabilities = customProviderCapabilities(provider.capabilities);
     out.push({
       id: provider.id,
       label: provider.label ?? provider.id,
@@ -65,6 +79,7 @@ export function overlayCustomProviders(
       ...(auth !== undefined && "credential" in auth ? { credentialRef: auth.credential } : {}),
       ...(auth === undefined || "none" in auth ? { keyless: true as const } : {}),
       ...(provider.headers !== undefined ? { headers: provider.headers } : {}),
+      ...(capabilities !== undefined ? { capabilities } : {}),
       source: "models.json",
     });
   }
@@ -136,7 +151,7 @@ export function overlayModelRoute(
   provider: string,
   model: string,
   registry: MergedModelRegistry = loadModelRegistry(),
-): { readonly limits?: ModelLimits; readonly reasoningEffort?: string } | undefined {
+): { readonly limits?: ModelLimits; readonly reasoningEffort?: string; readonly capabilities?: CustomProviderCapabilities | undefined } | undefined {
   const entry = findOverlayModel(model, provider, registry);
   if (entry === undefined || entry.provider.toLowerCase() !== provider.toLowerCase())
     return undefined;
@@ -152,6 +167,9 @@ export function overlayModelRoute(
     ...(Object.keys(limits).length > 0 ? { limits } : {}),
     ...(entry.defaultEffort !== undefined && entry.defaultEffort !== "none"
       ? { reasoningEffort: entry.defaultEffort }
+      : {}),
+    ...(customProviderCapabilities(entry.capabilities) !== undefined
+      ? { capabilities: customProviderCapabilities(entry.capabilities) }
       : {}),
   };
 }
