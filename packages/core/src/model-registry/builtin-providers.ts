@@ -65,6 +65,16 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     oauthLabel: "OpenRouter (OAuth PKCE)"
   },
   {
+    id: "poe",
+    label: "Poe",
+    baseUrl: "https://api.poe.com/v1",
+    defaultModel: "Claude-Sonnet-4.5",
+    apiKeyEnv: "POE_API_KEY",
+    modelEnv: "OMEGA_POE_MODEL",
+    catalogProviderId: "poe",
+    oauthLabel: "Poe (OAuth PKCE)"
+  },
+  {
     id: "xai",
     label: "xAI (Grok)",
     baseUrl: "https://api.x.ai/v1",
@@ -509,7 +519,7 @@ function compatibleEndpoint(vendor: CompatibleVendor): EndpointDescriptor {
   };
 }
 
-/** All 19 in-repo providers: 18 Connect vendors + Vertex as a second `google` endpoint. */
+/** All 20 in-repo providers: 19 Connect vendors + Vertex as a second `google` endpoint. */
 export const BUILTIN_PROVIDERS: readonly ProviderDescriptor[] = Object.freeze([
   ...NATIVE_PROVIDERS,
   ...COMPATIBLE_VENDORS.map(compatibleProvider)

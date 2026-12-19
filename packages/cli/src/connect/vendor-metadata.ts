@@ -65,6 +65,14 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     kind: "openai-compatible",
     baseUrl: "https://openrouter.ai/api/v1"
   },
+  poe: {
+    label: "Poe",
+    defaultModel: "Claude-Sonnet-4.5",
+    apiKeyEnv: "POE_API_KEY",
+    modelEnv: "OMEGA_POE_MODEL",
+    kind: "openai-compatible",
+    baseUrl: "https://api.poe.com/v1"
+  },
   xai: {
     label: "xAI (Grok)",
     defaultModel: "grok-4.3",

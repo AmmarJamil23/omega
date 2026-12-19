@@ -10,7 +10,7 @@ import type { ConnectOAuthProviderConfig, OAuthHeadlessMode } from "./providers.
  *   1. RFC 7636 + RFC 8252 Authorization Code + PKCE (S256) with localhost loopback redirect;
  *   2. RFC 8628 Device Authorization Grant for headless/SSH/CI/container sessions and device-first
  *      providers (GitHub Copilot, xAI, OpenAI, Google);
- *   3. Headless manual PKCE code-paste fallback (Anthropic, OpenRouter);
+ *   3. Headless manual PKCE code-paste fallback (Anthropic, OpenRouter, Poe);
  *   4. Automatic token refresh (form-urlencoded and JSON token endpoints) with secret-screened errors.
  *
  * Everything external is injectable (`openBrowser`, `fetch`, `now`, `sleep`, `prompt`) so every flow
@@ -308,7 +308,7 @@ export function parsePastedOAuthCode(raw: string): { readonly code: string; read
   return { code: trimmed };
 }
 
-/** Exchange an authorization code for tokens (or API key for OpenRouter) at the provider's token endpoint. */
+/** Exchange an authorization code for tokens (or a user-owned API key for OpenRouter/Poe) at the provider's token endpoint. */
 export async function exchangeCodeForTokens(options: {
   readonly provider: ConnectOAuthProviderConfig;
   readonly code: string;
@@ -748,7 +748,9 @@ function tokenResultFromResponse(
       ? json.access_token.trim()
       : typeof json.key === "string" && json.key.trim().length > 0
         ? json.key.trim()
-        : undefined;
+        : typeof json.api_key === "string" && json.api_key.trim().length > 0
+          ? json.api_key.trim()
+          : undefined;
   if (accessToken === undefined) {
     throw new OAuthError("token response had no access_token.");
   }
@@ -756,7 +758,12 @@ function tokenResultFromResponse(
     typeof json.refresh_token === "string" && json.refresh_token.trim().length > 0
       ? json.refresh_token.trim()
       : undefined;
-  const expiresIn = typeof json.expires_in === "number" && Number.isFinite(json.expires_in) ? json.expires_in : undefined;
+  const expiresIn =
+    typeof json.expires_in === "number" && Number.isFinite(json.expires_in)
+      ? json.expires_in
+      : typeof json.api_key_expires_in === "number" && Number.isFinite(json.api_key_expires_in)
+        ? json.api_key_expires_in
+        : undefined;
   const scope = typeof json.scope === "string" ? json.scope.split(/\s+/).filter(Boolean) : undefined;
   const accountId = parseChatGptAccountId(typeof json.id_token === "string" ? json.id_token : undefined);
   const effectiveAuthMode = resultAuthMode ?? (typeof json.key === "string" && typeof json.access_token !== "string" ? "apiKey" : "oauth");
