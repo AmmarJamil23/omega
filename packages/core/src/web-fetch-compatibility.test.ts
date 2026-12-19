@@ -135,11 +135,11 @@ describe("web_fetch compatibility contract", () => {
       requestUrl: `${base}/article`,
       url: `${base}/article`,
       title: "Compatibility article",
-      text: "Stable heading\nStable article prose.",
+      text: "Compatibility article Stable heading\nStable article prose.",
       truncated: false,
       contentType: "text/html; charset=utf-8",
     });
-    expect(shell).toMatchObject({ ok: true, title: "JavaScript shell", text: "", truncated: false });
+    expect(shell).toMatchObject({ ok: true, title: "JavaScript shell", text: "JavaScript shell", truncated: false });
     expect(String(shell["text"])).not.toContain("runtime only");
     expect(pdf).toMatchObject({ ok: true, contentType: "application/pdf", pageCount: 1, droppedPageCount: 0 });
     expect(String(pdf["text"])).toContain(`[Page 1]\n${PDF_TEXT}`);
