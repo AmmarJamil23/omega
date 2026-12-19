@@ -7578,13 +7578,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getToolCallBudget: () => activeTurnToolCallBudget,
           onLaneUsage: (usage) => sessionSpend.add(usage),
           browserOriginPolicy: toolRuntime.browserOriginPolicy,
-          onTaskStarted: () => {
+          onTaskStarted: (task) => {
             // Keep the always-on workspace HUD honest as soon as an isolated lane receives its checkout.
+            // The startup callback can run before `backgroundRuntime` is assigned, so include the task
+            // directly rather than briefly reporting zero lanes.
+            const tasks = backgroundRuntime?.tasks;
             handlers?.onStatus({
-              bgTasks: backgroundRuntime === undefined ? 0 : backgroundRuntime.tasks.filter((t) => t.status === "running").length,
-              backgroundWorktrees: backgroundRuntime === undefined
-                ? 0
-                : backgroundRuntime.tasks.filter((t) => t.status === "running" && t.worktree !== undefined).length,
+              bgTasks: tasks === undefined ? 1 : tasks.filter((t) => t.status === "running").length,
+              backgroundWorktrees: tasks === undefined
+                ? (task.status === "running" && task.worktree !== undefined ? 1 : 0)
+                : tasks.filter((t) => t.status === "running" && t.worktree !== undefined).length,
             });
           },
           onTaskSettled: (event) => {
