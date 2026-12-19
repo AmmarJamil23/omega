@@ -50,10 +50,10 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
   ]);
   assert.equal(summary.totalReceipts, 25 * recordedPublishedVersions.length);
 
-  // 1.1.0 was never published to npm and is explicitly distinguished
+  // 1.1.0 was never published to npm, and 1.6.0 published GHCR and PyPI but not npm; both are explicitly distinguished
   assert.deepEqual(
     raw.unpublishedReleases.map((r) => r.version),
-    ["1.1.0"],
+    ["1.1.0", "1.6.0"],
   );
 
   // Every release >= 1.2.0 carries live SLSA v1 provenance attestations
