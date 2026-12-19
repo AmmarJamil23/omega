@@ -6,7 +6,7 @@ import {
   agentMailboxClaimOptionsWithPolicy,
   agentMailboxDeliveryAttemptsExhausted,
   assertAgentMailboxClaimAuthorized,
-  assertAgentMailboxPeerEdgeAllowed,
+  assertAgentMailboxPeerAuthorization,
   assertAgentMailboxPolicyAdmitsDelivery,
   assertAgentMailboxSessionMayClose,
   assertStoredAgentMailboxSessionPolicy,
@@ -353,6 +353,7 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
     assertAgentMailboxSessionAcceptsDeliveries(this.requireSession(sessionId));
     const delivery = normalizeAgentMailboxDelivery(withDeliverySequence(input, nextDeliverySequence(this.deliveriesForSession(sessionId))));
     const session = this.requireSession(sessionId);
+    assertAgentMailboxPeerAuthorization(session, delivery.message.from.id, delivery.message.to.id, options.caller);
     const current = this.deliveries.get(delivery.id);
     if (current !== undefined) {
       assertAgentMailboxDeliveryIdentity(current, delivery);
@@ -568,6 +569,7 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
       assertAgentMailboxSessionAcceptsDeliveries(session);
       const nextSequence = (state.sessionMaxSeq.get(sessionId) ?? 0) + 1;
       const delivery = normalizeAgentMailboxDelivery(withDeliverySequence(input, nextSequence));
+      assertAgentMailboxPeerAuthorization(session, delivery.message.from.id, delivery.message.to.id, options.caller);
       const current = state.deliveries.get(delivery.id);
       if (current !== undefined) {
         assertAgentMailboxDeliveryIdentity(current, delivery);
