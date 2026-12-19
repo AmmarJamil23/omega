@@ -442,7 +442,7 @@ export async function refreshTokens(options: {
   if (!response.ok) {
     const detail = await safeText(response, [options.refreshToken]);
     // invalid_grant ⇒ the session is dead; the caller must re-login (never a silent stale retry).
-    throw new OAuthError(`token refresh failed: ${status} ${failureDetail}`, status);
+    throw new OAuthError(`token refresh failed: ${response.status} ${detail}`, response.status);
   }
   const json = (await tokenResponseJson(
     response,
