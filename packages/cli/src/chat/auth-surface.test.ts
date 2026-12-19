@@ -226,8 +226,8 @@ describe("/logout on a backend that holds no account", () => {
 /**
  * Q-f: `omega login claude` opens the Anthropic Console for an API key, and `--anthropic --reuse`
  * checks for Claude Code and names its route. Neither is an OAuth login or a login reuse, so the
- * catalogue lists them under names that say what they do. Anthropic has no OAuth sign-in: Omega
- * never signs in to a Claude plan, so `--anthropic --oauth` is never offered.
+ * catalogue lists them under names that say what they do. Anthropic has no direct OAuth sign-in in
+ * this surface, so `--anthropic --oauth` is never offered.
  */
 describe("the /login --json catalogue names the Anthropic commands for what they do", () => {
   function loginReceipt(): { readonly auth: Record<string, any> } {
@@ -248,7 +248,8 @@ describe("the /login --json catalogue names the Anthropic commands for what they
       "omega auth login --huggingface --oauth",
       "omega auth login --moonshot --oauth",
       "omega auth login --openrouter --oauth",
-      "omega auth login --google --oauth"
+      "omega auth login --google --oauth",
+      "omega auth login --gitlab --oauth"
     ]);
     expect(auth.commands.gateway).toBe("omega login --api-key <key> --gateway-url <url>");
     expect(auth.commands.reuse).toEqual([

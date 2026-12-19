@@ -1255,7 +1255,11 @@ function createOAuthTokenManager(
           }
         }
       : {}),
-    ...(credential.meta?.enterpriseHost !== undefined ? { enterpriseUrl: credential.meta.enterpriseHost } : {})
+    ...(credential.meta?.enterpriseHost !== undefined
+      ? { enterpriseUrl: credential.meta.enterpriseHost }
+      : credential.meta?.gitlabInstanceUrl !== undefined
+        ? { enterpriseUrl: credential.meta.gitlabInstanceUrl }
+        : {})
   });
   const fetchImpl = options.fetch ?? fetch;
   const store = options.store ?? new OmegaConnectStore({ env });
@@ -1709,9 +1713,30 @@ function buildProvider(
       ...chatCompletionsTransportFlags(routeCapabilities),
       ...vendorToolChoiceNoneOptions(vendor),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
-      fetch: vendor === "github-copilot" ? createCopilotOAuthFetch({ tokenManager, baseFetch, compatBaseUrl, enterpriseHost: credential.meta?.enterpriseHost, env: effectiveEnv }) : oauthFetch
+      fetch: vendor === "github-copilot"
+        ? createCopilotOAuthFetch({ tokenManager, baseFetch, compatBaseUrl, enterpriseHost: credential.meta?.enterpriseHost, env: effectiveEnv })
+        : vendor === "gitlab"
+          ? createGitLabOAuthFetch({
+              tokenManager,
+              baseFetch,
+              compatBaseUrl,
+              instanceUrl: credential.meta?.gitlabInstanceUrl?.trim() || effectiveEnv["GITLAB_INSTANCE_URL"]?.trim() || "https://gitlab.com"
+            })
+          : oauthFetch
     }));
   }
+  const gitlabApiKeyFetch = vendor === "gitlab"
+    ? createGitLabOAuthFetch({
+        tokenManager: {
+          getToken: () => credential.secret.reveal(),
+          ensureFresh: async () => undefined,
+          refreshOnUnauthorized: async () => false
+        },
+        baseFetch: options.fetch ?? fetch,
+        compatBaseUrl,
+        instanceUrl: credential.meta?.gitlabInstanceUrl?.trim() || effectiveEnv["GITLAB_INSTANCE_URL"]?.trim() || "https://gitlab.com"
+      })
+    : options.fetch;
   return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
     id: model,
     model,
@@ -1719,7 +1744,7 @@ function buildProvider(
     apiKey: credential.secret.reveal(),
     ...chatCompletionsTransportFlags(routeCapabilities),
     ...vendorToolChoiceNoneOptions(vendor),
-    ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
+    ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(gitlabApiKeyFetch !== undefined ? { fetch: gitlabApiKeyFetch } : {})
   }));
 }
 
@@ -1735,3 +1760,4 @@ import {
   createGoogleAdcTokenSource,
   resolveGoogleAdcCredential
 } from "./vertex-adc.js";
+import { createGitLabOAuthFetch } from "./gitlab-token-exchange.js";

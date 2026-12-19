@@ -66,6 +66,7 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
       "google",
       "antigravity",
       "vertex",
+      "gitlab",
       "poe"
     ]);
     expect(CONNECT_OAUTH_PROVIDERS.anthropic).toMatchObject({
@@ -74,6 +75,8 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
       tokenUrlFallback: "https://console.anthropic.com/v1/oauth/token"
     });
     expect(CONNECT_OAUTH_PROVIDERS["openai-chatgpt"]?.registrationUrl).toBe("https://auth.openai.com/api/accounts/authorize");
+    expect(CONNECT_OAUTH_PROVIDERS.gitlab!.redirectUri).toBe("http://127.0.0.1:8080/callback");
+    expect(CONNECT_OAUTH_PROVIDERS.gitlab!.scopes).toEqual(["api"]);
     for (const vendor of CONNECT_OAUTH_VENDORS) {
       const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
       expect(cfg, `${vendor} config missing`).toBeDefined();
@@ -206,6 +209,12 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
       env: { GH_HOST: "ghe.internal.example" } as NodeJS.ProcessEnv
     })!;
     expect(fromEnv.deviceAuthorizationUrl).toBe("https://ghe.internal.example/login/device/code");
+
+    const gitlabSelfManaged = resolveOAuthProviderConfig("gitlab", {
+      env: { GITLAB_INSTANCE_URL: "https://gitlab.example.test" } as NodeJS.ProcessEnv
+    })!;
+    expect(gitlabSelfManaged.authorizeUrl).toBe("https://gitlab.example.test/oauth/authorize");
+    expect(gitlabSelfManaged.tokenUrl).toBe("https://gitlab.example.test/oauth/token");
   });
 });
 

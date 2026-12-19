@@ -19,6 +19,7 @@ export type OAuthProviderMethod =
   | "oauth-google"
   | "oauth-vertex"
   | "oauth-azure"
+  | "oauth-gitlab"
   | "oauth-poe"
   | `oauth-config:${string}`;
 
@@ -53,6 +54,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
   if (method === "oauth-vertex") return "vertex";
   if (method === "oauth-openrouter") return "openrouter";
   if (method === "oauth-azure") return "azure";
+  if (method === "oauth-gitlab") return "gitlab";
   if (method === "oauth-poe") return "poe";
   if (method.startsWith("oauth-config:")) return method.slice("oauth-config:".length) as ConnectVendor;
   return undefined;
@@ -74,6 +76,7 @@ export function vendorToOAuthMethod(vendor: ConnectVendor, env: NodeJS.ProcessEn
     case "vertex": return "oauth-vertex";
     case "openrouter": return "oauth-openrouter";
     case "azure": return "oauth-azure";
+    case "gitlab": return "oauth-gitlab";
     case "poe": return "oauth-poe";
     default: return configuredOAuthProviderIds(env).includes(vendor) ? `oauth-config:${vendor}` : undefined;
   }

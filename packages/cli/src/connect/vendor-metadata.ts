@@ -370,6 +370,14 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     kind: "openai-compatible",
     baseUrl: "https://{resource}.openai.azure.com",
     aliases: ["azure-openai", "azure-ai"]
+  },
+  gitlab: {
+    label: "GitLab Duo / Agent Platform",
+    defaultModel: "duo-chat",
+    apiKeyEnv: "GITLAB_TOKEN",
+    modelEnv: "OMEGA_GITLAB_MODEL",
+    kind: "openai-compatible",
+    baseUrl: "https://cloud.gitlab.com/ai/v1/proxy/openai/v1"
   }
 };
 

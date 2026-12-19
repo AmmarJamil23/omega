@@ -503,7 +503,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
       ? "--api-key"
       : explicitVendor === "azure"
         ? "--reuse"
-        : (explicitVendor === "github-copilot" || explicitVendor === "opencode" || explicitVendor === "openai-chatgpt" || explicitVendor === "antigravity")
+        : (explicitVendor === "github-copilot" || explicitVendor === "opencode" || explicitVendor === "openai-chatgpt" || explicitVendor === "antigravity" || explicitVendor === "gitlab")
           ? "--oauth"
           : "--api-key");
     const enterpriseUrl = valueAfter(args, "--enterprise-url");
@@ -1312,6 +1312,19 @@ async function oauthLogin(
     );
     return 2;
   }
+  if (vendor === "gitlab") {
+    const host = options.enterpriseUrl?.trim() || env["GITLAB_HOST"]?.trim() || env["GITLAB_INSTANCE_URL"]?.trim();
+    const enterprise = normalizeEnterpriseHost(host, "gitlab.com");
+    const bundled = CONNECT_OAUTH_PROVIDERS.gitlab?.clientId;
+    if (enterprise !== undefined && provider.clientId === bundled) {
+      writeErr(
+        io,
+        "GitLab self-managed OAuth needs a public GitLab OAuth application. Register the exact callback " +
+          "http://127.0.0.1:8080/callback with the `api` scope, then pass `--client-id <id>` or set `GITLAB_OAUTH_CLIENT_ID`.\n"
+      );
+      return 2;
+    }
+  }
 
   // STEP 2: Vendor-specific terms gate (uses ONLY this vendor's `provider.termsNotice`).
   const prompt = io.prompt ?? readLine;
@@ -1432,9 +1445,13 @@ async function oauthLogin(
       meta.oauthClientId = result.clientId;
     }
     if (provider.supportsEnterpriseHost) {
-      const enterprise = normalizeEnterpriseHost(options.enterpriseUrl ?? env["GH_HOST"]);
+      const enterpriseRaw = vendor === "gitlab"
+        ? options.enterpriseUrl ?? env["GITLAB_HOST"] ?? env["GITLAB_INSTANCE_URL"]
+        : options.enterpriseUrl ?? env["GH_HOST"];
+      const enterprise = normalizeEnterpriseHost(enterpriseRaw, vendor === "gitlab" ? "gitlab.com" : "github.com");
       if (enterprise !== undefined) {
-        meta.enterpriseHost = enterprise.host;
+        if (vendor === "gitlab") meta.gitlabInstanceUrl = enterprise.origin;
+        else meta.enterpriseHost = enterprise.host;
       }
     }
     if (vendor === "openrouter") {
@@ -1596,7 +1613,7 @@ function authHelp(): string {
     "          --device | --headless            force headless device-code or code-paste OAuth flow",
     "                                           (auto-defaulted over SSH, CI, and containers)",
     "          --browser                        force browser loopback PKCE S256 flow",
-    "          --enterprise-url <url>           GitHub Enterprise Server URL for --github-copilot (or GH_HOST)",
+    "          --enterprise-url <url>           Enterprise URL for --github-copilot (GH_HOST) or --gitlab (GITLAB_HOST/GITLAB_INSTANCE_URL)",
     "          --resource <name>                Azure OpenAI resource name for --azure --reuse (or set AZURE_OPENAI_RESOURCE)",
     "          --client-id <id>                 override the public OAuth client id",
     "          --accept-subscription-terms      acknowledge the vendor's subscription/OAuth terms non-interactively",

@@ -366,6 +366,16 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     oauthLabel: "OpenCode Console (Device OAuth)"
   },
   {
+    id: "gitlab",
+    label: "GitLab Duo / Agent Platform",
+    baseUrl: "https://cloud.gitlab.com/ai/v1/proxy/openai/v1",
+    defaultModel: "duo-chat",
+    apiKeyEnv: "GITLAB_TOKEN",
+    modelEnv: "OMEGA_GITLAB_MODEL",
+    catalogProviderId: "gitlab",
+    oauthLabel: "GitLab Duo / Agent Platform (OAuth)"
+  },
+  {
     id: "ollama",
     label: "Ollama (local)",
     baseUrl: "http://localhost:11434/v1",
