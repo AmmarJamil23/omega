@@ -174,7 +174,7 @@ describe("createTerminalInputGuard", () => {
 
     expect(decodeWin32InputRecord(record(65, 30, 97))).toBe("a");
     expect(decodeWin32InputRecord(record(65, 30, 65, 1, 16))).toBe("A");
-    expect(decodeWin32InputRecord(record(13, 28, 13))).toBe("\\r");
+    expect(decodeWin32InputRecord(record(13, 28, 13))).toBe("\r");
     expect(decodeWin32InputRecord(record(37, 75, 0))).toBe(`${ESC}[D`);
     expect(decodeWin32InputRecord(record(65, 30, 97, 0))).toBeUndefined();
     expect(decodeWin32InputRecord(record(17, 29, 0, 1, 8))).toBeUndefined();
