@@ -116,6 +116,16 @@ describe("a one-shot `omega chat <prompt>` names no slash command (injected TTY 
       expect(commandsIn(result), result.text).toEqual([]);
     }, 60_000);
 
+    for (const selection of [["--backend", "echo"], ["--model", "echo"]] as const) {
+      it(`${where}: ${selection.join(" ")} is an explicit quiet offline choice`, async () => {
+        const result = await oneShot([...selection, "hello"], { isTty });
+        expect(result.code, result.text).toBe(0);
+        expect(result.text).toContain("Echo: hello");
+        expect(`${result.text}${result.stderr}`).not.toContain("No model is connected");
+        expect(`${result.text}${result.stderr}`).not.toContain("/login to connect a model");
+      }, 60_000);
+    }
+
     it(`${where}: recalled memory shows no [/memory] or [/why] bracket`, async () => {
       const memory = new InMemoryMemoryStore();
       const workspace = mkdtempSync(path.join(scratch, "ws-"));
