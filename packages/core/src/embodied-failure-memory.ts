@@ -40,7 +40,7 @@
 
 import type { JsonObject, JsonValue, ToolResult } from "./types.js";
 import type { MemoryBackendItem } from "@omega/memory/machinery";
-import { toolApprovalWasRejected } from "./tool-approval-rejection.js";
+import { toolApprovalWasRejected } from "./tool-approval-rejection.js"; import { toolRefusedBeforeRunning } from "./tool-refused-before-running.js";
 
 // ---------------------------------------------------------------------------
 // Protocol constant
@@ -204,13 +204,6 @@ function commandIdentity(result: ToolResult, context: FailureMemoryContext): str
 }
 
 /** Best-available error text for a failed result. */
-const REFUSED_BEFORE_RUNNING = [/^Invalid input for [^\s:]+:/u, /^Sandbox path escapes root\b/u] as const;
-
-function wasRefusedBeforeRunning(result: ToolResult): boolean {
-  const error = typeof result.error === "string" ? result.error.trimStart() : "";
-  return REFUSED_BEFORE_RUNNING.some((pattern) => pattern.test(error));
-}
-
 function errorText(result: ToolResult): string {
   const explicit = result.error !== undefined ? normalize(result.error) : "";
   if (explicit.length > 0) return explicit;
@@ -276,10 +269,7 @@ export function failureMemoryFromToolResult(
 ): FailureMemoryLesson | undefined {
   // An approval refusal is a control decision, not evidence that an executed method failed.
   // Teaching "try an alternative" here would train the agent to route around operator consent.
-  if (toolApprovalWasRejected(result)) return undefined;
-  // Arguments the tool refused, or a path the sandbox refused, say nothing about the tool itself:
-  // a lesson would only tell later turns to avoid a core tool that works.
-  if (!result.ok && wasRefusedBeforeRunning(result)) return undefined;
+  if (toolApprovalWasRejected(result) || toolRefusedBeforeRunning(result)) return undefined; // refused arguments or a refused sandbox path say nothing about the tool
   if (isTrivial(result, context)) return undefined;
 
   const polarity: LessonPolarity = result.ok ? "success" : "failure";
