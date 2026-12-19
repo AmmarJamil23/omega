@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -30,7 +30,7 @@ describe("chat browser profiles", () => {
     const outside = mkdtempSync(path.join(tmpdir(), "omega-browser-outside-"));
     roots.push(home, workspace, outside);
     const profile = createChatBrowserProfile("work", { OMEGA_HOME: home }, workspace)!;
-    writeFileSync(profile.path, JSON.stringify({ cookies: [] }), { mode: 0o600 });
+    expect(profile.save({ cookies: [] })).toBe(true);
     chmodSync(profile.path, 0o644);
     expect(profile.load()).toBeUndefined();
     expect(existsSync(outside)).toBe(true);
