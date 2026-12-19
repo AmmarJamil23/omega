@@ -11,7 +11,9 @@
  * Governance: the caller forces `trusted:false` (gated) — an arbitrary server typed in-chat must NOT inherit
  * a permissive default; its tools require approval.
  */
+import { isSensitiveSecretFieldName } from "@omega/core";
 import type { McpServerEntry } from "../mcp-command.js";
+import { isMcpCredentialReference } from "./mcp-credential-reference.js";
 import { isValidMcpAuthHeader, isValidMcpAuthPrefix, type ChatMcpServerConfig } from "./config.js";
 
 export type McpAddParse =
@@ -70,6 +72,9 @@ export function parseMcpAddArgs(argv: readonly string[]): McpAddParse {
       if (eq <= 0) return fail(`${arg} expects K=V, got "${value}".`);
       const key = value.slice(0, eq);
       const val = value.slice(eq + 1);
+      if (val !== "" && isSensitiveSecretFieldName(key, [], { passphrase: true }) && !isMcpCredentialReference(val)) {
+        return fail(`${arg} ${key} must use a reference (\${VAR} or secret:name), not a literal. References resolve only when the MCP server connects.`);
+      }
       if (arg === "--env") env[key] = val;
       else headers[key] = val;
       i += 1;

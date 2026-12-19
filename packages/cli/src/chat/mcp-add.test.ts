@@ -11,10 +11,10 @@ describe("parseMcpAddArgs", () => {
   });
 
   it("collects repeated --env into an env map and keeps it off the args", () => {
-    const r = parseMcpAddArgs(["gh", "npx", "server", "--env", "TOKEN=abc", "--env", "ORG=omega"]);
+    const r = parseMcpAddArgs(["gh", "npx", "server", "--env", "TOKEN=${TOKEN}", "--env", "ORG=omega"]);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.entry).toMatchObject({ name: "gh", command: "npx", args: ["server"], env: { TOKEN: "abc", ORG: "omega" }, trusted: false });
+    expect(r.entry).toMatchObject({ name: "gh", command: "npx", args: ["server"], env: { TOKEN: "${TOKEN}", ORG: "omega" }, trusted: false });
   });
 
   it("parses an http server via --url with headers + token-env", () => {
@@ -58,6 +58,11 @@ describe("parseMcpAddArgs", () => {
   it("rejects --header / --token-env on a stdio server", () => {
     expect(parseMcpAddArgs(["x", "cmd", "--header", "A=b"])).toMatchObject({ ok: false });
     expect(parseMcpAddArgs(["x", "cmd", "--token-env", "T"])).toMatchObject({ ok: false });
+  });
+
+  it("rejects literal credential values and accepts references", () => {
+    expect(parseMcpAddArgs(["x", "cmd", "--env", "API_TOKEN=raw-secret"])).toMatchObject({ ok: false });
+    expect(parseMcpAddArgs(["x", "cmd", "--env", "API_TOKEN=secret:prod"])).toMatchObject({ ok: true });
   });
 
   it("rejects malformed --env (no '=')", () => {
