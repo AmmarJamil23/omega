@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CODEX_LAST_REFRESH_META, readCodexCredential, readOpenCodeCredential } from "./foreign-readers.js";
+import { CODEX_LAST_REFRESH_META, readCodexCredential, readCopilotAppsCredential, readOpenCodeCredential } from "./foreign-readers.js";
 
 describe("readCodexCredential (read-only reuse)", () => {
   let dir: string;
@@ -201,5 +201,55 @@ describe("readOpenCodeCredential (read-only reuse)", () => {
     const injected = await readOpenCodeCredential({ env: { XDG_DATA_HOME: injectedXdg } as NodeJS.ProcessEnv });
     expect(injected.ok).toBe(true);
     expect(injected.credential?.secret.reveal()).toBe("oc-injected-ok");
+  });
+});
+
+describe("readCopilotAppsCredential (read-only reuse)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "omega-copilot-"));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("imports the GitHub.com editor token without modifying apps.json or exposing it", async () => {
+    const file = path.join(dir, "apps.json");
+    const before = JSON.stringify({
+      "github.com:Iv1.b507a08c87ecfe98": {
+        user: "octocat",
+        oauth_token: "gho-editor-secret"
+      }
+    });
+    writeFileSync(file, before, "utf8");
+    const result = await readCopilotAppsCredential({ appsPath: file });
+    expect(result.ok).toBe(true);
+    expect(result.credential?.vendor).toBe("github-copilot");
+    expect(result.credential?.authMode).toBe("oauth");
+    expect(result.credential?.secret.reveal()).toBe("gho-editor-secret");
+    expect(result.credential?.source).toBe("reuse");
+    expect(`${JSON.stringify(result)} ${inspect(result)}`).not.toContain("gho-editor-secret");
+    expect(readFileSync(file, "utf8")).toBe(before);
+  });
+
+  it("selects the GH_HOST entry and stores a non-secret enterprise host", async () => {
+    const file = path.join(dir, "apps.json");
+    writeFileSync(file, JSON.stringify({
+      "github.com:Iv1.b507a08c87ecfe98": { oauth_token: "public-token" },
+      "github.acme.example:Iv1.b507a08c87ecfe98": { oauth_token: "enterprise-token" }
+    }), "utf8");
+    const result = await readCopilotAppsCredential({ appsPath: file, env: { GH_HOST: "github.acme.example" } as NodeJS.ProcessEnv });
+    expect(result.ok).toBe(true);
+    expect(result.credential?.secret.reveal()).toBe("enterprise-token");
+    expect(result.credential?.meta).toEqual({ enterpriseHost: "github.acme.example" });
+  });
+
+  it("rejects malformed or unrelated editor stores", async () => {
+    const file = path.join(dir, "apps.json");
+    writeFileSync(file, JSON.stringify({ "github.com:other-app": { oauth_token: "wrong-app" } }), "utf8");
+    const result = await readCopilotAppsCredential({ appsPath: file });
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain("no usable github.com editor login");
   });
 });

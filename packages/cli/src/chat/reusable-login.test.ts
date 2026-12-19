@@ -30,6 +30,12 @@ describe("detectReusableLogins", () => {
     expect(detectReusableLogins({ home })).toEqual(["codex"]);
   });
 
+  it("detects a GitHub Copilot editor login store", () => {
+    const home = tempHome();
+    writeStore(home, ".config/github-copilot/apps.json", '{"github.com:Iv1.b507a08c87ecfe98":{}}');
+    expect(detectReusableLogins({ home })).toEqual(["github-copilot"]);
+  });
+
   it("never offers a Claude Code credential store", () => {
     const home = tempHome();
     writeStore(home, ".codex/auth.json", "{}");
@@ -73,7 +79,8 @@ describe("detectReusableLogins", () => {
   it("probes exactly one known path and never any other location", () => {
     const home = "/nowhere";
     expect(reusableLoginPaths({ home }).map((entry) => entry.file)).toEqual([
-      path.join(home, ".codex", "auth.json")
+      path.join(home, ".codex", "auth.json"),
+      path.join(home, ".config", "github-copilot", "apps.json")
     ]);
   });
 });
@@ -87,6 +94,7 @@ describe("reusableLoginOffer", () => {
   });
   it("labels the vendor by the product name the operator knows", () => {
     expect(reusableLoginLabel("codex")).toBe("ChatGPT (Codex)");
+    expect(reusableLoginLabel("github-copilot")).toBe("GitHub Copilot (editor)");
   });
 });
 

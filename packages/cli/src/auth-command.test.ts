@@ -1291,3 +1291,36 @@ describe("live API key verification on login and setup", () => {
     expect(loaded.credentials.openrouter).toBeUndefined();
   });
 });
+
+describe("GitHub Copilot editor login reuse", () => {
+  it("imports a read-only Copilot editor credential through auth login", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-copilot-auth-"));
+    try {
+      const store = new OmegaConnectStore({ dir: home });
+      const out = capture();
+      const code = await authCommand(["login", "--github-copilot", "--reuse", "--accept-subscription-terms"], {
+        stdout: out.stdout,
+        stderr: capture().stdout,
+        env: {} as NodeJS.ProcessEnv,
+        store,
+        isTty: false,
+        readCopilot: async () => ({
+          ok: true,
+          origin: "/fixture/apps.json",
+          credential: {
+            vendor: "github-copilot",
+            authMode: "oauth",
+            secret: new RedactedSecret("gho-editor-fixture", "github-copilot-oauth"),
+            source: "reuse"
+          }
+        })
+      });
+      expect(code).toBe(0);
+      expect(out.text()).toContain("Imported github-copilot oauth credential");
+      expect(out.text()).not.toContain("gho-editor-fixture");
+      expect((await store.load()).credentials["github-copilot"]?.secret.reveal()).toBe("gho-editor-fixture");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});

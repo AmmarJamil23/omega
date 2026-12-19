@@ -37,7 +37,7 @@ import {
   runOAuthLogin,
   type DevicePromptInfo
 } from "./connect/oauth-flow.js";
-import { readCodexCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
+import { readCodexCredential, readCopilotAppsCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
 import type { ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
 import {
   CLAUDE_CODE_BACKEND,
@@ -92,6 +92,8 @@ export interface AuthCommandIo {
   readonly readCodex?: typeof readCodexCredential;
   /** OpenCode credential reader override (tests inject fixtures instead of the real file). */
   readonly readOpenCode?: typeof readOpenCodeCredential;
+  /** GitHub Copilot editor credential reader override (tests inject fixtures instead of the real file). */
+  readonly readCopilot?: typeof readCopilotAppsCredential;
   /** False when `prompt` only handles terms cards (TUI) and cannot read a pasted OAuth code. */
   readonly supportsCodePastePrompt?: boolean;
   /**
@@ -877,6 +879,22 @@ async function authLogin(
     }
     const enterpriseUrl = valueAfter(rest, "--enterprise-url");
     const clientId = valueAfter(rest, "--client-id");
+    // An editor login is the least-friction Copilot sign-in. Prefer importing it before starting
+    // device OAuth, but fall through silently when the editor has no saved GitHub token.
+    if (
+      vendor === "github-copilot" &&
+      !hasFlag(rest, "--device") &&
+      !hasFlag(rest, "--headless") &&
+      !hasFlag(rest, "--browser")
+    ) {
+      const reused = await reuseForeignCredential(io, store, env, vendor, {
+        acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
+        yesPassed: hasFlag(rest, "--yes"),
+        silentIfMissing: true,
+        ...(enterpriseUrl !== undefined ? { enterpriseHost: enterpriseUrl } : {})
+      });
+      if (reused !== -1) return reused;
+    }
     return await oauthLogin(io, store, vendor, {
       env,
       acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
@@ -1328,10 +1346,16 @@ async function reuseForeignCredential(
   store: OmegaConnectStore,
   env: NodeJS.ProcessEnv,
   vendor: ConnectVendor,
-  options: { readonly acceptSubscriptionTerms?: boolean; readonly yesPassed?: boolean } = {}
+  options: {
+    readonly acceptSubscriptionTerms?: boolean;
+    readonly yesPassed?: boolean;
+    /** Internal auto-import path: do not print a miss because OAuth will run next. */
+    readonly silentIfMissing?: boolean;
+    readonly enterpriseHost?: string;
+  } = {}
 ): Promise<number> {
   const provider = CONNECT_OAUTH_PROVIDERS[vendor];
-  if (provider === undefined || (vendor !== "openai" && vendor !== "opencode")) {
+  if (provider === undefined || (vendor !== "openai" && vendor !== "opencode" && vendor !== "github-copilot")) {
     writeErr(io, unsupportedOAuthVendorMessage(vendor));
     return 2;
   }
@@ -1347,8 +1371,14 @@ async function reuseForeignCredential(
   }
   const result = vendor === "opencode"
     ? await (io.readOpenCode ?? readOpenCodeCredential)({ env })
-    : await (io.readCodex ?? readCodexCredential)({});
+    : vendor === "github-copilot"
+      ? await (io.readCopilot ?? readCopilotAppsCredential)({
+          env,
+          ...(options.enterpriseHost !== undefined ? { enterpriseHost: options.enterpriseHost } : {})
+        })
+      : await (io.readCodex ?? readCodexCredential)({});
   if (!result.ok || result.credential === undefined) {
+    if (options.silentIfMissing === true) return -1;
     writeErr(io, `Could not reuse ${maskEchoedSpan(vendor)} credentials: ${maskEchoedValue(result.reason ?? "unknown reason")}\n`);
     return 1;
   }
@@ -1382,7 +1412,7 @@ function authHelp(): string {
     "          --client-id <id>                 override the public OAuth client id",
     "          --accept-subscription-terms      acknowledge the vendor's subscription/OAuth terms non-interactively",
     "                                           (--yes alone does not accept vendor subscription terms)",
-    "          --reuse                          --openai / --opencode: import the local CLI login, READ-ONLY;",
+    "          --reuse                          --openai / --opencode / --github-copilot: import the local CLI/editor login, READ-ONLY;",
     "                                           --anthropic: connect your local Claude Code CLI (`claude auth status` / `claude auth login`)",
     "                                           for `omega chat --backend claude-code` (reads and stores no Claude token)",
     "  status  [--json]                         show configured backends without printing secrets",

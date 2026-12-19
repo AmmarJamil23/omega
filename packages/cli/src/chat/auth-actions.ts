@@ -1,8 +1,7 @@
 /**
  * In-TUI auth actions (Phase AUTH) — make authentication actually WORK from inside chat/onboarding, not just
  * print CLI guidance. Two non-browser paths a TUI can drive cleanly:
- *   - REUSE: read an existing Codex login (read-only) and persist it to the Connect store. A Claude Code
- *     login is never read or imported: a Claude subscription is used through Claude Code itself.
+ *   - REUSE: read an existing Codex or GitHub Copilot editor login (read-only) and persist it to the Connect store.
  *   - API KEY: persist a pasted key for a vendor.
  * Both write through {@link ConnectStore} (connect.json), which `detectProviders` reads — so after either, the
  * vendor shows `configured · via:connect` in the model picker. (Live same-session provider rebind is the
@@ -15,7 +14,7 @@ import type { ConnectCredential, ConnectVendor } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { API_KEY_VENDORS as CONNECT_API_KEY_VENDORS } from "../connect/vendor-argument.js";
-import { readCodexCredential, type ForeignCredentialResult } from "../connect/foreign-readers.js";
+import { readCodexCredential, readCopilotAppsCredential, type ForeignCredentialResult } from "../connect/foreign-readers.js";
 import { CLAUDE_CODE_ROUTE_COMMAND, UNUSED_CLAUDE_TOKEN_KEY_NOT_STORED } from "../auth-claude-routes.js";
 import type { LocalAgentScanEntry } from "../import/types.js";
 import { reusableLoginLabel, type ReusableLoginVendor } from "./reusable-login.js";
@@ -73,6 +72,8 @@ export interface AuthActionDeps {
   readonly setCredential: (credential: ConnectCredential) => Promise<unknown>;
   /** Read an existing Codex login (read-only). Defaults to the real reader. */
   readonly readCodex?: () => Promise<ForeignCredentialResult>;
+  /** Read an existing GitHub Copilot editor login (read-only). Defaults to the real reader. */
+  readonly readCopilot?: () => Promise<ForeignCredentialResult>;
 }
 
 export interface AuthActionResult {
@@ -91,6 +92,7 @@ export const CLAUDE_CODE_REUSE_HINT =
  * the full-screen menu offers, through its shared rule:
  *   - Codex: while hidden from the menu, its login can be imported through the unchanged shell route.
  *   - Claude Code: its login is never read or imported; the line names the route that runs Claude Code.
+ *   - GitHub Copilot: its editor login can be reused from the local apps.json file.
  *   - Gemini CLI: its Google login is not imported. Omega's Gemini chat reads `GEMINI_API_KEY` (Connect's
  *     `google` profile), or a Google key stored with `/login` → "Use an API key"; the line says which
  *     applies. It names variables only, never a value.
@@ -154,17 +156,25 @@ export async function reuseExistingLogin(
   vendors?: readonly ReusableLoginVendor[]
 ): Promise<AuthActionResult> {
   // Filter before invoking any foreign reader or writing the Connect store. Omitted preserves shell reuse.
-  if (vendors !== undefined && !vendors.includes("codex")) {
+  const offered = vendors ?? ["codex"] as const;
+  const candidates = offered.filter((vendor): vendor is ReusableLoginVendor => vendor === "codex" || vendor === "github-copilot");
+  if (candidates.length === 0) {
     return { ok: false, reason: "no reusable saved login is offered by this menu" };
   }
-  const readCodex = deps.readCodex ?? readCodexCredential;
+  const reasons: string[] = [];
   try {
-    const codex = await readCodex();
-    if (codex.ok && codex.credential !== undefined) {
-      await deps.setCredential(codex.credential);
-      return { ok: true, vendor: codex.credential.vendor };
+    for (const vendor of candidates) {
+      const result = vendor === "codex"
+        ? await (deps.readCodex ?? readCodexCredential)()
+        : await (deps.readCopilot ?? readCopilotAppsCredential)();
+      if (result.ok && result.credential !== undefined) {
+        await deps.setCredential(result.credential);
+        return { ok: true, vendor: result.credential.vendor };
+      }
+      reasons.push(result.reason ?? `no reusable ${vendor} login found`);
     }
-    return { ok: false, reason: `${codex.reason ?? "no reusable Codex login found"} ${CLAUDE_CODE_REUSE_HINT}` };
+    const claudeHint = candidates.includes("codex") ? ` ${CLAUDE_CODE_REUSE_HINT}` : "";
+    return { ok: false, reason: `${reasons.join(" ")}${claudeHint}` };
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : String(err) };
   }

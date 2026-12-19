@@ -21,12 +21,10 @@ import path from "node:path";
  *  - Synchronous and failure-swallowing, so a permission error or an odd filesystem can never block
  *    or crash the startup path — an undetected login just means the previous menu order.
  *
- * Claude Code's login is not probed and never offered: Omega does not import a
- * Claude.ai credential, because Anthropic does not permit third-party applications to use Claude plan
- * credentials. A Claude subscription is used through Claude Code itself
- * (`omega code-worker chat --provider claude-code`).
+ * GitHub Copilot's editor app file is probed by existence only; the credential reader opens it only
+ * after the operator chooses the row.
  */
-export type ReusableLoginVendor = "codex";
+export type ReusableLoginVendor = "codex" | "github-copilot";
 
 export interface ReusableLoginProbeOptions {
   /** Test seam: the home directory to probe. Defaults to the real one. */
@@ -37,6 +35,8 @@ export interface ReusableLoginProbeOptions {
    * boundary the ambient environment must not redirect.
    */
   readonly codexHome?: string;
+  /** Test seam: an explicit GitHub Copilot `apps.json` path. */
+  readonly copilotAppsPath?: string;
 }
 
 /** Non-empty regular file? Any error (missing, EACCES, a directory) is simply "no". */
@@ -58,7 +58,15 @@ export function reusableLoginPaths(options: ReusableLoginProbeOptions = {}): rea
   // directory — so a repo containing a file called `auth.json` would advertise a login that is not
   // there. Matches how `connect/foreign-readers.ts` resolves the same variable.
   const codexHome = options.codexHome || ambientCodexHome || path.join(home, ".codex");
-  return [{ vendor: "codex", file: path.join(codexHome, "auth.json") }];
+  const localAppData = process.env.LOCALAPPDATA?.trim();
+  const copilotConfigHome = process.platform === "win32"
+    ? localAppData || path.join(home, "AppData", "Local")
+    : path.join(home, ".config");
+  const copilotFile = options.copilotAppsPath ?? path.join(copilotConfigHome, "github-copilot", "apps.json");
+  return [
+    { vendor: "codex", file: path.join(codexHome, "auth.json") },
+    { vendor: "github-copilot", file: copilotFile }
+  ];
 }
 
 /** Which vendors have a login store on disk right now. Empty when there is nothing to reuse. */
@@ -69,12 +77,12 @@ export function detectReusableLogins(options: ReusableLoginProbeOptions = {}): r
 }
 
 /** The product name for a vendor, as the operator knows it from the other tool. */
-export function reusableLoginLabel(_vendor: ReusableLoginVendor): string {
-  return "ChatGPT (Codex)";
+export function reusableLoginLabel(vendor: ReusableLoginVendor): string {
+  return vendor === "codex" ? "ChatGPT (Codex)" : "GitHub Copilot (editor)";
 }
 
 /**
- * The one-line offer for a detected set — "Continue with your ChatGPT (Codex) login". Returns
+ * The one-line offer for a detected set — names the available ChatGPT/Copilot editor login. Returns
  * undefined for an empty set so a caller can fall back to the generic wording.
  */
 export function reusableLoginOffer(detected: readonly ReusableLoginVendor[]): string | undefined {
