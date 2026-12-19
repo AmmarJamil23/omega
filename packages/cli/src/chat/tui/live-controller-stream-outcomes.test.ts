@@ -148,7 +148,7 @@ describe("live chat stream outcomes", () => {
       const verifier =
         serialized.includes("verification-contract extractor") ||
         serialized.includes("ADVERSARIAL VERIFIER");
-      if (verifier) return sseReply(SKEPTIC_RESPONSE.content);
+      if (verifier) return sseReply(String(SKEPTIC_RESPONSE.content));
       mainSends += 1;
       if (mainSends <= 2) {
         return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
