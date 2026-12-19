@@ -427,10 +427,12 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
     ? { statuses: childStatus.statuses, taken: new Set<string>(), selectedNodeId: route.nodeId }
     : preview === undefined ? turnOverlay : withPlanPreview(turnOverlay, preview, doc?.edges ?? []), [turnOverlay, preview, doc, route.focusId, route.nodeId, childStatus]);
   // The tool calls each agent card made in the run shown, drawn under the card (graph/map-tool-calls.ts): read as the steps column
-  // reads a step's calls (story/useStepCalls.ts), again whenever the run moves, and only on the whole graph (not a child graph's view).
+  // reads a step's calls (story/useStepCalls.ts), again whenever the run moves (its status, its record's last change, its steps: a
+  // second call inside a step still running shows as it is recorded), and only on the whole graph (not a child graph's view).
   const toolCallRunId = route.focusId === undefined ? model?.runId : undefined;
   const toolCallNodes = useMemo(() => agentNodeIds(doc), [doc]);
-  const toolCalls = useStepCalls(toolCallRunId ?? "", toolCallNodes, toolCallRunId !== undefined, `${model?.status ?? ""}:${steps.length}`);
+  const toolCalls = useStepCalls(toolCallRunId ?? "", toolCallNodes, toolCallRunId !== undefined,
+    `${model?.status ?? ""}:${model?.view?.updatedAt ?? ""}:${steps.length}`);
   const mapOverlay = useMemo(() => route.focusId !== undefined ? overlay : withToolCalls(overlay, doc, toolCalls), [overlay, doc, toolCalls, route.focusId]);
   // Aggregated | Expanded, in the map's head only while a step of the turn shown ran more than once (§6.5, lane S2-GRAPH).
   const [mapMode, setMapMode] = useMapMode();

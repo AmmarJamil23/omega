@@ -6,6 +6,8 @@
 //   2. A support-tools turn: its agent step (assist) calls write_file, which waits for a person. The map draws the call under the
 //      assist card (Waiting for you), and once approved, Done; the card's name and the outline say it. Selecting the tool card
 //      opens assist's step on its Calls. The graph document is unchanged (one card per declared node). Light and dark shots.
+//   3. The agent entry `support` (an agent's own Graph: Input, the agent, Output): "Where is order 42?" calls lookup_order,
+//      drawn under the agent card and opening its Calls. axe finds nothing serious on the menu or the tool cards, light or dark.
 
 import path from "node:path";
 import { rm } from "node:fs/promises";
@@ -21,7 +23,7 @@ import {
   type DevServer,
   type WatchedContext,
 } from "./harness.js";
-import { evidenceDir } from "./u2-support.js";
+import { axeSerious, evidenceDir } from "./u2-support.js";
 
 let ws: Awaited<ReturnType<typeof workspace>>;
 let dev: DevServer;
@@ -46,6 +48,7 @@ async function open(
   hash: string,
   width = 1440,
   height = 900,
+  ready = '[data-testid="story"]',
 ): Promise<{ watched: WatchedContext; page: Page }> {
   const watched = await watchedContext(browser, { viewport: { width, height } });
   const page = await watched.context.newPage();
@@ -54,7 +57,7 @@ async function open(
   await page.evaluate((target) => {
     window.location.hash = target;
   }, hash);
-  await page.waitForSelector('[data-testid="story"]');
+  await page.waitForSelector(ready);
   return { watched, page };
 }
 
@@ -66,6 +69,11 @@ async function finish(watched: WatchedContext): Promise<void> {
 
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: path.join(evidenceDir(), `${name}.png`) });
+
+/** axe's serious and critical findings (light and dark) on this change's own controls: the Deploy menu and the map's tool cards. */
+async function axeOwn(page: Page): Promise<string[]> {
+  return (await axeSerious(page)).filter((finding) => /deploy-menu|map-tool/.test(finding));
+}
 
 describe("the Deploy menu inside an agent", () => {
   it("stands in for Deploy and Schedules on a wide screen, opens the Deploy sheet, and works from the keyboard", async () => {
@@ -89,6 +97,10 @@ describe("the Deploy menu inside an agent", () => {
       );
     }
     await page.emulateMedia({ colorScheme: "light" });
+    await menu.click();
+    await page.locator('[data-testid="header-deploy-menu-deployment"]').waitFor();
+    expect(await axeOwn(page), "axe on the open Deploy menu").toEqual([]);
+    await page.keyboard.press("Escape");
     // From the keyboard: the focused menu opens on Enter, Tab reaches its Deploy, Enter opens the Deploy sheet.
     await menu.focus();
     await page.keyboard.press("Enter");
@@ -175,6 +187,7 @@ describe("an agent's tool calls on the map", () => {
       });
     }
     await page.emulateMedia({ colorScheme: "light" });
+    expect(await axeOwn(page), "axe on the map's tool cards").toEqual([]);
     // From the keyboard: the tool card is a button; Enter opens assist's step on its Calls.
     await tool.focus();
     await page.keyboard.press("Enter");
@@ -185,6 +198,35 @@ describe("an agent's tool calls on the map", () => {
     );
     await page.locator('[data-testid="step-view"][data-node-id="assist"]').waitFor();
     await shot(page, "map-tool-call-opens-calls-1440-light");
+    await finish(watched);
+  }, 180_000);
+  it("on an agent entry's own Graph (Input, the agent, Output), draws lookup_order under the agent card", async () => {
+    // An agent entry opens in Chat; its Graph is one toggle away.
+    const { watched, page } = await open("#/e/support", 1440, 900, '[data-testid="chat-view"]');
+    await page.locator('[data-testid="mode-graph"]').click();
+    await page.waitForSelector('[data-testid="agent-graph"]');
+    await page.waitForSelector('[data-testid="composer-message"]');
+    const declared = await page.locator('[data-testid="studio-node"]').count();
+    await page.locator('[data-testid="composer-message"]').fill("Where is order 42?");
+    await page.locator(S.runSubmit).click();
+    await page.waitForFunction(() => /[?&]run=/.test(location.hash) && /view=graph/.test(location.hash), undefined, { timeout: 30_000 });
+    const tool = page.locator('[data-testid="studio-node"].kind-agent [data-testid="map-tool-call"][data-tool="lookup_order"]');
+    await tool.waitFor({ timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="map-tool-call"][data-tool="lookup_order"]')?.getAttribute("data-status") === "succeeded",
+      undefined, { timeout: 60_000 });
+    expect(await tool.textContent()).toContain("Done");
+    expect(await page.locator('[data-testid="studio-node"]').count()).toBe(declared);
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForTimeout(150);
+      await shot(page, `agent-entry-graph-tool-call-1440-${scheme}`);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    expect(await axeOwn(page), "axe on the agent entry's tool card").toEqual([]);
+    await tool.click();
+    await page.waitForFunction(() => /[?&]tab=calls/.test(location.hash), undefined, { timeout: 15_000 });
+    await page.locator('[data-testid="step-view"]').waitFor();
+    await shot(page, "agent-entry-graph-tool-call-opens-calls-1440-light");
     await finish(watched);
   }, 180_000);
 });
