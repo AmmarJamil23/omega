@@ -101,6 +101,8 @@ export interface ConnectCredential {
   readonly refreshToken?: RedactedSecret;
   /** Absolute expiry (ms epoch) for an OAuth access token, when known. */
   readonly expiresAt?: number;
+  /** Epoch milliseconds until which this credential is skipped after a quota exhaustion. */
+  readonly quotaExhaustedUntil?: number;
   /** Provenance: "login" (Connect ran the OAuth flow), "reuse" (read a foreign CLI store), or "manual". */
   readonly source?: "login" | "reuse" | "manual";
   /** Free-form non-secret metadata (e.g. subscriptionType, scopes) for `auth status`. */
@@ -274,6 +276,23 @@ export class OmegaConnectStore {
         }
       };
       await this.saveUnlocked(next);
+      return true;
+    });
+  }
+
+  /** Record a quota cooldown for one legacy Connect credential. */
+  async markQuotaExhausted(vendor: ConnectVendor, until: number): Promise<boolean> {
+    if (!Number.isFinite(until) || until < 0) return false;
+    return await this.withLock(async () => {
+      const config = await this.load();
+      const current = config.credentials[vendor];
+      if (current === undefined) return false;
+      const nextUntil = Math.max(current.quotaExhaustedUntil ?? 0, until);
+      if (nextUntil === current.quotaExhaustedUntil) return true;
+      await this.saveUnlocked({
+        ...config,
+        credentials: { ...config.credentials, [vendor]: { ...current, quotaExhaustedUntil: nextUntil } },
+      });
       return true;
     });
   }
@@ -455,6 +474,7 @@ function serializeConfig(config: ConnectConfig): string {
       secret: cred.secret.reveal(),
       ...(cred.refreshToken !== undefined ? { refreshToken: cred.refreshToken.reveal() } : {}),
       ...(cred.expiresAt !== undefined ? { expiresAt: cred.expiresAt } : {}),
+      ...(cred.quotaExhaustedUntil !== undefined ? { quotaExhaustedUntil: cred.quotaExhaustedUntil } : {}),
       ...(cred.source !== undefined ? { source: cred.source } : {}),
       ...(cred.meta !== undefined ? { meta: cred.meta } : {})
     };
@@ -497,6 +517,8 @@ function parseConfig(raw: string): ConnectConfig {
         ? { refreshToken: new RedactedSecret(value.refreshToken, `${vendor}-refresh`) }
         : {}),
       ...(typeof value.expiresAt === "number" ? { expiresAt: value.expiresAt } : {}),
+      ...(typeof value.quotaExhaustedUntil === "number" && Number.isFinite(value.quotaExhaustedUntil) && value.quotaExhaustedUntil >= 0
+        ? { quotaExhaustedUntil: value.quotaExhaustedUntil } : {}),
       ...(value.source === "login" || value.source === "reuse" || value.source === "manual"
         ? { source: value.source }
         : {}),
