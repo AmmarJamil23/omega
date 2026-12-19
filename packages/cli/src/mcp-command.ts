@@ -51,6 +51,9 @@ export interface McpServerEntry {
   trusted?: boolean;
   /** W1-08 — when false, chat skips this server at startup (config kept). Toggle: `omega mcp enable|disable <name>`. */
   enabled?: boolean;
+  /** W2-07 — optional per-tool allowlist/blocklist kept by add edits. */
+  enabledTools?: readonly string[];
+  disabledTools?: readonly string[];
   /** W3-01 — OAuth 2.1 provider details for `omega mcp login <name>` (http servers). Tokens live in the 0600 token store, never here. */
   oauth?: McpServerOAuthConfig;
 }
@@ -716,9 +719,32 @@ function writeServers(file: string, servers: McpServerEntry[]): void {
   writeFileSync(file, JSON.stringify(raw, null, 2) + "\n", { mode: 0o600 });
 }
 
+function mergeMcpServerEntry(existing: McpServerEntry, incoming: McpServerEntry): McpServerEntry {
+  return {
+    ...existing,
+    ...incoming,
+    // Flags are partial edits. Keep values the caller did not repeat, while allowing a repeated
+    // key to update just that key instead of discarding the rest of the configured headers/env.
+    ...(existing.env !== undefined || incoming.env !== undefined
+      ? { env: { ...existing.env, ...incoming.env } }
+      : {}),
+    ...(existing.headers !== undefined || incoming.headers !== undefined
+      ? { headers: { ...existing.headers, ...incoming.headers } }
+      : {}),
+    ...(existing.oauth !== undefined || incoming.oauth !== undefined
+      ? { oauth: { ...existing.oauth, ...incoming.oauth } }
+      : {})
+  };
+}
+
 function upsert(file: string, entry: McpServerEntry): void {
-  const servers = readServers(file).filter((s) => s.name !== entry.name);
-  servers.push(entry);
+  const servers = readServers(file);
+  const existingIndex = servers.findIndex((server) => server.name === entry.name);
+  if (existingIndex === -1) {
+    servers.push(entry);
+  } else {
+    servers[existingIndex] = mergeMcpServerEntry(servers[existingIndex]!, entry);
+  }
   writeServers(file, servers);
 }
 
