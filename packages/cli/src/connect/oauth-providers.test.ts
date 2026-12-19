@@ -439,7 +439,7 @@ describe("config-declared OAuth providers", () => {
           json: async () => ({ authorization_endpoint: `${url.includes("openid") ? "https://issuer.example/oidc-auth" : "https://issuer.example/auth"}`, token_endpoint: "https://issuer.example/token" })
         }) as Response) as typeof fetch
       });
-      expect(cfg?.authorizeUrl).toMatch(/issuer\.example\\/(auth|oidc-auth)$/u);
+      expect(cfg?.authorizeUrl === "https://issuer.example/auth" || cfg?.authorizeUrl === "https://issuer.example/oidc-auth").toBe(true);
       expect(cfg?.tokenUrl).toBe("https://issuer.example/token");
     } finally {
       rmSync(file, { force: true });
