@@ -48,9 +48,10 @@ function sink(): { readonly stream: AuthCommandIo["stdout"]; readonly text: () =
   };
 }
 
-describe("CONNECT_OAUTH_PROVIDERS catalog (8 direct OAuth providers; Claude runs via local claude CLI)", () => {
-  it("registers all 8 direct OAuth providers with PKCE/Device configs, vendor-specific notices, and zero client secrets", () => {
+describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
+  it("registers all 9 direct OAuth providers with PKCE/Device configs, vendor-specific notices, and zero client secrets", () => {
     expect([...CONNECT_OAUTH_VENDORS]).toEqual([
+      "anthropic",
       "openai",
       "github-copilot",
       "xai",
@@ -60,7 +61,7 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (8 direct OAuth providers; Claude runs
       "openrouter",
       "google"
     ]);
-    expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
+    expect(CONNECT_OAUTH_PROVIDERS.anthropic?.tokenUrlFallback).toBe("https://console.anthropic.com/v1/oauth/token");
     for (const vendor of CONNECT_OAUTH_VENDORS) {
       const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
       expect(cfg, `${vendor} config missing`).toBeDefined();
@@ -670,7 +671,7 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(err.text()).toBe("OAuth sign-in isn't available for groq; use `omega login groq --api-key`.\n");
   });
 
-  it("TUI /login sign-in catalog exposes local Claude Code first plus all 8 direct OAuth vendors with vendor-only terms notices", () => {
+  it("TUI /login sign-in catalog exposes local Claude Code plus all direct OAuth vendors with vendor-only terms notices", () => {
     expect(OAUTH_PROVIDER_MENU_ENTRIES.map((e) => e.vendor)).toEqual(["claude-code", ...CONNECT_OAUTH_VENDORS]);
     expect(OAUTH_PROVIDER_MENU_ENTRIES[0]!.method).toBe("claude-code");
     expect(oauthMethodToVendor("claude-code")).toBeUndefined();
@@ -684,8 +685,9 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
       expect(methods.some((m) => m.kind === "gateway")).toBe(true);
     }
 
-    // Anthropic offers API key, Console, Claude Code local binary, and Gateway (never direct Anthropic OAuth)
+    // Anthropic offers direct OAuth import/login, API key, Console, Claude Code local binary, and Gateway.
     expect(providerSignInMethods("anthropic").map((m) => m.kind)).toEqual([
+      "oauth",
       "api-key",
       "console",
       "claude-code",

@@ -36,14 +36,12 @@ function storedVendors(home: string): string[] {
 }
 
 describe("real controller: import guidance and allowed reuse", () => {
-  it("Codex scan names the unchanged shell route, not a nonexistent menu row", async () => {
+  it("Codex scan names the menu reuse route", async () => {
     const { controller } = machine("codex");
     const text = (await controller.importLocalAgents!(undefined)).text;
     const line = text.split("\n").find((row) => row.includes("Codex"));
-    expect(line).toContain("/login does not reuse it");
-    expect(line).toContain("omega auth login --openai --reuse imports it");
-    expect(text).toContain("Pick a model via /model.");
-    expect(text).not.toMatch(/reuse via \/login|Reuse existing login/);
+    expect(line).toContain("login available (reuse via /login)");
+    expect(text).toContain("ChatGPT (Codex) / Anthropic Claude Code login is reused via /login");
   });
   it("Gemini scan stays explicit that its Google login is not imported", async () => {
     const { controller } = machine("gemini");
@@ -52,13 +50,12 @@ describe("real controller: import guidance and allowed reuse", () => {
     expect(text).toContain("set GEMINI_API_KEY");
     expect(text).not.toMatch(/reuse via \/login|\/login reuses/);
   });
-  it("the menu's empty list performs no Codex read and no store write", async () => {
+  it("the menu's reusable list reads and stores the selected saved login", async () => {
     const { controller, omegaHome } = machine("codex");
     const read = vi.spyOn(foreignReaders, "readCodexCredential");
-    expect(AUTH_MENU_REUSABLE_LOGINS).toEqual([]);
-    expect((await controller.loginReuse!(AUTH_MENU_REUSABLE_LOGINS)).ok).toBe(false);
-    expect(read).not.toHaveBeenCalled(); expect(storedVendors(omegaHome)).toEqual([]);
-    expect(existsSync(path.join(omegaHome, "connect.json"))).toBe(false);
+    expect(AUTH_MENU_REUSABLE_LOGINS).toEqual(["codex", "claude-code"]);
+    expect((await controller.loginReuse!(AUTH_MENU_REUSABLE_LOGINS)).ok).toBe(true);
+    expect(read).toHaveBeenCalledOnce(); expect(storedVendors(omegaHome)).toContain("openai");
   });
   it("control: unrestricted reuse reads and stores that same synthetic Codex login", async () => {
     const { controller, omegaHome } = machine("codex");

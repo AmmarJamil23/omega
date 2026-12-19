@@ -1,9 +1,13 @@
+import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { RedactedSecret } from "./redacted-secret.js";
 import { parseChatGptAccountId } from "./oauth-flow.js";
 import type { ConnectCredential } from "./store.js";
+
+const execFileAsync = promisify(execFile);
 
 /** Non-secret Codex timestamp retained to prevent a copied older auth store from rolling credentials back. */
 export const CODEX_LAST_REFRESH_META = "codexLastRefresh";
@@ -22,10 +26,8 @@ export const CODEX_LAST_REFRESH_META = "codexLastRefresh";
  * name is an unconfirmed open question — see the blocked note); we detect that case and tell the user
  * rather than guess.
  *
- * There is no Claude Code reader: Anthropic does not permit third-party
- * developers to collect, store or intermediate Claude.ai credentials, so Omega never reads Claude
- * Code's Keychain item or `~/.claude/.credentials.json`. A Claude subscription is used through Claude
- * Code itself (`omega code-worker chat --provider claude-code`).
+ * Claude Code credentials are imported read-only. On macOS the official CLI may keep the same
+ * payload in the `Claude Code-credentials` Keychain item; the file store is preferred when present.
  */
 
 export interface ForeignCredentialResult {
@@ -121,6 +123,75 @@ export async function readCodexCredential(options: {
   }
 
   return { ok: false, reason: "Codex auth.json has no usable API key or supported token." };
+}
+
+/** Read Claude Code's existing OAuth login, read-only. */
+export async function readClaudeCodeCredential(options: {
+  readonly home?: string;
+  readonly authPath?: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly platform?: NodeJS.Platform;
+  readonly keychainPayload?: () => Promise<string | undefined>;
+} = {}): Promise<ForeignCredentialResult> {
+  const env = options.env ?? process.env;
+  const home = options.home ?? env.HOME?.trim() ?? env.USERPROFILE?.trim() ?? homedir();
+  const configDir = env.CLAUDE_CONFIG_DIR?.trim() || path.join(home, ".claude");
+  const file = options.authPath ?? path.join(configDir, ".credentials.json");
+
+  let rawJson: string | undefined;
+  let origin = file;
+  try {
+    rawJson = await readFile(file, "utf8");
+  } catch {
+    if ((options.platform ?? process.platform) === "darwin") {
+      try {
+        const payload = await (options.keychainPayload ?? (async () => {
+          const result = await execFileAsync("security", ["find-generic-password", "-s", "Claude Code-credentials", "-w"]);
+          return result.stdout;
+        }))();
+        if (payload !== undefined && payload.trim().length > 0) {
+          rawJson = payload;
+          origin = "macOS Keychain: Claude Code-credentials";
+        }
+      } catch {
+        // Report the file path below when neither source is available.
+      }
+    }
+  }
+  if (rawJson === undefined) {
+    return { ok: false, reason: `No Claude Code credentials at ${file} or the Claude Code Keychain item.` };
+  }
+
+  let parsed: Record<string, unknown>;
+  try {
+    const value: unknown = JSON.parse(rawJson);
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return { ok: false, reason: "Claude Code credentials have an unexpected format." };
+    }
+    parsed = value as Record<string, unknown>;
+  } catch {
+    return { ok: false, reason: "Claude Code credentials are not valid JSON." };
+  }
+
+  const oauth = recordValue(parsed.claudeAiOauth);
+  const accessToken = nonEmptyString(oauth?.accessToken);
+  if (accessToken === undefined) {
+    return { ok: false, reason: "Claude Code credentials have no usable Claude OAuth access token." };
+  }
+  const refreshToken = nonEmptyString(oauth?.refreshToken);
+  const expiresAt = typeof oauth?.expiresAt === "number" && Number.isFinite(oauth.expiresAt) ? oauth.expiresAt : undefined;
+  return {
+    ok: true,
+    origin,
+    credential: {
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret(accessToken, "anthropic-oauth"),
+      ...(refreshToken !== undefined ? { refreshToken: new RedactedSecret(refreshToken, "anthropic-refresh") } : {}),
+      ...(expiresAt !== undefined ? { expiresAt } : {}),
+      source: "reuse"
+    }
+  };
 }
 
 /** Read OpenCode's `~/.local/share/opencode/auth.json`, read-only. */

@@ -29,6 +29,8 @@ export interface ConnectOAuthProviderConfig {
   readonly authorizeUrl: string;
   /** Token exchange and refresh endpoint. */
   readonly tokenUrl: string;
+  /** Optional fallback token endpoint for providers migrating their public OAuth host. */
+  readonly tokenUrlFallback?: string;
   /** RFC 8628 device authorization endpoint (for `headlessMode: "device-code"`). */
   readonly deviceAuthorizationUrl?: string;
   /** Optional fallback verification URL displayed during device-code login. */
@@ -93,6 +95,30 @@ export interface ConnectOAuthProviderConfig {
  * `omega login <vendor> --api-key`.
  */
 export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuthProviderConfig>> = {
+  anthropic: {
+    vendor: "anthropic",
+    label: "Anthropic Claude Code (import existing login)",
+    clientId: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+    clientIdEnv: "OMEGA_OAUTH_ANTHROPIC_CLIENT_ID",
+    authorizeUrl: "https://claude.ai/oauth/authorize",
+    tokenUrl: "https://platform.claude.com/v1/oauth/token",
+    tokenUrlFallback: "https://console.anthropic.com/v1/oauth/token",
+    redirectHost: "localhost",
+    headlessRedirectUri: "https://console.anthropic.com/oauth/code/callback",
+    headlessExtraAuthorizeParams: { code: "true" },
+    scopes: ["org:create_api_key", "user:profile", "user:inference"],
+    headlessMode: "code-paste",
+    defaultFlow: "browser",
+    tokenContentType: "json",
+    resultAuthMode: "oauth",
+    planLabel: "Anthropic Claude Code (import existing login)",
+    termsNotice:
+      "Anthropic OAuth signs in with your Claude subscription and stores the resulting OAuth tokens " +
+      "in Omega's local credential store. Usage follows your Anthropic subscription plan and its limits.",
+    confidence: "high",
+    caveat:
+      "This reuses an existing Claude Code login read-only; the source credential file or Keychain item is never modified."
+  },
   openai: {
     vendor: "openai",
     label: "ChatGPT (OpenAI)",
@@ -288,6 +314,7 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
 
 /** Ordered list of Connect vendors that support OAuth / subscription sign-in. */
 export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
+  "anthropic",
   "openai",
   "github-copilot",
   "xai",
@@ -405,6 +432,9 @@ export function placeholderOAuthClientIdRefusal(config: ConnectOAuthProviderConf
     `Pass \`--client-id <id>\`${envHint}, or use \`omega login ${vendor} --api-key\`.\n`
   );
 }
+
+/** Required `anthropic-beta` token enabling OAuth Bearer requests on Anthropic's Messages API. */
+export const ANTHROPIC_OAUTH_BETA = "oauth-2025-04-20";
 
 /** OpenCode Console endpoint queried (best-effort) after device OAuth login to capture the user's org ID. */
 export const OPENCODE_CONSOLE_ORGS_URL = "https://opencode.ai/console/api/orgs";

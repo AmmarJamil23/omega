@@ -41,6 +41,17 @@ function tokenFetchStub(
 }
 
 describe("PKCE + authorize URL", () => {
+  it("configures the Anthropic Claude Code OAuth endpoints and code-paste redirect", () => {
+    const provider = CONNECT_OAUTH_PROVIDERS.anthropic;
+    expect(provider?.clientId).toBe("9d1c250a-e61b-44d9-88ed-5944d1962f5e");
+    expect(provider?.authorizeUrl).toBe("https://claude.ai/oauth/authorize");
+    expect(provider?.tokenUrl).toBe("https://platform.claude.com/v1/oauth/token");
+    expect(provider?.tokenUrlFallback).toBe("https://console.anthropic.com/v1/oauth/token");
+    expect(provider?.headlessRedirectUri).toBe("https://console.anthropic.com/oauth/code/callback");
+    expect(provider?.headlessExtraAuthorizeParams).toEqual({ code: "true" });
+    expect(provider?.headlessMode).toBe("code-paste");
+  });
+
   it("generates an S256 challenge from the verifier and a distinct state", () => {
     const a = generatePkce();
     const b = generatePkce();
@@ -107,6 +118,19 @@ describe("token exchange + refresh", () => {
     expect(result.refreshToken?.reveal()).toBe("sk-ant-ort01-NEWrefresh");
     expect(result.expiresAt).toBe(1_000_000 + 3_600_000);
     expect(JSON.stringify(result)).not.toContain("NEWaccess");
+  });
+
+  it("falls back to the provider's legacy token endpoint when the primary endpoint is unavailable", async () => {
+    const urls: string[] = [];
+    const provider = { ...TEST_PROVIDER, tokenUrl: "https://primary.example.test/token", tokenUrlFallback: "https://fallback.example.test/token" };
+    const fetchImpl = (async (url: string) => {
+      urls.push(url);
+      if (url === provider.tokenUrl) return new Response("missing", { status: 404 });
+      return new Response(JSON.stringify({ access_token: "fallback-access", expires_in: 60 }), { status: 200 });
+    }) as typeof fetch;
+    const result = await exchangeCodeForTokens({ provider, code: "code", verifier: "verifier", redirectUri: "http://127.0.0.1/callback", fetch: fetchImpl, now: () => 0 });
+    expect(urls).toEqual([provider.tokenUrl, provider.tokenUrlFallback]);
+    expect(result.accessToken.reveal()).toBe("fallback-access");
   });
 
   it("refresh uses grant_type=refresh_token; a non-OK response throws (session dead, no silent retry)", async () => {

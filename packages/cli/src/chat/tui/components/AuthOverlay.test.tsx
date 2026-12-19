@@ -87,7 +87,7 @@ describe("AuthOverlay (render + keystrokes)", () => {
   it("shows API key, Subscription/OAuth picker, Anthropic Console, and Future AGI AI Gateway", () => {
     const { lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} />);
     const frame = lastFrame() ?? "";
-    expect(frame).not.toContain("Reuse existing login");
+    expect(frame).toContain("Reuse existing login");
     expect(frame).toContain("Use an API key");
     expect(frame).toContain("Sign in with a subscription / OAuth");
     expect(frame).toContain("Sign in to the Anthropic Console");
@@ -98,12 +98,13 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("omega account login");
     expect(frame).toContain("email code");
   });
-  it("choosing 2 opens the 9-entry Subscription/OAuth sub-picker leading with local Claude Code plus 8 direct OAuth vendors", async () => {
+  it("choosing 2 opens the Subscription/OAuth sub-picker with Claude Code import plus direct OAuth vendors", async () => {
     const onChoose = vi.fn();
     const { stdin, lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
     stdin.write("2");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (via local Claude Code)"));
     const frame = lastFrame() ?? "";
+    expect(frame).toContain("Anthropic Claude Code (import existing login)");
     expect(frame).toContain("Claude Pro/Max (via local Claude Code)");
     expect(frame).toContain("ChatGPT (OpenAI)");
     expect(frame).toContain("GitHub Copilot");

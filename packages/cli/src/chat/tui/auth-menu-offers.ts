@@ -6,6 +6,7 @@ import type { ReusableLoginVendor } from "../reusable-login.js";
 /** OAuth / subscription provider selection actions emitted by the `/login` overlay. */
 export type OAuthProviderMethod =
   | "claude-code"
+  | "oauth-anthropic"
   | "oauth-openai"
   | "oauth-github-copilot"
   | "oauth-xai"
@@ -26,13 +27,14 @@ export type AuthMethod =
   | OAuthProviderMethod;
 
 export type AuthMenuEntry = { readonly method: AuthMethod } | { readonly reuse: ReusableLoginVendor };
-const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex"];
+const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex", "claude-code"];
 
 /**
  * Map an `AuthMethod` that starts a direct Connect OAuth sign-in to its Connect vendor id.
  * Returns `undefined` for non-OAuth actions (`apikey`, `browser-anthropic`, `claude-code`, `gateway`, `reuse`).
  */
 export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefined {
+  if (method === "oauth-anthropic") return "anthropic";
   if (method === "browser-openai" || method === "oauth-openai") return "openai";
   if (method === "oauth-github-copilot") return "github-copilot";
   if (method === "oauth-xai") return "xai";
@@ -47,6 +49,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
 /** Map an OAuth-capable Connect vendor id to its TUI `OAuthProviderMethod`. */
 export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod | undefined {
   switch (vendor) {
+    case "anthropic": return "oauth-anthropic";
     case "openai": return "oauth-openai";
     case "github-copilot": return "oauth-github-copilot";
     case "xai": return "oauth-xai";
@@ -159,10 +162,10 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
 /**
  * Shared menu-offering rule for the full-screen `/login` menu and `/import agents` guidance.
  * Offers API key, Subscription / OAuth (Claude Code local CLI + 8 direct OAuth providers),
- * Anthropic Console, and Future AGI AI Gateway. Reuse stays hidden in the menu until proven end-to-end.
+ * Anthropic Console, Future AGI AI Gateway, and read-only reuse of an existing CLI login.
  */
 export function authMenuOffers(entry: AuthMenuEntry): boolean {
-  if ("reuse" in entry) return entry.reuse !== "codex";
+  if ("reuse" in entry) return true;
   if (entry.method === "browser-openai") return false;
   return entry.method !== "reuse" || REUSABLE_LOGIN_ORDER.some((reuse) => authMenuOffers({ reuse }));
 }

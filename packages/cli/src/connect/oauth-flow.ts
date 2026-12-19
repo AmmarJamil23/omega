@@ -308,6 +308,22 @@ export function parsePastedOAuthCode(raw: string): { readonly code: string; read
   return { code: trimmed };
 }
 
+/**
+ * Send a token request to the provider's primary endpoint, falling back only when the primary
+ * endpoint is unavailable. This keeps old public OAuth hosts usable during provider migrations.
+ */
+async function fetchTokenEndpoint(
+  provider: ConnectOAuthProviderConfig,
+  fetchImpl: typeof fetch,
+  init: RequestInit
+): Promise<Response> {
+  const response = await fetchImpl(provider.tokenUrl, init);
+  if (!response.ok && provider.tokenUrlFallback !== undefined && (response.status === 404 || response.status === 405)) {
+    return await fetchImpl(provider.tokenUrlFallback, init);
+  }
+  return response;
+}
+
 /** Exchange an authorization code for tokens (or API key for OpenRouter) at the provider's token endpoint. */
 export async function exchangeCodeForTokens(options: {
   readonly provider: ConnectOAuthProviderConfig;
@@ -351,7 +367,7 @@ export async function exchangeCodeForTokens(options: {
     }).toString();
   }
 
-  const response = await options.fetch(options.provider.tokenUrl, {
+  const response = await fetchTokenEndpoint(options.provider, options.fetch, {
     method: "POST",
     headers,
     body
@@ -397,7 +413,7 @@ export async function refreshTokens(options: {
         client_id: options.provider.clientId
       }).toString();
 
-  const response = await options.fetch(options.provider.tokenUrl, {
+  const response = await fetchTokenEndpoint(options.provider, options.fetch, {
     method: "POST",
     headers,
     body,
