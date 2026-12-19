@@ -6204,7 +6204,8 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
         cwd: options.cwd,
         env: options.env,
         stdio: options.channel === undefined ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
-        detached
+        detached,
+        windowsHide: true
       });
     } catch (error) {
       if (isSpawnResourceError(error)) {
