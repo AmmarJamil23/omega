@@ -386,6 +386,16 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     modelEnv: "OMEGA_GITLAB_MODEL",
     kind: "openai-compatible",
     baseUrl: "https://cloud.gitlab.com/ai/v1/proxy/openai/v1"
+  },
+  digitalocean: {
+    label: "DigitalOcean GenAI",
+    defaultModel: "openai-gpt-oss-120b",
+    apiKeyEnv: "DIGITALOCEAN_ACCESS_TOKEN",
+    apiKeyEnvAliases: ["DIGITALOCEAN_API_KEY", "DO_INFERENCE_API_KEY"],
+    modelEnv: "OMEGA_DIGITALOCEAN_MODEL",
+    kind: "openai-compatible",
+    baseUrl: "https://inference.do-ai.run/v1",
+    aliases: ["do-genai", "do-ai"]
   }
 };
 

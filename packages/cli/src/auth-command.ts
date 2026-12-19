@@ -36,6 +36,7 @@ import {
   runCodePasteLogin,
   runDeviceCodeLogin,
   runOAuthLogin,
+  revokeOAuthToken,
   type DevicePromptInfo
 } from "./connect/oauth-flow.js";
 import { readAzureCliCredential } from "./connect/azure-cli.js";
@@ -858,6 +859,10 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   let removedProviderAccounts = 0;
   let removedFromKeyring = false;
   if (stored !== undefined) {
+    const oauthProvider = stored.authMode === "oauth" ? resolveOAuthProviderConfig(vendor, { env }) : undefined;
+    if (oauthProvider?.revokeUrl !== undefined) {
+      await revokeOAuthToken({ provider: oauthProvider, accessToken: stored.secret.reveal(), fetch: io.fetch ?? fetch }).catch(() => undefined);
+    }
     await store.clearCredential(vendor);
     removedFromConnect = true;
   }

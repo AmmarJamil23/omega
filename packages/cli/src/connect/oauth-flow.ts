@@ -177,7 +177,13 @@ export interface RunOAuthLoginOptions {
   /** Milliseconds to wait for the browser callback before giving up. */
   readonly timeoutMs?: number;
   /** Test seam: instead of opening a browser + waiting, drive the callback directly with this code/state. */
-  readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string; clientId?: string };
+  readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => {
+    code?: string;
+    state?: string;
+    clientId?: string;
+    accessToken?: string;
+    expiresIn?: number;
+  };
   /**
    * Stops a waiting login: the loopback callback listener closes, nothing is exchanged, and the login
    * rejects with {@link OAuthLoginCancelledError}. The chat TUI's Esc and `/login cancel` use this.
@@ -249,14 +255,16 @@ export function buildAuthorizeUrl(
     url.searchParams.set("state", pkce.state);
   } else {
     url.searchParams.set("client_id", provider.clientId);
-    url.searchParams.set("response_type", "code");
+    url.searchParams.set("response_type", provider.browserFlow === "implicit" ? "token" : "code");
     url.searchParams.set("redirect_uri", redirectUri);
     if (provider.scopes.length > 0) {
       url.searchParams.set("scope", provider.scopes.join(" "));
     }
     url.searchParams.set("state", pkce.state);
-    url.searchParams.set("code_challenge", pkce.challenge);
-    url.searchParams.set("code_challenge_method", "S256");
+    if (provider.browserFlow !== "implicit") {
+      url.searchParams.set("code_challenge", pkce.challenge);
+      url.searchParams.set("code_challenge_method", "S256");
+    }
   }
   if (provider.extraAuthorizeParams !== undefined) {
     for (const [k, v] of Object.entries(provider.extraAuthorizeParams)) {
@@ -455,7 +463,31 @@ export async function refreshTokens(options: {
   return tokenResultFromResponse(json, options.now, options.provider.resultAuthMode);
 }
 
-/** Run the full loopback PKCE S256 login and return tokens. Throws OAuthError on failure. */
+/** Revoke a provider token during logout when the provider exposes a revocation endpoint. */
+export async function revokeOAuthToken(options: {
+  readonly provider: ConnectOAuthProviderConfig;
+  readonly accessToken: string;
+  readonly fetch?: typeof fetch;
+}): Promise<void> {
+  const revokeUrl = options.provider.revokeUrl;
+  if (revokeUrl === undefined) return;
+  const fetchImpl = options.fetch ?? fetch;
+  const response = await fetchImpl(revokeUrl, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${options.accessToken}`,
+      "content-type": "application/x-www-form-urlencoded",
+      accept: "application/json"
+    },
+    body: new URLSearchParams({ token: options.accessToken }).toString()
+  });
+  if (!response.ok) {
+    const detail = await safeText(response, [options.accessToken]);
+    throw new OAuthError(`token revocation failed: ${response.status} ${detail}`, response.status);
+  }
+}
+
+/** Run the full loopback PKCE or implicit login and return tokens. Throws OAuthError on failure. */
 export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAuthTokenResult> {
   const fetchImpl = options.fetch ?? fetch;
   const now = options.now ?? (() => epochNow());
@@ -488,7 +520,9 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
     // while openBrowser is still resolving are never dropped or stalled.
     const callbackPromise = options.autoCallback
       ? undefined
-      : waitForCallback(server, options.timeoutMs ?? 300_000, callbackPath, options.signal);
+      : options.provider.browserFlow === "implicit"
+        ? waitForImplicitCallback(server, options.timeoutMs ?? 300_000, callbackPath, pkce.state, options.signal)
+        : waitForCallback(server, options.timeoutMs ?? 300_000, callbackPath, options.signal);
     callbackPromise?.catch(() => undefined);
 
     // Always open the browser + print the paste-fallback URL first (the smooth path). The
@@ -496,11 +530,32 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
     log(`Opening your browser to authorize. If it doesn't open, paste this URL:\n  ${authorizeUrl}\n`);
     await options.openBrowser?.(authorizeUrl);
 
+    if (options.provider.browserFlow === "implicit") {
+      const callback = options.autoCallback
+        ? options.autoCallback(authorizeUrl, redirectUri)
+        : await callbackPromise!;
+      const accessToken = "accessToken" in callback ? callback.accessToken : undefined;
+      const state = callback.state;
+      const expiresIn = "expiresIn" in callback ? callback.expiresIn : undefined;
+      if (!accessToken) {
+        throw new OAuthError("authorization was not completed (no access token).");
+      }
+      if (!state || !safeStateEqual(state, pkce.state)) {
+        throw new OAuthError("state mismatch — possible CSRF; aborting.");
+      }
+      return tokenResultFromResponse(
+        { access_token: accessToken, expires_in: expiresIn ?? 60 * 60 * 24 * 30 },
+        now,
+        options.provider.resultAuthMode
+      );
+    }
     const callback = options.autoCallback
       ? options.autoCallback(authorizeUrl, redirectUri)
       : await callbackPromise!;
-    const { code, state } = callback;
-    if (options.provider.vendor === "openai-chatgpt" && callback.clientId === undefined) {
+    const code = "code" in callback ? callback.code : undefined;
+    const state = callback.state;
+    const callbackClientId = "clientId" in callback ? callback.clientId : undefined;
+    if (options.provider.vendor === "openai-chatgpt" && callbackClientId === undefined) {
       throw new OAuthError("OpenAI ChatGPT sign-in did not return the issued client ID.");
     }
     if (!code) {
@@ -515,7 +570,7 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
       verifier: pkce.verifier,
       redirectUri,
       state,
-      ...(callback.clientId !== undefined ? { clientId: callback.clientId } : {}),
+      ...(callbackClientId !== undefined ? { clientId: callbackClientId } : {}),
       ...(dynamic.nonce !== undefined ? { expectedNonce: dynamic.nonce } : {}),
       fetch: fetchImpl,
       now
@@ -700,6 +755,16 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
  * when running over SSH, in CI, in a container, or when `--headless` / `--device` is requested).
  */
 export async function runCodePasteLogin(options: RunCodePasteLoginOptions): Promise<OAuthTokenResult> {
+  // Implicit providers cannot return a code for a user to paste. Keep the shared headless
+  // selection, but use the loopback fragment bridge instead of prompting for a nonexistent code.
+  if (options.provider.browserFlow === "implicit") {
+    return await runOAuthLogin({
+      provider: options.provider,
+      ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+      ...(options.now !== undefined ? { now: options.now } : {}),
+      ...(options.log !== undefined ? { log: options.log } : {})
+    });
+  }
   const fetchImpl = options.fetch ?? fetch;
   const now = options.now ?? (() => epochNow());
   const log = options.log ?? (() => undefined);
@@ -814,6 +879,8 @@ function tokenResultFromResponse(
       ? json.expires_in
       : typeof json.api_key_expires_in === "number" && Number.isFinite(json.api_key_expires_in)
         ? json.api_key_expires_in
+      : typeof json.expires_in === "string" && Number.isFinite(Number(json.expires_in))
+        ? Number(json.expires_in)
         : undefined;
   const scope = typeof json.scope === "string" ? json.scope.split(/\s+/).filter(Boolean) : undefined;
   const idToken = typeof json.id_token === "string" ? json.id_token : undefined;
@@ -935,6 +1002,98 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/cal
           return;
         }
         resolve({ code, state, ...(clientId !== undefined ? { clientId } : {}) });
+      });
+    });
+  });
+}
+
+/**
+ * Serve DigitalOcean's implicit-flow callback page and receive the fragment via a local POST.
+ * Fragments are not sent in HTTP requests, so the page must forward them explicitly.
+ */
+function waitForImplicitCallback(
+  server: Server,
+  timeoutMs: number,
+  callbackPath: string,
+  expectedState: string,
+  signal?: AbortSignal
+): Promise<{ accessToken: string; state: string; expiresIn?: number }> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new OAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`, 408));
+    }, timeoutMs);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(new OAuthLoginCancelledError());
+    };
+    if (signal?.aborted === true) onAbort();
+    else signal?.addEventListener("abort", onAbort, { once: true });
+    server.once("close", () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    });
+    server.on("request", (req, res) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (req.method === "GET" && url.pathname === callbackPath) {
+        res.writeHead(200, { "content-type": "text/html", connection: "close" });
+        res.end(
+          "<!doctype html><meta charset=\"utf-8\"><title>Omega sign-in</title>" +
+          "<p>Completing DigitalOcean sign-in…</p><script>" +
+          "const p=new URLSearchParams(location.hash.slice(1));" +
+          "fetch('/auth/token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.fromEntries(p))})" +
+          ".then(r=>document.body.innerHTML=r.ok?'<p>Omega is connected. You can close this tab.</p>':'<p>Sign-in failed. Return to the terminal.</p>')" +
+          ".catch(()=>document.body.innerHTML='<p>Sign-in failed. Return to the terminal.</p>');" +
+          "</script>"
+        );
+        return;
+      }
+      if (req.method !== "POST" || url.pathname !== "/auth/token") {
+        res.writeHead(404, { connection: "close" });
+        res.end("Not found");
+        return;
+      }
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => {
+        if (Buffer.byteLength(Buffer.concat(chunks)) < 65_536) chunks.push(chunk);
+      });
+      req.on("end", () => {
+        let payload: Record<string, unknown>;
+        try {
+          const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
+          payload = parsed as Record<string, unknown>;
+        } catch {
+          res.writeHead(400, { "content-type": "application/json", connection: "close" });
+          res.end(JSON.stringify({ error: "invalid callback payload" }));
+          return;
+        }
+        const accessToken = typeof payload.access_token === "string" ? payload.access_token.trim() : "";
+        const state = typeof payload.state === "string" ? payload.state : "";
+        const error = typeof payload.error_description === "string" ? payload.error_description : typeof payload.error === "string" ? payload.error : "";
+        const rawExpires = typeof payload.expires_in === "number" ? payload.expires_in : typeof payload.expires_in === "string" ? Number(payload.expires_in) : undefined;
+        if (error || !accessToken || !state || !safeStateEqual(state, expectedState)) {
+          const message = error || (!state || !safeStateEqual(state, expectedState) ? "Invalid OAuth state" : "Missing access token");
+          res.writeHead(400, { "content-type": "application/json", connection: "close" });
+          res.end(JSON.stringify({ error: message }));
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            reject(new OAuthError(message, 400));
+          }
+          return;
+        }
+        res.writeHead(200, { "content-type": "application/json", connection: "close" });
+        res.end(JSON.stringify({ ok: true }));
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          const expiresIn = typeof rawExpires === "number" && Number.isFinite(rawExpires) && rawExpires > 0 ? rawExpires : undefined;
+          if (expiresIn === undefined) resolve({ accessToken, state });
+          else resolve({ accessToken, state, expiresIn });
+        }
       });
     });
   });

@@ -12,6 +12,9 @@ import { connectHomeDir, type ConnectVendor } from "./store.js";
  */
 export type OAuthHeadlessMode = "device-code" | "code-paste";
 
+/** Browser OAuth response style. Most providers use authorization-code + PKCE; a few use implicit tokens. */
+export type OAuthBrowserFlow = "pkce" | "implicit";
+
 /**
  * Pinned per-provider OAuth configuration. EVERY external endpoint and public client id lives
  * ONLY here so provider updates stay a single-file edit.
@@ -38,12 +41,14 @@ export interface ConnectOAuthProviderConfig {
   readonly clientSecretEnv?: string;
   /** Browser PKCE S256 authorization endpoint. */
   readonly authorizeUrl: string;
-  /** Token exchange and refresh endpoint. */
+  /** Token exchange and refresh endpoint. Implicit providers may leave this as their revoke endpoint. */
   readonly tokenUrl: string;
   /** Optional fallback endpoint for providers with a compatible legacy token service. */
   readonly tokenUrlFallback?: string;
   /** RFC 8414 issuer used to discover missing OAuth endpoints in a configured provider. */
   readonly issuer?: string;
+  /** Endpoint used to revoke an access token on logout, when the provider supports it. */
+  readonly revokeUrl?: string;
   /** RFC 8628 device authorization endpoint (for `headlessMode: "device-code"`). */
   readonly deviceAuthorizationUrl?: string;
   /** Optional fallback verification URL displayed during device-code login. */
@@ -74,6 +79,8 @@ export interface ConnectOAuthProviderConfig {
   readonly headlessMode?: OAuthHeadlessMode;
   /** Preferred flow in interactive desktop sessions ("browser" vs "device-code"). */
   readonly defaultFlow?: "browser" | "device-code";
+  /** Browser response style; defaults to PKCE authorization code. */
+  readonly browserFlow?: OAuthBrowserFlow;
   /** False for device-only providers that have no verified browser loopback PKCE endpoint (`--browser` refused). */
   readonly supportsBrowserPkce?: boolean;
   /** Query parameter name for the redirect URI in `authorizeUrl` (default: `"redirect_uri"`). */
@@ -414,6 +421,29 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     termsNotice: "Google Vertex AI sign-in uses your official gcloud Application Default Credentials and bills the Google Cloud project selected by your gcloud configuration.",
     confidence: "high"
   },
+  digitalocean: {
+    vendor: "digitalocean",
+    label: "DigitalOcean GenAI",
+    clientId: "b1a6c5158156caac821fd1b30253ca8acb52454a48fa744420e41889cb589f82",
+    clientIdEnv: "OMEGA_OAUTH_DIGITALOCEAN_CLIENT_ID",
+    authorizeUrl: "https://cloud.digitalocean.com/v1/oauth/authorize",
+    // DigitalOcean's browser sign-in is implicit; this field is unused for login but retained for
+    // the shared provider shape and token-refresh diagnostics.
+    tokenUrl: "https://cloud.digitalocean.com/v1/oauth/revoke",
+    revokeUrl: "https://cloud.digitalocean.com/v1/oauth/revoke",
+    redirectUri: "http://localhost:1456/auth/callback",
+    scopes: ["genai:read", "inference:query"],
+    headlessMode: "code-paste",
+    defaultFlow: "browser",
+    browserFlow: "implicit",
+    resultAuthMode: "oauth",
+    planLabel: "DigitalOcean GenAI (subscription OAuth)",
+    termsNotice:
+      "DigitalOcean OAuth signs in with your DigitalOcean account and routes GenAI inference through " +
+      "DigitalOcean's Gradient AI platform. Usage is subject to DigitalOcean's account, subscription, " +
+      "and service limits. You can also use a DigitalOcean access token via `omega login digitalocean --api-key`.",
+    confidence: "high"
+  },
   openrouter: {
     vendor: "openrouter",
     label: "OpenRouter",
@@ -471,6 +501,7 @@ export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "vertex",
   "gitlab",
   "snowflake-cortex",
+  "digitalocean",
   "poe"
 ];
 
@@ -903,6 +934,11 @@ export function resolveOAuthInferenceRoute(
     if (rawAccount === undefined || rawAccount.trim().length === 0) return undefined;
     const account = normalizeSnowflakeAccount(rawAccount);
     return { baseUrl: `https://${account}.snowflakecomputing.com/api/v2/cortex/v1` };
+  }
+  if (vendor === "digitalocean") {
+    return {
+      baseUrl: "https://inference.do-ai.run/v1"
+    };
   }
   if (vendor === "moonshot") {
     return {
