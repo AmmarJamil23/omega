@@ -313,7 +313,7 @@ describe("session lifecycle slash commands", () => {
     const human = await createHarness();
     human.history.push(...h.history);
     await human.run("/history");
-    expect(human.output()).toContain("failure (turn 2)");
+    expect(human.output()).toContain("failure (turn 3)");
     expect(human.output()).toContain("Turn failed: provider disconnected");
   });
 
