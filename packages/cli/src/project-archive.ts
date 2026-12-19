@@ -36,9 +36,9 @@ const CONFIG_KEYS = new Set([
 const DROPPED_KEYS =
   /^(?:mcpServers|connectors?|skills?|memory(?:Store|Path)?|(?:external)?RunHistory)$/iu;
 const SECRET_KEY =
-  /(?:api[-_]?key|secret|password|passwd|credential|authorization|cookie|private[-_]?key|access[-_]?token|refresh[-_]?token|token)/iu;
+  /(?:api[-_]?key|secret|password|passwd|credential|authorization|cookie|private[-_]?key|access[-_]?token|refresh[-_]?token|token$)/iu;
 const SECRET_VALUE =
-  /(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[0-9A-Za-z-]{16,}|Bearer\s+\S+|-----BEGIN [A-Z ]*PRIVATE KEY-----)/u;
+  /(?:api[-_]?key|secret|password|passwd|credential|authorization|cookie|private[-_]?key)\s*(?:[:=]|\bis\b)|(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[0-9A-Za-z-]{16,}|Bearer\s+\S+|-----BEGIN [A-Z ]*PRIVATE KEY-----)/u;
 interface ProjectArchive {
   readonly protocol: typeof PROJECT_ARCHIVE_PROTOCOL;
   readonly createdAt: string;

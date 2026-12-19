@@ -87,6 +87,7 @@ describe("project archive", () => {
       JSON.stringify({
         backend: "echo",
         model: "echo",
+        tokenBudget: 1000,
         apiKey: "sk-this-must-not-travel",
         mcpServers: [{ name: "connector", command: "secret-tool" }],
         memoryStore: ".omega/memory.json",
@@ -118,6 +119,7 @@ describe("project archive", () => {
     expect(config).toEqual({
       backend: "echo",
       model: "echo",
+      tokenBudget: 1000,
       setup: { sandboxRoots: [path.join(target, "src")] },
     });
     await rm(root, { recursive: true, force: true });
