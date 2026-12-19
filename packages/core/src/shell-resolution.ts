@@ -63,19 +63,24 @@ function executableOnPath(executable: string, env: NodeJS.ProcessEnv): boolean {
   // Resolve against the environment supplied by the caller. In particular, a sandbox may provide
   // a deliberately filtered PATH that must not be replaced by the host process's PATH.
   const searchPath = env.PATH ?? "";
-  const extensions = process.platform === "win32"
-    ? (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter((extension) => extension.length > 0)
-    : [""];
+  const extensions =
+    process.platform === "win32"
+      ? (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
+          .split(";")
+          .filter((extension) => extension.length > 0)
+      : [""];
   return searchPath.split(path.delimiter).some((directory) => {
     if (directory.length === 0) return false;
-    return [executable, ...extensions.map((extension) => `${executable}${extension}`)].some((candidate) => {
-      try {
-        accessSync(path.join(directory, candidate), constants.X_OK);
-        return true;
-      } catch {
-        return false;
-      }
-    });
+    return [executable, ...extensions.map((extension) => `${executable}${extension}`)].some(
+      (candidate) => {
+        try {
+          accessSync(path.join(directory, candidate), constants.X_OK);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    );
   });
 }
 
@@ -144,7 +149,10 @@ export function resolveShellForTarget(
   return resolveShell({ ...options, hasExecutable: () => true });
 }
 
-export function shellExecutableForSandbox(shell: ResolvedShell, target: ShellExecutionTarget): string {
+export function shellExecutableForSandbox(
+  shell: ResolvedShell,
+  target: ShellExecutionTarget,
+): string {
   if (target === "local") return shell.executable;
   return shell.source === "OMEGA_SHELL" ? shell.name : DEFAULT_SHELL;
 }

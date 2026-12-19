@@ -61,10 +61,13 @@ describe("resolveShell", () => {
   });
 
   it("keeps non-local shell resolution independent of the host executable", () => {
-    const shell = resolveShellForTarget({
-      env: { SHELL: "/usr/bin/zsh" },
-      hasExecutable: () => false,
-    }, "sandbox");
+    const shell = resolveShellForTarget(
+      {
+        env: { SHELL: "/usr/bin/zsh" },
+        hasExecutable: () => false,
+      },
+      "sandbox",
+    );
     expect(shell).toEqual({ name: "zsh", executable: "/usr/bin/zsh", source: "SHELL" });
     expect(shellExecutableForSandbox(shell, "sandbox")).toBe("bash");
   });
