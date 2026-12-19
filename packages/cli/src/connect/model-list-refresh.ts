@@ -279,7 +279,7 @@ async function runRefresh(options: RefreshModelListOptions): Promise<ModelListRe
       baselined.add(vendor);
     }
   }
-  setProviderListedModels(providers, firstSeen);
+  setProviderListedModels(providers, firstSeen, limits);
 
   // "New": in the list now, not before, and named by a source that had answered before.
   const stamp = now();
@@ -307,7 +307,7 @@ async function runRefresh(options: RefreshModelListOptions): Promise<ModelListRe
       ...Object.fromEntries(fresh.map((id) => [id, stamp])),
     };
   }
-  setProviderListedModels(providers, nextFirstSeen);
+  setProviderListedModels(providers, nextFirstSeen, limits);
 
   const anyOk = sources.some((source) => source.status === "ok");
   await writeModelListCache(dir, {
