@@ -12,7 +12,7 @@ Native sidebar chat, workspace file context attachment, inline diff preview/appl
 
 ## Install
 
-Each Omega release attaches `omega-vscode-<version>.vsix`. Install it with `code --install-extension omega-vscode-<version>.vsix` (or `cursor --install-extension ...`), or run **Extensions: Install from VSIX...** in the editor. The extension is not on the VS Code Marketplace or Open VSX yet. Full steps: [Install the VS Code and Cursor extension](../../docs/public-docs/get-started/editor-extension.md).
+Install **Omega Agent** from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=future-agi.omega-vscode) or [Open VSX](https://open-vsx.org/extension/future-agi/omega-vscode). Each Omega release also attaches `omega-vscode-<version>.vsix` for pinned or offline installs; use `code --install-extension omega-vscode-<version>.vsix` (or `cursor --install-extension ...`). Full steps: [Install the VS Code and Cursor extension](../../docs/public-docs/get-started/editor-extension.md).
 
 ## Build & Test
 
@@ -29,6 +29,6 @@ pnpm exec vitest run integrations/vscode/src/extension.test.ts
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `omega.acp.command` | `"node"` | Executable used to spawn the Omega ACP stdio server |
-| `omega.acp.args` | `["integrations/acp/omega-acp.mjs"]` | Arguments passed to the ACP executable |
+| `omega.acp.command` | empty | Executable override used to spawn the Omega ACP stdio server; empty uses the bundled server |
+| `omega.acp.args` | `[]` | Arguments for `omega.acp.command`; empty uses the bundled server |
 | `omega.acp.mode` | `"default"` | Default ACP session mode (`default`, `auto-edit`, `plan`, `read-only`) |
