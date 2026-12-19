@@ -55,6 +55,7 @@ export interface ChatHealthSlashCommandInput {
   readonly getCost: () => ChatUsageStatusInput["cost"];
   readonly getSentinel: () => ChatUsageStatusInput["sentinel"];
   readonly getBackgroundTasks: () => readonly ChatStatusBackgroundTask[];
+  readonly getProviderUsageStatus?: () => ChatUsageStatusInput["providerUsage"];
   /** Local society lane counts for the `/framework` society line. Absent ⇒ the line is unchanged. */
   readonly getSocietyLanes?: () => SocietyLaneTreeSummary | undefined;
   readonly getMemoryStore: () => string;
@@ -90,6 +91,7 @@ export function createHealthSlashCommands<Ctx>(
         writeOut(input.io, formatJsonOnlyStatusArgumentError(line, parsed.token, parsed.args, parsed.json));
         return;
       }
+      const providerUsage = input.getProviderUsageStatus?.();
       writeOut(input.io, formatUsageStatus({
         json: parsed.json,
         turn: input.getTurn(),
@@ -97,6 +99,7 @@ export function createHealthSlashCommands<Ctx>(
         cost: input.getCost(),
         sentinel: input.getSentinel(),
         backgroundTasks: input.getBackgroundTasks(),
+        ...(providerUsage === undefined ? {} : { providerUsage }),
         health: await input.buildHealthSnapshot()
       }));
     }

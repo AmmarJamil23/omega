@@ -49,6 +49,22 @@ describe("formatTuiTurnError", () => {
     expect(text).toContain("[TUI-TURN-001]");
   });
 
+  it("shows typed provider allowance evidence in the TUI error card", () => {
+    const error = Object.assign(new Error("429 Too Many Requests"), {
+      rateLimit: {
+        limitRequests: 100,
+        remainingRequests: 7,
+        limitTokens: 10000,
+        remainingTokens: 250,
+        resetAtMs: Date.parse("2026-10-08T10:02:00Z")
+      }
+    });
+    const text = formatTuiTurnError(error);
+    expect(text).toContain("7 of 100 requests remaining");
+    expect(text).toContain("250 of 10000 tokens remaining");
+    expect(text).toContain("reset at 2026-10-08T10:02:00.000Z");
+  });
+
   it("withholds raw turn details, including credentials and local paths", () => {
     const text = formatTuiTurnError(new Error(
       `upstream refused: Bearer ${SECRET} at /Users/alice/.omega/connect.json`

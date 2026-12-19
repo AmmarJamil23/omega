@@ -13,7 +13,7 @@ import {
 } from "../backend-resolution.js";
 import { DECLINED_WRITE_REFUSAL_PREFIX } from "@omega/core";
 import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
-import { decorateTurnError, isNetworkError } from "../auth-error-hint.js";
+import { decorateTurnError, isNetworkError, providerUsageStatusFromError } from "../auth-error-hint.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME, orchestrationScriptGateRefusal } from "../orchestration-script-outcome.js";
 import { loadSkillTrustRefusal } from "../load-skill-trust-refusal.js";
@@ -107,7 +107,7 @@ export function formatTuiTurnError(error: unknown): string {
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  return `${decorateTurnError(cause)}\n[${TUI_TURN_CODE}]`;
+  return `${decorateTurnError(cause, providerUsageStatusFromError(error))}\n[${TUI_TURN_CODE}]`;
 }
 
 const TUI_CRASH_CODE = "TUI-CRASH-001";
