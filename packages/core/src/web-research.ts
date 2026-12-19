@@ -1040,7 +1040,9 @@ export function createWebSearchTool(port: WebSearchPort, opts?: WebSearchToolOpt
           ok: true,
           backend: execution.backend,
           ...(execution.provider !== undefined ? { provider: execution.provider } : {}),
-          ...(execution.failures !== undefined && execution.failures.length > 0 ? { failures: execution.failures } : {}),
+          ...(execution.failures !== undefined && execution.failures.length > 0
+            ? { failures: execution.failures.map((failure) => ({ providerId: failure.providerId, provider: failure.provider, reason: failure.reason })) }
+            : {}),
           query,
           resultCount: execution.results.length,
           results: execution.results.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet, ...(r.age ? { age: r.age } : {}) })),
