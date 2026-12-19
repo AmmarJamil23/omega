@@ -83,9 +83,6 @@ const SECURITY_REFUSAL_PATTERNS: readonly RegExp[] = [
 const VERIFICATION_COMMAND_RE =
   /\b(?:vitest|jest|pytest|unittest|cargo\s+(?:test|check|clippy)|go\s+test|go\s+vet|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|run\s+(?:test|lint|typecheck|check|build)|exec\s+(?:vitest|tsc|eslint))|yarn\s+(?:test|lint|typecheck|build)|tsc\b|eslint\b|ruff\b|mypy\b|flake8\b|make\s+(?:test|check)|ctest\b|rspec\b|phpunit\b|dotnet\s+test|mvn\s+test|gradle\s+test)\b/iu;
 
-const CONVENTIONAL_VERIFY_SCRIPT_NAMES = ["test", "typecheck", "lint", "check", "build"] as const;
-const PACKAGE_MANAGER_NAMES = new Set(["bun", "npm", "pnpm", "yarn"]);
-
 const MUTATING_TOOL_NAMES = new Set([
   "file_write",
   "edit_file",
@@ -168,11 +165,6 @@ export interface VerifyTreeCheckOutcome {
   readonly durationMs: number;
 }
 
-export interface VerifyTreePackageScript {
-  readonly name: (typeof CONVENTIONAL_VERIFY_SCRIPT_NAMES)[number];
-  readonly command: string;
-}
-
 export interface VerifyTreeRoundRecord {
   readonly round: number;
   readonly checkpointId?: string;
@@ -233,9 +225,6 @@ export interface RunFastVerifyGateInput {
   readonly baselines?: ReadonlyMap<string, string | null>;
   readonly budget?: VerifyTreeDiffBudget;
   readonly mode?: VerifyTreeMode;
-  /** Custom shell command runner (defaults to bounded local child_process spawn). */
-  readonly runCommand?: (command: string, workspaceRoot: string, timeoutMs: number) => Promise<VerifyTreeCheckExecutionResult>;
-  readonly checkTimeoutMs?: number;
 }
 
 export interface RunDeepVerifyTreeInput extends RunFastVerifyGateInput {
@@ -252,6 +241,9 @@ export interface RunDeepVerifyTreeInput extends RunFastVerifyGateInput {
   }) => Promise<readonly VerifyTreeAcceptanceCheck[]> | readonly VerifyTreeAcceptanceCheck[];
   /** Repair round executor invoked when checks fail and rounds remain. */
   readonly runRepairRound?: (input: VerifyTreeRepairPromptInput) => Promise<void>;
+  /** Custom shell command runner for explicit deep acceptance checks. */
+  readonly runCommand?: (command: string, workspaceRoot: string, timeoutMs: number) => Promise<VerifyTreeCheckExecutionResult>;
+  readonly checkTimeoutMs?: number;
   readonly maxRepairRounds?: number;
 }
 
@@ -882,9 +874,6 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
   const maxDiffLines = input.budget?.maxDiffLines ?? DEFAULT_VERIFY_DIFF_BUDGET.maxDiffLines;
   const maxDiffFiles = input.budget?.maxDiffFiles ?? DEFAULT_VERIFY_DIFF_BUDGET.maxDiffFiles;
   const maxSingleFileLines = input.budget?.maxSingleFileLines ?? DEFAULT_VERIFY_DIFF_BUDGET.maxSingleFileLines;
-  const runCommand = input.runCommand ?? executeBoundedVerifyCommand;
-  const checkTimeoutMs = input.checkTimeoutMs ?? 30_000;
-
   // Check 1: Changed files exist on disk (for non-deleted paths).
   const missingFiles: string[] = [];
   for (const entry of diff.files) {
@@ -993,50 +982,18 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
         message: `Latest verification command failed (${signal.failedCommand ?? "test/lint"}).`
       });
     } else if (!signal.ranAfterLastEdit) {
-      const packageScript = selectWorkspaceVerificationScript(input.workspaceRoot);
-      if (packageScript !== undefined) {
-        let result: VerifyTreeCheckExecutionResult;
-        try {
-          result = await runCommand(packageScript.command, input.workspaceRoot, checkTimeoutMs);
-        } catch (error) {
-          result = {
-            passed: false,
-            detail: error instanceof Error ? error.message : String(error)
-          };
-        }
-        const passed = result.passed === true;
-        const status = statusForCheckResult(result);
-        checks.push({
-          id: "fast:package-script",
-          description: `workspace package.json ${packageScript.name} script ran after last code edit`,
-          passed,
-          status,
-          ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
-          ...(result.detail !== undefined ? { detail: redactSensitiveText(result.detail).slice(0, 240) } : {}),
-          durationMs: result.durationMs ?? 0
-        });
-        if (!passed) {
-          findings.push({
-            code: "verification-command-failed",
-            severity: "fail",
-            message: `Workspace verification script failed (${packageScript.command})${result.detail ? ` — ${redactSensitiveText(result.detail).slice(0, 240)}` : "."}`
-          });
-        }
-      } else {
-        checks.push({
-          id: "fast:test-signal",
-          description: "workspace test/lint/typecheck signal observed after last edit",
-          passed: false,
-          status: "fail",
-          detail: "no test/lint/typecheck command observed after last code edit",
-          durationMs: 0
-        });
-        findings.push({
-          code: "missing-verification-signal",
-          severity: "warn",
-          message: "Code files were modified with no passing test, lint, or typecheck command observed after the last edit."
-        });
-      }
+      checks.push({
+        id: "fast:test-signal",
+        description: "workspace test/lint/typecheck signal observed after last edit",
+        passed: false,
+        detail: "no test/lint/typecheck command observed after last code edit",
+        durationMs: 0
+      });
+      findings.push({
+        code: "missing-verification-signal",
+        severity: "warn",
+        message: "Code files were modified with no passing test, lint, or typecheck command observed after the last edit."
+      });
     } else {
       checks.push({
         id: "fast:test-signal",
@@ -1166,6 +1123,7 @@ export function executeBoundedVerifyCommand(
     const child = spawn(command, {
       cwd: workspaceRoot,
       shell: true,
+      detached: process.platform !== "win32",
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, CI: "1", GIT_TERMINAL_PROMPT: "0" }
     });
@@ -1183,7 +1141,13 @@ export function executeBoundedVerifyCommand(
       resolve(res);
     };
     const timer = setTimeout(() => {
-      try { child.kill("SIGKILL"); } catch { /* already gone */ }
+      try {
+        if (child.pid !== undefined && process.platform !== "win32") {
+          process.kill(-child.pid, "SIGKILL");
+        } else {
+          child.kill("SIGKILL");
+        }
+      } catch { /* already gone */ }
       finish({
         passed: false,
         exitCode: 124,
@@ -1211,35 +1175,6 @@ export function executeBoundedVerifyCommand(
       });
     });
   });
-}
-
-function packageManagerForManifest(manifest: object): string {
-  const declared = ownField(manifest, "packageManager");
-  if (typeof declared !== "string") return "npm";
-  const manager = declared.trim().split("@", 1)[0]!.toLowerCase();
-  return PACKAGE_MANAGER_NAMES.has(manager) ? manager : "npm";
-}
-
-/** Select one existing root package script for a bounded post-edit verification fallback. */
-export function selectWorkspaceVerificationScript(workspaceRoot: string): VerifyTreePackageScript | undefined {
-  const pkgPath = path.join(workspaceRoot, "package.json");
-  if (!existsSync(pkgPath)) return undefined;
-  try {
-    const parsed = JSON.parse(readFileSync(pkgPath, "utf8")) as unknown;
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
-    const scripts = ownField(parsed, "scripts");
-    if (scripts === null || typeof scripts !== "object" || Array.isArray(scripts)) return undefined;
-    const packageManager = packageManagerForManifest(parsed);
-    for (const name of CONVENTIONAL_VERIFY_SCRIPT_NAMES) {
-      const script = ownField(scripts, name);
-      if (typeof script === "string" && script.trim().length > 0) {
-        return { name, command: `${packageManager} run ${name}` };
-      }
-    }
-  } catch {
-    // An invalid manifest cannot safely identify a command to run.
-  }
-  return undefined;
 }
 
 /**
@@ -1609,10 +1544,6 @@ export function formatVerifyTreeOneLine(receipt: Omit<VerifyTreeReceipt, "summar
   }
   if (receipt.rollbacksPerformed > 0) {
     parts.push(`${receipt.rollbacksPerformed} rollback${receipt.rollbacksPerformed === 1 ? "" : "s"}`);
-  }
-  const packageScriptCheck = receipt.checks.find((check) => check.id === "fast:package-script");
-  if (packageScriptCheck?.status !== undefined) {
-    parts.push(`package:${packageScriptCheck.status}`);
   }
   if (receipt.securityRefusalShortCircuit) {
     parts.push("security-refusal short-circuit");

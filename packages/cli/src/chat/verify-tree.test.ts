@@ -21,7 +21,6 @@ import {
   resolveVerifyTreeMode,
   runDeepVerifyTree,
   runFastVerifyGate,
-  selectWorkspaceVerificationScript,
   type VerifyTreeAcceptanceCheck
 } from "./verify-tree.js";
 
@@ -169,54 +168,28 @@ describe("fast verify gate (Omega-CLTH-Pro v2 Diff-Budget & Hygiene + Security-R
     );
   });
 
-  it("selects the first existing root package script in the bounded fallback order", () => {
-    const ws = makeTempDir("omega-vt-script-select-");
+  it("does not execute a package.json script when no post-edit verification signal exists", async () => {
+    const ws = makeTempDir("omega-vt-no-script-fallback-");
+    writeFileSync(path.join(ws, "app.ts"), "export const app = true;\n", "utf8");
     writeFileSync(path.join(ws, "package.json"), JSON.stringify({
-      packageManager: "pnpm@10.12.1",
-      scripts: { build: "echo build", lint: "echo lint", test: "echo test" }
+      scripts: { test: "echo injected-command-should-not-run && exit 1" }
     }), "utf8");
-    expect(selectWorkspaceVerificationScript(ws)).toEqual({ name: "test", command: "pnpm run test" });
 
-    writeFileSync(path.join(ws, "package.json"), JSON.stringify({ scripts: { typecheck: "echo typecheck" } }), "utf8");
-    expect(selectWorkspaceVerificationScript(ws)).toEqual({ name: "typecheck", command: "npm run typecheck" });
+    const receipt = await runFastVerifyGate({
+      workspaceRoot: ws,
+      goal: "edit app.ts",
+      filesChanged: ["app.ts"],
+      diffStats: [{ path: "app.ts", added: 1, removed: 0 }],
+      toolResults: []
+    });
+
+    expect(receipt.verdict).toBe("warn");
+    expect(receipt.findings).toEqual([
+      expect.objectContaining({ code: "missing-verification-signal", severity: "warn" })
+    ]);
+    expect(receipt.checks.some((check) => check.id === "fast:package-script")).toBe(false);
   });
 
-  it("runs the selected package script through the bounded verifier and records pass, fail, and timeout", async () => {
-    const outcomes = [
-      { passed: true, exitCode: 0, detail: "passed", durationMs: 4 },
-      { passed: false, exitCode: 2, detail: "2 failed", durationMs: 5 },
-      { passed: false, exitCode: 124, detail: "timed out after 30ms", durationMs: 30 }
-    ] as const;
-    for (const outcome of outcomes) {
-      const ws = makeTempDir("omega-vt-script-run-");
-      writeFileSync(path.join(ws, "app.ts"), "export const app = true;\n", "utf8");
-      writeFileSync(path.join(ws, "package.json"), JSON.stringify({ scripts: { test: "echo test" } }), "utf8");
-      const commands: string[] = [];
-      const receipt = await runFastVerifyGate({
-        workspaceRoot: ws,
-        goal: "edit app.ts",
-        filesChanged: ["app.ts"],
-        diffStats: [{ path: "app.ts", added: 1, removed: 0 }],
-        toolResults: [],
-        runCommand: async (command) => {
-          commands.push(command);
-          return outcome;
-        },
-        checkTimeoutMs: 30
-      });
-      const scriptCheck = receipt.checks.find((check) => check.id === "fast:package-script");
-      expect(commands).toEqual(["npm run test"]);
-      expect(scriptCheck).toMatchObject({
-        id: "fast:package-script",
-        passed: outcome.passed,
-        status: outcome.exitCode === 124 ? "timeout" : outcome.passed ? "pass" : "fail",
-        exitCode: outcome.exitCode,
-        detail: outcome.detail
-      });
-      expect(receipt.verdict).toBe(outcome.passed ? "pass" : "fail");
-      expect(receipt.summaryLine).toContain(`package:${outcome.exitCode === 124 ? "timeout" : outcome.passed ? "pass" : "fail"}`);
-    }
-  });
 });
 
 describe("deep OMEGA-VERIFY-TREE (CLTH v5.2 Monotone Checkpoint Ascent + Rollback)", () => {
