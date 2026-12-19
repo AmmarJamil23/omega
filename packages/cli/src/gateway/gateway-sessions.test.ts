@@ -269,7 +269,7 @@ describe("gateway resident runner lifecycle", { timeout: 4_000 }, () => {
           runTurn: async ({ text }) => { history.push(text); return history.join(" | "); }
         };
       };
-      const { brain, sessions: resident } = createGatewaySessionBrain({
+      const { brain, sessions: resident, stop } = createGatewaySessionBrain({
         createRunner,
         idleTimeoutMs: 100,
         maxResidentRunners: 0
@@ -285,7 +285,7 @@ describe("gateway resident runner lifecycle", { timeout: 4_000 }, () => {
 
       await expect(brain.runTurn({ sessionKey: "b", source, text: "two" })).resolves.toBe("one | two");
       expect(created).toEqual(["gateway-telegram-42", "gateway-telegram-42"]);
-      brain.stop();
+      stop();
     } finally { vi.useRealTimers(); }
   });
 
@@ -299,7 +299,7 @@ describe("gateway resident runner lifecycle", { timeout: 4_000 }, () => {
         created.push(id);
         return { model: "m", stop: () => { stopped.push(id); }, runTurn: async ({ text }) => text };
       };
-      const { brain, sessions: resident } = createGatewaySessionBrain({
+      const { brain, sessions: resident, stop } = createGatewaySessionBrain({
         createRunner,
         idleTimeoutMs: 0,
         maxResidentRunners: 2
@@ -314,7 +314,7 @@ describe("gateway resident runner lifecycle", { timeout: 4_000 }, () => {
       expect(resident()).toEqual(["gateway-telegram-a", "gateway-telegram-c"]);
       expect(created).toEqual(["gateway-telegram-a", "gateway-telegram-b", "gateway-telegram-c"]);
       expect(stopped).toEqual(["gateway-telegram-b"]);
-      brain.stop();
+      stop();
     } finally { vi.useRealTimers(); }
   });
 
@@ -356,7 +356,7 @@ describe("gateway resident runner lifecycle", { timeout: 4_000 }, () => {
           ? new Promise<string>((resolve) => { releaseA = resolve; })
           : Promise.resolve(text)
       });
-      const { brain, sessions: resident } = createGatewaySessionBrain({ createRunner, idleTimeoutMs: 0, maxResidentRunners: 1 });
+      const { brain, sessions: resident, stop } = createGatewaySessionBrain({ createRunner, idleTimeoutMs: 0, maxResidentRunners: 1 });
       await brain.runTurn({ sessionKey: "warm", source: dm("b"), text: "warm" });
       const active = brain.runTurn({ sessionKey: "active", source: dm("a"), text: "hang" });
       const queued = brain.runTurn({ sessionKey: "queued", source: dm("b"), text: "after" });
@@ -369,7 +369,7 @@ describe("gateway resident runner lifecycle", { timeout: 4_000 }, () => {
       await expect(queued).resolves.toBe("after");
       expect(resident()).toEqual(["gateway-telegram-b"]);
       expect(stopped).toEqual(["gateway-telegram-a"]);
-      brain.stop();
+      stop();
     } finally { vi.useRealTimers(); }
   });
 });
