@@ -33,7 +33,7 @@ import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-
 import { reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
 import { assessWebFetchEgress, isWebFetchToolName, webFetchEgressApprovalRequirement } from "./web-fetch-egress-gate.js";
 import { matchApprovalRule, type ApprovalRule } from "./approval-rules.js";
-import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, writeApprovalPreview } from "./approval-edit-preview.js";
+import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, isUnreviewableApprovalPreview, writeApprovalPreview } from "./approval-edit-preview.js";
 import { isTaskTreeOrchestrationRequest, taskTreeOrchestrationSummary } from "./approval-orchestration.js";
 import { buildOrchestrationScriptCard, escapeOrchestrationAgentId, orchestrationScriptApprovalFactor, renderOrchestrationScriptCard } from "./orchestration-script-card.js";
 import { loadOrchestrationScriptParser, orchestrationNetworkScanError, scanOrchestrationScript } from "./orchestration-script-scan.js";
@@ -135,6 +135,7 @@ async function approveFileWrite(
       // could put an unrelated line prompt on screen before this request has the surface's slot.
       // Once, "allow edits this session" (X07: the card's switch to auto-edit) or deny, like `approveFileEdit`:
       // the two edit-style cards look the same and must offer the same choices.
+      const detail = writeApprovalPreview(pathArg, isNew ? undefined : current, proposed, Number.POSITIVE_INFINITY);
       ({ approved, cause } = await confirmOutcome(io, {
         command: `write ${pathArg}`,
         ...(hasHiddenApprovalText([request.toolName, request.arguments, current]) ? { hasHiddenControlCharacters: true } : {}),
@@ -142,11 +143,15 @@ async function approveFileWrite(
         factor: "file_edit",
         kind: "file_edit",
         tool: String(request.toolName),
-        detail: writeApprovalPreview(pathArg, isNew ? undefined : current, proposed, Number.POSITIVE_INFINITY),
+        detail,
         grants: ["session"],
         // The TUI opens an edit card on "once" only when this is true (approval-default-tier.ts).
         ...editWorkspaceScope(sandbox, pathArg)
       }));
+      // A change too large to show was never reviewed, whatever the surface answered.
+      if (approved && isUnreviewableApprovalPreview(detail)) {
+        return { approved: false, reason: FILE_WRITE_UNREVIEWABLE_REASON(pathArg), reviewerId: CHAT_CONFIRM_REVIEWER };
+      }
     } else {
       approved = await confirmOnLine(io, { command: `write ${pathArg}`, risk: "high", factor: "file_edit" },
         (_request, origin) => renderDiff(origin),
@@ -195,6 +200,8 @@ function editWorkspaceScope(sandbox: LocalSandbox, pathArg: string): { readonly 
  */
 const FILE_WRITE_DECLINED_REASON = (pathArg: string): string =>
   `Declined: the operator did not confirm the write to ${pathArg || "(unknown path)"}.`;
+const FILE_WRITE_UNREVIEWABLE_REASON = (pathArg: string): string =>
+  `Declined: the write to ${pathArg || "(unknown path)"} is too large to show for review.`;
 
 /**
  * F4 — `edit_file` is reviewed as the CHANGE it makes. It used to fall through to the generic tool gate,
