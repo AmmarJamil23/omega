@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   busyComposerHint,
+  busyComposerPlaceholder,
   formatSteerEmptyNotice,
   formatSteerQueuedInsteadReceipt,
   resolveSteerDisposition,
@@ -165,5 +166,13 @@ describe("the startup refusal", () => {
     expect(text).toContain("Nothing was changed");
     expect(text).not.toContain("Esc");
     expect(text).not.toContain("starting is still running");
+  });
+});
+
+describe("busyComposerPlaceholder", () => {
+  it("says Esc or Ctrl-C interrupts, and that vim INSERT needs Esc twice", () => {
+    expect(busyComposerPlaceholder({ queuedCount: 0, vimEnabled: false })).toBe("working… Esc or Ctrl-C to interrupt");
+    expect(busyComposerPlaceholder({ queuedCount: 2, vimEnabled: false })).toBe("working… (2 queued) Esc or Ctrl-C to interrupt");
+    expect(busyComposerPlaceholder({ queuedCount: 0, vimEnabled: true })).toBe("working… Esc or Ctrl-C to interrupt (vim INSERT: Esc twice)");
   });
 });

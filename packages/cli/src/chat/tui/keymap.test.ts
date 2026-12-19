@@ -71,6 +71,14 @@ describe("applyKeymapCommand (K1)", () => {
     expect(parseBindingSpec("ctrl+t")).toEqual({ ok: false, reason: "ctrl+t is reserved (transcript pager)" });
   });
 
+  it("refuses ctrl+d (exits on an empty prompt) and ctrl+i/m/h (Tab, Enter and Backspace on legacy terminals)", () => {
+    for (const chord of ["ctrl+d", "ctrl+i", "ctrl+m", "ctrl+h"]) {
+      const r = applyKeymapCommand({}, "set", "history-search", chord);
+      expect(r.ok, chord).toBe(false);
+      if (!r.ok) { expect(r.reason).toContain("reserved"); }
+    }
+  });
+
   it("unknown actions and malformed keys are typed errors", () => {
     expect(applyKeymapCommand({}, "set", "warp", "ctrl+o").ok).toBe(false);
     expect(applyKeymapCommand({}, "set", "palette", "banana").ok).toBe(false);

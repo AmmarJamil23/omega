@@ -89,6 +89,15 @@ export function busyComposerHint(context: BusyInputContext): string {
 }
 
 /**
+ * The composer placeholder while a turn runs. With vim on, the first Esc in INSERT only switches to
+ * NORMAL (the composer claims it), so the copy says a second Esc is needed there.
+ */
+export function busyComposerPlaceholder(context: { readonly queuedCount: number; readonly vimEnabled: boolean }): string {
+  const queued = context.queuedCount > 0 ? ` (${context.queuedCount} queued)` : "";
+  return `working…${queued} Esc or Ctrl-C to interrupt${context.vimEnabled ? " (vim INSERT: Esc twice)" : ""}`;
+}
+
+/**
  * Commands that REPLACE or rewrite the session under the composer — `/new`, `/clear`, a resume
  * (typed, picker or Ctrl-X), `/rewind`, `/delete confirm`, `/undo`, `/redo`. What they do while
  * something is running, decided once.
