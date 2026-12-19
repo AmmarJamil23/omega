@@ -141,7 +141,7 @@ export function resolveShellForTarget(
   if (target === "local") return resolveShell(options);
   // The shell is installed in the sandbox, not necessarily on the host. Keep syntax/source
   // validation, but defer executable presence to the sandbox's own spawn and policy checks.
-  return resolveShell({ ...options, hasExecutable: options.hasExecutable ?? (() => true) });
+  return resolveShell({ ...options, hasExecutable: () => true });
 }
 
 export function shellExecutableForSandbox(shell: ResolvedShell, target: ShellExecutionTarget): string {
