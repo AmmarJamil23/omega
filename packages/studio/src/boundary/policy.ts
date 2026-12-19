@@ -154,6 +154,23 @@ function canonicalDirectory(directory: string): string {
   return real;
 }
 
+/**
+ * Names the refused file and the directories that are admitted, so the refusal can be acted on. A file under a
+ * node_modules folder above the project root (a dependency installed in a parent folder) says so.
+ */
+function outsideRootsMessage(finalPath: string, runtimeRoot: string, projectRoot: string | undefined): string {
+  const admitted: string = projectRoot === undefined ?
+    `the installed Omega runtime directory (${runtimeRoot}); no project root is admitted before the project loads` :
+    `the admitted project root (${projectRoot}) and the installed Omega runtime directory (${runtimeRoot})`;
+  const marker: string = `${path.sep}node_modules${path.sep}`;
+  const at: number = finalPath.indexOf(marker);
+  const holder: string | undefined = at < 0 ? undefined : finalPath.slice(0, at);
+  const above: boolean = projectRoot !== undefined && holder !== undefined && holder !== projectRoot && insideRoot(holder, projectRoot);
+  const where: string = above ?
+    ` It resolves from ${holder}${path.sep}node_modules, a folder above the project root; the project's dependencies must be installed inside the project root.` : "";
+  return `The module file ${finalPath} is outside ${admitted}.${where}`;
+}
+
 function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefined): AdmittedLocation {
   if (url.startsWith("node:")) {
     if (!isBuiltin(url)) fail("POLICY_DENIED", "Only Node.js builtins are admitted under the node: scheme.");
@@ -178,7 +195,7 @@ function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefi
   const rootKind: "project" | "installed-runtime" | undefined = projectRoot !== undefined && insideRoot(projectRoot, finalPath) ? "project" :
     insideRoot(runtimeRoot, finalPath) ? "installed-runtime" : undefined;
   if (rootKind === undefined) {
-    fail("POLICY_DENIED", "The module file is outside the admitted project root and the installed Omega runtime directory.");
+    fail("POLICY_DENIED", outsideRootsMessage(finalPath, runtimeRoot, projectRoot));
   }
   const file: AdmittedLocation = { kind: "file", canonicalFinalPath: finalPath, canonicalFileUrl: pathToFileURL(finalPath).href, rootKind };
   return Object.freeze(file);
