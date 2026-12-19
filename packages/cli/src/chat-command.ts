@@ -120,6 +120,7 @@ import {
 } from "./chat/structured-io.js";
 import { maybeShowChatUpdateNotice } from "./chat-command/update-notice.js";
 import { createChatCommandTurnTrace, runChatCommandTurnRuntime } from "./chat-command/run-turn.js";
+import { createChatExplorationBudget } from "./chat/exploration-budget.js";
 import { createChatCommandMemberToolBridge } from "./chat-command/member-tool-bridge.js";
 import { createOrchestrationChipLineBridge } from "./chat-command/orchestration-chip-line.js";
 import {
@@ -2575,6 +2576,7 @@ async function runChatCommand(
           ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot }),
           ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...(oneShotWorkspaceTransactions !== undefined ? { workspaceTransactions: oneShotWorkspaceTransactions } : {}), ...chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot }) } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
+          runContext: { explorationBudget: createChatExplorationBudget(turnInquiryText) },
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
             lastCallContextTokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0);

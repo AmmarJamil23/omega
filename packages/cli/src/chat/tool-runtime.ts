@@ -49,6 +49,7 @@ import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visi
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
+import { withChatExplorationBudget } from "./exploration-budget.js";
 
 export interface ChatToolRuntime {
   /** The browser origin policy this runtime's browser tools were built with: one object, captured at creation. */
@@ -1373,7 +1374,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     options.io.stdout?.write(`tools: ${platform.notes.join("; ")}\n`);
   }
 
-  const baseTools = filterBenchmarkIsolationTools(
+  const baseTools = withChatExplorationBudget(filterBenchmarkIsolationTools(
     [
       ...buildBaseTools(options.provider),
       ...mcp.tools,
@@ -1381,7 +1382,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(terminalBenchReleasePolicy.releaseGate ? [] : (options.extraTools ?? []))
     ],
     runtimeEnv
-  ).map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool));
+  ).map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool)));
   // Phase X: ensure a default `web_search` is ALWAYS available (DuckDuckGo keyless out-of-box; a keyed provider when keyed).
   // Dedup-safe: agent-platform-tools already pushes a web_search when a provider's key is set, so only
   // fill the gap — exactly one web_search, working with no key.
