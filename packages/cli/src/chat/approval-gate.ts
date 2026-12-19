@@ -1184,13 +1184,17 @@ async function approveTerminalCommand(
   // mechanisms are scoped to the structured, no-shell-evaluation `terminal_exec` tool only.
   // Interpreter stdin payloads and outside-workspace path/symlink reads also withhold remembered grants
   // because prefix/exact-command matching never covers stdin contents or mutated symlinks.
-  if (honorRememberedApprovals && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
-    const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
+  // Whether THIS call honours remembered grants: it gates the matching below and whether the card offers
+  // `2 session` / `3 always` (the TUI overlay matches saved rules only when `always` is offered), so no card
+  // offers a grant the gate would ignore for this call shape.
+  const callHonoursRemembered = honorRememberedApprovals && trustAllowsAutoApprovals?.() === true
+    && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined && unresolved === undefined;
+  if (callHonoursRemembered) {
     const approvedPrefix = canonicalArgv === undefined ? undefined
       : approvedCommandPrefixes().find((prefix) => commandMatchesApprovedPrefix(canonicalArgv, prefix));
     // A session grant, like a saved rule below, never covers a call the sandbox guard could not check in
     // advance: `/approve nice` must not let a later structured `nice sh -c <anything>` skip the card.
-    if (autoApprovalsAllowed && approvedPrefix !== undefined && unresolved === undefined) {
+    if (approvedPrefix !== undefined) {
       return {
         approved: true,
         reason: `Session approval matched '${approvedPrefix}' (risk ${level}${factor !== undefined ? `, ${factor}` : ""}).`,
@@ -1203,7 +1207,7 @@ async function approveTerminalCommand(
     // this branch, a destructive/opaque command shape refuses the skip right here (the command keeps
     // prompting even with a matching rule), the sandbox denylist/anti-leak still governs at execution time
     // (1B), and outside a trusted directory it is withheld entirely — a rule is not a free pass.
-    if (autoApprovalsAllowed && durableApprovalRules !== undefined && unresolved === undefined && !looksUnclassifiedDestructive(command) && !looksOpaqueOrEgressCapable(command)) {
+    if (durableApprovalRules !== undefined && !looksUnclassifiedDestructive(command) && !looksOpaqueOrEgressCapable(command)) {
       const rule = matchApprovalRule(durableApprovalRules(), command);
       if (rule !== undefined) {
         return {
@@ -1233,7 +1237,9 @@ async function approveTerminalCommand(
     // A confined delete, untrusted artifact execution, or shell-like call (where remembered grants are intentionally never honored)
     // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003). OME-1579: so is a
     // command on a host that gives chat's shell no mount namespace, where session grants and saved rules are withheld.
-    ...(confinedDelete !== undefined || !honorRememberedApprovals || untrustedArtifactEscalated || shellUnconfined ? { grants: [] } : {})
+    // So is any call that withholds remembered grants (a reduced directory, stdin code, an outside-workspace path,
+    // a call the sandbox could not check in advance) or that has no session store to register into.
+    ...(confinedDelete !== undefined || !callHonoursRemembered || addApprovedCommandPrefix === undefined || shellUnconfined ? { grants: [] } : {})
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) {
@@ -1352,9 +1358,15 @@ async function approveNonShellTool(
   const canonicalRuleKey = typeof ownField(baseRuleFields, "ruleKey") === "string"
     ? (ownField(baseRuleFields, "ruleKey") as string)
     : assessment.preview;
-  const rememberedNonShell = matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
+  // Like a command's, a tool's remembered grants (session and saved rule) hold only in a trusted directory; elsewhere
+  // they re-prompt, and the card offers once or deny only.
+  const directoryTrusted = trustAllowsAutoApprovals?.() === true;
+  const rememberedNonShell = directoryTrusted
+    ? matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules)
+    : undefined;
   if (rememberedNonShell !== undefined) return rememberedNonShell;
-  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
+  const ruleFields = !directoryTrusted ? { ...baseRuleFields, grants: [] as const }
+    : withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
   const confirmRequest: ChatConfirmRequest = {
     command: assessment.preview, ...(fullArgsDetail !== undefined ? { detail: fullArgsDetail } : {}),
     ...(hasHiddenApprovalText([request.toolName, request.arguments, ownField(request, "annotations")?.title]) ? { hasHiddenControlCharacters: true } : {}),
@@ -2603,13 +2615,18 @@ function withRememberedNonShellScope<T extends Record<string, unknown>>(
   effectiveFactor: string | undefined,
   preview: string,
   sessionApprovedNonShellCommands?: Set<string>
-): T | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
+): T | (T & { readonly grants: readonly ["always"] }) | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
   const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
   const ownGrants = ownField(baseRuleFields, "grants");
   const grantsEmpty = Array.isArray(ownGrants) && ownGrants.length === 0;
-  if (allowSessionHostGrant || highEntropy || isDestructive || sessionApprovedNonShellCommands === undefined || grantsEmpty) {
+  // A session grant never covers a destructive or critical tool (matchRememberedNonShellApproval skips it), so its
+  // card does not offer one; a saved rule still can, where the overlay matches rules (a trusted directory).
+  if (isDestructive && !allowSessionHostGrant && !highEntropy && !grantsEmpty) return { ...baseRuleFields, grants: ["always"] as const };
+  if (allowSessionHostGrant || highEntropy || isDestructive || grantsEmpty) {
     return baseRuleFields;
   }
+  // No session store to register into (a lane, which also gets no saved rules): no grant would be honoured.
+  if (sessionApprovedNonShellCommands === undefined) return { ...baseRuleFields, grants: [] as const };
   return {
     ...baseRuleFields,
     onApprovalScope: laneLocalApprovalGrant((scope) => {

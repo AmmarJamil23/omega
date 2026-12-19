@@ -181,8 +181,9 @@ describe("a tool that did not run", () => {
     expect(text).toContain("[TUI-TOOL-002]");
     // The reason the gate quoted is kept.
     expect(text).toContain("high-risk tool request not confirmed");
-    // One next step that exists in this product.
-    expect(text).toContain("choose once or session");
+    // One next step that exists on every card: a reduced folder or a destructive tool offers no session.
+    expect(text).toContain("then choose once to allow it");
+    expect(text).not.toContain("session");
     // And none of the advice for a failure that did not happen.
     expect(text).not.toContain("TUI-TOOL-001");
     expect(text).not.toContain("Check the connection and configuration");
@@ -195,7 +196,7 @@ describe("a tool that did not run", () => {
       const text = output("edit_file", approvalDeclineReason("the edit to dedupe.js", "denied", "legacy"));
       expect(text).toContain("was declined — you chose deny on its approval card");
       expect(text).toContain("[TUI-TOOL-002]");
-      expect(text).toContain("choose once or session");
+      expect(text).toContain("then choose once to allow it");
       expect(text).not.toContain("[TUI-TOOL-006]");
       expect(text).not.toContain("did not get it");
     });
@@ -295,12 +296,12 @@ describe("a tool that did not run", () => {
     );
 
     expect(text).toContain("was refused");
-    expect(text).toContain("you declined a write to this path earlier in this turn");
+    expect(text).toContain("you declined a write earlier in this turn, and Omega can't prove this call avoids that path");
     expect(text).toContain("[TUI-TOOL-005]");
     expect(text).toContain("hello.txt");
     // Neither the fresh-decline card nor "closed for the conversation": both would be false here.
     expect(text).not.toContain("[TUI-TOOL-002]");
-    expect(text).not.toContain("choose once or session");
+    expect(text).not.toContain("choose once");
     expect(text).not.toContain("in this conversation");
     expect(text).not.toContain("Check the connection and configuration");
     // What IS true.
@@ -312,7 +313,7 @@ describe("a tool that did not run", () => {
     const text = output("file_write", "Declined: the operator did not confirm the write to hello.txt.");
 
     expect(text).toContain("[TUI-TOOL-002]");
-    expect(text).toContain("choose once or session");
+    expect(text).toContain("then choose once to allow it");
     expect(text).not.toContain("[TUI-TOOL-005]");
     expect(text).not.toContain("TUI-TOOL-001");
   });

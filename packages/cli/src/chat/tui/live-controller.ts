@@ -6479,21 +6479,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // `command` is a label (an edit's file name, an orchestration sentence) says which scoped grants
               // its gate can honour (`grants`); a saved rule keyed on a label would grant far more than the
               // card showed, so `always` needs the gate's explicit say-so.
-              const canAlways = request.refusalReason === undefined && request.origin === undefined
+              // Saved rules are honoured only in a trusted directory, so a reduced one never offers `always`
+              // (its receipt would promise a skip that does not happen).
+              const trustOk = directoryTrustAllowsRelaxations({
+                workspaceRoot: options.workspaceRoot,
+                env: options.io.env ?? process.env
+              });
+              const canAlways = trustOk && request.refusalReason === undefined && request.origin === undefined
                 && (request.grants === undefined || request.grants.includes("always"))
                 && !looksUnclassifiedDestructive(request.command)
                 && !looksOpaqueOrEgressCapable(request.command);
               if (canAlways && request.hasHiddenControlCharacters !== true && !hasHiddenApprovalText(request.command)) {
-                const trustOk = directoryTrustAllowsRelaxations({
-                  workspaceRoot: options.workspaceRoot,
-                  env: options.io.env ?? process.env
-                });
-                if (trustOk) {
-                  const rulesSnapshot = loadApprovalRules(options.workspaceRoot, options.io.env);
-                  if (rulesSnapshot.chainOk && matchApprovalRule(rulesSnapshot.rules, request.ruleKey ?? request.command) !== undefined) {
-                    resolve(true);
-                    return;
-                  }
+                const rulesSnapshot = loadApprovalRules(options.workspaceRoot, options.io.env);
+                if (rulesSnapshot.chainOk && matchApprovalRule(rulesSnapshot.rules, request.ruleKey ?? request.command) !== undefined) {
+                  resolve(true);
+                  return;
                 }
               }
               const persisted: ChatConfirmRequest = !canAlways ? request : {
@@ -6505,7 +6505,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   // The receipt prints only AFTER the write succeeded — the copy is never ahead of disk.
                   try {
                     const saved = saveApprovalRule({ workspaceRoot: options.workspaceRoot, pattern: request.ruleKey ?? request.command, sessionId: currentSessionId(), ...(options.io.env !== undefined ? { env: options.io.env } : {}) });
-                    const quarantineNote = saved.quarantinedTo !== undefined ? ` · previous store failed verification, quarantined to ${saved.quarantinedTo}` : "";
+                    // The key lives under the Omega home, so a store saved under another home or profile does not verify here either.
+                    const quarantineNote = saved.quarantinedTo !== undefined ? ` · the earlier rules there could not be verified with this Omega home's key (saved under another Omega home or profile, or edited), so they were moved to ${saved.quarantinedTo}` : "";
                     h.onMessage({ id: `approval-rule-${saved.rule.id}-${createIdentifierSuffix()}`, role: "system", text: `✓ saved rule #${saved.rule.id} — this exact command skips the prompt here (sandbox still applies) · /permissions rules to review${quarantineNote}` });
                   } catch (error) {
                     h.onMessage({ id: `approval-rule-err-${createIdentifierSuffix()}`, role: "system", text: "Couldn't save the always-rule. [TUI-APPROVAL-001] Approved for this session only." });

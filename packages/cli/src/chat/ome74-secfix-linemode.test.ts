@@ -13,7 +13,7 @@ function asReader<T>(run: () => T, name = "Reader"): T {
   ).io.confirm!, run);
 }
 
-function lineGate(producer: Parameters<typeof producerInput>[0], answer: string) {
+function lineGate(producer: Parameters<typeof producerInput>[0], answer: string, trusted = false) {
   const input = producerInput(producer, "fixture");
   let output = "";
   const readControlLine = vi.fn(async () => answer);
@@ -23,7 +23,8 @@ function lineGate(producer: Parameters<typeof producerInput>[0], answer: string)
     stdout: { write(value) { output += String(value); return true; } },
     readControlLine
   };
-  const approve = makeChatApproveTool(io, true, fixtureSandbox(input), false, () => [], undefined, register);
+  const approve = makeChatApproveTool(io, true, fixtureSandbox(input), false, () => [], undefined, register,
+    undefined, undefined, () => trusted);
   return { run: () => approve(input.request), readControlLine, register, output: () => output };
 }
 
@@ -69,7 +70,8 @@ it.each(["TERMEXEC", "WRITEADDED"] as const)("sanitizes the origin on a lane's %
 it("keeps foreground command choices and scope handling after a lane prompt", async () => {
   const lane = lineGate("TERMEXEC", "");
   await asReader(lane.run);
-  const foreground = lineGate("TERMEXEC", "s");
+  // A trusted folder: a reduced one offers no session grant (it would not apply there).
+  const foreground = lineGate("TERMEXEC", "s", true);
   expect((await foreground.run()).approved).toBe(true);
   expect(foreground.register).toHaveBeenCalledTimes(1);
   expect(foreground.output()).not.toContain(laneLabel);
