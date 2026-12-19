@@ -1,7 +1,4 @@
-import type {
-  Message,
-  ToolDefinition
-} from "@omega/core";
+import { modelContextWindow, type Message, type ModelProvider, type ToolDefinition } from "@omega/core";
 import type { ChatPinnedContext } from "./context-files.js";
 import type { ChatOperatorSnapshot } from "./operator-state.js";
 import {
@@ -38,6 +35,7 @@ export interface ChatHealthRuntimeOptions {
   readonly fetch?: typeof fetch;
   readonly getAgentId: () => string;
   readonly getModel: () => string;
+  readonly getProvider?: () => ModelProvider;
   readonly getProviderId: () => string;
   readonly getTurn: () => number;
   readonly getHistory: () => readonly Message[];
@@ -150,6 +148,7 @@ export function createChatHealthRuntime(options: ChatHealthRuntimeOptions): Chat
     workspaceRoot: options.workspaceRoot,
     model: options.getModel(),
     providerId: options.getProviderId(),
+    ...(options.getProvider !== undefined ? { contextWindow: modelContextWindow(options.getProvider()) } : {}),
     history: options.getHistory(),
     pinnedContexts: options.getPinnedContexts(),
     backgroundTasks: options.getBackgroundTasks(),

@@ -1,4 +1,4 @@
-import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
+import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type ModelContextWindow, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
@@ -2985,6 +2985,7 @@ export interface ChatContextSnapshotInput {
   readonly workspaceRoot: string;
   readonly model: string;
   readonly providerId: string;
+  readonly contextWindow?: ModelContextWindow;
   readonly history: readonly Message[];
   readonly pinnedContexts: readonly ChatPinnedContextStatus[];
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
@@ -3004,6 +3005,7 @@ export interface ChatContextSnapshot {
   readonly workspace: string;
   readonly model: string;
   readonly provider: string;
+  readonly contextWindow?: ModelContextWindow;
   readonly historyMessages: number;
   readonly userTurns: number;
   readonly assistantTurns: number;
@@ -3107,6 +3109,7 @@ export function buildContextSnapshot(input: ChatContextSnapshotInput): ChatConte
     workspace: input.workspaceRoot,
     model: input.model,
     provider: input.providerId,
+    ...(input.contextWindow !== undefined ? { contextWindow: input.contextWindow } : {}),
     historyMessages: input.history.length,
     userTurns: userMessages.length,
     assistantTurns: assistantMessages.length,
@@ -3248,6 +3251,9 @@ export function renderContextSnapshotText(snapshot: ChatContextSnapshot, memoryB
     `    session/project  : ${snapshot.sessionId} / ${snapshot.projectId}`,
     `    workspace        : ${snapshot.workspace}`,
     `    model/provider   : ${snapshot.model} / ${snapshot.provider}`,
+    ...(snapshot.contextWindow !== undefined
+      ? [`    context window  : ${snapshot.contextWindow.tokens} tokens (${snapshot.contextWindow.source})`]
+      : []),
     contextHistoryLine(snapshot),
     `    pinned context   : ${snapshot.pinnedContexts.length} item(s)`,
     ...(memoryBlocks !== undefined ? renderContextMemoryBlockLines(memoryBlocks) : []),
