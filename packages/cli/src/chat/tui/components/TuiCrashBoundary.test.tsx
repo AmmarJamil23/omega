@@ -117,17 +117,17 @@ describe("TuiCrashBoundary (audit: a render crash must show a card, not vanish i
 
   it("remounts the presentation once, keeps the first crash recoverable, and makes the next crash terminal", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    let firstPaint = true;
+    let allowRecovery = false;
     let throwAgain = false;
     function Crashable() {
-      if (firstPaint) {
-        firstPaint = false;
-        throw new Error("first paint failed");
+      if (!allowRecovery || throwAgain) {
+        throw new Error(throwAgain ? "second paint failed" : "first paint failed");
       }
-      if (throwAgain) throw new Error("second paint failed");
       return <Text>presentation recovered</Text>;
     }
-    const onCrash = vi.fn();
+    const onCrash = vi.fn((_detail: string, _error: unknown, recoverable?: boolean) => {
+      if (recoverable) allowRecovery = true;
+    });
     const env = { OMEGA_HOME: omegaHome() };
     const app = render(
       <TuiCrashBoundary recoverOnce onCrash={onCrash} env={env}>
