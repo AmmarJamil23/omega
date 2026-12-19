@@ -119,7 +119,7 @@ The refusal is a failed tool result with `metadata.runtimeToolDenied: true`; `ex
 
 <details><summary>Source</summary>
 
-The refusal is built at `packages/core/src/runtime.ts:7039-7047`.
+The refusal is built at `packages/core/src/runtime.ts:7066-7074`.
 
 </details>
 
