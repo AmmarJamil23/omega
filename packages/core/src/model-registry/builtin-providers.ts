@@ -101,7 +101,8 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     apiKeyEnv: "DASHSCOPE_API_KEY",
     modelEnv: "OMEGA_QWEN_MODEL",
     aliases: ["dashscope", "alibaba", "tongyi"],
-    catalogProviderId: "alibaba"
+    catalogProviderId: "alibaba",
+    oauthLabel: "Qwen Code subscription (Device OAuth)"
   },
   {
     id: "moonshot",

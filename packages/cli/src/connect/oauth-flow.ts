@@ -505,6 +505,7 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
 
   const useJson = options.provider.tokenContentType === "json";
   const extraHeaders = options.provider.extraHeaders ?? {};
+  const devicePkce = options.provider.devicePkce === true ? generatePkce() : undefined;
   const requestHeaders: Record<string, string> = {
     ...extraHeaders,
     "content-type": useJson ? "application/json" : "application/x-www-form-urlencoded",
@@ -514,11 +515,13 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
   const startBody = useJson
     ? JSON.stringify({
         client_id: options.provider.clientId,
-        ...(scopeStr !== undefined ? { scope: scopeStr } : {})
+        ...(scopeStr !== undefined ? { scope: scopeStr } : {}),
+        ...(devicePkce !== undefined ? { code_challenge: devicePkce.challenge, code_challenge_method: "S256" } : {})
       })
     : new URLSearchParams({
         client_id: options.provider.clientId,
-        ...(scopeStr !== undefined ? { scope: scopeStr } : {})
+        ...(scopeStr !== undefined ? { scope: scopeStr } : {}),
+        ...(devicePkce !== undefined ? { code_challenge: devicePkce.challenge, code_challenge_method: "S256" } : {})
       }).toString();
   const startResp = await untilCancelled(fetchImpl(deviceUrl, {
     method: "POST",
@@ -589,12 +592,14 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
       ? JSON.stringify({
           grant_type: "urn:ietf:params:oauth:grant-type:device_code",
           device_code: deviceCode,
-          client_id: options.provider.clientId
+          client_id: options.provider.clientId,
+          ...(devicePkce !== undefined ? { code_verifier: devicePkce.verifier } : {})
         })
       : new URLSearchParams({
           grant_type: "urn:ietf:params:oauth:grant-type:device_code",
           device_code: deviceCode,
-          client_id: options.provider.clientId
+          client_id: options.provider.clientId,
+          ...(devicePkce !== undefined ? { code_verifier: devicePkce.verifier } : {})
         }).toString();
     const pollResp = await untilCancelled(fetchImpl(options.provider.tokenUrl, {
       method: "POST",

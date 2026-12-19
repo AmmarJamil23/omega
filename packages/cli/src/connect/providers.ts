@@ -71,6 +71,8 @@ export interface ConnectOAuthProviderConfig {
    * - `"apiKey"`: OAuth PKCE exchanges the code for a user-owned API key (e.g. OpenRouter).
    */
   readonly resultAuthMode?: "oauth" | "apiKey";
+  /** Device-code providers that bind the device grant to a PKCE S256 verifier. */
+  readonly devicePkce?: boolean;
   /** Additional static query parameters appended to `authorizeUrl`. */
   readonly extraAuthorizeParams?: Readonly<Record<string, string>>;
   /** True when the provider supports an enterprise host override (`--enterprise-url` / `GH_HOST`). */
@@ -216,14 +218,15 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
   qwen: {
     vendor: "qwen",
     label: "Qwen Code",
-    clientId: "qwen-code-cli",
+    clientId: "f0304373b74a44d2b584a3fb70ca9e56",
     clientIdEnv: "OMEGA_OAUTH_QWEN_CLIENT_ID",
-    authorizeUrl: "https://auth.qwen.ai/authorize",
-    tokenUrl: "https://auth.qwen.ai/api/oauth/token",
-    deviceAuthorizationUrl: "https://auth.qwen.ai/api/oauth/device/code",
-    verificationUri: "https://chat.qwen.ai",
-    scopes: ["model:invoke", "profile:read"],
+    authorizeUrl: "https://chat.qwen.ai/authorize",
+    tokenUrl: "https://chat.qwen.ai/api/v1/oauth2/token",
+    deviceAuthorizationUrl: "https://chat.qwen.ai/api/v1/oauth2/device/code",
+    verificationUri: "https://chat.qwen.ai/authorize",
+    scopes: ["openid", "profile", "email", "model.completion"],
     headlessMode: "device-code",
+    devicePkce: true,
     defaultFlow: "device-code",
     supportsBrowserPkce: false,
     resultAuthMode: "oauth",
