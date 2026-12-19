@@ -15,7 +15,11 @@ export function boundaryRefusalDetailLines(error: unknown): string {
   if (refusedFile === undefined) return "";
   const lines: string[] = [`  Refused file: ${refusedFile}`];
   const projectRoot = field("projectRoot");
-  lines.push(projectRoot === undefined ? "  Admitted project root: none yet (the project had not loaded)" : `  Admitted project root: ${projectRoot}`);
+  lines.push(
+    projectRoot === undefined
+      ? "  Admitted project root: none yet (the project had not loaded)"
+      : `  Admitted project root: ${projectRoot}`,
+  );
   const runtimeDir = field("installedRuntimeDir");
   if (runtimeDir !== undefined) lines.push(`  Installed Omega runtime directory: ${runtimeDir}`);
   return `${lines.join("\n")}\n`;

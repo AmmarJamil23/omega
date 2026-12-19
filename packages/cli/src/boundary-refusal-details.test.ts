@@ -4,23 +4,33 @@ import { describe, expect, it } from "vitest";
 import { boundaryRefusalDetailLines } from "./boundary-refusal-details.js";
 import { buildScrubbedCrashReport } from "./telemetry/crash-scrub.js";
 
-const MESSAGE = "The module file is outside the admitted project root and the installed Omega runtime directory.";
+const MESSAGE =
+  "The module file is outside the admitted project root and the installed Omega runtime directory.";
 
 /** The error the host rebuilds from the worker's IPC reply (worker/ipc.ts StudioIpcRemoteError). */
 function remoteRefusal(details: Readonly<Record<string, string>>): Error {
-  return Object.assign(new Error(MESSAGE), { name: "StudioBoundaryRefusal", code: "POLICY_DENIED", details });
+  return Object.assign(new Error(MESSAGE), {
+    name: "StudioBoundaryRefusal",
+    code: "POLICY_DENIED",
+    details,
+  });
 }
 
-const CASES: ReadonlyArray<{ readonly label: string; readonly homeDir: string; readonly details: Readonly<Record<string, string>>; readonly private: readonly string[] }> = [
+const CASES: ReadonlyArray<{
+  readonly label: string;
+  readonly homeDir: string;
+  readonly details: Readonly<Record<string, string>>;
+  readonly private: readonly string[];
+}> = [
   {
     label: "Windows, project on another drive",
     homeDir: "C:\\Users\\alice",
     details: {
       refusedFile: "D:\\work\\acme-payroll\\agents\\outside\\far.mjs",
       projectRoot: "D:\\work\\acme-payroll\\agents",
-      installedRuntimeDir: "C:\\Program Files\\nodejs\\node_modules\\@future-agi\\omega"
+      installedRuntimeDir: "C:\\Program Files\\nodejs\\node_modules\\@future-agi\\omega",
     },
-    private: ["acme-payroll", "D:\\work", "far.mjs", "Program Files"]
+    private: ["acme-payroll", "D:\\work", "far.mjs", "Program Files"],
   },
   {
     label: "Windows, under the user profile",
@@ -28,9 +38,10 @@ const CASES: ReadonlyArray<{ readonly label: string; readonly homeDir: string; r
     details: {
       refusedFile: "C:\\Users\\alice\\clients\\acme-payroll\\agents\\outside\\far.mjs",
       projectRoot: "C:\\Users\\alice\\clients\\acme-payroll\\agents",
-      installedRuntimeDir: "C:\\Users\\alice\\clients\\acme-payroll\\agents\\node_modules\\@future-agi\\omega"
+      installedRuntimeDir:
+        "C:\\Users\\alice\\clients\\acme-payroll\\agents\\node_modules\\@future-agi\\omega",
     },
-    private: ["alice", "clients", "acme-payroll", "far.mjs"]
+    private: ["alice", "clients", "acme-payroll", "far.mjs"],
   },
   {
     label: "macOS or Linux, under home",
@@ -38,10 +49,10 @@ const CASES: ReadonlyArray<{ readonly label: string; readonly homeDir: string; r
     details: {
       refusedFile: "/home/alice/clients/acme-payroll/outside/far.mjs",
       projectRoot: "/home/alice/clients/acme-payroll/agents",
-      installedRuntimeDir: "/home/alice/clients/acme-payroll/agents/node_modules/@future-agi/omega"
+      installedRuntimeDir: "/home/alice/clients/acme-payroll/agents/node_modules/@future-agi/omega",
     },
-    private: ["alice", "clients", "acme-payroll", "far.mjs"]
-  }
+    private: ["alice", "clients", "acme-payroll", "far.mjs"],
+  },
 ];
 
 describe("Studio boundary refusal: paths on the terminal, none in crash telemetry", () => {
@@ -55,20 +66,26 @@ describe("Studio boundary refusal: paths on the terminal, none in crash telemetr
       const lines = boundaryRefusalDetailLines(error);
       expect(lines).toContain(`Refused file: ${sample.details.refusedFile}`);
       expect(lines).toContain(`Admitted project root: ${sample.details.projectRoot}`);
-      expect(lines).toContain(`Installed Omega runtime directory: ${sample.details.installedRuntimeDir}`);
+      expect(lines).toContain(
+        `Installed Omega runtime directory: ${sample.details.installedRuntimeDir}`,
+      );
     });
   }
 
   it("says no project root was admitted yet for a refusal before the project loaded", () => {
-    const lines = boundaryRefusalDetailLines(remoteRefusal({ refusedFile: "/srv/p/workflow.mjs", installedRuntimeDir: "/opt/omega" }));
+    const lines = boundaryRefusalDetailLines(
+      remoteRefusal({ refusedFile: "/srv/p/workflow.mjs", installedRuntimeDir: "/opt/omega" }),
+    );
     expect(lines).toBe(
-      "  Refused file: /srv/p/workflow.mjs\n  Admitted project root: none yet (the project had not loaded)\n  Installed Omega runtime directory: /opt/omega\n"
+      "  Refused file: /srv/p/workflow.mjs\n  Admitted project root: none yet (the project had not loaded)\n  Installed Omega runtime directory: /opt/omega\n",
     );
   });
 
   it("prints nothing for other errors", () => {
     expect(boundaryRefusalDetailLines(new Error("boom"))).toBe("");
-    expect(boundaryRefusalDetailLines(Object.assign(new Error("x"), { details: { path: "/a" } }))).toBe("");
+    expect(
+      boundaryRefusalDetailLines(Object.assign(new Error("x"), { details: { path: "/a" } })),
+    ).toBe("");
     expect(boundaryRefusalDetailLines("text")).toBe("");
     expect(boundaryRefusalDetailLines(null)).toBe("");
   });

@@ -10,7 +10,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { StudioIpcRemoteError, toIpcError } from "../worker/ipc.js";
 import { admitLocation } from "./policy.js";
 
-const MESSAGE = "The module file is outside the admitted project root and the installed Omega runtime directory.";
+const MESSAGE =
+  "The module file is outside the admitted project root and the installed Omega runtime directory.";
 
 const scratches: string[] = [];
 afterEach(() => {
@@ -49,12 +50,21 @@ describe("a module outside the admitted roots is refused with its paths in detai
     mkdirSync(runtime);
     const outside = file(path.join(dir, "elsewhere", "helper.mjs"));
     const error = refusal(() =>
-      admitLocation(pathToFileURL(outside).href, { projectRoot: project, installedRuntimeRoot: runtime }, "project")
+      admitLocation(
+        pathToFileURL(outside).href,
+        { projectRoot: project, installedRuntimeRoot: runtime },
+        "project",
+      ),
     );
     expect(error.code).toBe("POLICY_DENIED");
     expect(error.message).toBe(MESSAGE);
-    for (const local of [dir, outside, project, runtime]) expect(error.message).not.toContain(local);
-    expect(error.details).toEqual({ refusedFile: outside, projectRoot: project, installedRuntimeDir: runtime });
+    for (const local of [dir, outside, project, runtime])
+      expect(error.message).not.toContain(local);
+    expect(error.details).toEqual({
+      refusedFile: outside,
+      projectRoot: project,
+      installedRuntimeDir: runtime,
+    });
   });
 
   it("names a refused file under a node_modules folder the same way", () => {
@@ -66,10 +76,18 @@ describe("a module outside the admitted roots is refused with its paths in detai
     mkdirSync(runtime, { recursive: true });
     const dependency = file(path.join(workspace, "node_modules", "zod", "index.js"));
     const error = refusal(() =>
-      admitLocation(pathToFileURL(dependency).href, { projectRoot: project, installedRuntimeRoot: runtime }, "project")
+      admitLocation(
+        pathToFileURL(dependency).href,
+        { projectRoot: project, installedRuntimeRoot: runtime },
+        "project",
+      ),
     );
     expect(error.message).toBe(MESSAGE);
-    expect(error.details).toEqual({ refusedFile: dependency, projectRoot: project, installedRuntimeDir: runtime });
+    expect(error.details).toEqual({
+      refusedFile: dependency,
+      projectRoot: project,
+      installedRuntimeDir: runtime,
+    });
   });
 
   it("before the project loads, details name the runtime directory and no project root", () => {
@@ -79,7 +97,11 @@ describe("a module outside the admitted roots is refused with its paths in detai
     mkdirSync(runtime);
     const early = file(path.join(project, "workflow.mjs"));
     const error = refusal(() =>
-      admitLocation(pathToFileURL(early).href, { projectRoot: project, installedRuntimeRoot: runtime }, "bootstrap")
+      admitLocation(
+        pathToFileURL(early).href,
+        { projectRoot: project, installedRuntimeRoot: runtime },
+        "bootstrap",
+      ),
     );
     expect(error.message).toBe(MESSAGE);
     expect(error.details).toEqual({ refusedFile: early, installedRuntimeDir: runtime });
@@ -93,11 +115,19 @@ describe("a module outside the admitted roots is refused with its paths in detai
     mkdirSync(runtime);
     const outside = file(path.join(dir, "elsewhere", "helper.mjs"));
     const error = refusal(() =>
-      admitLocation(pathToFileURL(outside).href, { projectRoot: project, installedRuntimeRoot: runtime }, "project")
+      admitLocation(
+        pathToFileURL(outside).href,
+        { projectRoot: project, installedRuntimeRoot: runtime },
+        "project",
+      ),
     );
     const rebuilt = new StudioIpcRemoteError(JSON.parse(JSON.stringify(toIpcError(error))));
     expect(rebuilt.name).toBe("StudioBoundaryRefusal");
     expect(rebuilt.message).toBe(MESSAGE);
-    expect(rebuilt.details).toEqual({ refusedFile: outside, projectRoot: project, installedRuntimeDir: runtime });
+    expect(rebuilt.details).toEqual({
+      refusedFile: outside,
+      projectRoot: project,
+      installedRuntimeDir: runtime,
+    });
   });
 });
