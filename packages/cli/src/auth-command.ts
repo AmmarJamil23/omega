@@ -704,7 +704,7 @@ function loginHelp(): string {
     "                            Claude subscription via your own local Claude Code (`claude auth status` / `claude auth login`);",
     "                            reads and stores no Claude token; ready for `omega chat --backend claude-code`",
     "  omega login <vendor> --oauth [--device|--headless|--browser] [--accept-subscription-terms]",
-    `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")}, vertex (--adc)`,
+    `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")} (vertex uses --adc)`,
     "                            (auto-defaults to device-code / code-paste over SSH, CI, and containers;",
     "                            GitHub Copilot supports --enterprise-url <url> or GH_HOST)",
     "  omega login <vendor> --api-key [--key <value>]   store an API key (else a hidden paste prompt)",
