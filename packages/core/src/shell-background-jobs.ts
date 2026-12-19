@@ -30,6 +30,8 @@ import type { JsonObject, JsonValue, Sandbox, SandboxCommandResult, SandboxRunCo
 
 /** The tool-context field that holds the run's {@link RunShellJobs}. Host bookkeeping, not a public context field. */
 export const RUN_SHELL_JOBS: unique symbol = Symbol.for("omega.tool.run-shell-jobs");
+/** The run-scoped table used to reap orphaned children of blocking shell calls. */
+export const RUN_BLOCKING_SHELL_JOBS: unique symbol = Symbol.for("omega.tool.blocking-shell-jobs");
 
 /**
  * A sandbox that is neither a `LocalSandbox` nor a `DockerSandbox` may still run background jobs: it carries, under
@@ -605,7 +607,8 @@ export async function startBackgroundShell(context: ToolExecutionContext, start:
 
 /** Wraps a blocking `shell` run so the run's table learns any process group it leaves behind. */
 export function observeBlockingShell(context: ToolExecutionContext, command: string): { readonly fields: Partial<SandboxRunCommand>; readonly settled: () => void } {
-  const table = (context as { readonly [RUN_SHELL_JOBS]?: unknown })[RUN_SHELL_JOBS];
+  const fields = context as { readonly [RUN_BLOCKING_SHELL_JOBS]?: unknown; readonly [RUN_SHELL_JOBS]?: unknown };
+  const table = fields[RUN_BLOCKING_SHELL_JOBS] ?? fields[RUN_SHELL_JOBS];
   if (!(table instanceof ShellJobTable)) return { fields: {}, settled: () => undefined };
   const watch = table.observeBlocking(shellCommandName(command));
   return { fields: { [SANDBOX_SPAWN_OBSERVER]: watch.observer } as Partial<SandboxRunCommand>, settled: watch.settled };
