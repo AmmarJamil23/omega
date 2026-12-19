@@ -32,14 +32,28 @@ describe("auth-actions (Phase AUTH — real in-TUI auth)", () => {
     expect(store.saved[0]!.vendor).toBe("openai");
   });
 
+  it("reuse: imports Claude Code after Codex misses", async () => {
+    const store = fakeStore();
+    const claudeCred: ConnectCredential = { vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret("claude-token", "anthropic-oauth"), source: "reuse" };
+    const out = await reuseExistingLogin({
+      setCredential: store.setCredential,
+      readCodex: async () => ({ ok: false, reason: "no codex" }),
+      readClaudeCode: async () => ({ ok: true, credential: claudeCred })
+    });
+    expect(out).toEqual({ ok: true, vendor: "anthropic" });
+    expect(store.saved[0]!.vendor).toBe("anthropic");
+  });
+
   it("reuse: reports a clean reason when nothing is reusable (never throws)", async () => {
     const store = fakeStore();
     const out = await reuseExistingLogin({
       setCredential: store.setCredential,
-      readCodex: async () => ({ ok: false, reason: "no codex" })
+      readCodex: async () => ({ ok: false, reason: "no codex" }),
+      readClaudeCode: async () => ({ ok: false, reason: "no claude" })
     });
     expect(out.ok).toBe(false);
-    expect(out.reason).toMatch(/No reusable/);
+    expect(out.reason).toMatch(/no codex/);
+    expect(out.reason).toMatch(/no claude/);
     expect(store.saved).toHaveLength(0);
   });
 
@@ -58,11 +72,12 @@ describe("auth-actions (Phase AUTH — real in-TUI auth)", () => {
     expect(store.saved).toHaveLength(0);
   });
 
-  it("api key: stores an Anthropic API key over a subscription OAuth token", async () => {
-    const token: ConnectCredential = { vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret("sk-ant-oat01-HELD", "anthropic-oauth"), source: "login" };
+  it("api key: replaces a stored Anthropic OAuth credential when explicitly provided", async () => {
+    const token: ConnectCredential = { vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret("oauth-held", "anthropic-oauth"), source: "login" };
     const store = fakeStore({ anthropic: token });
     expect(await storeProviderApiKey(store, "anthropic", "sk-ant-api03-NEW")).toEqual({ ok: true, vendor: "anthropic" });
     expect(store.saved[0]?.secret.reveal()).toBe("sk-ant-api03-NEW");
+    expect(store.saved[0]?.authMode).toBe("apiKey");
   });
 
   it("/import <tool> keys names the vendors imported, then each key not stored and why", () => {

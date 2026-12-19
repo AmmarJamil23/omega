@@ -102,6 +102,42 @@ describe("readCodexCredential (read-only reuse)", () => {
   });
 });
 
+describe("readClaudeCodeCredential (read-only reuse)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "omega-claude-code-"));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("imports claudeAiOauth from the credentials fixture without modifying it", async () => {
+    const file = path.join(dir, ".credentials.json");
+    const before = JSON.stringify({ claudeAiOauth: { accessToken: "claude-access", refreshToken: "claude-refresh", expiresAt: 1770000000000 } });
+    writeFileSync(file, before, "utf8");
+    const result = await readClaudeCodeCredential({ authPath: file, platform: "linux" });
+    expect(result.ok).toBe(true);
+    expect(result.origin).toBe(file);
+    expect(result.credential).toMatchObject({ vendor: "anthropic", authMode: "oauth", source: "reuse", expiresAt: 1770000000000 });
+    expect(result.credential?.secret.reveal()).toBe("claude-access");
+    expect(result.credential?.refreshToken?.reveal()).toBe("claude-refresh");
+    expect(JSON.stringify(result)).not.toContain("claude-access");
+    expect(readFileSync(file, "utf8")).toBe(before);
+  });
+
+  it("falls back to the macOS Keychain payload when the file is absent", async () => {
+    const result = await readClaudeCodeCredential({
+      authPath: path.join(dir, "missing.json"),
+      platform: "darwin",
+      keychainPayload: async () => JSON.stringify({ claudeAiOauth: { accessToken: "keychain-access" } })
+    });
+    expect(result.ok).toBe(true);
+    expect(result.origin).toContain("Claude Code-credentials");
+    expect(result.credential?.secret.reveal()).toBe("keychain-access");
+  });
+});
+
 describe("readOpenCodeCredential (read-only reuse)", () => {
   let dir: string;
   beforeEach(() => {

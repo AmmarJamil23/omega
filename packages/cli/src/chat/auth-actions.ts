@@ -86,7 +86,7 @@ export interface AuthActionResult {
  * What `/import agents` says about a login it found for another agent CLI. Each line is exact against
  * the full-screen menu offers, through its shared rule:
  *   - Codex: while hidden from the menu, its login can be imported through the unchanged shell route.
- *   - Claude Code: its credential file can be reused read-only through the shared login menu.
+ *   - Claude Code: its existing login can be reused read-only through `/login`.
  *   - Gemini CLI: its Google login is not imported. Omega's Gemini chat reads `GEMINI_API_KEY` (Connect's
  *     `google` profile), or a Google key stored with `/login` → "Use an API key"; the line says which
  *     applies. It names variables only, never a value.
@@ -96,9 +96,7 @@ export function foundLoginHint(agentId: string, env: Readonly<Record<string, str
     ? "login available (reuse via /login)"
     : "login found (/login does not reuse it; omega auth login --openai --reuse imports it)";
   if (agentId === "claude-code") {
-    return AUTH_MENU_REUSABLE_LOGINS.includes("claude-code")
-      ? "login available (reuse via /login)"
-      : `Claude subscription: runs through Claude Code (omega chat --backend claude-code · ${CLAUDE_CODE_ROUTE_COMMAND})`;
+    return `Claude subscription: existing Claude Code login can be reused read-only via /login (or runs through ${CLAUDE_CODE_ROUTE_COMMAND})`;
   }
   if (agentId === "gemini-cli") {
     if ((env.GEMINI_API_KEY ?? "").trim() !== "") {
@@ -144,29 +142,33 @@ export function importAgentsScanText(
 }
 
 /**
- * Reuse an existing CLI login: Codex or Claude Code. On a hit, persist it and report the vendor.
- * Never throws — a read/store failure returns `{ ok:false, reason }`.
+ * Reuse an existing CLI login: Claude Code or Codex, in menu order. On a hit, persist it and report the vendor.
+ * Foreign stores are read-only and never refreshed or modified. Never throws — a read/store failure returns
+ * `{ ok:false, reason }`.
  */
 export async function reuseExistingLogin(
   deps: AuthActionDeps,
   vendors?: readonly ReusableLoginVendor[]
 ): Promise<AuthActionResult> {
-  const allowed = vendors ?? ["codex", "claude-code"] as const;
-  if (allowed.length === 0) return { ok: false, reason: "no reusable saved login is offered by this menu" };
-  const readers: readonly [ReusableLoginVendor, () => Promise<ForeignCredentialResult>][] = [
-    ["codex", deps.readCodex ?? readCodexCredential],
-    ["claude-code", deps.readClaudeCode ?? readClaudeCodeCredential]
+  const candidates: readonly { readonly vendor: ReusableLoginVendor; readonly read: () => Promise<ForeignCredentialResult> }[] = [
+    { vendor: "codex", read: deps.readCodex ?? readCodexCredential },
+    { vendor: "claude-code", read: deps.readClaudeCode ?? readClaudeCodeCredential }
   ];
+  const offered = candidates.filter((candidate) => vendors === undefined || vendors.includes(candidate.vendor));
+  if (offered.length === 0) {
+    return { ok: false, reason: "no reusable saved login is offered by this menu" };
+  }
+  const reasons: string[] = [];
   try {
-    for (const [vendor, read] of readers) {
-      if (!allowed.includes(vendor)) continue;
-      const result = await read();
+    for (const candidate of offered) {
+      const result = await candidate.read();
       if (result.ok && result.credential !== undefined) {
         await deps.setCredential(result.credential);
         return { ok: true, vendor: result.credential.vendor };
       }
+      if (result.reason !== undefined) reasons.push(result.reason);
     }
-    return { ok: false, reason: "No reusable Codex or Claude Code login found." };
+    return { ok: false, reason: reasons.join(" ") || "no reusable login found" };
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : String(err) };
   }

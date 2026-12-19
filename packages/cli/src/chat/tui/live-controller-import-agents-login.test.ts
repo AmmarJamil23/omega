@@ -39,12 +39,12 @@ function storedVendors(home: string): string[] {
 }
 
 describe("real controller: import guidance and allowed reuse", () => {
-  it("Codex scan offers the detected login through /login", async () => {
+  it("Codex scan names the menu reuse route", async () => {
     const { controller } = machine("codex");
     const text = (await controller.importLocalAgents!(undefined)).text;
     const line = text.split("\n").find((row) => row.includes("Codex"));
     expect(line).toContain("login available (reuse via /login)");
-    expect(text).toContain("A ChatGPT (Codex) / Claude Pro/Max (Claude Code) login is reused via /login");
+    expect(text).toContain("ChatGPT (Codex) / Anthropic Claude Code login is reused via /login");
   });
   it("Gemini scan stays explicit that its Google login is not imported", async () => {
     const { controller } = machine("gemini");
@@ -58,6 +58,13 @@ describe("real controller: import guidance and allowed reuse", () => {
     expect(AUTH_MENU_REUSABLE_LOGINS).toEqual(["codex", "claude-code"]);
     expect(await controller.loginReuse!(AUTH_MENU_REUSABLE_LOGINS)).toMatchObject({ ok: true, vendor: "anthropic" });
     expect(storedVendors(omegaHome)).toContain("anthropic");
+  });
+  it("the menu's reusable list reads and stores the selected saved login", async () => {
+    const { controller, omegaHome } = machine("codex");
+    const read = vi.spyOn(foreignReaders, "readCodexCredential");
+    expect(AUTH_MENU_REUSABLE_LOGINS).toEqual(["codex", "claude-code"]);
+    expect((await controller.loginReuse!(AUTH_MENU_REUSABLE_LOGINS)).ok).toBe(true);
+    expect(read).toHaveBeenCalledOnce(); expect(storedVendors(omegaHome)).toContain("openai");
   });
   it("control: unrestricted reuse reads and stores that same synthetic Codex login", async () => {
     const { controller, omegaHome } = machine("codex");

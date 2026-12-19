@@ -312,9 +312,6 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
 };
 
 /** Ordered list of Connect vendors that support OAuth / subscription sign-in. */
-/** Required by Anthropic's native Claude subscription OAuth requests. */
-export const ANTHROPIC_OAUTH_BETA = "oauth-2025-04-20";
-
 export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "anthropic",
   "openai",
@@ -434,6 +431,9 @@ export function placeholderOAuthClientIdRefusal(config: ConnectOAuthProviderConf
     `Pass \`--client-id <id>\`${envHint}, or use \`omega login ${vendor} --api-key\`.\n`
   );
 }
+
+/** Required `anthropic-beta` token enabling OAuth Bearer requests on Anthropic's Messages API. */
+export const ANTHROPIC_OAUTH_BETA = "oauth-2025-04-20";
 
 /** OpenCode Console endpoint queried (best-effort) after device OAuth login to capture the user's org ID. */
 export const OPENCODE_CONSOLE_ORGS_URL = "https://opencode.ai/console/api/orgs";

@@ -21,8 +21,8 @@ import path from "node:path";
  *  - Synchronous and failure-swallowing, so a permission error or an odd filesystem can never block
  *    or crash the startup path — an undetected login just means the previous menu order.
  *
- * Claude Code's credential store is only probed for file existence here. Reading and importing is
- * performed by the explicit reuse action, never by the menu detector.
+ * Claude Code's credential store is probed by existence only; reading and importing happens only
+ * after the operator chooses reuse.
  */
 export type ReusableLoginVendor = "codex" | "claude-code";
 
@@ -31,7 +31,7 @@ export interface ReusableLoginProbeOptions {
   readonly home?: string;
   /** Test seam: the Codex home. */
   readonly codexHome?: string;
-  /** Test seam: the Claude Code config directory. */
+  /** Test seam: Claude Code config directory. Defaults to CLAUDE_CONFIG_DIR then <home>/.claude. */
   readonly claudeConfigDir?: string;
 }
 
@@ -71,7 +71,7 @@ export function detectReusableLogins(options: ReusableLoginProbeOptions = {}): r
 
 /** The product name for a vendor, as the operator knows it from the other tool. */
 export function reusableLoginLabel(vendor: ReusableLoginVendor): string {
-  return vendor === "codex" ? "ChatGPT (Codex)" : "Claude Pro/Max (Claude Code)";
+  return vendor === "claude-code" ? "Anthropic Claude Code" : "ChatGPT (Codex)";
 }
 
 /**

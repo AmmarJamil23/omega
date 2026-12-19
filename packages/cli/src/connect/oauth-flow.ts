@@ -308,6 +308,22 @@ export function parsePastedOAuthCode(raw: string): { readonly code: string; read
   return { code: trimmed };
 }
 
+/**
+ * Send a token request to the provider's primary endpoint, falling back only when the primary
+ * endpoint is unavailable. This keeps old public OAuth hosts usable during provider migrations.
+ */
+async function fetchTokenEndpoint(
+  provider: ConnectOAuthProviderConfig,
+  fetchImpl: typeof fetch,
+  init: RequestInit
+): Promise<Response> {
+  const response = await fetchImpl(provider.tokenUrl, init);
+  if (!response.ok && provider.tokenUrlFallback !== undefined && (response.status === 404 || response.status === 405)) {
+    return await fetchImpl(provider.tokenUrlFallback, init);
+  }
+  return response;
+}
+
 /** Exchange an authorization code for tokens (or API key for OpenRouter) at the provider's token endpoint. */
 export async function exchangeCodeForTokens(options: {
   readonly provider: ConnectOAuthProviderConfig;
@@ -351,23 +367,14 @@ export async function exchangeCodeForTokens(options: {
     }).toString();
   }
 
-  const tokenUrls = [options.provider.tokenUrl, options.provider.tokenUrlFallback].filter(
-    (url, index, all): url is string => typeof url === "string" && url.length > 0 && all.indexOf(url) === index
-  );
-  let response: Response | undefined;
-  let failureDetail = "";
-  for (const tokenUrl of tokenUrls) {
-    response = await options.fetch(tokenUrl, {
-      method: "POST",
-      headers,
-      body
-    });
-    if (response.ok) break;
-    failureDetail = await safeText(response, [options.code, options.verifier]);
-  }
-  if (response === undefined || !response.ok) {
-    const status = response?.status ?? 0;
-    throw new OAuthError(`token exchange failed: ${status} ${failureDetail}`, status);
+  const response = await fetchTokenEndpoint(options.provider, options.fetch, {
+    method: "POST",
+    headers,
+    body
+  });
+  if (!response.ok) {
+    const detail = await safeText(response, [options.code, options.verifier]);
+    throw new OAuthError(`token exchange failed: ${response.status} ${detail}`, response.status);
   }
   const json = (await tokenResponseJson(
     response,
@@ -406,23 +413,14 @@ export async function refreshTokens(options: {
         client_id: options.provider.clientId
       }).toString();
 
-  const tokenUrls = [options.provider.tokenUrl, options.provider.tokenUrlFallback].filter(
-    (url, index, all): url is string => typeof url === "string" && url.length > 0 && all.indexOf(url) === index
-  );
-  let response: Response | undefined;
-  let failureDetail = "";
-  for (const tokenUrl of tokenUrls) {
-    response = await options.fetch(tokenUrl, {
-      method: "POST",
-      headers,
-      body,
-      ...(options.signal !== undefined ? { signal: options.signal } : {})
-    });
-    if (response.ok) break;
-    failureDetail = await safeText(response, [options.refreshToken]);
-  }
-  if (response === undefined || !response.ok) {
-    const status = response?.status ?? 0;
+  const response = await fetchTokenEndpoint(options.provider, options.fetch, {
+    method: "POST",
+    headers,
+    body,
+    ...(options.signal !== undefined ? { signal: options.signal } : {})
+  });
+  if (!response.ok) {
+    const detail = await safeText(response, [options.refreshToken]);
     // invalid_grant ⇒ the session is dead; the caller must re-login (never a silent stale retry).
     throw new OAuthError(`token refresh failed: ${status} ${failureDetail}`, status);
   }

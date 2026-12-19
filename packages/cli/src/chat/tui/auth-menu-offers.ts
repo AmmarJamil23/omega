@@ -160,8 +160,8 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
 
 /**
  * Shared menu-offering rule for the full-screen `/login` menu and `/import agents` guidance.
- * Offers API key, Subscription / OAuth (native Anthropic OAuth, Claude Code reuse, and direct OAuth providers),
- * Anthropic Console, and Future AGI AI Gateway.
+ * Offers API key, Subscription / OAuth (native Anthropic OAuth, local Claude Code, and direct OAuth providers),
+ * Anthropic Console, Future AGI AI Gateway, and read-only reuse of an existing CLI login.
  */
 export function authMenuOffers(entry: AuthMenuEntry): boolean {
   if ("reuse" in entry) return true;

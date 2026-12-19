@@ -546,13 +546,7 @@ export function isTosAcknowledgedForVendor(config: ConnectConfig, vendor: Connec
 }
 
 /**
- * True for a Claude subscription token an earlier Omega version stored (`anthropic` with
- * `authMode: "oauth"`). Anthropic does not permit third-party apps to route requests through
- * consumer Claude plan credentials, so Omega quarantines it: it is never sent to any API, never
- * counts as ready, and can be cleared cleanly via `omega auth logout --claude-token`. To use a
- * Claude subscription, run the unmodified local Claude Code CLI (`omega login --reuse`, then
- * `omega chat --backend claude-code`).
- */
+/** OAuth credentials for Anthropic are valid subscription credentials imported from Claude Code or OAuth login. */
 export function isUnusedClaudeToken(_vendor: string, _authMode: unknown): boolean {
   return false;
 }
