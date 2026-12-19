@@ -439,14 +439,23 @@ export async function projectArchiveCommand(
     const result = await exportProjectArchive(parsed.archive, io.cwd);
     print(
       parsed.json
-        ? JSON.stringify({ action: parsed.action, archive: result.archive, sessions: result.sessions })
+        ? JSON.stringify({
+            action: parsed.action,
+            archive: result.archive,
+            sessions: result.sessions,
+          })
         : `Exported project snapshot ${result.archive} (${result.sessions} session${result.sessions === 1 ? "" : "s"}).`,
     );
   } else {
     const result = await importProjectArchive(parsed.archive, io.cwd);
     print(
       parsed.json
-        ? JSON.stringify({ action: parsed.action, archive: result.archive, sessions: result.sessions, staleTasks: result.staleTasks })
+        ? JSON.stringify({
+            action: parsed.action,
+            archive: result.archive,
+            sessions: result.sessions,
+            staleTasks: result.staleTasks,
+          })
         : `Imported project snapshot ${result.archive} (${result.sessions} session${result.sessions === 1 ? "" : "s"}).`,
     );
   }
