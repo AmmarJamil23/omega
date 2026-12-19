@@ -1369,13 +1369,15 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   // The native Slack connector is available in local chat when the operator supplies the official
   // bot token. Keep the token in the environment closure; it is never part of a tool definition,
   // note, or model-visible value. Benchmark-isolated chat must not inherit host credentials.
-  const slackTools = benchmarkIsolation === undefined && runtimeEnv.SLACK_BOT_TOKEN?.trim() !== ""
+  const slackToken = runtimeEnv.SLACK_BOT_TOKEN;
+  const slackConfigured = typeof slackToken === "string" && slackToken.trim() !== "";
+  const slackTools = benchmarkIsolation === undefined && slackConfigured
     ? createSlackTools({
-      getToken: () => runtimeEnv.SLACK_BOT_TOKEN ?? "",
+      getToken: () => slackToken,
       ...(options.io.fetch === undefined ? {} : { fetch: options.io.fetch })
     })
     : [];
-  const platformNotes = runtimeEnv.SLACK_BOT_TOKEN?.trim() !== "" && benchmarkIsolation === undefined
+  const platformNotes = slackConfigured && benchmarkIsolation === undefined
     ? [...platform.notes, "slack: enabled (SLACK_BOT_TOKEN)"]
     : platform.notes;
   if (options.isTty && !options.json && platformNotes.length > 0) {
