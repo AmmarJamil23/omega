@@ -782,6 +782,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
     tempDirectory,
     // Whether a local sandbox holds network "none" on this host (the omega init project's setting), and the fix.
     networkNone,
+    omegaIgnoreFiles,
     commands: {
       status: "/sandbox --json",
       permissions: "/permissions --json",
@@ -841,6 +842,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
     ...(networkNone.enforceable ? [] : [`    network "none"   : ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    extra read dirs  : ${input.operator.extraReadDirs.length > 0 ? input.operator.extraReadDirs.join(", ") : "none"}`,
     `    forbidden paths  : ${input.forbiddenPaths.join(", ")}`,
+    `    .omegaignore     : ${omegaIgnoreFiles.length > 0 ? omegaIgnoreFiles.join(", ") : "none"}`,
     `    denied commands  : ${input.deniedCommands.join(", ")}`,
     ...(input.deniedCommands.some((command) => CHAT_CONFINED_DELETE_PROGRAMS.includes(command))
       ? [`    ↳ rm             : ${chatConfinedDeletePosture(confinement.shell.writeConfinement === "enforced")}`]
