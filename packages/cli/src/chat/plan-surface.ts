@@ -343,7 +343,7 @@ function parseJsonControlArgs(args: readonly string[]): { readonly json: boolean
 function formatPlanMissingArgumentError(line: string, parsed: ParsedPlanCommand): string {
   const input = line.trim();
   const args = input.split(/\s+/).slice(1).join(" ");
-  const valid = ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show"];
+  const valid = ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show", "/plan adopt <session-id>"];
   const examples = ["/plan rename the retry budget across the chat module --json"];
   if (parsed.json) {
     return `${JSON.stringify({
