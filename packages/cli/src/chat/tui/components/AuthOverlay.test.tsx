@@ -126,6 +126,7 @@ describe("AuthOverlay (render + keystrokes)", () => {
     const onChoose = vi.fn();
     const { stdin, lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
     stdin.write("2");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (via local Claude Code)"));
     stdin.write("2");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connects: direct OAuth (best-effort)"));
     const frame = lastFrame() ?? "";
