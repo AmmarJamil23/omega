@@ -95,7 +95,7 @@ it("answers a server request with method not found instead of dropping the WebSo
     url: "wss://mcp.example/mcp",
     webSocket: () => {
       socket = new FakeWebSocket((message, current) => {
-        if (message.method === "initialize") current.serverSend({ jsonrpc: "2.0", id: message.id, result: { capabilities: {} } });
+        if (message.method === "initialize") current.serverSend({ jsonrpc: "2.0", id: message.id, result: { capabilities: {} } }); else if (message.method === "ping") current.serverSend({ jsonrpc: "2.0", id: message.id, result: {} });
       });
       queueMicrotask(() => socket?.open());
       return socket;
