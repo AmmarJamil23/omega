@@ -856,6 +856,47 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     expect(callsRunBudget).toBe(2);
   });
 
+  it("does not reopen an inner provider's final pre-output cut", async () => {
+    const cutErr = () =>
+      new TypeError("terminated", {
+        cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+      });
+    const roleOnlyFrame = `data: ${JSON.stringify({
+      id: "c-inner-final",
+      object: "chat.completion.chunk",
+      created: 0,
+      model: "m",
+      choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }],
+    })}\n\n`;
+    let calls = 0;
+    const innerProvider = createRetryingModelProvider(
+      chatCompletionsModel({
+        id: "inner-final-cut",
+        baseUrl: "http://127.0.0.1:9/v1",
+        model: "m",
+        apiKey: "k",
+        fetch: (async () => {
+          calls += 1;
+          return cutStream(roleOnlyFrame, cutErr);
+        }) as unknown as typeof fetch,
+      }),
+      { maxRetries: 3, baseDelayMs: 0, sleep: async () => {}, resendStreamCutBeforeOutput: true },
+    );
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(innerProvider),
+      streaming: "required",
+      modelRetry: { enabled: true, maxRetries: 3, baseDelayMs: 0, sleep: async () => {} },
+    });
+
+    await expect(
+      runtime.run(
+        { id: "a", name: "A", model: innerProvider.id, instructions: "Go", tools: [], sandbox: { mode: "none" } },
+        { input: "hi" },
+      ),
+    ).rejects.toBeInstanceOf(ModelStreamInterruptedError);
+    expect(calls).toBe(4);
+  });
+
   it("OmegaRuntime canRetryRuntimeStreamError vetoes mcpServers, :online models, idempotent: false, and unreadable bodies", async () => {
     const cutErr = () =>
       new TypeError("terminated", {

@@ -13833,12 +13833,12 @@ function canRetryRuntimeStreamError(
   const isTransportCut = error instanceof ModelStreamInterruptedError
     && Object.getOwnPropertyDescriptor(error, "transportCut")?.value === true;
   if (request.signal?.aborted === true || runtimeErrorIsAbort(error) || runtimeField(request.metadata, "idempotent") === false ||
-      streamTiming.toolCallEvidenceSeen || streamTiming.providerActivitySeen || streamTiming.opaqueRawSeen ||
-      runtimeRequestHasProviderActivity(request)) return false;
-  if (isModelTransportFinal(error) && !isTransportCut) return false;
+      streamTiming.toolCallEvidenceSeen) return false;
+  if (isModelTransportFinal(error) && !(isTransportCut && streamTiming.outputSeen && policy.resendStreamCutAfterOutput)) return false;
   const dispatched = modelRequestDispatchState(error);
   if (dispatched === true || dispatched === "unknown") return false;
   if (!streamTiming.outputSeen) return isTransportCut ? !isModelResendVetoed(attempt, request) : true;
+  if (streamTiming.providerActivitySeen || streamTiming.opaqueRawSeen || runtimeRequestHasProviderActivity(request)) return false;
   return policy.resendStreamCutAfterOutput
     && streamTiming.textOutputSeen
     && isTransportCut
