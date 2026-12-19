@@ -348,7 +348,7 @@ async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<nu
     }
 
     // Keep the existing governance routes in one typed client. The bearer is only handed to the client;
-    // no operation below prints it, and invite responses are scrubbed before rendering.
+    // no operation below prints the session bearer; the invite token is deliberately revealed once.
     managed = await import("@omega/managed-client");
     const client = new managed.OmegaClient({
       baseUrl: session.serverUrl,
