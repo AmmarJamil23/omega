@@ -11,11 +11,23 @@ Soniox Omnio realtime interaction provider for Omega.
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `packages/realtime-soniox-provider/dist/index.js` | No module comment. | `packages/realtime-soniox-provider/src/index.ts` | `packages/realtime-soniox-provider/dist/index.js` | not built |
+| `packages/realtime-soniox-provider/dist/index.js` | No module comment. | `packages/realtime-soniox-provider/src/index.ts` | `packages/realtime-soniox-provider/dist/index.js` | 11 |
 
 ## `packages/realtime-soniox-provider/dist/index.js` value exports
 
-The built module could not be imported: `Cannot find module '/srv/relfix/repo/packages/realtime-soniox-provider/dist/index.js' imported from /srv/relfix/repo/[eval1]`. Run `pnpm build`, then regenerate this page.
+| Export | Kind | Summary | Declared in |
+| --- | --- | --- | --- |
+| `DEFAULT_SONIOX_OMNIO_PROVIDER_ID` | const | The provider id when the config names none. | `packages/realtime-soniox-provider/src/index.ts` |
+| `SONIOX_OMNIO_API_KEY_CREDENTIAL_ID` | const | The id of the API key credential, and the environment variable it is read from by default. | `packages/realtime-soniox-provider/src/index.ts` |
+| `SONIOX_OMNIO_API_KEY_ENV` | const | The environment variable the default credential reads. | `packages/realtime-soniox-provider/src/index.ts` |
+| `SONIOX_OMNIO_DEFAULT_MODEL` | const | The interaction model sent in `create` when the fields name none. | `packages/realtime-soniox-provider/src/session.ts` |
+| `SONIOX_OMNIO_WEBSOCKET_URL` | const | The Interactions WebSocket endpoint for server-side connections. | `packages/realtime-soniox-provider/src/session.ts` |
+| `connectOmegaSonioxOmnioSession` | function | Connects, sends `create`, and resolves with the session once Soniox answers `interaction_ready`. | `packages/realtime-soniox-provider/src/session.ts` |
+| `connectSonioxOmnioWebSocket` | const | The default socket factory: Node's global `WebSocket` with the key in the `Authorization` header. | `packages/realtime-soniox-provider/src/session.ts` |
+| `createOmegaRunTracker` | function | Tracks runs from the app's trace. Every event is passed on to `forward` when given. | `packages/realtime-soniox-provider/src/steering.ts` |
+| `createOmegaSonioxOmnioAdapterConfig` | function | The realtime adapter config of the provider: a server-side WebSocket provider that needs one API key. | `packages/realtime-soniox-provider/src/index.ts` |
+| `createOmegaSonioxOmnioProvider` | function | Creates the provider. With no config it reads the key from `SONIOX_API_KEY` and connects to Soniox's endpoint. | `packages/realtime-soniox-provider/src/index.ts` |
+| `createOmegaSonioxOmnioSteeringTools` | function | Two function tools: `list_omega_runs` lists the runs that can take a steer, and `steer_omega_run` queues a message for one of them. | `packages/realtime-soniox-provider/src/steering.ts` |
 
 ## Documented in
 
