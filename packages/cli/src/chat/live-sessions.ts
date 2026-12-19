@@ -216,11 +216,9 @@ export function listConcurrentLiveSessions(
 function isNamedOmegaWorktree(workspace: string): boolean {
   return /[\\/]\.omega[\\/]worktrees[\\/][^\\/]+$/u.test(workspace);
 }
-}
 
 function checkoutKey(workspace: string): string {
   return path.resolve(resolveGitRoot(workspace) ?? workspace);
-
 }
 
 function readEntry(file: string): LiveSessionEntry | undefined {
