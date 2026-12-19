@@ -19,6 +19,7 @@ import {
   isInteractiveChatIo,
 } from "../chat/terminal-io.js";
 import type { ChatCommandIo } from "../chat/types.js";
+import { createSessionModelRateLimitPool, type SessionModelRateLimitPool } from "../chat/model-rate-limit.js";
 import { hasFlag, writeOut } from "../chat/utils.js";
 
 export type ChatCommandStartupResult =
@@ -100,7 +101,7 @@ export async function resolveChatCommandStartup(
   args: readonly string[],
   io: ChatCommandIo,
   quitCommands: ReadonlySet<string>,
-  options: { readonly oneShot?: boolean; readonly prompt?: string } = {},
+  options: { readonly oneShot?: boolean; readonly prompt?: string; readonly modelRateLimitPool?: SessionModelRateLimitPool } = {},
 ): Promise<ChatCommandStartupResult> {
   const startupJson = hasFlag(args, "--json");
   const startupActivityEnabled = !startupJson && isInteractiveChatIo(io) && isChatOutputTty(io);
@@ -114,7 +115,8 @@ export async function resolveChatCommandStartup(
   });
   startupActivity.start();
 
-  let startup = await resolveChatStartupRuntime(args, io);
+  const modelRateLimitPool = options.modelRateLimitPool ?? createSessionModelRateLimitPool(io.env ?? process.env);
+  let startup = await resolveChatStartupRuntime(args, io, { modelRateLimitPool });
   let continuation: AsyncIterable<string> | undefined;
   while (!startup.ok) {
     startupActivity.stop();
@@ -146,7 +148,7 @@ export async function resolveChatCommandStartup(
     try {
       startupActivity.setLabel("starting omega chat", "loading backend");
       startupActivity.start();
-      startup = await resolveChatStartupRuntime(args, io);
+      startup = await resolveChatStartupRuntime(args, io, { modelRateLimitPool });
     } catch (error) {
       // No session will take over the stream if re-resolution throws.
       closeStartupInput(continuation);

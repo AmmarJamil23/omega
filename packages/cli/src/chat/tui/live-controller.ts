@@ -68,6 +68,7 @@ import {
   withModelProviderOperationDeadline
 } from "@omega/core";
 import { chatRequestedModel, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
+import { createSessionModelRateLimitPool } from "../model-rate-limit.js";
 import {
   createChatToolRuntime,
   filterBenchmarkIsolationTools,
@@ -5524,6 +5525,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let providerTransportRetryPolicy = resolveModelTransportRetryPolicy(
     providerRetryMaxRetries === undefined ? {} : { maxRetries: providerRetryMaxRetries }
   );
+  const modelRateLimitPool = createSessionModelRateLimitPool(controllerEnv);
   const prepareLiveProvider = (provider: ModelProvider): ModelProvider => {
     if (
       providerDeadlinePolicy.providerOperationDeadline === "none" &&
@@ -5539,12 +5541,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (cached !== undefined) {
       return cached;
     }
+    const rateLimitedProvider = modelRateLimitPool.wrap(provider);
     const observedProvider = releaseRuntimeObservation === undefined
-      ? provider
-      : instrumentTuiReleaseProviderOperations(provider, releaseRuntimeObservation);
+      ? rateLimitedProvider
+      : instrumentTuiReleaseProviderOperations(rateLimitedProvider, releaseRuntimeObservation);
     // Gate each physical attempt, inside transport retries, and every provider-bound organ.
     // Modify only the fresh reasoning wrapper; its existing metadata/capability projection is unchanged.
-    const reasoningProvider = decorateReasoningProvider(observedProvider);
+    const reasoningProvider = decorateReasoningProvider(rateLimitedProvider);
     const generate = reasoningProvider.generate;
     reasoningProvider.generate = async (request) => {
       assertControllerHeldAdmission();
@@ -5884,7 +5887,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             authRoute: requestedAuthRoute,
           });
         }
-        const startup = await resolveChatStartupRuntime(activeBootArgs, options.io);
+        const startup = await resolveChatStartupRuntime(activeBootArgs, options.io, { modelRateLimitPool });
         if (!startup.ok) {
           // ONE short card: the cause, the next action, the stable code. The setup-required guidance
           // and live-terminal-UX receipts (~150 lines measured for `--backend bogus`, the card then
