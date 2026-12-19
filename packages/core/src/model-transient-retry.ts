@@ -379,8 +379,9 @@ export async function retryTransientModelCall<T>(
         if (errorForbidsModelResend(error) || hasRetryVetoOrUnreadableField(error)) throw error;
         const dispatched = modelRequestDispatchState(error);
         if (dispatched === true || dispatched === "unknown") throw error;
-        if (isModelTransportFinal(error) || isModelTransportRetriesExhausted(error)) throw error;
-        if (canRetryError !== undefined && !canRetryError(error)) throw error;
+        const callerAllowsRetry = canRetryError?.(error);
+        if ((isModelTransportFinal(error) || isModelTransportRetriesExhausted(error)) && callerAllowsRetry !== true) throw error;
+        if (callerAllowsRetry === false) throw error;
         errorClass = transientModelErrorClass(error);
       } catch {
         throw error;

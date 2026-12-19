@@ -149,7 +149,7 @@ import { ContextOverflowGuard, markStableMessage, resolveDefaultUndeclaredWindow
 import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOneKeyReplayForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, withToolRetryOneKeyRecord } from "./one-key-gateway-evidence.js";
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
 import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js";
-import { modelErrorHttpStatus, withModelTransportRetryObserver } from "./model-retry.js";
+import { isModelTransportFinal, modelErrorHttpStatus, withModelTransportRetryObserver } from "./model-retry.js";
 import { modelRequestDispatchState } from "./model-provider-http-error.js";
 import {
   ZERO_SPEND,
@@ -13835,6 +13835,7 @@ function canRetryRuntimeStreamError(
   if (request.signal?.aborted === true || runtimeErrorIsAbort(error) || runtimeField(request.metadata, "idempotent") === false ||
       streamTiming.toolCallEvidenceSeen || streamTiming.providerActivitySeen || streamTiming.opaqueRawSeen ||
       runtimeRequestHasProviderActivity(request)) return false;
+  if (isModelTransportFinal(error) && !isTransportCut) return false;
   const dispatched = modelRequestDispatchState(error);
   if (dispatched === true || dispatched === "unknown") return false;
   if (!streamTiming.outputSeen) return isTransportCut ? !isModelResendVetoed(attempt, request) : true;
