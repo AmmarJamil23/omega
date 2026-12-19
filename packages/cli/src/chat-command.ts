@@ -2527,6 +2527,7 @@ async function runChatCommand(
         )
       : undefined;
     const phase1StartedAtMs = Date.now();
+    let structuredOutputRepairs = 0;
     try {
       // Phase 3B recovery plus stream/tool rendering lives in chat-command/run-turn.ts so the
       // command loop only owns session policy, checkpoints, and post-run receipts.
@@ -2551,7 +2552,6 @@ async function runChatCommand(
       let turnAgentSpec = preTurnTrajectHint !== undefined
         ? { ...baseTurnAgentSpec, instructions: `${baseTurnAgentSpec.instructions}\n\n${preTurnTrajectHint}` }
         : baseTurnAgentSpec;
-      let structuredOutputRepairs = 0;
       if (outputSchemaFlag.schema !== undefined) {
         const outputMetadata = typeof outputSchemaFlag.schema === "object"
           ? {
