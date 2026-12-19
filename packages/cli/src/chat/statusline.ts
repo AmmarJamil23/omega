@@ -6,6 +6,9 @@ export interface ChatStatuslineCost {
   readonly outputTokens: number;
   readonly usd: number;
   readonly priced: boolean;
+  readonly cacheReadInputTokens?: number;
+  readonly cacheWriteInputTokens?: number;
+  readonly cacheHitRate?: number;
 }
 
 export interface ChatStatuslineBackgroundTask {
@@ -97,6 +100,7 @@ export function renderChatStatusline(input: ChatStatuslineInput): string {
     ...optionalStatuslineParts([[formatBranchChip(input.gitBranch), 85]]),
     statuslinePart(`ctx=${input.historyMessages}msg/${input.pinnedContexts}pin`, 90, true),
     statuslinePart(`tok=${tokenTotal}`, 30),
+    ...optionalStatuslineParts([[formatCacheChip(input.cost), 25]]),
     statuslinePart(input.cost.priced ? `cost=$${input.cost.usd.toFixed(4)}` : "cost=n/a", 0),
     statuslinePart(`bg=${background}`, 10)
   ];
@@ -147,6 +151,15 @@ function formatAgentChip(agent: ChatStatuslineAgentState | undefined): string | 
   const id = compactChipValue(agent.id);
   const value = active ?? id;
   return value === undefined ? undefined : `agent=${value}`;
+}
+
+function formatCacheChip(cost: ChatStatuslineCost): string | undefined {
+  const read = normalizeStatuslineCount(cost.cacheReadInputTokens);
+  const write = normalizeStatuslineCount(cost.cacheWriteInputTokens);
+  if (read === 0 && write === 0) return undefined;
+  const hitRate = cost.cacheHitRate ?? (cost.inputTokens > 0 ? Math.min(1, read / cost.inputTokens) : undefined);
+  const hit = hitRate === undefined ? "" : `/${Math.round(hitRate * 100)}%`;
+  return `cache=${read}r/${write}w${hit}`;
 }
 
 function formatMemoryChip(memory: ChatStatuslineMemoryState | undefined): string | undefined {
