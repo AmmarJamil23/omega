@@ -245,9 +245,9 @@ function parsePlanCommand(input: Pick<PlanSlashCommandInput, "json">, line: stri
   const body = draft ? control.bodyArgs.slice(0, -1) : control.bodyArgs;
   const only = body.length === 1 ? body[0]!.toLowerCase() : undefined;
   const adopt = body[0]?.toLowerCase() === "adopt" && body.length === 2 ? body[1] : undefined;
-  const subcommand = !draft && (
-    only === "edit" || only === "run" || only === "show" ? only : adopt !== undefined ? "adopt" : undefined
-  );
+  const subcommand = !draft
+    ? only === "edit" || only === "run" || only === "show" ? only : adopt !== undefined ? "adopt" : undefined
+    : undefined;
   return {
     json: input.json || control.json,
     goal: body.join(" ").trim(),
