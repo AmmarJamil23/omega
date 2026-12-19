@@ -26,17 +26,20 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
   assert.equal(expectedPackages.length, 32);
 
   const summary = validateNpmPublishReceipts(raw, { distribution, versionPolicy });
-  assert.equal(summary.publishedPackages, 25);
-  assert.equal(summary.unpublishedPackages, 7);
+  assert.equal(summary.publishedPackages, 32);
+  assert.equal(summary.unpublishedPackages, 0);
   assert.equal(summary.publishedPackages + summary.unpublishedPackages, expectedPackages.length);
-  assert.equal(summary.latestRelease, "1.5.0");
+  assert.equal(summary.latestRelease, "1.7.0");
 
   // Top-level receipts remain 1-per-published-package for docs generators & publicationSummary
   assert.equal(raw.version, 1);
   assert.equal(raw.receipts.length, receipts.length);
-  assert.equal(receipts.length, 25);
+  assert.equal(receipts.length, 32);
+  assert.ok(
+    receipts.some((r) => r.package === "@future-agi/omega-langchain-adapter" && r.version === "1.7.0"),
+  );
 
-  // Every published release on registry.npmjs.org is receipted (8 releases x 25 packages = 200)
+  // Every published release on registry.npmjs.org is receipted (8 releases x 25 packages + 1.7.0 x 32 packages = 232)
   const recordedPublishedVersions = raw.releases.map((r) => r.version);
   assert.deepEqual(recordedPublishedVersions, [
     "1.0.0",
@@ -47,8 +50,9 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
     "1.4.1",
     "1.4.2",
     "1.5.0",
+    "1.7.0",
   ]);
-  assert.equal(summary.totalReceipts, 25 * recordedPublishedVersions.length);
+  assert.equal(summary.totalReceipts, 25 * 8 + 32);
 
   // 1.1.0 was never published to npm, and 1.6.0 published GHCR and PyPI but not npm; both are explicitly distinguished
   assert.deepEqual(
@@ -76,13 +80,23 @@ test("validateNpmPublishReceipts fails closed when a version-policy release is m
   );
 });
 
-test("validateNpmPublishReceipts fails closed when a release omits a published package", () => {
+test("validateNpmPublishReceipts fails closed when a release omits a previously published package", () => {
   const { distribution, raw, versionPolicy } = loadInputs();
   const mutated = structuredClone(raw);
   mutated.releases[2].receipts.pop();
   assert.throws(
     () => validateNpmPublishReceipts(mutated, { distribution, versionPolicy }),
-    /expected 25 package receipts, got 24/,
+    /previously published package .* missing from release/,
+  );
+});
+
+test("validateNpmPublishReceipts fails closed when the latest release omits a published package", () => {
+  const { distribution, raw, versionPolicy } = loadInputs();
+  const mutated = structuredClone(raw);
+  mutated.releases.at(-1).receipts.pop();
+  assert.throws(
+    () => validateNpmPublishReceipts(mutated, { distribution, versionPolicy }),
+    /expected 32 package receipts, got 31/,
   );
 });
 
@@ -139,7 +153,7 @@ test("validateNpmPublishReceipts fails closed when top-level receipts drift from
 test("validateNpmPublishReceipts fails closed when a shipped package is neither published nor unpublished", () => {
   const { distribution, raw, versionPolicy } = loadInputs();
   const mutated = structuredClone(raw);
-  mutated.unpublishedPackages.pop();
+  mutated.receipts.pop();
   assert.throws(
     () => validateNpmPublishReceipts(mutated, { distribution, versionPolicy }),
     /missing from both receipts and unpublishedPackages/,

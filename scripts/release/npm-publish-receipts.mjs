@@ -176,6 +176,10 @@ export function validateNpmPublishReceipts(document, { distribution, versionPoli
 
   const expectedPackages = shippedPackageMap(distribution);
   const policyReleases = new Map(versionPolicy.releases.map((r) => [r.version, r]));
+  const newestPolicyVersion =
+    versionPolicy.releases.length > 0
+      ? [...versionPolicy.releases.map((r) => r.version)].sort(compareSemver).at(-1)
+      : null;
 
   // 1. Validate top-level receipts (latest published release per published package)
   const publishedPackageSet = new Set();
@@ -229,6 +233,7 @@ export function validateNpmPublishReceipts(document, { distribution, versionPoli
   const seenReleaseVersions = new Set();
   const seenIntegrities = new Set();
   const seenShasums = new Set();
+  let previousReleasePackages = new Set();
   let totalReceipts = 0;
 
   for (let i = 0; i < document.releases.length; i++) {
@@ -247,10 +252,17 @@ export function validateNpmPublishReceipts(document, { distribution, versionPoli
     seenReleaseVersions.add(rel.version);
 
     const policy = policyReleases.get(rel.version);
-    if (!policy)
+    const isNewerThanPolicy =
+      !policy &&
+      newestPolicyVersion !== null &&
+      compareSemver(rel.version, newestPolicyVersion) > 0;
+    if (!policy && !isNewerThanPolicy)
       fail(`releases[${i}]: version ${rel.version} is not recorded in release/version-policy.json`);
     if (rel.tag !== `v${rel.version}`) fail(`releases[${i}]: tag must equal v${rel.version}`);
-    if (rel.gitHead !== policy.commit) {
+    if (typeof rel.gitHead !== "string" || !HEX_40.test(rel.gitHead)) {
+      fail(`releases[${i}]: invalid 40-char gitHead ${String(rel.gitHead)}`);
+    }
+    if (policy && rel.gitHead !== policy.commit) {
       fail(
         `releases[${i}]: gitHead ${String(rel.gitHead)} does not match version-policy commit ${policy.commit}`,
       );
@@ -261,7 +273,8 @@ export function validateNpmPublishReceipts(document, { distribution, versionPoli
     ) {
       fail(`releases[${i}]: invalid githubRelease ${String(rel.githubRelease)}`);
     }
-    if (!Array.isArray(rel.receipts)) fail(`releases[${i}]: receipts must be an array`);
+    if (!Array.isArray(rel.receipts) || rel.receipts.length === 0)
+      fail(`releases[${i}]: receipts must be a non-empty array`);
 
     const releasePackages = new Set();
     for (const [j, receipt] of rel.receipts.entries()) {
@@ -295,11 +308,19 @@ export function validateNpmPublishReceipts(document, { distribution, versionPoli
       seenShasums.add(receipt.shasum);
       totalReceipts++;
     }
-    if (releasePackages.size !== publishedPackageSet.size) {
+    for (const prevPkg of previousReleasePackages) {
+      if (!releasePackages.has(prevPkg)) {
+        fail(
+          `releases[${i}](${rel.version}): previously published package ${prevPkg} missing from release`,
+        );
+      }
+    }
+    if (i === document.releases.length - 1 && releasePackages.size !== publishedPackageSet.size) {
       fail(
         `releases[${i}](${rel.version}): expected ${publishedPackageSet.size} package receipts, got ${releasePackages.size}`,
       );
     }
+    previousReleasePackages = releasePackages;
   }
 
   // 4. Validate unpublishedReleases partitions the rest of release/version-policy.json cleanly
@@ -437,9 +458,17 @@ async function buildLiveReceiptsDocument(repoRoot, fetchImpl = fetch) {
   const latestRelease = [...latestTags][0];
   const sortedReleaseVersions = [...releaseVersionsSet].sort(compareSemver);
 
-  // Verify every live release exists in version-policy.json
+  const newestPolicyVersion =
+    versionPolicy.releases.length > 0
+      ? [...versionPolicy.releases.map((r) => r.version)].sort(compareSemver).at(-1)
+      : null;
+
+  // Verify every live release is either recorded in version-policy.json or strictly newer than its newest entry
   for (const ver of sortedReleaseVersions) {
-    if (!policyByVersion.has(ver)) {
+    if (
+      !policyByVersion.has(ver) &&
+      (newestPolicyVersion === null || compareSemver(ver, newestPolicyVersion) <= 0)
+    ) {
       throw new Error(`live npm release ${ver} is not recorded in ${VERSION_POLICY_REL}`);
     }
   }
@@ -449,8 +478,12 @@ async function buildLiveReceiptsDocument(repoRoot, fetchImpl = fetch) {
   for (const ver of sortedReleaseVersions) {
     const policy = policyByVersion.get(ver);
     const tag = `v${ver}`;
+    const itemsForVersion =
+      ver === latestRelease
+        ? publishedItems
+        : publishedItems.filter((item) => item.data.versions?.[ver] !== undefined);
     const receiptsForVersion = await Promise.all(
-      publishedItems.map(async (item) => {
+      itemsForVersion.map(async (item) => {
         const vd = item.data.versions?.[ver];
         if (!vd) throw new Error(`${item.package} is missing live version ${ver} on ${registry}`);
         const publishedAt = item.data.time?.[ver];
@@ -458,7 +491,7 @@ async function buildLiveReceiptsDocument(repoRoot, fetchImpl = fetch) {
           throw new Error(`${item.package}@${ver} is missing time[${ver}] on ${registry}`);
 
         let attestation;
-        let gitHead = policy.commit;
+        let gitHead = policy?.commit;
         if (vd.dist?.attestations?.url) {
           const attUrl = vd.dist.attestations.url;
           const attRes = await fetchJson(attUrl, fetchImpl);
@@ -481,7 +514,10 @@ async function buildLiveReceiptsDocument(repoRoot, fetchImpl = fetch) {
           const workflowPath =
             decoded.predicate?.buildDefinition?.externalParameters?.workflow?.path;
           const invocationId = decoded.predicate?.runDetails?.metadata?.invocationId;
-          if (attestedCommit !== policy.commit) {
+          if (typeof attestedCommit !== "string" || !HEX_40.test(attestedCommit)) {
+            throw new Error(`${item.package}@${ver}: invalid SLSA gitCommit ${String(attestedCommit)}`);
+          }
+          if (policy && attestedCommit !== policy.commit) {
             throw new Error(
               `${item.package}@${ver}: SLSA gitCommit ${attestedCommit} != version-policy commit ${policy.commit}`,
             );
@@ -495,6 +531,11 @@ async function buildLiveReceiptsDocument(repoRoot, fetchImpl = fetch) {
             invocationId,
           };
         } else {
+          if (!policy) {
+            throw new Error(
+              `${item.package}@${ver}: unrecorded live release requires SLSA attestation to derive gitHead`,
+            );
+          }
           attestation = {
             status: "unattested",
             note: UNATTESTED_NOTE,
@@ -518,6 +559,14 @@ async function buildLiveReceiptsDocument(repoRoot, fetchImpl = fetch) {
       }),
     );
 
+    const releaseCommits = new Set(receiptsForVersion.map((r) => r.gitHead));
+    if (releaseCommits.size !== 1) {
+      throw new Error(
+        `release ${ver}: expected a single consistent gitHead across packages, got ${[...releaseCommits].join(", ")}`,
+      );
+    }
+    const releaseGitHead = policy ? policy.commit : [...releaseCommits][0];
+
     const githubRelease = githubTags
       ? githubTags.has(tag)
         ? `${GITHUB_RELEASES_BASE}${tag}`
@@ -527,7 +576,7 @@ async function buildLiveReceiptsDocument(repoRoot, fetchImpl = fetch) {
     const releaseEntry = {
       version: ver,
       tag,
-      gitHead: policy.commit,
+      gitHead: releaseGitHead,
       githubRelease,
     };
     if (ver === latestRelease) releaseEntry.distTag = "latest";
