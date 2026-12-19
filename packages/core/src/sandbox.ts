@@ -1126,7 +1126,7 @@ export class LocalSandbox implements Sandbox {
     // Always computed fresh, including for the `run` right after an `inspectCommand` of the same spawn:
     // the verdict depends on the filesystem (glob matches, realpaths), so a reused one could judge a
     // file or symlink created in between by a stale answer. The second walk is cheap.
-    const verdict = await this.computeGuardVerdict(command, cwd, env, denylist, forbidden, (words, wrapped) => {
+    const verdict = await this.computeGuardVerdict(command, cwd, env, denylist, forbidden, forbiddenPathOf, (words, wrapped) => {
       programs.push({ words, wrapped });
       onProgram(words);
     }, (program) => asked.push(program), (detail) => constructs.push(detail));
@@ -1230,6 +1230,7 @@ export class LocalSandbox implements Sandbox {
     env: NodeJS.ProcessEnv,
     denylist: readonly string[],
     forbidden: readonly string[],
+    forbiddenPathOf: ((resolvedPath: string) => Promise<string | undefined>) | undefined,
     onProgram: (words: readonly (string | undefined)[], wrapped: boolean) => void,
     onAsked: (program: string) => void,
     onUnresolvableConstruct: (detail: string) => void
