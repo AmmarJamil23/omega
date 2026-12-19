@@ -134,7 +134,11 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
   let getTaskTreeReceipts: (() => readonly ChatTaskTreeReceiptRecord[]) | undefined;
   const provider = createDynamicChatModelProvider(resolveChatProviderGetter(options));
   // The planner and direct nodes call the model outside any society ledger: count those calls for the session.
-  const laneProvider = createUsageCountingProvider(provider, (usage) => options.getSessionSpend?.()?.add(usage));
+  const laneProvider = createUsageCountingProvider(provider, (usage, request) => options.getSessionSpend?.()?.add(usage, "side", {
+    providerId: provider.id,
+    model: request.agent.model,
+    ...(provider.route !== undefined ? { route: provider.route } : {})
+  }));
   const delegateTaskTreeSociety = async (input: {
     readonly task: string;
     readonly node: ChatTaskPlanNode;
