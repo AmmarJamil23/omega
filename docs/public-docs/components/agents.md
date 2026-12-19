@@ -118,7 +118,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1163-1170`, `packages/core/src/runtime.ts:1130-1240`, `packages/core/src/runtime.ts:2704-2705`, `packages/core/src/runtime.ts:9028-9068`.
+`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1163-1170`, `packages/core/src/runtime.ts:1130-1240`, `packages/core/src/runtime.ts:2704-2705`, `packages/core/src/runtime.ts:9055-9095`.
 
 </details>
 
@@ -808,7 +808,7 @@ An unannotated tool asks only when the runtime option `unannotatedTools` is `"as
 
 <details><summary>Source</summary>
 
-The runtime's tool loop checks the agent's allowlist (`packages/core/src/runtime.ts:7036-7066`), then runs the registry's schema preflight (`packages/core/src/runtime.ts:7128-7146`, `packages/core/src/tools.ts:623-665`), then asks for approval (`packages/core/src/runtime.ts:7578-7582`), then the pre-action authorizer (`packages/core/src/runtime.ts:7686-7695`) and the syscall table (`packages/core/src/runtime.ts:7748-7758`).
+The runtime's tool loop checks the agent's allowlist (`packages/core/src/runtime.ts:7063-7093`), then runs the registry's schema preflight (`packages/core/src/runtime.ts:7155-7173`, `packages/core/src/tools.ts:623-665`), then asks for approval (`packages/core/src/runtime.ts:7605-7609`), then the pre-action authorizer (`packages/core/src/runtime.ts:7713-7722`) and the syscall table (`packages/core/src/runtime.ts:7775-7785`).
 
 </details>
 
@@ -1013,7 +1013,7 @@ Apart from the one retry of the final-response call, the agent loop retries noth
 
 <details><summary>Source</summary>
 
-`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4914-4928`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2900-2955`).
+`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4933-4947`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2900-2955`).
 
 </details>
 
