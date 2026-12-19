@@ -12,7 +12,15 @@ import { rm } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
 import { STUDIO_SELECTORS as S } from "../src/testing/page-objects.js";
-import { killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer, type WatchedContext } from "./harness.js";
+import {
+  killAllDevServers,
+  launchEngine,
+  startDev,
+  watchedContext,
+  workspace,
+  type DevServer,
+  type WatchedContext,
+} from "./harness.js";
 import { evidenceDir } from "./u2-support.js";
 
 let ws: Awaited<ReturnType<typeof workspace>>;
@@ -21,7 +29,10 @@ let browser: Browser;
 
 beforeAll(async () => {
   ws = await workspace("header-deploy-menu");
-  dev = await startDev(ws.project, { ...ws.env, OMEGA_STUDIO_FIXTURE_OUT: path.join(ws.dir, "outbox") });
+  dev = await startDev(ws.project, {
+    ...ws.env,
+    OMEGA_STUDIO_FIXTURE_OUT: path.join(ws.dir, "outbox"),
+  });
   browser = await launchEngine("chromium", ws.env);
 }, 120_000);
 
@@ -31,12 +42,18 @@ afterAll(async () => {
   if (ws !== undefined) await rm(ws.dir, { recursive: true, force: true });
 });
 
-async function open(hash: string, width = 1440, height = 900): Promise<{ watched: WatchedContext; page: Page }> {
+async function open(
+  hash: string,
+  width = 1440,
+  height = 900,
+): Promise<{ watched: WatchedContext; page: Page }> {
   const watched = await watchedContext(browser, { viewport: { width, height } });
   const page = await watched.context.newPage();
   await page.goto(dev.link);
   await page.waitForSelector('[data-testid="studio"][data-gate="ready"]');
-  await page.evaluate((target) => { window.location.hash = target; }, hash);
+  await page.evaluate((target) => {
+    window.location.hash = target;
+  }, hash);
   await page.waitForSelector('[data-testid="story"]');
   return { watched, page };
 }
@@ -47,7 +64,8 @@ async function finish(watched: WatchedContext): Promise<void> {
   await watched.context.close();
 }
 
-const shot = (page: Page, name: string) => page.screenshot({ path: path.join(evidenceDir(), `${name}.png`) });
+const shot = (page: Page, name: string) =>
+  page.screenshot({ path: path.join(evidenceDir(), `${name}.png`) });
 
 describe("the Deploy menu inside an agent", () => {
   it("stands in for Deploy and Schedules on a wide screen, opens the Deploy sheet, and works from the keyboard", async () => {
@@ -66,17 +84,23 @@ describe("the Deploy menu inside an agent", () => {
       await shot(page, `deploy-menu-open-1440-${scheme}`);
       await page.keyboard.press("Escape");
       expect(await menu.getAttribute("aria-expanded")).toBe("false");
-      expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("header-deploy-menu");
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe(
+        "header-deploy-menu",
+      );
     }
     await page.emulateMedia({ colorScheme: "light" });
     // From the keyboard: the focused menu opens on Enter, Tab reaches its Deploy, Enter opens the Deploy sheet.
     await menu.focus();
     await page.keyboard.press("Enter");
     expect(await menu.getAttribute("aria-expanded")).toBe("true");
-    const items = await page.locator('[data-testid="header-deploy-menu-deployment"] button').allTextContents();
+    const items = await page
+      .locator('[data-testid="header-deploy-menu-deployment"] button')
+      .allTextContents();
     expect(items[0]).toBe("Deploy");
     await page.keyboard.press("Tab");
-    expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("header-deploy-menu-deploy");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe(
+      "header-deploy-menu-deploy",
+    );
     await page.keyboard.press("Enter");
     const sheet = page.locator('[role="dialog"]').filter({ hasText: /^Deploy / });
     await sheet.waitFor({ timeout: 30_000 });
@@ -119,25 +143,46 @@ describe("an agent's tool calls on the map", () => {
     await assist.scrollIntoViewIfNeeded();
     await shot(page, "map-tool-call-waiting-1440-light");
     await page.locator('[data-testid="decision-approve"]').click();
-    await page.waitForFunction(() => document.querySelector('[data-testid="studio-node"][data-node-id="assist"] [data-testid="map-tool-call"]')?.getAttribute("data-status") === "succeeded",
-      undefined, { timeout: 60_000 });
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector(
+            '[data-testid="studio-node"][data-node-id="assist"] [data-testid="map-tool-call"]',
+          )
+          ?.getAttribute("data-status") === "succeeded",
+      undefined,
+      { timeout: 60_000 },
+    );
     expect(await tool.textContent()).toContain("Done");
     // The card's name and the outline say the call; no node was added to the graph for it.
-    const label = await page.locator('.react-flow__node[data-id="assist"]').getAttribute("aria-label");
+    const label = await page
+      .locator('.react-flow__node[data-id="assist"]')
+      .getAttribute("aria-label");
     expect(label).toContain("called write_file (Done)");
-    expect(await page.locator('[data-testid="outline"] button').filter({ hasText: "called write_file (Done)" }).count()).toBe(1);
+    expect(
+      await page
+        .locator('[data-testid="outline"] button')
+        .filter({ hasText: "called write_file (Done)" })
+        .count(),
+    ).toBe(1);
     expect(await page.locator('[data-testid="studio-node"]').count()).toBe(declared);
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.waitForTimeout(150);
       await shot(page, `map-tool-call-done-1440-${scheme}`);
-      await assist.screenshot({ path: path.join(evidenceDir(), `map-tool-call-card-${scheme}.png`) });
+      await assist.screenshot({
+        path: path.join(evidenceDir(), `map-tool-call-card-${scheme}.png`),
+      });
     }
     await page.emulateMedia({ colorScheme: "light" });
     // From the keyboard: the tool card is a button; Enter opens assist's step on its Calls.
     await tool.focus();
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => /[?&]tab=calls/.test(location.hash) && /[?&]node=assist/.test(location.hash), undefined, { timeout: 15_000 });
+    await page.waitForFunction(
+      () => /[?&]tab=calls/.test(location.hash) && /[?&]node=assist/.test(location.hash),
+      undefined,
+      { timeout: 15_000 },
+    );
     await page.locator('[data-testid="step-view"][data-node-id="assist"]').waitFor();
     await shot(page, "map-tool-call-opens-calls-1440-light");
     await finish(watched);

@@ -16,8 +16,17 @@ import { SchedulesAction } from "../schedules/SchedulesAction.js";
 import { DeployAction } from "./DeployAction.js";
 import { DeployMenu } from "./DeployMenu.js";
 
-vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => context, useOptionalConnection: () => context }));
-vi.mock("../schedules/SchedulesPanel.js", () => ({ SchedulesPanel: () => <div role="dialog" data-testid="schedules-panel">Schedules</div> }));
+vi.mock("../connection/ConnectionProvider.js", () => ({
+  useConnection: () => context,
+  useOptionalConnection: () => context,
+}));
+vi.mock("../schedules/SchedulesPanel.js", () => ({
+  SchedulesPanel: () => (
+    <div role="dialog" data-testid="schedules-panel">
+      Schedules
+    </div>
+  ),
+}));
 vi.mock("./useModalFocus.js", () => ({ useModalFocus: vi.fn() }));
 
 const idle = { attempt: 0, version: 0, state: "idle", logs: [], url: null };
@@ -26,17 +35,28 @@ function connectionFor(may: readonly StudioCallerAbility[], server = "omega serv
     send: vi.fn(async () => idle),
     getDeploymentStop: vi.fn(async () => ({ stopped: null })),
     stopDeployment: vi.fn(async () => ({ stopped: null })),
-    resumeDeployment: vi.fn(async () => ({ stopped: null }))
+    resumeDeployment: vi.fn(async () => ({ stopped: null })),
   };
   return {
-    api, epoch: 1, gate: { kind: "ready" },
-    info: { project: { name: "support-desk", source: "manifest", entries: 1, loadErrors: 0 }, capabilities: ["deploy"],
-      server: { name: server, version: "test" }, caller: { kind: "user", name: "Vera", may } },
+    api,
+    epoch: 1,
+    gate: { kind: "ready" },
+    info: {
+      project: { name: "support-desk", source: "manifest", entries: 1, loadErrors: 0 },
+      capabilities: ["deploy"],
+      server: { name: server, version: "test" },
+      caller: { kind: "user", name: "Vera", may },
+    },
     call: <T,>(request: (client: typeof api) => Promise<T>) => request(api),
-    subscribe: () => () => undefined, subscribeIdentity: () => () => undefined
+    subscribe: () => () => undefined,
+    subscribeIdentity: () => () => undefined,
   };
 }
-let context: { connection: ReturnType<typeof connectionFor>; gate: { kind: string }; epoch: number };
+let context: {
+  connection: ReturnType<typeof connectionFor>;
+  gate: { kind: string };
+  epoch: number;
+};
 const use = (may: readonly StudioCallerAbility[], server?: string) => {
   const connection = connectionFor(may, server);
   context = { connection, gate: connection.gate, epoch: connection.epoch };
@@ -45,23 +65,44 @@ const use = (may: readonly StudioCallerAbility[], server?: string) => {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | undefined;
 let host: HTMLElement | undefined;
-beforeEach(() => { use([]); });
-afterEach(() => { act(() => root?.unmount()); host?.remove(); root = undefined; host = undefined; });
+beforeEach(() => {
+  use([]);
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  host?.remove();
+  root = undefined;
+  host = undefined;
+});
 
 /** The header inside an agent as App wires it: Deploy, the Deploy menu and Schedules in the status position. */
-async function header({ schedules = true }: { readonly schedules?: boolean } = {}): Promise<HTMLElement> {
+async function header({
+  schedules = true,
+}: {
+  readonly schedules?: boolean;
+} = {}): Promise<HTMLElement> {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<header className="header" data-testid="header" data-workspace="true">
-    <div className="header-side"><DeployAction /><DeployMenu />{schedules && <SchedulesAction />}</div>
-  </header>));
+  await act(async () =>
+    root!.render(
+      <header className="header" data-testid="header" data-workspace="true">
+        <div className="header-side">
+          <DeployAction />
+          <DeployMenu />
+          {schedules && <SchedulesAction />}
+        </div>
+      </header>,
+    ),
+  );
   return host;
 }
 const q = <T extends Element = HTMLElement>(selector: string) => host!.querySelector<T>(selector);
 const menuButton = () => q<HTMLButtonElement>('[data-testid="header-deploy-menu"]');
 async function openMenu(): Promise<HTMLElement> {
-  await act(async () => { menuButton()!.click(); });
+  await act(async () => {
+    menuButton()!.click();
+  });
   const group = q('[data-testid="header-deploy-menu-deployment"]');
   expect(group, "the Deploy menu has a Deployment group").not.toBeNull();
   return group!;
@@ -80,15 +121,25 @@ describe("the Deploy menu inside an agent", () => {
     expect(button!.getAttribute("aria-controls")).toBeNull();
     const group = await openMenu();
     expect(button!.getAttribute("aria-expanded")).toBe("true");
-    expect(document.getElementById(button!.getAttribute("aria-controls")!)?.contains(group)).toBe(true);
+    expect(document.getElementById(button!.getAttribute("aria-controls")!)?.contains(group)).toBe(
+      true,
+    );
     const head = group.querySelector(".header-places-head");
     expect(head?.textContent).toBe("Deployment");
     expect(group.getAttribute("role")).toBe("group");
     expect(group.getAttribute("aria-labelledby")).toBe(head!.id);
-    expect([...group.querySelectorAll("button")].map(label)).toEqual(["Deploy", "Schedules", "Stop or resume the deployment"]);
+    expect([...group.querySelectorAll("button")].map(label)).toEqual([
+      "Deploy",
+      "Schedules",
+      "Stop or resume the deployment",
+    ]);
     // Its own ids: never the phone menu's (both can be in one page).
     expect(head!.id).not.toBe("header-deployment-head");
-    expect([...group.querySelectorAll("button")].every((item) => item.dataset.testid?.startsWith("header-deploy-menu-"))).toBe(true);
+    expect(
+      [...group.querySelectorAll("button")].every((item) =>
+        item.dataset.testid?.startsWith("header-deploy-menu-"),
+      ),
+    ).toBe(true);
   });
 
   it("Deploy opens the Deploy sheet (the same as the header's button) and the choice closes the list", async () => {
@@ -96,17 +147,25 @@ describe("the Deploy menu inside an agent", () => {
     await header({ schedules: false });
     const group = await openMenu();
     expect([...group.querySelectorAll("button")].map(label)).toEqual(["Deploy"]);
-    await act(async () => { group.querySelector<HTMLButtonElement>('[data-testid="header-deploy-menu-deploy"]')!.click(); });
+    await act(async () => {
+      group.querySelector<HTMLButtonElement>('[data-testid="header-deploy-menu-deploy"]')!.click();
+    });
     expect(menuButton()!.getAttribute("aria-expanded")).toBe("false");
-    await act(async () => { await import("./DeployPanel.js"); });
-    await vi.waitFor(() => expect(q('[role="dialog"]')?.textContent ?? "").toMatch(/^Deploy support-desk/));
+    await act(async () => {
+      await import("./DeployPanel.js");
+    });
+    await vi.waitFor(() =>
+      expect(q('[role="dialog"]')?.textContent ?? "").toMatch(/^Deploy support-desk/),
+    );
   });
 
   it("Schedules opens the Schedules panel", async () => {
     use(["deployment:deploy"]);
     await header();
     const group = await openMenu();
-    await act(async () => { [...group.querySelectorAll("button")].find((item) => label(item) === "Schedules")!.click(); });
+    await act(async () => {
+      [...group.querySelectorAll("button")].find((item) => label(item) === "Schedules")!.click();
+    });
     await vi.waitFor(() => expect(q('[data-testid="schedules-panel"]')).not.toBeNull());
   });
 
@@ -122,7 +181,9 @@ describe("the Deploy menu inside an agent", () => {
     expect(label(deploy)).toBe("Deploy");
     const listened = vi.fn();
     window.addEventListener("studio:open-deploy", listened);
-    await act(async () => { deploy.click(); });
+    await act(async () => {
+      deploy.click();
+    });
     window.removeEventListener("studio:open-deploy", listened);
     expect(listened).not.toHaveBeenCalled();
     expect(menuButton()!.getAttribute("aria-expanded")).toBe("true");
@@ -134,11 +195,15 @@ describe("the Deploy menu inside an agent", () => {
     await openMenu();
     const item = q<HTMLButtonElement>('[data-testid="header-deploy-menu-deploy"]')!;
     item.focus();
-    await act(async () => { item.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await act(async () => {
+      item.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
     expect(menuButton()!.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(menuButton());
     await openMenu();
-    await act(async () => { document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
+    await act(async () => {
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
     expect(menuButton()!.getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -146,31 +211,54 @@ describe("the Deploy menu inside an agent", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(<header className="header" data-testid="header" data-workspace="true"><DeployMenu /></header>));
+    await act(async () =>
+      root!.render(
+        <header className="header" data-testid="header" data-workspace="true">
+          <DeployMenu />
+        </header>,
+      ),
+    );
     expect(menuButton()).toBeNull();
   });
 
   it("the caller table names its Deploy item with the header's Deploy", () => {
     const row = CALLER_CONTROLS.find((control) => control.action === "Deploy");
     expect(row?.controls).toContain("header-deploy-menu-deploy");
-    expect(CALLER_CONTROLS.find((control) => control.action === "Stop or resume the deployment")?.controls).toContain("header-deploy-menu-stop");
+    expect(
+      CALLER_CONTROLS.find((control) => control.action === "Stop or resume the deployment")
+        ?.controls,
+    ).toContain("header-deploy-menu-stop");
   });
 });
 
 describe("the stylesheet draws it only inside an agent from 600 px (each control reachable once at every width)", () => {
-  const css = readFileSync(`${process.cwd()}/src/theme/studio.css`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = readFileSync(`${process.cwd()}/src/theme/studio.css`, "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
   const outside = css.replace(/@media[^{]*\{[\s\S]*?\n\}/g, "");
-  const phone = [...css.matchAll(/@media \(max-width: 599px\) \{([\s\S]*?)\n\}/g)].map((block) => block[1]!).join("\n");
-  const rule = (text: string, selector: string) => new RegExp(`(^|[},\\n])\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(text)?.[2] ?? "";
+  const phone = [...css.matchAll(/@media \(max-width: 599px\) \{([\s\S]*?)\n\}/g)]
+    .map((block) => block[1]!)
+    .join("\n");
+  const rule = (text: string, selector: string) =>
+    new RegExp(
+      `(^|[},\\n])\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`,
+    ).exec(text)?.[2] ?? "";
 
   it("off on Home, on inside an agent, where Deploy and Schedules leave the row", () => {
     expect(rule(outside, ".header-deploy-menu")).toMatch(/display:\s*none/);
-    expect(rule(outside, '.header[data-workspace="true"] .header-deploy-menu')).toMatch(/display:\s*inline-flex/);
-    expect(outside).toContain('.header[data-workspace="true"] .header-deploy, .header[data-workspace="true"] .header-schedules { display: none; }');
+    expect(rule(outside, '.header[data-workspace="true"] .header-deploy-menu')).toMatch(
+      /display:\s*inline-flex/,
+    );
+    expect(outside).toContain(
+      '.header[data-workspace="true"] .header-deploy, .header[data-workspace="true"] .header-schedules { display: none; }',
+    );
   });
 
   it("off on a phone, where the ☰ menu's Deployment items show", () => {
-    expect(rule(phone, '.header[data-workspace="true"] .header-deploy-menu')).toMatch(/display:\s*none/);
+    expect(rule(phone, '.header[data-workspace="true"] .header-deploy-menu')).toMatch(
+      /display:\s*none/,
+    );
     expect(phone).toMatch(/\.header \.header-places-deployment \{[^}]*display: flex/);
   });
 });

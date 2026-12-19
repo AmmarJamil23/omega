@@ -10,38 +10,73 @@ import { Icon } from "../icons/icons.js";
 import { StatusMark } from "../run/StatusMark.js";
 import { TOOL_CALL_LOOK, type MapToolCall } from "./map-tool-calls.js";
 
-export function MapToolCalls({ agent, tools, open }: {
-  readonly agent: string; readonly tools: readonly MapToolCall[];
+export function MapToolCalls({
+  agent,
+  tools,
+  open,
+}: {
+  readonly agent: string;
+  readonly tools: readonly MapToolCall[];
   /** Opens the step's Calls; undefined where the map cannot (a nested graph's card): the tools are then words, not buttons. */
   readonly open: (() => void) | undefined;
 }): ReactElement {
-  const click = (event: MouseEvent) => { event.stopPropagation(); open?.(); };
+  const click = (event: MouseEvent) => {
+    event.stopPropagation();
+    open?.();
+  };
   return (
-    <div className="map-tools" role="group" aria-label={`Tool calls by ${agent}`} data-testid="map-tool-calls">
-      <span className="map-tools-head" aria-hidden="true"><Icon name="arrow" size={12} />Tool calls</span>
+    <div
+      className="map-tools"
+      role="group"
+      aria-label={`Tool calls by ${agent}`}
+      data-testid="map-tool-calls"
+    >
+      <span className="map-tools-head" aria-hidden="true">
+        <Icon name="arrow" size={12} />
+        Tool calls
+      </span>
       <ul className="map-tools-list">
         {tools.map((tool) => {
           const look = TOOL_CALL_LOOK[tool.status];
           const count = tool.calls > 1 ? `×${tool.calls}` : undefined;
           const name = `${tool.name}, tool${tool.calls > 1 ? `, called ${tool.calls} times` : ""}, ${look.word.toLowerCase()}${tool.time === undefined ? "" : `, ${tool.time}`}`;
-          const words = <>
-            <Icon name="tool" size={12} />
-            <span className="map-tool-name">{tool.name}</span>
-            {count !== undefined && <span className="map-tool-count">{count}</span>}
-            <StatusMark look={look} compact />
-            {tool.time !== undefined && <span className="map-tool-time">{tool.time}</span>}
-          </>;
+          const words = (
+            <>
+              <Icon name="tool" size={12} />
+              <span className="map-tool-name">{tool.name}</span>
+              {count !== undefined && <span className="map-tool-count">{count}</span>}
+              <StatusMark look={look} compact />
+              {tool.time !== undefined && <span className="map-tool-time">{tool.time}</span>}
+            </>
+          );
           return (
             <li key={tool.name} className="map-tool-item">
-              {open === undefined
-                ? <span className="map-tool" data-testid="map-tool-call" data-tool={tool.name} data-status={tool.status}>{words}</span>
-                : (
-                  <button type="button" className="map-tool nodrag nopan" data-testid="map-tool-call" data-tool={tool.name} data-status={tool.status}
-                    aria-label={`${name}. Open ${agent}'s calls`} title={`Open ${agent}'s calls`} onClick={click}
-                    onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}>
-                    {words}
-                  </button>
-                )}
+              {open === undefined ? (
+                <span
+                  className="map-tool"
+                  data-testid="map-tool-call"
+                  data-tool={tool.name}
+                  data-status={tool.status}
+                >
+                  {words}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="map-tool nodrag nopan"
+                  data-testid="map-tool-call"
+                  data-tool={tool.name}
+                  data-status={tool.status}
+                  aria-label={`${name}. Open ${agent}'s calls`}
+                  title={`Open ${agent}'s calls`}
+                  onClick={click}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+                  }}
+                >
+                  {words}
+                </button>
+              )}
             </li>
           );
         })}

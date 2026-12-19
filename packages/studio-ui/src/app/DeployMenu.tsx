@@ -24,26 +24,59 @@ export function DeployMenu(): ReactElement | null {
   // Whether the header has any deployment control to list, read once its buttons are in the page (after each render: the header's
   // Deploy and Schedules mount with the status beside this menu). With none, there is no menu (never a menu that opens empty).
   const [any, setAny] = useState(false);
-  useLayoutEffect(() => { setAny(typeof document !== "undefined" && deploymentItems(info).length > 0); });
+  useLayoutEffect(() => {
+    setAny(typeof document !== "undefined" && deploymentItems(info).length > 0);
+  });
   useEffect(() => {
     if (!open) return;
-    const away = (event: Event) => { if (!wrap.current?.contains(event.target as Node)) setOpen(false); };
+    const away = (event: Event) => {
+      if (!wrap.current?.contains(event.target as Node)) setOpen(false);
+    };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
   if (!any) return null;
   return (
-    <span className="header-deploy-menu" ref={wrap} data-open={open}
-      onKeyDown={(event) => { if (event.key === "Escape" && open) { event.stopPropagation(); setOpen(false); button.current?.focus(); } }}>
-      <button ref={button} type="button" className="header-nav header-deploy-menu-button" data-testid="header-deploy-menu"
-        aria-expanded={open} aria-controls={open ? DEPLOY_MENU_LIST_ID : undefined} title="Deploy, schedules and stop or resume" onClick={() => setOpen(!open)}>
-        Deploy<Icon name="chevron" size={12} className="header-deploy-menu-chevron" />
+    <span
+      className="header-deploy-menu"
+      ref={wrap}
+      data-open={open}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.stopPropagation();
+          setOpen(false);
+          button.current?.focus();
+        }
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        className="header-nav header-deploy-menu-button"
+        data-testid="header-deploy-menu"
+        aria-expanded={open}
+        aria-controls={open ? DEPLOY_MENU_LIST_ID : undefined}
+        title="Deploy, schedules and stop or resume"
+        onClick={() => setOpen(!open)}
+      >
+        Deploy
+        <Icon name="chevron" size={12} className="header-deploy-menu-chevron" />
       </button>
       {/* A choice closes the list (the click reaches it from the item). The panel it opens gives focus back to the menu button. */}
       {open && (
-        <span className="header-deploy-menu-list" id={DEPLOY_MENU_LIST_ID} onClick={() => setOpen(false)}>
-          <DeploymentItems prefix="header-deploy-menu" className="header-deploy-menu-group"
-            choose={(action) => { button.current?.focus(); openHeaderAction(action); }} />
+        <span
+          className="header-deploy-menu-list"
+          id={DEPLOY_MENU_LIST_ID}
+          onClick={() => setOpen(false)}
+        >
+          <DeploymentItems
+            prefix="header-deploy-menu"
+            className="header-deploy-menu-group"
+            choose={(action) => {
+              button.current?.focus();
+              openHeaderAction(action);
+            }}
+          />
         </span>
       )}
     </span>

@@ -7,7 +7,11 @@
 // shown, never part of the graph document (its nodes, edges, outline order, breakpoints and editors stay as declared).
 // A reused step (a fork's step taken as it was from the run it came from) has its calls on that run: its card draws none.
 
-import type { StudioGraphDocument, StudioNodeCall, StudioNodeToolCall } from "@omega/studio-protocol/client";
+import type {
+  StudioGraphDocument,
+  StudioNodeCall,
+  StudioNodeToolCall,
+} from "@omega/studio-protocol/client";
 import type { StatusLook } from "../run/status.js";
 import type { CanvasOverlay, CardFacts } from "./flow.js";
 import { seconds } from "./node-times.js";
@@ -33,10 +37,16 @@ export const TOOL_CALL_LOOK: Readonly<Record<ToolCallStatus, StatusLook>> = {
   waiting: { word: "Waiting for you", icon: "hand", tone: "warning" },
   succeeded: { word: "Done", icon: "check", tone: "success" },
   failed: { word: "Failed", icon: "cross", tone: "error" },
-  "not-run": { word: "Refused", icon: "stop", tone: "muted" }
+  "not-run": { word: "Refused", icon: "stop", tone: "muted" },
 };
 
-const PRECEDENCE: readonly ToolCallStatus[] = ["running", "waiting", "failed", "succeeded", "not-run"];
+const PRECEDENCE: readonly ToolCallStatus[] = [
+  "running",
+  "waiting",
+  "failed",
+  "succeeded",
+  "not-run",
+];
 
 /** A step's tool calls, one per tool in the order first called. Model calls are not drawn (the card already names the model). */
 export function toolCallsOf(calls: readonly StudioNodeCall[]): MapToolCall[] {
@@ -44,32 +54,53 @@ export function toolCallsOf(calls: readonly StudioNodeCall[]): MapToolCall[] {
   for (const item of [...calls].sort((a, b) => a.seq - b.seq)) {
     if (item.kind !== "tool") continue;
     const list = byName.get(item.call.toolName);
-    if (list === undefined) byName.set(item.call.toolName, [item.call]); else list.push(item.call);
+    if (list === undefined) byName.set(item.call.toolName, [item.call]);
+    else list.push(item.call);
   }
   return [...byName].map(([name, list]) => {
-    const status = PRECEDENCE.find((state) => list.some((call) => call.status === state)) ?? "succeeded";
+    const status =
+      PRECEDENCE.find((state) => list.some((call) => call.status === state)) ?? "succeeded";
     const timed = list.filter((call) => call.durationMs !== null);
     const ms = timed.reduce((sum, call) => sum + call.durationMs!, 0);
-    return { name, calls: list.length, status, ...(timed.length === 0 ? {} : { time: seconds(ms) }), callIds: list.map((call) => call.callId) };
+    return {
+      name,
+      calls: list.length,
+      status,
+      ...(timed.length === 0 ? {} : { time: seconds(ms) }),
+      callIds: list.map((call) => call.callId),
+    };
   });
 }
 
 /** The top-level agent nodes whose calls the map reads for the run shown. */
 export function agentNodeIds(graph: Pick<StudioGraphDocument, "nodes"> | undefined): string[] {
-  return graph === undefined ? [] : graph.nodes.filter((node) => node.parentId === null && node.kind === "agent").map((node) => node.id);
+  return graph === undefined
+    ? []
+    : graph.nodes
+        .filter((node) => node.parentId === null && node.kind === "agent")
+        .map((node) => node.id);
 }
 
 /**
  * The overlay with each agent card's tool calls: only a top-level agent that ran by the moment shown (not dimmed, not Not run, not
  * reused) and that called a tool. The overlay is returned as it was when no card gains any.
  */
-export function withToolCalls(overlay: CanvasOverlay, graph: Pick<StudioGraphDocument, "nodes"> | undefined,
-  calls: ReadonlyMap<string, readonly StudioNodeCall[]>): CanvasOverlay {
+export function withToolCalls(
+  overlay: CanvasOverlay,
+  graph: Pick<StudioGraphDocument, "nodes"> | undefined,
+  calls: ReadonlyMap<string, readonly StudioNodeCall[]>,
+): CanvasOverlay {
   if (overlay.statuses === undefined || calls.size === 0) return overlay;
   let cards: Map<string, CardFacts> | undefined;
   for (const nodeId of agentNodeIds(graph)) {
     const status = overlay.statuses[nodeId];
-    if (status === undefined || status === "not-run" || overlay.dimmed?.has(nodeId) === true || overlay.inherited?.has(nodeId) === true) continue;
+    if (
+      status === undefined ||
+      status === "not-run" ||
+      overlay.dimmed?.has(nodeId) === true ||
+      overlay.inherited?.has(nodeId) === true
+    )
+      continue;
     const tools = toolCallsOf(calls.get(nodeId) ?? []);
     if (tools.length === 0) continue;
     cards ??= new Map(overlay.cards);
