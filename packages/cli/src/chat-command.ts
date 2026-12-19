@@ -3456,7 +3456,7 @@ async function applyChatWorktreeLaunch(
   const shared = hasFlag(args, "--shared");
   if (!flag.present) {
     if (!shared) {
-      const active = await liveSessionsUsingCheckout({ workspaceRoot: base, env: io.env });
+      const active = await liveSessionsUsingCheckout({ workspaceRoot: base, ...(io.env !== undefined ? { env: io.env } : {}) });
       if (active.length > 0) {
         const holder = active[0]!;
         return fail(

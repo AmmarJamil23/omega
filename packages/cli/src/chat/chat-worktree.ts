@@ -81,7 +81,7 @@ export async function liveSessionsUsingCheckout(input: {
 }): Promise<readonly LiveSessionEntry[]> {
   const checkout = await resolveCheckout(input.workspaceRoot);
   if (checkout === undefined) return [];
-  const sessions = listLiveSessions({ env: input.env, prune: true });
+  const sessions = listLiveSessions({ ...(input.env !== undefined ? { env: input.env } : {}), prune: true });
   const currentPid = input.currentPid ?? process.pid;
   const namedRoot = path.join(checkout.mainRepo, OMEGA_DIR_NAME, "worktrees");
   return sessions.filter((session) => {
