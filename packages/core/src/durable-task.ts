@@ -1919,16 +1919,13 @@ async function applyOmegaDurableTaskMemoryWriteThroughConsolidation(
     memoryWriteProtocol: OMEGA_DURABLE_TASK_MEMORY_WRITE_PROTOCOL,
     memoryWriteMode: "memory_consolidation_receipt"
   });
+  // The whole store, every tenant's records included: read only to plan the write and for the apply's checks. It is
+  // neither kept for the undo nor returned on the receipt; the step's rollback bundle is record-scoped (see below).
   const sourceBundle = await input.memory.exportSnapshot({
-    label: `durable-memory-write-consolidation-rollback:${input.taskId}:${input.epochId}:${input.stepId}`,
+    label: `durable-memory-write-consolidation-source:${input.taskId}:${input.epochId}:${input.stepId}`,
     includeOperations: true,
-    metadata: cleanObject<JsonObject>({
-      ...durableMetadata,
-      capturedFor: OMEGA_DURABLE_TASK_MEMORY_WRITE_PROTOCOL,
-      capturedBy: "memory_consolidation_receipt"
-    })
+    metadata: cleanObject<JsonObject>({ ...durableMetadata, capturedFor: OMEGA_DURABLE_TASK_MEMORY_WRITE_PROTOCOL, capturedBy: "memory_consolidation_receipt" })
   });
-  await input.rollbackStore?.save(sourceBundle);
 
   const planned = createMemoryConsolidationPlanForRecordWrite(sourceBundle, {
     ...omegaDurableTaskMemoryRecordFields(input.record),
@@ -1988,6 +1985,9 @@ async function applyOmegaDurableTaskMemoryWriteThroughConsolidation(
     requireActionRehearsal: consolidation.requireActionRehearsal === true,
     metadata: durableMetadata
   });
+  // The undo needs only what this write replaces: the record held under the planned id before the write, or nothing.
+  const rollbackBundle = omegaDurableTaskRecordScopedRollbackBundle(sourceBundle.records.filter((held) => held.id === planned.record.id), `durable-memory-write-consolidation-rollback:${input.taskId}:${input.epochId}:${input.stepId}`, cleanObject<JsonObject>({ ...durableMetadata, capturedFor: OMEGA_DURABLE_TASK_MEMORY_WRITE_PROTOCOL, capturedBy: "memory_consolidation_receipt", rollbackMode: "record_scoped" }));
+  await input.rollbackStore?.save(rollbackBundle);
   const applyResult = await applyMemoryConsolidationReceipt({
     memory: input.memory,
     sourceBundle,
@@ -2003,8 +2003,8 @@ async function applyOmegaDurableTaskMemoryWriteThroughConsolidation(
   });
   const memoryRecord = (await input.memory.list()).find((record) => record.id === planned.record.id) ?? planned.record;
   const rollbackRefs: OmegaDurableTaskJournalRollbackRefs = {
-    rollbackBundleId: receipt.rollbackBundleId,
-    rollbackSnapshotId: receipt.rollbackSnapshotId,
+    rollbackBundleId: rollbackBundle.id,
+    rollbackSnapshotId: rollbackBundle.snapshot.id,
     memoryRecordIds: [planned.record.id]
   };
   const result = cleanObject<JsonObject>({
@@ -2080,7 +2080,7 @@ async function applyOmegaDurableTaskMemoryWriteThroughConsolidation(
     memoryRecord,
     leaseReview: input.leaseReview,
     rollbackRefs,
-    rollbackBundle: sourceBundle,
+    rollbackBundle,
     metadata: input.metadata
   });
 }
@@ -2090,8 +2090,8 @@ function ownOrgId(value: { readonly orgId?: string } | undefined): string | unde
 }
 
 /**
- * Build a compensator for `compensateOmegaDurableTaskEpoch` that undoes `memory_write` steps by
- * restoring the snapshot taken before each write.
+ * Build a compensator for `compensateOmegaDurableTaskEpoch` that undoes `memory_write` steps record by record: it puts
+ * back the record a step replaced, or deletes the step's own record (a bundle an earlier version kept is restored).
  *
  * @param input the store, and where to find the pre-write bundles.
  * @returns the compensator. It throws for a step that is not `memory_write`, lacks rollback refs, or
@@ -2171,7 +2171,7 @@ export function createOmegaDurableTaskMemoryWriteCompensator(
       // gave the write a new id left the prior record untouched, and putting it again would copy it.
       for (const prior of rollbackBundle.records) {
         if (targetIds.includes(prior.id)) {
-          await input.memory.put(prior, { actor: compActor });
+          await omegaDurableTaskPutBackPriorRecord(input.memory, prior, compActor); // under its own id, never as a copy
         }
       }
       for (const recordId of targetIds) {
@@ -3170,3 +3170,37 @@ function assertOmegaDurableTaskRecordCopiesItsIds(record: object): void {
 
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
 import { maskedEventErrorText } from "./known-value-error-text.js";
+
+/**
+ * A record-scoped rollback bundle for a consolidated `memory_write` step: it holds only `priorRecords` (the record the
+ * step's write replaces, or none), so the compensator's record-scoped branch undoes that one write and leaves every other
+ * record of the store as it is, and a receipt that returns the bundle carries no other tenant's records.
+ */
+function omegaDurableTaskRecordScopedRollbackBundle(priorRecords: readonly MemoryRecord[], label: string, metadata: JsonObject): MemorySnapshotBundle {
+  return createMemorySnapshotBundle({
+    snapshot: createMemoryVersionSnapshot({ records: priorRecords, blocks: [], label, metadata }),
+    records: priorRecords,
+    blocks: [],
+    links: [],
+    operations: [],
+    metadata
+  });
+}
+
+/**
+ * Puts back `prior`, the record a durable `memory_write` step replaced under the same id. A consolidated write replaces a
+ * record in place even on a store whose `put` gives every record a new id (the in-memory, file and SQLite stores), so a
+ * `put` there would add a copy and leave the step's record. When the store holds the id and has `update`, the record's own
+ * fields are written back through `update`, which keeps the id; otherwise the record is `put` (a store whose `put` keeps
+ * a caller's id replaces the step's record with it).
+ */
+async function omegaDurableTaskPutBackPriorRecord(memory: MemoryConnector, prior: MemoryRecord, actor: MemoryOperationActor): Promise<void> {
+  const update = (memory as { readonly update?: (id: string, patch: MemoryRecordUpdate, opts?: { readonly actor?: MemoryOperationActor }) => Promise<MemoryRecord | undefined> }).update;
+  if (typeof update === "function" && (await readDurableMemoryRecordById(memory, prior.id)) !== undefined) {
+    const patch: MemoryRecordUpdate = { content: prior.content, importance: prior.importance, tags: [...prior.tags], metadata: prior.metadata ?? {}, ...(prior.kind !== undefined ? { kind: prior.kind } : {}) };
+    if ((await update.call(memory, prior.id, patch, { actor })) !== undefined) return;
+  }
+  await memory.put(prior, { actor });
+}
+
+import type { MemoryOperationActor, MemoryRecordUpdate } from "@omega/memory/stores";
