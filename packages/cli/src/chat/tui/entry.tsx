@@ -18,10 +18,7 @@ import {
   createManagedTuiUnavailableController,
   type ManagedTuiClient
 } from "./managed-controller.js";
-import {
-  MANAGED_TUI_AUTH_CONFIGURATION_REQUIRED_MESSAGE,
-  readManagedTuiBearer
-} from "./managed-admission.js";
+import { readManagedTuiBearer } from "./managed-admission.js";
 import { createDemoTuiController, DEMO_STATUS_LABEL } from "./mock-controller.js";
 import { createWorkspaceTuiController, resolveWorkspaceTuiControllerSelection } from "./workspace-controller.js";
 import { currentGitBranch } from "../git-branch.js";
@@ -206,22 +203,37 @@ export function resolveManagedTuiDaemon(
   return { baseUrl };
 }
 
+export type ManagedTuiDaemonHealth = "healthy" | "unreachable" | "unhealthy" | "unauthorized";
+
 /** A bounded availability probe avoids replacing the proven local controller with a dead configured endpoint. */
+export async function probeManagedTuiDaemon(
+  config: ManagedTuiDaemonConfig,
+  fetchImpl: typeof fetch | undefined = globalThis.fetch,
+  bearer?: string
+): Promise<ManagedTuiDaemonHealth> {
+  if (typeof fetchImpl !== "function") return "unreachable";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 750);
+  try {
+    const response = await fetchImpl(`${config.baseUrl}/healthz`, {
+      signal: controller.signal,
+      ...(bearer !== undefined ? { headers: { authorization: `Bearer ${bearer}` } } : {})
+    });
+    if (response.ok) return "healthy";
+    if (response.status === 401 || response.status === 403) return "unauthorized";
+    return "unhealthy";
+  } catch {
+    return "unreachable";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function isManagedTuiDaemonAvailable(
   config: ManagedTuiDaemonConfig,
   fetchImpl: typeof fetch | undefined = globalThis.fetch
 ): Promise<boolean> {
-  if (typeof fetchImpl !== "function") return false;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 750);
-  try {
-    const response = await fetchImpl(`${config.baseUrl}/healthz`, { signal: controller.signal });
-    return response.ok;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
+  return await probeManagedTuiDaemon(config, fetchImpl) === "healthy";
 }
 
 type OmegaSdkModule = {
@@ -240,12 +252,20 @@ export async function createManagedTuiSdkClient(
   return new sdk.OmegaClient({ baseUrl: config.baseUrl, bearer });
 }
 
+export type ManagedTuiUnavailableReason =
+  | "authentication unavailable"
+  | "endpoint configuration unavailable"
+  | "daemon unreachable"
+  | "daemon unhealthy"
+  | "daemon client unavailable";
+
 export interface ManagedTuiClientGateOptions {
   readonly fetchImpl?: typeof fetch | undefined;
   readonly createClient?: (
     config: ManagedTuiDaemonConfig,
     bearer: string
   ) => Promise<ManagedTuiClient>;
+  readonly onFailure?: (reason: ManagedTuiUnavailableReason) => void;
 }
 
 /** Construct the typed client only after explicit credentials and endpoint health are both established. */
@@ -254,12 +274,45 @@ export async function createManagedTuiClientForHealthyEndpoint(
   bearer: string | undefined,
   options: ManagedTuiClientGateOptions = {}
 ): Promise<ManagedTuiClient | undefined> {
-  if (config === undefined || bearer === undefined) return undefined;
-  if (!await isManagedTuiDaemonAvailable(config, options.fetchImpl)) return undefined;
+  if (config === undefined) {
+    options.onFailure?.("endpoint configuration unavailable");
+    return undefined;
+  }
+  if (bearer === undefined) {
+    options.onFailure?.("authentication unavailable");
+    return undefined;
+  }
+  const health = await probeManagedTuiDaemon(config, options.fetchImpl, bearer);
+  if (health !== "healthy") {
+    options.onFailure?.(
+      health === "unauthorized"
+        ? "authentication unavailable"
+        : health === "unreachable" ? "daemon unreachable" : "daemon unhealthy"
+    );
+    return undefined;
+  }
   try {
     return await (options.createClient ?? createManagedTuiSdkClient)(config, bearer);
   } catch {
+    options.onFailure?.("daemon client unavailable");
     return undefined;
+  }
+}
+
+function managedTuiUnavailableMessage(reason: ManagedTuiUnavailableReason | undefined): string {
+  switch (reason) {
+    case "authentication unavailable":
+      return "managed authentication is unavailable; configure the managed bearer, then retry or relaunch with --local";
+    case "endpoint configuration unavailable":
+      return "managed endpoint configuration is unavailable; fix the daemon URL, then retry or relaunch with --local";
+    case "daemon unreachable":
+      return "managed daemon is unreachable; retry when healthy or relaunch with --local";
+    case "daemon unhealthy":
+      return "managed daemon is unhealthy; retry when healthy or relaunch with --local";
+    case "daemon client unavailable":
+      return "managed daemon client is unavailable; retry or relaunch with --local";
+    default:
+      return "managed daemon is unavailable; retry when healthy or relaunch with --local";
   }
 }
 
@@ -625,10 +678,14 @@ export async function prepareChatTuiLaunch(
   const managedDaemonConfigured = !demo && remoteWorkspace === undefined && hasManagedTuiDaemonConfiguration(args, managedEnv);
   const managedConfig = demo || remoteWorkspace !== undefined ? undefined : resolveManagedTuiDaemon(args, managedEnv);
   const managedBearer = managedConfig === undefined ? undefined : readManagedTuiBearer(managedEnv);
+  let managedUnavailableReason: ManagedTuiUnavailableReason | undefined;
   const managedClient = await createManagedTuiClientForHealthyEndpoint(
     managedConfig,
     managedBearer,
-    io.fetch !== undefined ? { fetchImpl: io.fetch } : {}
+    {
+      ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {}),
+      ...(managedDaemonConfigured ? { onFailure: (reason: ManagedTuiUnavailableReason) => { managedUnavailableReason = reason; } } : {})
+    }
   );
   // A prior machine-wide login (a usable stored credential in ~/.omega/connect.json) means the user is
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
@@ -768,7 +825,7 @@ export async function prepareChatTuiLaunch(
             baseUrl: managedConfig.baseUrl
           })
         : createManagedTuiUnavailableController(
-            MANAGED_TUI_AUTH_CONFIGURATION_REQUIRED_MESSAGE
+            managedTuiUnavailableMessage(managedUnavailableReason)
           )
     : createLiveTuiController({
         io,

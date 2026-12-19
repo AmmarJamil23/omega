@@ -1611,21 +1611,33 @@ describe("remote workspace ready probe (A11)", () => {
     controller.stop();
   });
 
-  it("reports an error, not ready, when the session list fails", async () => {
-    const fetchMock = vi.fn(async () => jsonResponse(503, { error: "down" }));
-    const seen = collectHandlers();
-    const controller = createWorkspaceTuiController({
-      baseUrl: "https://api.omega.test",
-      fetch: fetchMock as unknown as typeof fetch,
-      probeOnStart: true
-    });
+  it("reports an actionable error and retries a failed session-list probe", async () => {
+    vi.useFakeTimers();
+    try {
+      let attempts = 0;
+      const fetchMock = vi.fn(async () => {
+        attempts += 1;
+        return attempts === 1
+          ? jsonResponse(503, { error: "down" })
+          : jsonResponse(200, { conversations: [] });
+      });
+      const seen = collectHandlers();
+      const controller = createWorkspaceTuiController({
+        baseUrl: "https://api.omega.test",
+        fetch: fetchMock as unknown as typeof fetch,
+        probeOnStart: true
+      });
 
-    controller.start(seen.handlers);
-    await vi.waitFor(() => expect(seen.status.at(-1)).toMatchObject({ busy: false, statusLabel: "error" }));
-    controller.stop();
-
-    expect(seen.status.some((status) => status.statusLabel === "remote workspace ready")).toBe(false);
-    expect(seen.messages.at(-1)?.text).toContain("session list failed");
+      controller.start(seen.handlers);
+      await vi.waitFor(() => expect(seen.status.at(-1)).toMatchObject({ busy: false, statusLabel: "remote workspace unavailable — retrying" }));
+      expect(seen.messages.at(-1)?.text).toContain("Retry with /retry");
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(seen.status.at(-1)).toMatchObject({ statusLabel: "remote workspace ready" }));
+      expect(attempts).toBe(2);
+      controller.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("is enabled for CLI-resolved remote workspace sessions", () => {

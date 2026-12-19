@@ -362,20 +362,23 @@ describe("managed TUI transport selection", () => {
     expect(createClient).toHaveBeenCalledOnce();
   });
 
-  it("does not probe or construct without a bearer, and does not construct for an unhealthy endpoint", async () => {
+  it("reports whether managed failure is auth or daemon health", async () => {
     const config = { baseUrl: "http://127.0.0.1:8787" };
-    const fetchImpl = vi.fn(async () => new Response("unavailable", { status: 503 }));
     const createClient = vi.fn(async (): Promise<ManagedTuiClient> => ({} as ManagedTuiClient));
+    const failures: string[] = [];
+    const fetchImpl = vi.fn(async () => new Response("unauthorized", { status: 401 }));
 
     await expect(
-      createManagedTuiClientForHealthyEndpoint(config, undefined, { fetchImpl, createClient })
+      createManagedTuiClientForHealthyEndpoint(config, undefined, { fetchImpl, createClient, onFailure: (reason) => failures.push(reason) })
     ).resolves.toBeUndefined();
+    expect(failures).toEqual(["authentication unavailable"]);
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(createClient).not.toHaveBeenCalled();
 
     await expect(
-      createManagedTuiClientForHealthyEndpoint(config, "managed-secret", { fetchImpl, createClient })
+      createManagedTuiClientForHealthyEndpoint(config, "managed-secret", { fetchImpl, createClient, onFailure: (reason) => failures.push(reason) })
     ).resolves.toBeUndefined();
+    expect(failures).toEqual(["authentication unavailable", "authentication unavailable"]);
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(createClient).not.toHaveBeenCalled();
   });

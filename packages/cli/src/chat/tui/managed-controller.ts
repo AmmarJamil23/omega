@@ -231,6 +231,7 @@ export function fileManagedTuiStateStore(workspaceRoot: string): ManagedTuiState
  */
 export function createManagedTuiUnavailableController(reason?: string): ChatTuiController {
   const message = reason ?? "managed daemon is unavailable; retry when it is healthy or relaunch with --local";
+  const status = reason === undefined ? "managed daemon unavailable" : `managed daemon unavailable: ${message.split(";")[0]}`;
   let handlers: TuiEventHandlers | undefined;
   return {
     start(nextHandlers) {
@@ -238,7 +239,7 @@ export function createManagedTuiUnavailableController(reason?: string): ChatTuiC
       handlers.onStatus({
         providerId: "managed",
         busy: false,
-        statusLabel: "managed daemon unavailable",
+        statusLabel: status,
         managed: { transport: "managed", artifacts: [] }
       });
       handlers.onMessage({ id: "managed-daemon-unavailable", role: "system", text: message });

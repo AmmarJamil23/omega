@@ -22,6 +22,7 @@ import { launchFlagValue, workspaceLaunchMode, workspaceLaunchTransport } from "
 
 const C1_TERMINAL_SEQUENCE_PATTERN = /(?:\u0090|\u0098|\u009d|\u009e|\u009f)[\s\S]*?(?:\u0007|\u009c|\u001b\\)|\u009b[0-?]*[ -/]*[@-~]/gu;
 const BIDI_CONTROL_PATTERN = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+const REMOTE_WORKSPACE_RETRY_MS = 5_000;
 
 type WorkspaceTuiConversationTerminalStatus = Exclude<WorkspaceTuiConversationStatus, "active" | "waiting_approval">;
 
@@ -299,6 +300,8 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   #cancelRequested = false;
   #managedGeneration = 0;
   #managedAbort: AbortController | undefined;
+  #probeTimer: ReturnType<typeof setTimeout> | undefined;
+  #probeGeneration = 0;
 
   constructor(options: WorkspaceTuiControllerOptions) {
     this.#baseUrl = normalizeServerUrl(options.baseUrl);
@@ -327,20 +330,59 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   }
 
   /** A11: only say "remote workspace ready" once the server has answered the session list. */
-  #probeBeforeReady(handlers: TuiEventHandlers): void {
-    handlers.onStatus({ ...remoteReadyStatus(undefined), statusLabel: "connecting to remote workspace" });
+  #probeBeforeReady(handlers: TuiEventHandlers, announceConnecting = true): void {
+    if (announceConnecting) {
+      handlers.onStatus({ ...remoteReadyStatus(undefined), statusLabel: "connecting to remote workspace" });
+    }
+    const generation = ++this.#probeGeneration;
     // A session attached or created meanwhile owns the status from here on.
-    const superseded = (): boolean => this.#stopped || this.#handlers !== handlers || this.#conversationId !== undefined;
+    const superseded = (): boolean => this.#stopped || this.#handlers !== handlers || this.#conversationId !== undefined || generation !== this.#probeGeneration;
     this.listSessions().then(
       () => {
-        if (!superseded()) handlers.onStatus(remoteReadyStatus(undefined));
+        if (!superseded()) {
+          this.#clearProbeRetry();
+          handlers.onStatus(remoteReadyStatus(undefined));
+        }
       },
       (error: unknown) => {
         if (superseded()) return;
         const reason = error instanceof Error ? error.message : String(error);
         this.#emitError(new Error(`session list failed, so the remote workspace is not ready: ${reason}`));
+        this.#scheduleProbeRetry(handlers);
       }
     );
+  }
+
+  #scheduleProbeRetry(handlers: TuiEventHandlers): void {
+    if (this.#probeTimer !== undefined || this.#stopped || this.#conversationId !== undefined) return;
+    this.#probeTimer = setTimeout(() => {
+      this.#probeTimer = undefined;
+      if (!this.#stopped && this.#handlers === handlers && this.#conversationId === undefined) {
+        this.#probeBeforeReady(handlers, false);
+      }
+    }, REMOTE_WORKSPACE_RETRY_MS);
+    this.#probeTimer.unref?.();
+  }
+
+  #scheduleStreamRetry(conversationId: string): void {
+    if (this.#probeTimer !== undefined || this.#stopped || this.#conversationId !== conversationId) return;
+    this.#handlers?.onStatus({ busy: false, statusLabel: "remote workspace unavailable — retrying" });
+    this.#probeTimer = setTimeout(() => {
+      this.#probeTimer = undefined;
+      if (!this.#stopped && this.#conversationId === conversationId && !this.#streaming) {
+        this.#handlers?.onStatus({ busy: false, statusLabel: "reconnecting to remote workspace" });
+        this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq);
+      }
+    }, REMOTE_WORKSPACE_RETRY_MS);
+    this.#probeTimer.unref?.();
+  }
+
+  #clearProbeRetry(): void {
+    this.#probeGeneration += 1;
+    if (this.#probeTimer !== undefined) {
+      clearTimeout(this.#probeTimer);
+      this.#probeTimer = undefined;
+    }
   }
 
   submit(text: string): void {
@@ -351,6 +393,18 @@ class WorkspaceBackedTuiController implements ChatTuiController {
 
   dispatchSlash(line: string): void {
     if (this.#stopped) return;
+    if (/^\/retry(?:\s+--json)?$/u.test(line.trim())) {
+      this.#clearProbeRetry();
+      this.#emitSystem("retrying remote workspace connection…");
+      if (this.#conversationId === undefined && this.#probeOnStart) {
+        const handlers = this.#handlers;
+        if (handlers !== undefined) this.#probeBeforeReady(handlers);
+      } else if (this.#conversationId !== undefined && !this.#streaming) {
+        this.#handlers?.onStatus({ busy: false, statusLabel: "reconnecting to remote workspace" });
+        this.#openStream(this.#conversationId, this.#adapter.snapshot().lastDurableSeq);
+      }
+      return;
+    }
     const command = parseRemoteManagedCommand(line);
     const generation = ++this.#managedGeneration;
     this.#managedAbort?.abort();
@@ -466,6 +520,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   stop(): void {
     if (this.#stopped) return;
     this.#stopped = true;
+    this.#clearProbeRetry();
     this.#managedGeneration += 1;
     this.#managedAbort?.abort();
     this.#managedAbort = undefined;
@@ -671,6 +726,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     if (input.length === 0 || this.#stopped) {
       return;
     }
+    this.#clearProbeRetry();
     this.#handlers?.onStatus({ busy: true, statusLabel: this.#conversationId === undefined ? "starting remote run" : "sending guidance" });
     if (this.#conversationId === undefined) {
       const pendingCreate = this.#postJson("/workspace/conversations", compactJsonObject({
@@ -781,6 +837,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     void this.#readStream(conversationId, abort, generation, afterSeq).catch((error: unknown) => {
       if (!abort.signal.aborted && generation === this.#streamGeneration) {
         this.#emitError(error);
+        this.#scheduleStreamRetry(conversationId);
       }
     }).finally(() => {
       if (this.#streamAbort === abort && generation === this.#streamGeneration) {
@@ -920,8 +977,11 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     if (handlers === undefined || this.#stopped) {
       return;
     }
-    handlers.onMessage(systemMessage(`remote workspace error: ${message}`));
-    handlers.onStatus({ busy: false, statusLabel: "error" });
+    handlers.onMessage(systemMessage(`remote workspace error: ${message}\nRetry with /retry; the connection will retry automatically.`));
+    handlers.onStatus({ busy: false, statusLabel: "remote workspace unavailable — retrying" });
+    if (this.#probeOnStart && this.#conversationId === undefined) {
+      this.#scheduleProbeRetry(handlers);
+    }
   }
 }
 
