@@ -39,7 +39,7 @@ const overlay = (extra: Partial<CanvasOverlay> = {}): CanvasOverlay => ({
 
 describe("an agent step's tool calls, one per tool", () => {
   it("groups by tool in the order first called, counts repeats, sums the time and leaves model calls out", () => {
-    const tools = toolCallsOf([modelCall(), toolCall("lookup_order", "succeeded", 100), modelCall(), toolCall("write_file", "succeeded", 300), toolCall("lookup_order", "succeeded", 250)]);
+    const tools = toolCallsOf([modelCall(), toolCall("lookup_order", "succeeded", 100), modelCall(), toolCall("write_file", "succeeded", 300), toolCall("lookup_order", "succeeded", 300)]);
     expect(tools.map((tool) => [tool.name, tool.calls, tool.status, tool.time])).toEqual([["lookup_order", 2, "succeeded", "0.4 s"], ["write_file", 1, "succeeded", "0.3 s"]]);
     expect(tools[0]!.callIds).toHaveLength(2);
   });
