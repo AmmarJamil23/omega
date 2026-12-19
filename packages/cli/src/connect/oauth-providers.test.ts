@@ -19,8 +19,7 @@ import {
   refreshTokens,
   resolveOAuthFlowVariant,
   runCodePasteLogin,
-  runDeviceCodeLogin,
-  runOAuthLogin
+  runDeviceCodeLogin
 } from "./oauth-flow.js";
 import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor } from "./store.js";
 import { RedactedSecret } from "./redacted-secret.js";
