@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -35,25 +35,41 @@ describe("importLoadError for a .js import of a TypeScript source (omega dev, No
       'Entry "workflow": ./quickstart.ts imports ./tools.js, which does not exist; its TypeScript source ./tools.ts does. omega dev runs TypeScript with Node\'s type stripping, which does not map a .js import to the .ts file.',
     );
     expect(error.hint).toBe(
-      'Import ./tools.ts instead of ./tools.js (TypeScript allows it with "allowImportingTsExtensions"), then restart omega dev.',
+      'Import ./tools.ts instead of ./tools.js (TypeScript allows it with "allowImportingTsExtensions" and "noEmit" or "rewriteRelativeImportExtensions"), then restart omega dev.',
     );
   });
 
-  it("maps .mjs to .mts and finds a .tsx source", () => {
+  it("maps .mjs to .mts and names those extensions", () => {
     writeFileSync(path.join(root, "util.mts"), "export {};\n");
-    writeFileSync(path.join(root, "view.tsx"), "export {};\n");
     const mjs = importLoadError(notFound(path.join(root, "util.mjs"), path.join(root, "app.ts")), {
       id: "app",
       module: "./app.ts",
       root,
     });
     expect(mjs.hint).toContain("Import ./util.mts instead of ./util.mjs");
-    const tsx = importLoadError(notFound(path.join(root, "view.js"), path.join(root, "app.ts")), {
+    expect(mjs.message).toContain("does not map a .mjs import to the .mts file");
+  });
+
+  it("never points at a .tsx source: the protected worker refuses .tsx (SOURCE_FORMAT_UNSUPPORTED)", () => {
+    writeFileSync(path.join(root, "view.tsx"), "export {};\n");
+    const error = importLoadError(notFound(path.join(root, "view.js"), path.join(root, "app.ts")), {
       id: "app",
       module: "./app.ts",
       root,
     });
-    expect(tsx.hint).toContain("Import ./view.tsx instead of ./view.js");
+    expect(error.hint).toBe("Fix the import path in that module.");
+  });
+
+  it("gives no TypeScript hint under node_modules, where Node does not strip types", () => {
+    const dir = path.join(root, "node_modules", "pkg");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "index.ts"), "export {};\n");
+    const error = importLoadError(notFound(path.join(dir, "index.js"), path.join(root, "app.ts")), {
+      id: "app",
+      module: "./app.ts",
+      root,
+    });
+    expect(error.hint).toBe("Fix the import path in that module.");
   });
 
   it("keeps the plain missing-file error when no TypeScript source exists", () => {

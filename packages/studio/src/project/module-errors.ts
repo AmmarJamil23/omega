@@ -33,8 +33,8 @@ export function importLoadError(error: unknown, entry: { readonly id: string; re
         const sourceShown = `${shown.slice(0, shown.length - path.extname(file).length)}${path.extname(source)}`;
         return {
           code: "module_failed",
-          message: `Entry "${entry.id}": ${entry.module} imports ${shown}, which does not exist; its TypeScript source ${sourceShown} does. omega dev runs TypeScript with Node's type stripping, which does not map a .js import to the .ts file.`,
-          hint: `Import ${sourceShown} instead of ${shown} (TypeScript allows it with "allowImportingTsExtensions"), then restart omega dev.`
+          message: `Entry "${entry.id}": ${entry.module} imports ${shown}, which does not exist; its TypeScript source ${sourceShown} does. omega dev runs TypeScript with Node's type stripping, which does not map a ${path.extname(file)} import to the ${path.extname(source)} file.`,
+          hint: `Import ${sourceShown} instead of ${shown} (TypeScript allows it with "allowImportingTsExtensions" and "noEmit" or "rewriteRelativeImportExtensions"), then restart omega dev.`
         };
       }
       return {
@@ -52,10 +52,15 @@ export function importLoadError(error: unknown, entry: { readonly id: string; re
   };
 }
 
-/** The TypeScript file a missing `.js`/`.mjs`/`.cjs` import stands for, when exactly that source exists beside it. */
-const TYPESCRIPT_SOURCES: Readonly<Record<string, readonly string[]>> = { ".js": [".ts", ".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] };
+/**
+ * The TypeScript file a missing `.js`/`.mjs`/`.cjs` import stands for, when exactly that source exists beside it.
+ * Only the extensions the protected worker loads: it refuses `.tsx` (SOURCE_FORMAT_UNSUPPORTED), and Node does not
+ * strip types under node_modules, so pointing at either would trade this error for a worse one.
+ */
+const TYPESCRIPT_SOURCES: Readonly<Record<string, readonly string[]>> = { ".js": [".ts"], ".mjs": [".mts"], ".cjs": [".cts"] };
 
 function typeScriptSourceOf(missing: string): string | undefined {
+  if (missing.split(/[\\/]/).includes("node_modules")) return undefined;
   const extension = path.extname(missing);
   const stem = missing.slice(0, missing.length - extension.length);
   return (TYPESCRIPT_SOURCES[extension] ?? []).map((candidate) => `${stem}${candidate}`).find((candidate) => existsSync(candidate));
