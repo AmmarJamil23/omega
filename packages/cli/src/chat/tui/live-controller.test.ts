@@ -2914,6 +2914,54 @@ class ToolThenProviderFailureProvider implements ModelProvider {
   }
 }
 
+/** A completed tool-call response, a billed failed pass, and a billed recovery continuation. */
+class ToolThenUsageFailureProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  private calls = 0;
+
+  private toolCall(): ToolCall {
+    return {
+      id: "usage-failure-tool-1",
+      name: "terminal_exec" as ToolCall["name"],
+      arguments: { command: process.execPath, args: ["-e", "process.stdout.write('usage-before-failure')"] },
+    };
+  }
+
+  async generate(request: ModelRequest): Promise<ModelResponse> {
+    if (isHarnessSkeptic(request)) return HARNESS_SKEPTIC_RESPONSE;
+    return { content: "recovered usage answer", usage: { inputTokens: 50, outputTokens: 5, totalTokens: 55 } };
+  }
+
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    if (isHarnessSkeptic(request)) {
+      yield { kind: "model.stream.completed", response: HARNESS_SKEPTIC_RESPONSE };
+      return;
+    }
+    const serialized = JSON.stringify(request);
+    this.calls += 1;
+    if (serialized.includes("previous pass ran tools and then the provider failed before a written answer")) {
+      yield { kind: "model.stream.delta", content: "recovered usage answer" };
+      yield { kind: "model.stream.completed", response: { content: "recovered usage answer", usage: { inputTokens: 50, outputTokens: 5, totalTokens: 55 } } };
+      return;
+    }
+    if (this.calls === 1) {
+      const response = { content: "", toolCalls: [this.toolCall()], usage: { inputTokens: 100, outputTokens: 10, totalTokens: 110 } };
+      yield { kind: "model.stream.tool_call", toolCall: response.toolCalls[0]! };
+      yield { kind: "model.stream.completed", response };
+      return;
+    }
+    throw Object.assign(new Error("response stream disconnected after billed work"), {
+      name: "CodexTransportError",
+      code: "CODEX_TRANSPORT_STREAM_DISCONNECTED",
+      phase: "stream",
+      replaySafe: false,
+      retryable: false,
+      usage: { inputTokens: 200, outputTokens: 20, totalTokens: 220 },
+    });
+  }
+}
+
 /** Drives saved fetch -> observed artifact-backed compute -> shortened final draft. */
 class ComputedResultFidelityProvider implements ModelProvider {
   readonly id = "fixture";
@@ -9731,6 +9779,27 @@ describe("live TUI controller (real runtime turn)", () => {
       && request.includes("inspected-before-failure")
     )).toBe(true);
     expect(c.messages.some((message) => message.text.includes("recovering from completed tool results"))).toBe(true);
+  }, 30000);
+
+  it("keeps failed-pass usage when a settled-tool recovery succeeds", async () => {
+    const provider = new ToolThenUsageFailureProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
+      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "0"],
+      workspaceRoot,
+    });
+    c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("inspect with a tool and recover while retaining usage");
+
+    await vi.waitFor(() => {
+      expect(c.deltas.join("")).toContain("recovered usage answer");
+      expect(c.status.some((status) => status.busy === false && status.settledTurn === true)).toBe(true);
+    }, { timeout: 8_000 });
+    const settled = c.status.filter((status) => status.settledTurn === true).at(-1);
+    expect(settled).toMatchObject({ inputTokens: 350, outputTokens: 35 });
   }, 30000);
 
   it("rolls back a rejected failover and uses the original provider within the remaining budget", async () => {

@@ -2774,6 +2774,54 @@ export function mergeRecoveredToolResults(
   return [...continuationResults];
 }
 
+type ReportedTurnUsage = NonNullable<RunOutput["usage"]>;
+
+const REPORTED_USAGE_FIELDS = [
+  "inputTokens",
+  "outputTokens",
+  "reasoningTokens",
+  "totalTokens",
+  "cacheReadInputTokens",
+  "cacheWriteInputTokens",
+  "cacheWrite1hInputTokens",
+  "compactionOutputTokens",
+  "providerReportedCost",
+  "costUsd",
+] as const;
+
+function mergeReportedTurnUsage(
+  first: ReportedTurnUsage | undefined,
+  second: ReportedTurnUsage | undefined,
+): ReportedTurnUsage | undefined {
+  if (first === undefined) return second;
+  if (second === undefined) return first;
+  const merged: Record<string, number> = {};
+  for (const field of REPORTED_USAGE_FIELDS) {
+    const left = first[field];
+    const right = second[field];
+    if (typeof left === "number" || typeof right === "number") {
+      merged[field] = (typeof left === "number" ? left : 0) + (typeof right === "number" ? right : 0);
+    }
+  }
+  return merged as ReportedTurnUsage;
+}
+
+function reportedTurnUsageFromUnknown(value: unknown): ReportedTurnUsage | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const record = value as Record<string, unknown>;
+  const usage: Record<string, number> = {};
+  for (const field of REPORTED_USAGE_FIELDS) {
+    const candidate = record[field];
+    if (typeof candidate === "number" && Number.isFinite(candidate)) usage[field] = candidate;
+  }
+  return Object.keys(usage).length > 0 ? usage as ReportedTurnUsage : undefined;
+}
+
+function sameReportedTurnUsage(first: ReportedTurnUsage | undefined, second: ReportedTurnUsage | undefined): boolean {
+  if (first === undefined || second === undefined) return first === second;
+  return REPORTED_USAGE_FIELDS.every((field) => first[field] === second[field]);
+}
+
 function runOutputWithRecoveredToolTrace(out: RunOutput, _toolResults: readonly ToolResult[]): RunOutput {
   return out;
 }
@@ -8270,6 +8318,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             strictToolAllowlist:
               recoveryReadOnly || toolCallBudgetExhaustedForRun || allowedToolNames !== undefined,
             onModelResponse: (response: ModelResponse, context: { readonly turn: number }) => {
+              if (response.usage !== undefined) {
+                activePassResponseObserved = true;
+                activePassObservedUsage = mergeReportedTurnUsage(activePassObservedUsage, response.usage);
+              }
               // Per-call usage is value-free accounting, so it reaches the context ledger even when the
               // runtime holds this call's stream (its completed event may never be published).
               const promptTokens = response.usage?.inputTokens;
@@ -8306,6 +8358,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
             },
             onModelStreamEvent: (event: ModelStreamEvent, streamContext?: { readonly provisional?: boolean }) => {
+              const streamUsage = event.response?.usage ?? reportedTurnUsageFromUnknown(event.raw);
+              if (streamUsage !== undefined) {
+                activePassStreamUsage = mergeReportedTurnUsage(activePassStreamUsage, streamUsage);
+              }
               if (signal.aborted || ownerId !== turnEpoch) { return; }
               if (event.kind === "model.stream.delta") {
                 const delta = textOf(event.content);
@@ -9205,6 +9261,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnError: unknown;
       let out: RunOutput | void = undefined;
       let turnUsageRecorded = false;
+      // A provider pass can fail before Core creates a RunOutput. Keep usage observed from
+      // completed model responses (and from a provider error/stream snapshot) so a recovered
+      // continuation cannot erase the failed pass from the session ledger.
+      let physicalPassUsage: ReportedTurnUsage | undefined;
+      let activePassObservedUsage: ReportedTurnUsage | undefined;
+      let activePassStreamUsage: ReportedTurnUsage | undefined;
+      let activePassResponseObserved = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
       // W2-17 — how many society agents this turn ran (0 = plain single-agent turn); the settle-site
@@ -10406,6 +10469,46 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             return passOut;
           };
 
+          // Keep one accounting boundary around each provider pass. Core only creates a RunOutput
+          // after a pass settles; when it throws, the response callback and the provider error are
+          // the only billing evidence still available to the TUI.
+          const runTrackedProviderPass = async (
+            ...args: Parameters<typeof runProviderPass>
+          ): Promise<RunOutput | void> => {
+            activePassObservedUsage = undefined;
+            activePassStreamUsage = undefined;
+            activePassResponseObserved = false;
+            try {
+              const passOut = await runProviderPass(...args);
+              const passUsage = passOut?.usage
+                ?? activePassObservedUsage
+                ?? (!activePassResponseObserved ? activePassStreamUsage : undefined);
+              physicalPassUsage = mergeReportedTurnUsage(physicalPassUsage, passUsage);
+              return passOut;
+            } catch (error) {
+              const errorRecord = error !== null && typeof error === "object"
+                ? error as Record<string, unknown>
+                : undefined;
+              const errorUsage = reportedTurnUsageFromUnknown(errorRecord?.usage);
+              const observedUsage = activePassObservedUsage
+                ?? (!activePassResponseObserved ? activePassStreamUsage : undefined);
+              // Core attaches the aggregate of completed responses to a failure when the provider
+              // did not attach its own snapshot. Do not count that aggregate twice; a distinct
+              // provider snapshot is the failed physical call and is added to completed responses.
+              const passUsage = errorUsage === undefined
+                ? observedUsage
+                : sameReportedTurnUsage(errorUsage, observedUsage)
+                  ? errorUsage
+                  : mergeReportedTurnUsage(observedUsage, errorUsage);
+              physicalPassUsage = mergeReportedTurnUsage(physicalPassUsage, passUsage);
+              throw error;
+            } finally {
+              activePassObservedUsage = undefined;
+              activePassStreamUsage = undefined;
+              activePassResponseObserved = false;
+            }
+          };
+
           let providerRecoveryFailed = false;
           let suppressAutomaticContinuations = false;
           // Verified task retry (OMEGA_VERIFIED_RETRY): both flags are turn-scoped, so the retry
@@ -10429,7 +10532,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             : undefined;
           emitLifecycle("runtime.run.start");
           try {
-            out = await runProviderPass(
+            out = await runTrackedProviderPass(
               runInput,
               plainWorkingLabelForRoute(workflowRouteMode, workflowChoice.route),
               0,
@@ -10483,7 +10586,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               });
               h.onStatus({ statusLabel: "recovering after provider error" });
               try {
-                const continuationOut = await runProviderPass({
+                const continuationOut = await runTrackedProviderPass({
                   input: [
                     toolTraceFailureContinuationPrompt(routeText, recoveryError, recoveryVisibleText, recoveredToolResults),
                     ...(candidateResolutionRequired ? [candidateResolutionInstruction({
@@ -10707,7 +10810,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ...(userId !== undefined ? { userId } : {}),
                 history: continuationContext.history,
               }, routeText);
-              const continuationOut = await runProviderPass(
+              const continuationOut = await runTrackedProviderPass(
                 continuationRunInput,
                 options.statusLabel,
                 continuationStartAcc,
@@ -11924,21 +12027,33 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               taskTreeReceiptOrigin,
             );
           }
-          const recordTurnUsageOnce = (runOutput: RunOutput | undefined): void => {
-            if (turnUsageRecorded || !runOutput || !runOutput.usage) return;
+          // A recovered continuation's RunOutput contains only its own pass. Replace it with the
+          // aggregate of every physical pass before any session, sentinel, or trajectory consumer
+          // reads it, including a failed pass that never produced a RunOutput.
+          if (out !== undefined && physicalPassUsage !== undefined) {
+            out = { ...out, usage: physicalPassUsage };
+          }
+          const recordTurnUsageOnce = (
+            usage: ReportedTurnUsage | undefined,
+            toolResultCount: number,
+          ): void => {
+            if (turnUsageRecorded || usage === undefined) return;
             turnUsageRecorded = true;
-            sessionInputTokens += runOutput.usage.inputTokens ?? 0;
-            sessionOutputTokens += runOutput.usage.outputTokens ?? 0;
+            sessionInputTokens += usage.inputTokens ?? 0;
+            sessionOutputTokens += usage.outputTokens ?? 0;
             contextLedger.reconcile(
-              (runOutput.usage.inputTokens ?? 0) + (runOutput.usage.outputTokens ?? 0),
-              runOutput.toolResults.length + 1
+              (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+              toolResultCount + 1
             );
             h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
-            refreshSessionCostFn(runOutput.usage);
+            refreshSessionCostFn(usage);
           };
           // B4: emit REAL cumulative token usage (the run output's aggregated usage). No fabrication —
           // if the provider reports no usage, the totals simply don't move.
-          recordTurnUsageOnce(out || undefined);
+          recordTurnUsageOnce(
+            physicalPassUsage ?? out?.usage,
+            out?.toolResults.length ?? turnToolTraceResults.length,
+          );
           // GATE-CMP-008 — feed the settled turn to the spend sentinel so a launch budget engages on
           // THIS surface, and TELL the user the turn their cap was crossed. Posted every turn the
           // session is over budget (line mode renders the same card per turn) — a cap that announces
@@ -12051,27 +12166,25 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               surface: "tui"
             });
           }
-          if (!turnUsageRecorded && out && out.usage) {
-            turnUsageRecorded = true;
-            sessionInputTokens += out.usage.inputTokens ?? 0;
-            sessionOutputTokens += out.usage.outputTokens ?? 0;
-            h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
-            refreshSessionCostFn(out.usage);
-            // A provider can fail after returning a usage-bearing RunOutput. It is still billed,
-            // so route this settlement through the same sentinel exactly once as the success path.
+          const failedUsage = physicalPassUsage ?? out?.usage;
+          if (!turnUsageRecorded && failedUsage !== undefined) {
+            recordTurnUsageOnce(failedUsage, out?.toolResults.length ?? turnToolTraceResults.length);
+            // A provider can fail after returning a usage-bearing RunOutput, or before one exists.
+            // It is still billed, so route this settlement through the same sentinel exactly once
+            // as the success path.
             observeSentinelTurnFn({
               turn,
-              usage: out.usage,
-              actionSignature: turnActionSignature([], out.toolResults),
-              progressed: turnMadeProgress(out, turnAcc),
+              usage: failedUsage,
+              actionSignature: turnActionSignature([], out?.toolResults ?? []),
+              progressed: out !== undefined ? turnMadeProgress(out, turnAcc) : turnAcc.trim().length > 0,
             });
           }
           if (liveTrajectDb !== undefined && !signal.aborted) {
             const failedModel = model || activeProviderId;
-            const failedCost = out?.usage !== undefined
+            const failedCost = failedUsage !== undefined
               ? priceChatTurn({
                   providerId: activeProviderId,
-                  usage: out.usage,
+                  usage: failedUsage,
                   model: failedModel,
                   route: liveProvider?.route
                 })
@@ -12085,10 +12198,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               verifyVerdict: "skipped",
               status: "failed",
               lessons: [safeTuiLifecycleErrorDetail(err).slice(0, 200)],
-              ...(out?.usage !== undefined ? {
+              ...(failedUsage !== undefined ? {
                 tokens: {
-                  input: out.usage.inputTokens ?? 0,
-                  output: out.usage.outputTokens ?? 0
+                  input: failedUsage.inputTokens ?? 0,
+                  output: failedUsage.outputTokens ?? 0
                 }
               } : {}),
               ...(failedCost?.usd !== undefined ? { costUsd: failedCost.usd, costPriced: true } : { costPriced: false }),
