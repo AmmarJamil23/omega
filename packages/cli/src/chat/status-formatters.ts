@@ -3039,10 +3039,10 @@ export interface ChatContextBudget {
   readonly historyMessages: number;
   readonly historyChars: number;
   readonly estimatedHistoryTokens: number;
-  readonly systemPromptChars: number;
-  readonly estimatedSystemPromptTokens: number;
-  readonly toolSchemaChars: number;
-  readonly estimatedToolSchemaTokens: number;
+  readonly systemPromptChars?: number;
+  readonly estimatedSystemPromptTokens?: number;
+  readonly toolSchemaChars?: number;
+  readonly estimatedToolSchemaTokens?: number;
   readonly pinnedContexts: number;
   readonly sourceRefs: number;
   readonly toolDefinitions: number;
@@ -3267,8 +3267,8 @@ export function renderContextSnapshotText(snapshot: ChatContextSnapshot, memoryB
     `    pinned context   : ${snapshot.pinnedContexts.length} item(s)`,
     ...(memoryBlocks !== undefined ? renderContextMemoryBlockLines(memoryBlocks) : []),
     `    source refs      : ${snapshot.sourceRefs.length} ref(s), ${snapshot.budget.omittedItems} omitted preview item(s)`,
-    `    budget estimate  : ~${snapshot.budget.estimatedHistoryTokens} history · ~${snapshot.budget.estimatedSystemPromptTokens} system prompt · ~${snapshot.budget.estimatedToolSchemaTokens} tool schema token(s)`,
-    `    budget chars     : ${snapshot.budget.historyChars} history · ${snapshot.budget.systemPromptChars} system prompt · ${snapshot.budget.toolSchemaChars} tool schema`,
+    `    budget estimate  : ~${snapshot.budget.estimatedHistoryTokens} history · ~${snapshot.budget.estimatedSystemPromptTokens ?? 0} system prompt · ~${snapshot.budget.estimatedToolSchemaTokens ?? 0} tool schema token(s)`,
+    `    budget chars     : ${snapshot.budget.historyChars} history · ${snapshot.budget.systemPromptChars ?? 0} system prompt · ${snapshot.budget.toolSchemaChars ?? 0} tool schema`,
     `    context pack     : ${snapshot.contextPack.status} · ${snapshot.contextPack.next}`,
     ...(snapshot.workflow !== undefined ? [`    last turn        : ${formatWorkflowCockpitSummaryForUser(snapshot.workflow)}`] : []),
     `    tools            : ${snapshot.tools.total} total · ${snapshot.tools.readOnly} read-only · ${snapshot.tools.mcp} MCP`,
