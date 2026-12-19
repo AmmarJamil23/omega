@@ -86,7 +86,7 @@ export interface AuthCommandIo {
   readonly onDevicePrompt?: (info: DevicePromptInfo) => void | Promise<void>;
   /** Project/workspace root for setup flows that need chat config parity. */
   readonly workspaceRoot?: string;
-  readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
+  readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string; clientId?: string };
   /** Codex credential reader override (tests inject fixtures instead of the real file). */
   readonly readCodex?: typeof readCodexCredential;
   /** Claude Code credential reader override (tests inject fixtures instead of the real file). */
@@ -460,7 +460,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   if (explicitVendor !== undefined || explicitMethod !== undefined) {
     const vendorFlag = `--${explicitVendor ?? "anthropic"}`;
     const keyValue = valueAfter(args, "--key");
-    const method = explicitMethod ?? (keyValue !== undefined ? "--api-key" : (explicitVendor === "github-copilot" || explicitVendor === "opencode") ? "--oauth" : "--api-key");
+    const method = explicitMethod ?? (keyValue !== undefined ? "--api-key" : (explicitVendor === "github-copilot" || explicitVendor === "opencode" || explicitVendor === "openai-chatgpt") ? "--oauth" : "--api-key");
     const enterpriseUrl = valueAfter(args, "--enterprise-url");
     const clientId = valueAfter(args, "--client-id");
     return await authCommand(
@@ -1243,6 +1243,9 @@ async function oauthLogin(
     if (result.accountId !== undefined) {
       meta.chatgptAccountId = result.accountId;
     }
+    if (result.clientId !== undefined) {
+      meta.oauthClientId = result.clientId;
+    }
     if (provider.supportsEnterpriseHost) {
       const enterprise = normalizeEnterpriseHost(options.enterpriseUrl ?? env["GH_HOST"]);
       if (enterprise !== undefined) {
@@ -1253,7 +1256,7 @@ async function oauthLogin(
       meta.oauthFlow = "openrouter-pkce";
     }
     // The token was issued to this client: a refresh must send the same client ID, not the built-in one.
-    if (provider.clientId !== CONNECT_OAUTH_PROVIDERS[vendor]?.clientId) {
+    if (provider.clientId !== CONNECT_OAUTH_PROVIDERS[vendor]?.clientId && result.clientId === undefined) {
       meta.oauthClientId = provider.clientId;
     }
     // Config-declared providers keep discovered endpoints in non-secret credential metadata so

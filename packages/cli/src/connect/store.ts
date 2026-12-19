@@ -13,6 +13,7 @@ import { RedactedSecret } from "./redacted-secret.js";
 export type ConnectVendor =
   | "anthropic"
   | "openai"
+  | "openai-chatgpt"
   | "google"
   | "groq"
   | "openrouter"
@@ -49,6 +50,7 @@ export type ConnectVendor =
 const CONNECT_VENDOR_IDS = [
   "anthropic",
   "openai",
+  "openai-chatgpt",
   "google",
   "groq",
   "openrouter",

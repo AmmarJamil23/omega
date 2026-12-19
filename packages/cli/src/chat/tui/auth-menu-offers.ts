@@ -8,6 +8,7 @@ export type OAuthProviderMethod =
   | "claude-code"
   | "oauth-anthropic"
   | "oauth-openai"
+  | "oauth-openai-chatgpt"
   | "oauth-github-copilot"
   | "oauth-xai"
   | "oauth-opencode"
@@ -37,6 +38,7 @@ const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex", "claude-c
 export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefined {
   if (method === "oauth-anthropic") return "anthropic";
   if (method === "browser-openai" || method === "oauth-openai") return "openai";
+  if (method === "oauth-openai-chatgpt") return "openai-chatgpt";
   if (method === "oauth-github-copilot") return "github-copilot";
   if (method === "oauth-xai") return "xai";
   if (method === "oauth-opencode") return "opencode";
@@ -53,6 +55,7 @@ export function vendorToOAuthMethod(vendor: ConnectVendor, env: NodeJS.ProcessEn
   switch (vendor) {
     case "anthropic": return "oauth-anthropic";
     case "openai": return "oauth-openai";
+    case "openai-chatgpt": return "oauth-openai-chatgpt";
     case "github-copilot": return "oauth-github-copilot";
     case "xai": return "oauth-xai";
     case "opencode": return "oauth-opencode";

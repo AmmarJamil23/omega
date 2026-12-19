@@ -21,7 +21,8 @@ import {
   refreshTokens,
   resolveOAuthFlowVariant,
   runCodePasteLogin,
-  runDeviceCodeLogin
+  runDeviceCodeLogin,
+  runOAuthLogin
 } from "./oauth-flow.js";
 import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor } from "./store.js";
 import { RedactedSecret } from "./redacted-secret.js";
@@ -55,6 +56,7 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
     expect([...CONNECT_OAUTH_VENDORS]).toEqual([
       "anthropic",
       "openai",
+      "openai-chatgpt",
       "github-copilot",
       "xai",
       "opencode",
@@ -68,6 +70,7 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
       tokenUrl: "https://platform.claude.com/v1/oauth/token",
       tokenUrlFallback: "https://console.anthropic.com/v1/oauth/token"
     });
+    expect(CONNECT_OAUTH_PROVIDERS["openai-chatgpt"]?.registrationUrl).toBe("https://auth.openai.com/api/accounts/authorize");
     for (const vendor of CONNECT_OAUTH_VENDORS) {
       const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
       expect(cfg, `${vendor} config missing`).toBeDefined();
@@ -107,6 +110,9 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
 
     // Specific pinned endpoints & extra params
     expect(CONNECT_OAUTH_PROVIDERS.openai!.redirectUri).toBe("http://localhost:1455/auth/callback");
+    expect(CONNECT_OAUTH_PROVIDERS["openai-chatgpt"]!.redirectUri).toBeUndefined();
+    expect(CONNECT_OAUTH_PROVIDERS["openai-chatgpt"]!.callbackPath).toBe("/auth/callback");
+    expect(CONNECT_OAUTH_PROVIDERS["openai-chatgpt"]!.scopes).toContain("chatgpt.tokens.use.direct");
     expect(CONNECT_OAUTH_PROVIDERS["github-copilot"]!.deviceAuthorizationUrl).toBe("https://github.com/login/device/code");
     expect(CONNECT_OAUTH_PROVIDERS.xai!.deviceAuthorizationUrl).toBe("https://auth.x.ai/oauth2/device/code");
     expect(CONNECT_OAUTH_PROVIDERS.xai!.verificationUri).toBe("https://accounts.x.ai/oauth2/device");
@@ -119,6 +125,53 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
     const googleUrl = new URL(buildAuthorizeUrl(CONNECT_OAUTH_PROVIDERS.google!, "http://127.0.0.1:9999/callback", generatePkce()));
     expect(googleUrl.searchParams.get("access_type")).toBe("offline");
     expect(googleUrl.searchParams.get("prompt")).toBe("consent");
+  });
+
+  it("builds the token-sharing loopback authorize URL and exchanges with the issued client id", async () => {
+    const provider = CONNECT_OAUTH_PROVIDERS["openai-chatgpt"]!;
+    let authorizeUrl = "";
+    let tokenBody = "";
+    const issuedClientId = "issued-client-omega-test";
+    const result = await runOAuthLogin({
+      provider,
+      openBrowser: (url) => { authorizeUrl = url; },
+      autoCallback: (url) => {
+        authorizeUrl = url;
+        const parsed = new URL(url);
+        return {
+          code: "chatgpt-auth-code",
+          state: parsed.searchParams.get("state") ?? "",
+          clientId: issuedClientId
+        };
+      },
+      fetch: (async (_url: string | URL, init?: RequestInit) => {
+        tokenBody = String(init?.body ?? "");
+        const params = new URLSearchParams(tokenBody);
+        expect(params.get("grant_type")).toBe("authorization_code");
+        expect(params.get("client_id")).toBe(issuedClientId);
+        expect(params.get("resource")).toBe("https://api.openai.com/v1");
+        expect(params.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/);
+        const nonce = new URL(authorizeUrl).searchParams.get("nonce");
+        const idPayload = Buffer.from(JSON.stringify({ aud: issuedClientId, nonce, sub: "user-1", "https://api.openai.com/auth": { chatgpt_account_id: "acct-1" } })).toString("base64url");
+        return Response.json({
+          access_token: "chatgpt-shared-access",
+          refresh_token: "chatgpt-shared-refresh",
+          id_token: `header.${idPayload}.signature`,
+          scope: "openid chatgpt.tokens.use.direct",
+          expires_in: 3600
+        });
+      }) as unknown as typeof fetch
+    });
+    const parsed = new URL(authorizeUrl);
+    expect(parsed.origin + parsed.pathname).toBe("https://auth.openai.com/api/accounts/authorize");
+    expect(parsed.searchParams.get("client_id")).toBe("dynamic_agent_client");
+    expect(parsed.searchParams.get("agent_name_hint")).toBe("Omega");
+    expect(parsed.searchParams.get("ext_agent_host_id")).toMatch(/^urn:uuid:/);
+    expect(parsed.searchParams.get("scope")).toContain("chatgpt.tokens.use.direct");
+    expect(parsed.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(result.clientId).toBe(issuedClientId);
+    expect(result.accountId).toBe("acct-1");
+    expect(tokenBody).toContain("code_verifier=");
   });
 
   it("supports GitHub Enterprise Server host derivation via --enterprise-url and GH_HOST", () => {
@@ -163,6 +216,7 @@ describe("headless / SSH / CI / container auto-detection", () => {
     const desktopEnv = {} as NodeJS.ProcessEnv;
 
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.openai!, { env: sshEnv, platform: "darwin", hasContainerMarker: false })).toBe("device-code");
+    expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS["openai-chatgpt"]!, { env: {}, platform: "darwin", hasContainerMarker: false })).toBe("browser");
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.google!, { env: sshEnv, platform: "darwin", hasContainerMarker: false })).toBe("device-code");
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.openrouter!, { env: sshEnv, platform: "darwin", hasContainerMarker: false })).toBe("code-paste");
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS["github-copilot"]!, { env: desktopEnv, platform: "darwin", hasContainerMarker: false })).toBe("device-code");
@@ -361,7 +415,7 @@ describe("device-code flow, code-paste flow, and token exchange/refresh", () => 
   });
 
   it("refreshTokens sends form-urlencoded or JSON matching each provider config", async () => {
-    for (const vendor of ["openai", "github-copilot", "xai", "huggingface", "moonshot", "google"] as const) {
+    for (const vendor of ["openai", "openai-chatgpt", "github-copilot", "xai", "huggingface", "moonshot", "google"] as const) {
       let contentType = "";
       const rotated = await refreshTokens({
         provider: CONNECT_OAUTH_PROVIDERS[vendor]!,
