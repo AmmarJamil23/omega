@@ -69,7 +69,7 @@ interface ResidentSession {
   readonly runner: Promise<ChatTurnRunner>;
   lastUsedAt: number;
   lastUsedOrder: number;
-  idleTimer?: IdleTimer;
+  idleTimer: IdleTimer | undefined;
 }
 
 export function createGatewaySessionBrain(opts: {
@@ -178,7 +178,7 @@ export function createGatewaySessionBrain(opts: {
       return existing.runner;
     }
     const created = opts.createRunner(sessionId, source);
-    const session: ResidentSession = { runner: created, lastUsedAt: Date.now(), lastUsedOrder: ++lastUsedOrder };
+    const session: ResidentSession = { runner: created, lastUsedAt: Date.now(), lastUsedOrder: ++lastUsedOrder, idleTimer: undefined };
     runners.set(sessionId, session);
     // A runner that fails to build is dropped, so the next message for that session tries again.
     created.catch(() => {
