@@ -997,7 +997,7 @@ export async function resolveConnectBackend(
     if (candidates.length > 0) {
       const provider = withQuotaAccountFallback({
         candidates,
-        markExhausted: (accountId, until) => providerStore.markQuotaExhausted(accountId, until),
+        markExhausted: async (accountId, until) => { await providerStore.markQuotaExhausted(accountId, until); },
       });
       return { ok: true, provider, authMode: candidates[0]!.authMode, source: "store", model };
     }
