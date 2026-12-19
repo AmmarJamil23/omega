@@ -230,7 +230,7 @@ export const BROWSER_CDP_ENDPOINT_ENV = "OMEGA_BROWSER_CDP_ENDPOINT";
 
 function browserCdpEndpoint(options: PlatformAgentToolsOptions): string | undefined {
   const explicit = options.browserCdpEndpoint;
-  if (explicit !== undefined) return explicit.trim();
+  if (explicit !== undefined) return explicit.trim() || undefined;
   const configured = (options.env ?? process.env)[BROWSER_CDP_ENDPOINT_ENV];
   return configured?.trim() || undefined;
 }

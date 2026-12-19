@@ -32,7 +32,7 @@ export function browserCdpEndpointFromConfig(
 ): string | undefined {
   if (config.browser !== undefined && Object.hasOwn(config.browser, "cdpEndpoint")) {
     const endpoint = config.browser.cdpEndpoint;
-    return endpoint === undefined ? undefined : endpoint.trim();
+    return endpoint === undefined ? undefined : endpoint.trim() || undefined;
   }
   return env.OMEGA_BROWSER_CDP_ENDPOINT?.trim() || undefined;
 }
