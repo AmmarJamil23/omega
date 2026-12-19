@@ -7522,6 +7522,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             get cacheWriteInputTokens() { return sessionCost.cacheWriteInputTokens ?? 0; }, set cacheWriteInputTokens(value) { sessionCost.cacheWriteInputTokens = value; },
             get cacheWrite1hInputTokens() { return sessionCost.cacheWrite1hInputTokens ?? 0; }, set cacheWrite1hInputTokens(value) { sessionCost.cacheWrite1hInputTokens = value; },
             get cacheSavingsUsd() { return sessionCost.cacheSavingsUsd ?? 0; }, set cacheSavingsUsd(value) { sessionCost.cacheSavingsUsd = value; },
+            ...(sessionCost.children !== undefined ? {
+              get children() { return sessionCost.children!; }, set children(value) { sessionCost.children = value; },
+            } : {}),
           },
           getModel: () => model,
           priceUsage: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route }),
@@ -7634,7 +7637,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // GATE-CT-018 — a lane inherits the conversation's declines.
           declinedWritePaths: operatorState.declinedWritePaths,
           getToolCallBudget: () => activeTurnToolCallBudget,
-          onLaneUsage: (usage) => sessionSpend.add(usage, "lanes"),
+          onLaneUsage: (usage, child) => sessionSpend.add(usage, "lanes", child),
           browserOriginPolicy: toolRuntime.browserOriginPolicy,
           onTaskSettled: (event) => {
             // W1-01 — a lane settled: refresh the HUD's "N background" chip from the live roster
@@ -9810,7 +9813,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   // on every live turn spends the shared tool budget before evidence can be opened.
                   minimumIndependentMembers: 1,
                   ...(elasticMemberRunner !== undefined ? { memberRunner: elasticMemberRunner } : {}),
-                  ...(sessionSpendFn() !== undefined ? { spend: sessionSpendFn()!.society() } : {}),
+                  ...(sessionSpendFn() !== undefined ? { spend: sessionSpendFn()!.society({ live: true, childPrefix: `foreground:${turn}` }) } : {}),
                   onTree: onSocietyTreeThrottled,
                   onEvent: onSocietyEvent,
                 }).finally(() => {
@@ -9833,7 +9836,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(mentionSandbox !== undefined ? { verifyNode: createExecutionVerifier(mentionSandbox, { env: options.io.env ?? process.env }) } : {}),
               ...(societyMemberRunner !== undefined ? { workerExecutor: societyMemberRunner } : {}),
               ...(societyBudget !== undefined ? { budget: societyBudget } : {}), ...(societyMemberCopies ? { memberCopies: true, workspaceRoot: options.workspaceRoot, ...(scheduleMonitorConfirm !== undefined ? { confirmMemberCopies: scheduleMonitorConfirm } : {}) } : {}),
-              ...(sessionSpendFn() !== undefined ? { spend: sessionSpendFn()!.society() } : {}),
+              ...(sessionSpendFn() !== undefined ? { spend: sessionSpendFn()!.society({ live: true, childPrefix: `foreground:${turn}` }) } : {}),
               // v2/L2 cost opt-out — `OMEGA_SOCIETY_ROSTER_SEED=0` or `--no-society-roster-seed` disables the roster
               // recall/derive+persist (engine default staffing; skips the +1 derive call on first-of-a-kind turns).
               ...(((options.io.env ?? process.env)["OMEGA_SOCIETY_ROSTER_SEED"] === "0" || options.args.includes("--no-society-roster-seed")) ? { rosterSeed: false } : {}),
@@ -10089,21 +10092,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             // Phase Z: move the HUD cost/tokens for a society turn too (summed across all member + synthesis calls).
             if (society.usage.inputTokens > 0 || society.usage.outputTokens > 0 || societySpendStopped) {
-              sessionSpendFn()?.recordSide(society.usage, "society");
-              sessionInputTokens += society.usage.inputTokens;
-              sessionOutputTokens += society.usage.outputTokens;
-              refreshSessionCostFn(society.usage); // D1 — keep /cost et al. current for society turns too
-              const cache = cacheStatusFn();
-              h.onStatus({
-                inputTokens: sessionInputTokens,
-                outputTokens: sessionOutputTokens,
-                ...(cache !== undefined ? {
-                  cacheReadInputTokens: cache.cacheReadInputTokens,
-                  cacheWriteInputTokens: cache.cacheWriteInputTokens,
-                  ...(cache.hitRate !== undefined ? { cacheHitRate: cache.hitRate } : {}),
-                  ...(cache.cacheMissNotice !== undefined ? { cacheMissNotice: cache.cacheMissNotice } : {})
-                } : {})
-              });
+              // Live society spend has already been attributed to its planner/member/synthesizer lanes.
+              // Feed only the pending lane usage to the sentinel; passing society.usage again would double-count it.
+              const societyUsage = sessionSpendFn() === undefined ? society.usage : undefined;
               // GATE-CMP-008 — a DELIVERED society turn settles via the finally and never reaches the
               // direct lane's sentinel observe below, so its (usually much larger) member+synthesis
               // spend has to count against the launch cap here or the cap would under-count the
@@ -10112,7 +10103,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // progress, so this never fabricates a loop/stall streak.
               const societyBudgetCard = observeSentinelTurnFn({
                 turn,
-                usage: society.usage,
+                usage: societyUsage,
                 actionSignature: "",
                 progressed: true,
               });

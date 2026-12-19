@@ -309,6 +309,25 @@ export function zeroChatSessionUsage(): ChatSessionUsageBreakdown {
 }
 
 /** The session total `/cost`, `/status`, `/health`, `/usage`, `/recap` and `/handoff` read, on both surfaces. */
+export interface ChatCostChild {
+  /** Stable lane or surface identifier (`bg-1`, `btw`, `foreground`, or `other`). */
+  id: string;
+  /** Model used by this child. */
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  /** USD of the priced calls only. */
+  usd: number;
+  priced: boolean;
+  unpricedTurns?: number;
+  unpricedReasons?: readonly string[];
+}
+
+export interface ChatSpendChildInput {
+  readonly id: string;
+  readonly model: string;
+}
+
 export interface ChatSessionCost {
   outcomes?: import("./turn-outcomes.js").TurnOutcomes;
   inputTokens: number;
@@ -337,6 +356,8 @@ export interface ChatSessionCost {
   cacheMissNotice?: string;
   /** Model used by the last cache-bearing turn; internal comparison state. */
   lastCacheModel?: string;
+  /** Per-surface and per-lane receipts. Their token and priced USD totals equal the session totals. */
+  children?: ChatCostChild[];
 }
 
 /** Adds one turn's price to the session: its dollars, or one more unpriced turn and its reason. */
@@ -379,7 +400,7 @@ export type ChatSessionSpendSource = "side" | "lanes" | "compaction" | "recovery
 /** A preflight hold for one side-call's conservative input/output estimate. */
 export interface ChatSessionSpendReservation {
   readonly estimate: TurnUsageTokens;
-  settle(usage: TurnUsageTokens | undefined): void;
+  settle(usage: TurnUsageTokens | undefined, child?: Pick<ChatSpendChildInput, "id" | "model">): void;
   release(): void;
 }
 
@@ -387,7 +408,11 @@ export interface ChatSessionSpendReservation {
 export function createChatSessionBudgetedProvider(
   provider: ModelProvider,
   getSpend: () => Pick<ChatSessionSpend, "reserve"> | undefined,
-  options: { readonly countUsage?: boolean } = {},
+  options: {
+    readonly countUsage?: boolean;
+    /** The cost child a settled request is attributed to; the session default when absent. */
+    readonly child?: (request: ModelRequest) => Pick<ChatSpendChildInput, "id" | "model">;
+  } = {},
 ): ModelProvider {
   const reservations = new WeakMap<ModelRequest, ChatSessionSpendReservation>();
   return createUsageCountingProvider(
@@ -396,7 +421,7 @@ export function createChatSessionBudgetedProvider(
       const reservation = reservations.get(request);
       if (reservation === undefined) return;
       if (options.countUsage === false) reservation.release();
-      else reservation.settle(usage);
+      else reservation.settle(usage, options.child?.(request));
     },
     (request) => {
       const spend = getSpend();
@@ -426,7 +451,7 @@ export interface ChatSessionSpend {
   /** The session cost this accumulator writes (`/cost` reads it). */
   readonly cost: ChatSessionCost;
   /** Add usage spent outside the lead's own run: to the cost now (priced with the session's model) and to the next settled turn. */
-  add(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource): void;
+  add(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource, child?: Pick<ChatSpendChildInput, "id" | "model">): void;
   /** Record a lead request on surfaces that settle the sentinel separately from the spend accumulator. */
   recordLead(usage: TurnUsageTokens | undefined): void;
   /** Record a side request without adding its cost a second time. */
@@ -466,7 +491,7 @@ export interface ChatSessionSpend {
    * mode, where a society runs inside a tool); without it the caller adds the turn's `usage` once it returns (the
    * TUI's society route), and the check counts the society's own usage on top of the session's spend.
    */
-  society(options?: { readonly live?: boolean }): SocietySpendSession;
+  society(options?: { readonly live?: boolean; readonly childPrefix?: string }): SocietySpendSession;
 }
 
 export function createChatSessionSpend(input: {
@@ -477,7 +502,9 @@ export function createChatSessionSpend(input: {
   /** Production callers bind the actual provider id, model and route to priceChatTurn; retain the original usage object. */
   readonly priceUsage?: (usage: TurnUsageTokens) => ChatTurnCost | undefined;
   /** Called after each `add` to move the HUD; dollars have already been recorded once. */
-  readonly onAdd?: (usage: TurnUsageTokens, billed: ChatTurnCost | undefined, source: ChatSessionSpendSource) => void;
+  readonly onAdd?: (usage: TurnUsageTokens, billed: ChatTurnCost | undefined, source: ChatSessionSpendSource, child?: Pick<ChatSpendChildInput, "id" | "model">) => void;
+  /** Default child identity for the lead run. */
+  readonly foreground?: Pick<ChatSpendChildInput, "id" | "model">;
   /**
    * The sentinel's running totals (S2-spend-b, lead ruling 312 (3b)): the billed tokens, the lead's reported
    * `totalTokens` with its thinking tokens included (`mergeTurnUsage`), and the USD the sentinel priced. With it the
@@ -516,7 +543,7 @@ export function createChatSessionSpend(input: {
   const price = (usage: TurnUsageTokens): ChatTurnCost | undefined => input.priceUsage !== undefined
     ? input.priceUsage(usage)
     : priceChatTurn({ providerId: input.getModel(), usage });
-  const addToCost = (usage: TurnUsageTokens): ChatTurnCost | undefined => {
+  const addToCost = (usage: TurnUsageTokens, child?: Pick<ChatSpendChildInput, "id" | "model">): ChatTurnCost | undefined => {
     const billed = price(usage);
     cost.inputTokens += tokens(usage.inputTokens);
     cost.outputTokens += tokens(usage.outputTokens);
@@ -525,6 +552,25 @@ export function createChatSessionSpend(input: {
       model: input.getModel(),
       ...(billed?.cacheSavingsUsd !== undefined ? { estimatedSavingsUsd: billed.cacheSavingsUsd } : {})
     });
+    if (child !== undefined) {
+      const row = cost.children?.find((entry) => entry.id === child.id)
+        ?? (() => {
+          const created: ChatCostChild = { id: child.id, model: child.model, inputTokens: 0, outputTokens: 0, usd: 0, priced: false };
+          (cost.children ??= []).push(created);
+          return created;
+        })();
+      row.inputTokens += tokens(usage.inputTokens);
+      row.outputTokens += tokens(usage.outputTokens);
+      if (billed?.usd !== undefined) {
+        row.usd += billed.usd;
+        row.priced = true;
+      } else if (billed?.unpricedReason !== undefined) {
+        row.unpricedTurns = (row.unpricedTurns ?? 0) + 1;
+        const reasons = row.unpricedReasons === undefined ? [] : [...row.unpricedReasons];
+        if (!reasons.includes(billed.unpricedReason)) reasons.push(billed.unpricedReason);
+        row.unpricedReasons = reasons;
+      }
+    }
     return billed;
   };
   const blockReason: ChatSessionSpend["blockReason"] = (extra) => {
@@ -569,17 +615,17 @@ export function createChatSessionSpend(input: {
       };
       return {
         estimate: normalized,
-        settle(usage) {
+        settle(usage, child) {
           if (!active) return;
           release();
-          spend.add(usage);
+          spend.add(usage, "side", child);
         },
         release,
       };
     },
-    add(usage, source = "side") {
+    add(usage, source = "side", child) {
       if (usage === undefined) return;
-      const billed = addToCost(usage);
+      const billed = addToCost(usage, child ?? { id: source, model: input.getModel() });
       recordUsage(usage, source);
       pending.inputTokens += tokens(usage.inputTokens);
       pending.outputTokens += tokens(usage.outputTokens);
@@ -589,7 +635,7 @@ export function createChatSessionSpend(input: {
         pending.priced = true;
       }
       if (billed?.unpricedReason !== undefined) pending.unpricedReason ??= billed.unpricedReason;
-      input.onAdd?.(usage, billed, source);
+      input.onAdd?.(usage, billed, source, child);
     },
     recordLead(usage) {
       if (usage !== undefined) recordUsage(usage, "lead");
@@ -598,7 +644,7 @@ export function createChatSessionSpend(input: {
       if (usage !== undefined) recordUsage(usage, source);
     },
     settleTurn(lead) {
-      const leadCost = lead === undefined ? undefined : addToCost(lead);
+      const leadCost = lead === undefined ? undefined : addToCost(lead, input.foreground ?? { id: "foreground", model: input.getModel() });
       if (lead !== undefined) recordUsage(lead, "lead");
       const leadUsd = leadCost?.usd;
       const side = pending;
@@ -635,8 +681,11 @@ export function createChatSessionSpend(input: {
     blockReason,
     society(options) {
       const stopped = (reason: string): void => { societyStops.push(reason); };
+      const prefix = options?.childPrefix;
+      const childIdentity = (child?: { readonly id: string; readonly model?: string }): { readonly id: string; readonly model: string } | undefined =>
+        child === undefined ? undefined : { id: prefix === undefined ? child.id : `${prefix}:${child.id}`, model: child.model ?? input.getModel() };
       return options?.live === true
-        ? { add: (usage) => spend.add(usage, "society"), blockReason: () => blockReason(), stopped }
+        ? { add: (usage, child) => spend.add(usage, "society", childIdentity(child)), blockReason: () => blockReason(), stopped }
         : { blockReason: (own) => blockReason(own), stopped };
     },
   };

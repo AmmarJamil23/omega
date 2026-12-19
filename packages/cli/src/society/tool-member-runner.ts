@@ -120,8 +120,8 @@ export interface FixedSocietyMemberRunnerInput {
   /** Invocation-scoped observation for the owning society tree, separate from the host receipt sink. */
   readonly onToolResult?: (result: ToolResult) => Promise<void> | void;
   readonly signal?: AbortSignal;
-  /** Told the usage of each of the member's model responses (the society usage ledger, SOC-S2). */
-  readonly onUsage?: (usage: RunOutput["usage"]) => void;
+  /** Told the usage and model of each member response (the society usage ledger, SOC-S2). */
+  readonly onUsage?: (usage: RunOutput["usage"], model?: string) => void;
 }
 
 export type FixedSocietyMemberRunner = (input: FixedSocietyMemberRunnerInput) => Promise<string>;
@@ -389,7 +389,7 @@ export function createToolCapableElasticMemberRunner(
       suppressEmbodimentEpisodeWrites: true,
       // Raw member arguments are subtask-local orchestration data, not reusable global recipes.
       suppressAdaptiveToolObservations: true,
-      onModelResponse: (response) => input.onUsage?.(response.usage),
+      onModelResponse: (response) => input.onUsage?.(response.usage, memberAgent.model),
       onToolPlan: async (calls, context) => {
         identities.plan(calls, context);
         for (const call of calls) {
@@ -463,7 +463,7 @@ export function createToolCapableSocietyMemberRunner(
       suppressEmbodimentEpisodeWrites: true,
       // Preserve existing adaptive recall without teaching global organs provisional member args.
       suppressAdaptiveToolObservations: true,
-      onModelResponse: (response) => input.onUsage?.(response.usage),
+      onModelResponse: (response) => input.onUsage?.(response.usage, memberAgent.model),
       onToolPlan: async (calls, context) => {
         identities.plan(calls, context);
         const plannedAtMs = Date.now();

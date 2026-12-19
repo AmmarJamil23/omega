@@ -1,7 +1,7 @@
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
-import { chatCacheStatus, type ChatCacheStatus, type ChatSessionCost } from "./turn-cost.js";
+import { chatCacheStatus, type ChatCacheStatus, type ChatCostChild, type ChatSessionCost } from "./turn-cost.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -31,6 +31,7 @@ export interface ChatCostSnapshot {
   readonly cacheSavingsUsd?: number;
   readonly lastCacheTurn?: ChatCacheStatus["lastTurn"];
   readonly cacheMissNotice?: string;
+  readonly children?: readonly ChatCostChild[];
 }
 
 export interface CostSlashCommandInput {
@@ -79,6 +80,7 @@ export function formatCostStatus(cost: ChatCostSnapshot, json: boolean, workflow
         ...(reason !== undefined ? { reason } : {}),
         ...(cost.requests !== undefined && cost.requests.length > 0 ? { requests: cost.requests } : {}),
         ...(chatCacheStatus(cost as ChatSessionCost) !== undefined ? { cache: chatCacheStatus(cost as ChatSessionCost) } : {}),
+        ...(cost.children !== undefined && cost.children.length > 0 ? { children: cost.children } : {}),
         ...(workflow !== undefined ? { workflow } : {}),
         modelTurn: false
       }
@@ -99,11 +101,16 @@ export function formatCostStatus(cost: ChatCostSnapshot, json: boolean, workflow
       `${cache.lastTurn.hitRate !== undefined ? ` \u00b7 ${(cache.lastTurn.hitRate * 100).toFixed(1)}% hit` : ""}` +
       `${cache.lastTurn.estimatedSavingsUsd !== undefined ? ` \u00b7 ${approximateChatCostUsd(cache.lastTurn.estimatedSavingsUsd)} saved` : ""}` : ""}` +
     `${cache.cacheMissNotice !== undefined ? `\n  notice: ${cache.cacheMissNotice}` : ""}`;
+  const children = cost.children?.filter((child) => child.inputTokens > 0 || child.outputTokens > 0) ?? [];
+  const childLines = children.length === 0 ? "" : `\n${children.map((child) =>
+    `  child ${child.id}: ${child.inputTokens} tok in \u00b7 ${child.outputTokens} out \u00b7 ${child.priced ? approximateChatCostUsd(child.usd) : `(${child.unpricedReasons?.[0] ?? "price unknown"})`} \u00b7 ${child.model}`
+  ).join("\n")}`;
   return "\n" +
     (cost.outcomes ? `  ${outcomeLine(cost.outcomes)}\n` : "") +
     `  session: ${cost.inputTokens} tok in \u00b7 ${cost.outputTokens} out${dollars}` +
     `${requests}` +
     cacheLine +
+    childLines +
     `${workflow !== undefined ? `\n  workflow: ${formatWorkflowCockpitSummary(workflow)}` : ""}\n`;
 }
 

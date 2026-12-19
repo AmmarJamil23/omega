@@ -1765,7 +1765,7 @@ async function runChatCommand(
     maxRetries,
     sleep,
     getSubagents,
-    onLaneUsage: (usage) => sessionSpend.add(usage, "lanes"),
+    onLaneUsage: (usage, child) => sessionSpend.add(usage, "lanes", child),
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
   const backgroundTasks = backgroundRuntime.tasks;

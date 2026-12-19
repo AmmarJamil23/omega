@@ -644,6 +644,7 @@ export function createChatSlashComposition(
     input.sessionCost.outputTokens = 0;
     input.sessionCost.usd = 0;
     input.sessionCost.usage = undefined;
+    input.sessionCost.children = [];
     Object.assign(input.sessionCost, {
       priced: false,
       unpricedTurns: 0,
@@ -844,7 +845,7 @@ export function createChatSlashComposition(
         ...(signal !== undefined ? { signal } : {})
       });
       // The side turn is session spend: /cost and the session token and cost budgets count it.
-      input.getSessionSpend?.()?.add(answer.usage);
+      input.getSessionSpend?.()?.add(answer.usage, "side", { id: "btw", model: input.getModel() });
       return answer;
     }
   });

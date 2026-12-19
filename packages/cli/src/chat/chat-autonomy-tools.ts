@@ -139,9 +139,16 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     () => options.getSessionSpend?.(),
     { countUsage: false },
   );
+  // Planner and direct nodes call the model outside any society ledger: count each coordinator lane separately.
   const laneProvider = createChatSessionBudgetedProvider(
     provider,
     () => options.getSessionSpend?.(),
+    { child: (request) => ({ id: request.agent.id, model: request.agent.model }) },
+  );
+  const directLaneProvider = (node: ChatTaskPlanNode): ModelProvider => createChatSessionBudgetedProvider(
+    provider,
+    () => options.getSessionSpend?.(),
+    { child: (request) => ({ id: `task-tree:${node.id}`, model: request.agent.model }) },
   );
   const delegateTaskTreeSociety = async (input: {
     readonly task: string;
@@ -170,7 +177,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       ...(options.onSocietyMemberToolResult !== undefined ? { onToolResult: options.onSocietyMemberToolResult } : {}),
     });
     const laneHooks = options.getSocietyTaskTreeHooks?.();
-    const spend = options.getSessionSpend?.()?.society({ live: true });
+    const spend = options.getSessionSpend?.()?.society({ live: true, childPrefix: `task-tree:${input.node.id}` });
     const result = await runSocietyChatTurn({
       text: input.task,
       successCriteria: input.node.successCriteria,
@@ -251,7 +258,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     const observeTree = (tree: SocietyTree): void => {
       try { void Promise.resolve(options.onSocietyTree?.(tree)).catch(() => undefined); } catch { /* presentation only */ }
     };
-    const spend = options.getSessionSpend?.()?.society({ live: true });
+    const spend = options.getSessionSpend?.()?.society({ live: true, childPrefix: "task-tree:elastic" });
     const result = await runElasticSocietyChatTurn({
       text: input.text,
       provider: budgetedProvider,
@@ -297,7 +304,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     readonly task: string;
     readonly node: ChatTaskPlanNode;
   }) => await runTaskTreeDirectWithProvider({
-    provider: laneProvider,
+    provider: directLaneProvider(input.node),
     task: input.task,
     node: input.node,
   });
@@ -407,6 +414,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
         await backgroundRuntime?.waitForRunningBackgroundTasks(maxMs);
       },
       provider: laneProvider,
+      providerForNode: directLaneProvider,
       recordArtifact: (artifact) => backgroundRuntime === undefined
         ? { ok: false, reason: "background_runtime_not_ready" }
         : backgroundRuntime.recordTaskTreeNodeArtifact(artifact),

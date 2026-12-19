@@ -89,8 +89,8 @@ export interface ElasticMemberRunnerInput {
   readonly history?: SocietyChatTurnInput["history"];
   readonly priorKnowledge?: string;
   readonly signal?: AbortSignal;
-  /** Told the usage of each of the member's model responses (the society usage ledger, SOC-S2). */
-  readonly onUsage?: (usage: MemberRunnerUsage) => void;
+  /** Told the usage and model of each member response (the society usage ledger, SOC-S2). */
+  readonly onUsage?: (usage: MemberRunnerUsage, model?: string) => void;
 }
 
 /** The usage one model response of a member run reported (absent when it reported none). */

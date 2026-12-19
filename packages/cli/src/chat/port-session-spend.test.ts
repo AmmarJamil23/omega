@@ -22,10 +22,40 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     expect(received[0]).toBe(usage);
     expect(ledger.totals()).toEqual(usage);
     expect(cost.usd).toBeCloseTo(0.00177, 12);
+    expect(cost.children).toEqual([
+      expect.objectContaining({ id: "society", model: "never-price-this-label", inputTokens: 1_000, outputTokens: 100, priced: true })
+    ]);
+    expect(cost.children?.[0]?.usd).toBeCloseTo(0.00177, 12);
     const settled = spend.settleTurn(undefined);
     expect(settled.costUsd).toBeCloseTo(0.00177, 12);
     expect(cost.usd).toBeCloseTo(0.00177, 12);
     expect(spend.takePending()).toBeUndefined();
+  });
+
+  it("attributes society provider calls to the participant and model that ran them", async () => {
+    const cost = freshCost();
+    const spend = createChatSessionSpend({
+      cost,
+      getModel: () => "session-model",
+      priceUsage: () => ({ usd: 0.01 }),
+    });
+    const ledger = createSocietyUsageLedger({ session: spend.society({ live: true }) });
+    const provider = ledger.providerFor({
+      id: "provider-model",
+      supports: ["text"],
+      generate: async () => ({ content: "ok", usage }),
+    }, "member-a", "member");
+
+    await provider.generate({
+      agent: { id: "member-agent", name: "Member", instructions: "", model: "member-model" } as never,
+      messages: [],
+      tools: [],
+      modalities: ["text"],
+    });
+
+    expect(cost.children).toEqual([
+      expect.objectContaining({ id: "member-a", model: "member-model", inputTokens: 1_000, outputTokens: 100, usd: 0.01, priced: true })
+    ]);
   });
 
   it("does not fall back to model-name prices for plan or unreported gateway usage", () => {
