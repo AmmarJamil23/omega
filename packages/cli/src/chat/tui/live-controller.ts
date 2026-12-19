@@ -7578,11 +7578,23 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getToolCallBudget: () => activeTurnToolCallBudget,
           onLaneUsage: (usage) => sessionSpend.add(usage),
           browserOriginPolicy: toolRuntime.browserOriginPolicy,
+          onTaskStarted: () => {
+            // Keep the always-on workspace HUD honest as soon as an isolated lane receives its checkout.
+            handlers?.onStatus({
+              bgTasks: backgroundRuntime === undefined ? 0 : backgroundRuntime.tasks.filter((t) => t.status === "running").length,
+              backgroundWorktrees: backgroundRuntime === undefined
+                ? 0
+                : backgroundRuntime.tasks.filter((t) => t.status === "running" && t.worktree !== undefined).length,
+            });
+          },
           onTaskSettled: (event) => {
             // W1-01 — a lane settled: refresh the HUD's "N background" chip from the live roster
             // immediately (not just at the next turn boundary).
             handlers?.onStatus({
               bgTasks: backgroundRuntime === undefined ? 0 : backgroundRuntime.tasks.filter((t) => t.status === "running").length,
+              backgroundWorktrees: backgroundRuntime === undefined
+                ? 0
+                : backgroundRuntime.tasks.filter((t) => t.status === "running" && t.worktree !== undefined).length,
             });
             // W4-09 — a lane settled: release the sleep hold once the last running lane drains (and,
             // if a turn is still active, this is a no-op — the turn keeps the hold).
@@ -7714,7 +7726,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             contextUsed: snap.used,
             contextMax: snap.max,
             contextSegments: snap.composition,
+            workspacePath: options.workspaceRoot,
             bgTasks: background.tasks.filter((t) => t.status === "running").length,
+            backgroundWorktrees: background.tasks.filter((t) => t.status === "running" && t.worktree !== undefined).length,
           };
         };
 
