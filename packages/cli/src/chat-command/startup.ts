@@ -115,7 +115,9 @@ export async function resolveChatCommandStartup(
   });
   startupActivity.start();
 
-  let startup = await resolveChatStartupRuntime(args, io);
+  // The keyless headless refusal applies only on this (line-mode/one-shot/--json) path, never in the TUI.
+  const runtimeOptions = { headlessRefusal: { processTty: process.stdin.isTTY === true && process.stdout.isTTY === true } };
+  let startup = await resolveChatStartupRuntime(args, io, runtimeOptions);
   let continuation: AsyncIterable<string> | undefined;
   while (!startup.ok) {
     startupActivity.stop();
@@ -155,7 +157,7 @@ export async function resolveChatCommandStartup(
     try {
       startupActivity.setLabel("starting omega chat", "loading backend");
       startupActivity.start();
-      startup = await resolveChatStartupRuntime(args, io);
+      startup = await resolveChatStartupRuntime(args, io, runtimeOptions);
     } catch (error) {
       // No session will take over the stream if re-resolution throws.
       closeStartupInput(continuation);

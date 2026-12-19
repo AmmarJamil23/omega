@@ -336,7 +336,7 @@ The shared composition: `createAlphaParityRuntimeComposition`, `packages/agent-h
 
 ## Drive it from a script
 
-`--json` prints one JSON record per output line. A submission can span input lines; [scheduled prompts](background-tasks.md#schedule-a-prompt) can add turns. Do not match records to stdin lines by position. End of input closes the session. For one turn, `omega chat --json "hello"` prints one record and exits. Without `--json`, it prints the reply and the command to continue. This helper sends single-line submissions:
+`--json` prints one JSON record per output line. A submission can span input lines; [scheduled prompts](background-tasks.md#schedule-a-prompt) can add turns. Do not match records to stdin lines by position. End of input closes the session. For one turn, `omega chat --json "hello"` prints one record and exits. Without `--json`, it prints the reply and the command to continue. With no model connected, a script launch sends nothing: it exits 1 with an empty stdout and names `omega login <vendor> --api-key` on stderr. This helper sends single-line submissions:
 
 <!-- include: examples/docs/chat/ch1/drive-chat.ts#L3-L30 -->
 ```ts

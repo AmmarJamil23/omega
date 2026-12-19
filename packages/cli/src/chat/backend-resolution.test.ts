@@ -171,7 +171,7 @@ describe("a named model never runs on the keyless echo fallback (punch R7)", () 
   });
 
   it("--json without a model refuses before the echo provider can answer", async () => {
-    const resolved = await resolveChatBackend(io, ["--json"]);
+    const resolved = await resolveChatBackend(io, ["--json"], { headlessRefusal: { processTty: true } });
     expect(resolved.ok).toBe(false);
     if (resolved.ok) throw new Error("expected a non-interactive refusal");
     expect(resolved.message).toBe(KEYLESS_FALLBACK_SCRIPT_NOTICE);
@@ -180,10 +180,17 @@ describe("a named model never runs on the keyless echo fallback (punch R7)", () 
   });
 
   it("piped chat without a model refuses even without --json", async () => {
-    const resolved = await resolveChatBackend({ ...io, isTty: false }, []);
+    const resolved = await resolveChatBackend({ ...io, isTty: false }, [], { headlessRefusal: { processTty: false } });
     expect(resolved.ok).toBe(false);
     if (resolved.ok) throw new Error("expected a piped non-interactive refusal");
     expect(resolved.message).toBe(KEYLESS_FALLBACK_SCRIPT_NOTICE);
+  });
+
+  it("callers that do not opt in (the TUI, other commands) keep the labelled offline echo", async () => {
+    const resolved = await resolveChatBackend({ ...io, isTty: false }, ["--json"]);
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) throw new Error(resolved.message);
+    expect(resolved.keylessFallback).toBe(true);
   });
 });
 

@@ -414,10 +414,9 @@ export const SECTIONS = [
       },
       {
         args: ["chat", "--json", "hello"],
-        expect: 0,
-        says: "Echo: hello",
-        json: (value) => value?.turn === 1 && value?.input === "hello",
-        note: "A prompt given as an argument is one turn: chat prints one JSON turn record and exits. With no model connected, the offline echo model answers, and the record's `content` says so and names `omega login`."
+        expect: 1,
+        says: "No model is connected, so this non-interactive run was not sent.",
+        note: "A prompt given as an argument is one turn: with a model connected, chat prints one JSON turn record and exits 0. With no model connected, the prompt is not sent: stdout stays empty and stderr names `omega login <vendor> --api-key` and `omega chat --backend <vendor>`. A piped or `--json` launch refuses the same way; only an interactive terminal falls back to the labelled offline echo, and `--backend echo` still answers on purpose."
       },
       {
         args: ["chat", "--json", "--backend", "ollama", "--model", "qwen2.5:3b"],

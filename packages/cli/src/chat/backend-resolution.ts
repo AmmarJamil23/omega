@@ -240,7 +240,14 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
-  options?: { readonly config?: ChatConfig; readonly processTty?: boolean },
+  options?: {
+    readonly config?: ChatConfig;
+    /**
+     * Set only by the line-mode/one-shot/--json chat entry (`resolveChatCommandStartup`): refuse the implicit echo
+     * for a headless launch. The TUI and other commands never pass it, so they keep the labelled offline echo.
+     */
+    readonly headlessRefusal?: { readonly processTty: boolean };
+  },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
@@ -499,9 +506,12 @@ export async function resolveChatBackend(
       // successful-looking output for a script; explicit `--backend echo` and `--model echo` remain deliberate offline
       // requests and are handled above. An embedded caller's explicit TTY classification wins over the real process
       // streams; the latter is only the default for the CLI path.
-      const processIsHeadless = io.isTty === undefined && io.stdout?.isTTY !== true && options?.processTty === false;
-      if ((io.oneShot === true || io.isTty === false || processIsHeadless || hasFlag(args, "--json")) && requestedModel === undefined) {
-        return { ok: false, message: keylessFallbackRefusalMessage(configuredVendor) };
+      const headlessRefusal = options?.headlessRefusal;
+      if (headlessRefusal !== undefined && requestedModel === undefined) {
+        const processIsHeadless = io.isTty === undefined && io.stdout?.isTTY !== true && !headlessRefusal.processTty;
+        if (io.oneShot === true || io.isTty === false || processIsHeadless || hasFlag(args, "--json")) {
+          return { ok: false, message: keylessFallbackRefusalMessage(configuredVendor) };
+        }
       }
       const notice =
         stored !== undefined

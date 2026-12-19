@@ -438,7 +438,8 @@ export function chatWorkspaceRoot(args: readonly string[], io: Pick<ChatCommandI
 
 export async function resolveChatStartupRuntime(
   args: readonly string[],
-  io: ChatCommandIo
+  io: ChatCommandIo,
+  options: { readonly headlessRefusal?: { readonly processTty: boolean } } = {}
 ): Promise<ChatStartupRuntimeResolution> {
   const json = hasFlag(args, "--json");
   const workspaceRoot = chatWorkspaceRoot(args, io);
@@ -447,8 +448,12 @@ export async function resolveChatStartupRuntime(
   const cfgArgs = augmentArgsWithConfig(args, config);
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
   const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
-  const processTty = process.stdin.isTTY === true && process.stdout.isTTY === true;
-  const backend = await resolveChatBackend(io, cfgArgs, { config, processTty });
+  // Only the line-mode/one-shot/--json entry passes `headlessRefusal`; the TUI live controller never does, so a
+  // keyless TUI start keeps the offline echo session even in a process without a terminal.
+  const backend = await resolveChatBackend(io, cfgArgs, {
+    config,
+    ...(options.headlessRefusal !== undefined ? { headlessRefusal: options.headlessRefusal } : {})
+  });
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.
