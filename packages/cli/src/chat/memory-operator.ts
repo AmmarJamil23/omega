@@ -79,9 +79,11 @@ export async function listProjectMemoryRecords(
  */
 function recordInForgetSweep(record: MemoryRecord, ctx: MemoryProjectScope): boolean {
   if (recordBelongsToProject(record, ctx)) return true;
+  const workspaceId = ownField(record, "workspaceId");
+  const agentId = ownField(record, "agentId");
   return record.scope === "session"
-    && record.workspaceId !== undefined && record.workspaceId === ctx.projectId
-    && (record.agentId === undefined || record.agentId === ctx.agentId)
+    && workspaceId !== undefined && workspaceId === ctx.projectId
+    && (agentId === undefined || agentId === ctx.agentId)
     && ownerMatches(record, ctx);
 }
 
