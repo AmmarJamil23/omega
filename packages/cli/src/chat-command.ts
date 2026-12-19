@@ -475,11 +475,24 @@ export async function chatCommand(
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
-  let exitCode: number; try { const launch = await applyChatWorktreeLaunch(args, io); if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
-    exitCode = await runChatCommand(launch.args, launch.io, setup);
+  let exitCode: number;
+  let sessionIo = io;
+  try {
+    const launch = await applyChatWorktreeLaunch(args, io);
+    if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
+    sessionIo = launch.io;
+    if (!chatHelpRequested(launch.args)) {
+      const profileResolution = resolveChatProfileEnvironment(
+        chatWorkspaceRoot(launch.args, launch.io),
+        launch.io.env ?? process.env
+      );
+      sessionIo = { ...launch.io, env: profileResolution.env, profile: profileResolution.profile };
+    }
+    exitCode = await runChatCommand(launch.args, sessionIo, setup);
   } finally {
     await setup.release?.();
-  } return finishChatRelaunch(io, exitCode); // /cd restarts the chat in its new folder
+  }
+  return finishChatRelaunch(sessionIo, exitCode); // /cd restarts the chat in its new folder
 }
 
 interface ChatSetupRelease {
@@ -496,13 +509,6 @@ async function runChatCommand(
     writeOut(io, chatHelpText());
     return 0;
   }
-  // Resolve the project binding before any provider/config work. Keep the resolved environment on
-  // the session IO object so lanes, scheduled work, and `/cd` relaunches inherit this snapshot.
-  const profileResolution = resolveChatProfileEnvironment(
-    chatWorkspaceRoot(args, io),
-    io.env ?? process.env
-  );
-  io = { ...io, env: profileResolution.env, profile: profileResolution.profile };
   // Only the bin, which passes no io, makes chat own SIGINT and SIGTERM. A prompt argument replaces
   // stdin below, so this is read first. An in-process caller keeps its signals and its exit: one that
   // injects stdin or stdout, and an in-process main() that passes no io.
