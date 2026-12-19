@@ -264,7 +264,7 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
       // Here the grant check has passed: the first probe runs only for a line that is about to run.
       if (!session.baselineTried) {
         const started = Date.now();
-        await readBaseline(session, sandbox, cmd);
+        await readBaseline(session, sandbox, cmd, shellExecutable);
         // The line's timeout was set from the run's deadline before the probe ran: take the probe's time out of it.
         const timeoutMs = cmd.timeoutMs;
         if (typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0) cmd = { ...cmd, timeoutMs: Math.max(1, timeoutMs - (Date.now() - started)) };
@@ -336,7 +336,12 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
    * digests of what the shell starts with. Tried once per run (until `restart`), whatever its outcome; its timeout is
    * at most the line's own, which already holds the run's deadline.
    */
-  const readBaseline = async (session: Session, sandbox: Sandbox, line: SandboxRunCommand): Promise<void> => {
+  const readBaseline = async (
+    session: Session,
+    sandbox: Sandbox,
+    line: SandboxRunCommand,
+    shellExecutable: string,
+  ): Promise<void> => {
     session.baselineTried = true;
     const marker = `__OMEGA_SESSION_${randomUUID().replaceAll("-", "")}`;
     const lineTimeout = line.timeoutMs;
