@@ -25,7 +25,7 @@ export interface TuiCrashBoundaryProps {
 }
 
 interface TuiCrashBoundaryState {
-  readonly detail?: string;
+  readonly detail: string | undefined;
   readonly resetKey: number;
   readonly recoveryNotice?: string;
 }
@@ -68,7 +68,7 @@ export function crashCardTheme(options: { readonly theme?: TuiTheme; readonly en
  * `NO_COLOR` or the plain theme.
  */
 export class TuiCrashBoundary extends Component<TuiCrashBoundaryProps, TuiCrashBoundaryState> {
-  override state: TuiCrashBoundaryState = { resetKey: 0 };
+  override state: TuiCrashBoundaryState = { detail: undefined, resetKey: 0 };
   private recoveryAttempted = false;
 
   static getDerivedStateFromError(error: unknown): TuiCrashBoundaryState {
