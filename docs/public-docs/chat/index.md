@@ -100,7 +100,7 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | `--plain` | flag | on unless the session is interactive | Print text without Markdown or syntax rendering; formatting does not bypass the answer check |
 | `--tui`, `--fullscreen`, `--demo` | flag | full-screen when stdin is a terminal | Force the full-screen interface, run it in the terminal's alternate screen, or open it on a scripted offline session to look around |
 | `--onboarding`, `--getstarted`, `--no-onboarding` | flag | the wizard opens on a first run | Open the setup wizard at launch, or prevent it from opening. Full-screen interface |
-| `--workspace-server <url>`, `--local` | URL, flag | the local project | Attach the full-screen interface to a remote workspace; `--local` (alias `--in-process`) keeps it in this process when a managed daemon is configured |
+| `--attach <url>`, `--workspace-server <url>`, `--local` | URL, flag | the local project | Attach the full-screen interface to a remote workspace from a frontend-only install; `--workspace-server` is the long alias; `--local` (alias `--in-process`) keeps it in this process when a managed daemon is configured |
 | `--trust-directory trusted\|reduced` | choice | asked at a terminal (full-screen or line mode) in a directory with no saved decision; with no terminal, the directory runs reduced | Record the directory's trust decision, or change a saved one. A recorded decision is kept; `omega permissions trust-directory` changes it. [Sandbox and safety](sandbox-and-safety-trust.md#directory-trust) |
 | `--dangerously-allow-all-tools` | flag | off | Start in `full-access`, which skips most approval prompts but does not bypass tool-specific checks. See [Permission modes](approvals-and-safety.md#permission-modes). Aliases `--yolo`, `--full-access` |
 | `--preaction-deny` | flag | off | Refuse every tool that does not declare itself read-only, in every mode. A forged, team-written or composite tool's claim, or an untrusted MCP server's, does not count. [Approvals and safety](approvals-and-safety.md#read-only-tool-sets) |
@@ -138,7 +138,7 @@ Its replies are scripted, its status line says `demo — scripted, no model`, it
 
 `--plain` turns off Markdown rendering in line mode.
 
-These flags act on the full-screen interface only. The setup wizard opens at launch with `--onboarding` but does not open with `--no-onboarding`. With `--workspace-server` the interface attaches to a workspace served elsewhere instead of this directory, and with `--local` it stays in this process when a managed daemon is configured. Line mode runs in this directory.
+These flags act on the full-screen interface only. The setup wizard opens at launch with `--onboarding` but does not open with `--no-onboarding`. With `--attach <url>` (alias `--workspace-server <url>`) the interface attaches to a workspace served elsewhere instead of this directory, so a frontend-only install can use an agent running on another machine. With `--local` it stays in this process when a managed daemon is configured. Line mode runs in this directory.
 
 `--trust-directory`, `--dangerously-allow-all-tools`, `--preaction-deny`, the budgets and `--max-turns` set how much the agent may do on its own.
 

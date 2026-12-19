@@ -70,12 +70,14 @@ export function resolveWorkspaceTuiControllerSelection(
     return undefined;
   }
   const daemonTransport = transport === "daemon" || transport === "remote" || transport === "workspace";
-  const explicitUrl = valueAfter(args, "--workspace-server") ??
+  const explicitUrl = valueAfter(args, "--attach") ??
+    valueAfter(args, "--workspace-server") ??
     valueAfter(args, "--workspace-server-url") ??
     (daemonTransport ? valueAfter(args, "--url") ?? valueAfter(args, "--server") ?? valueAfter(args, "--server-url") : undefined);
   const explicitTuiUrl = nonEmpty(env.OMEGA_WORKSPACE_TUI_SERVER_URL);
   const forceRemote =
     daemonTransport ||
+    launchFlagValue(args, "--attach").present ||
     hasFlag(args, "--workspace-remote") ||
     hasFlag(args, "--managed-agent-tui") ||
     env.OMEGA_WORKSPACE_TUI === "1";
@@ -92,7 +94,7 @@ export function resolveWorkspaceTuiControllerSelection(
     (daemonTransport ? "http://127.0.0.1:8787" : "")
   );
   if (baseUrl.length === 0) {
-    throw new Error("Workspace TUI remote mode requires --workspace-server <url> or OMEGA_WORKSPACE_TUI_SERVER_URL.");
+    throw new Error("Workspace TUI remote mode requires --attach <url>, --workspace-server <url> or OMEGA_WORKSPACE_TUI_SERVER_URL.");
   }
 
   const apiKeyEnv = valueAfter(args, "--workspace-server-api-key-env") ??

@@ -296,13 +296,24 @@ describe("remote-workspace flags: daemon-only flags need a daemon transport, val
       const result = await launch([flag, value, "hello"]);
       expect(result.code, result.text).toBe(1);
       expect(result.text).toContain(`${flag} is read only with --workspace-transport daemon, remote or workspace, so without one it would be ignored.`);
-      expect(result.text).toContain("To attach to a workspace server, pass --workspace-server <url>");
+      expect(result.text).toContain("To attach to a workspace server, pass --attach <url> or --workspace-server <url>");
       expect(result.text).not.toContain("Echo: hello");
     }, 30_000);
   }
 
   it("--api-key also says where a model key goes", async () => {
     expect((await launch(["--api-key", key, "hello"])).text).toContain("run `omega login <vendor> --api-key`");
+  }, 30_000);
+
+  it("--attach selects the remote controller without a daemon transport", () => {
+    expect(resolveWorkspaceTuiControllerSelection(["--attach", server, "--workspace-api-key", key], {})?.options)
+      .toMatchObject({ baseUrl: server, apiKey: key });
+  });
+
+  it("--attach with --workspace-transport local is refused", async () => {
+    const result = await launch(["--attach", server, "--workspace-transport", "local", "hello"]);
+    expect(result.code, result.text).toBe(1);
+    expect(result.text).toContain("--attach cannot be combined with --workspace-transport local");
   }, 30_000);
 
   it("--server with --workspace-transport local is refused", async () => {

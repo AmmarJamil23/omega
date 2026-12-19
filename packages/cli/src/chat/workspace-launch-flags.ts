@@ -85,7 +85,8 @@ export function workspaceLaunchMode(args: readonly string[]): WorkspaceMode | un
  *   - `--workspace-transport` / `--tui-workspace-transport` need a value from {@link WORKSPACE_TRANSPORTS},
  *     and the two must agree when both are given;
  *   - `--workspace-mode` needs `agent` or `society`;
- *   - {@link DAEMON_TRANSPORT_ONLY_FLAGS} need a daemon transport, since nothing reads them without one.
+ *   - {@link DAEMON_TRANSPORT_ONLY_FLAGS} need a daemon transport, since nothing reads them without one;
+ *   - `--attach` needs a remote workspace URL and opts into the full-screen remote controller.
  */
 export function workspaceLaunchFlagProblems(args: readonly string[]): string[] {
   const problems: string[] = [];
@@ -112,6 +113,13 @@ export function workspaceLaunchFlagProblems(args: readonly string[]): string[] {
     problems.push(`--workspace-mode is ${oneOf(WORKSPACE_MODES)}, not "${mode.value}".`);
   }
   const transport = first?.value;
+  const attached = launchFlagValue(args, "--attach");
+  if (attached.present && attached.value === undefined) {
+    problems.push("--attach needs a remote workspace URL.");
+  }
+  if (attached.present && attached.value !== undefined && transport === "local") {
+    problems.push("--attach cannot be combined with --workspace-transport local; use a remote transport or omit --workspace-transport.");
+  }
   const daemon = transport !== undefined && (DAEMON_WORKSPACE_TRANSPORTS as readonly string[]).includes(transport);
   if (!daemon) {
     for (const flag of DAEMON_TRANSPORT_ONLY_FLAGS) {
@@ -134,7 +142,7 @@ export function formatWorkspaceLaunchRefusal(problems: readonly string[]): strin
     ...problems.map((line) => `  ${line}`),
     ...(mentionsDaemonOnly
       ? [
-          "To attach to a workspace server, pass --workspace-server <url> (its key: --workspace-api-key <key> or",
+          "To attach to a workspace server, pass --attach <url> or --workspace-server <url> (its key: --workspace-api-key <key> or",
           "--workspace-api-key-env <NAME>), or add --workspace-transport daemon. The full-screen terminal attaches;",
           "line mode (--json, --no-tui, piped input) always runs in this directory.",
         ]

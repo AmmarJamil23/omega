@@ -32,6 +32,19 @@ describe("resolveWorkspaceTuiControllerSelection", () => {
     expect(resolveWorkspaceTuiControllerSelection(["--tui"], {})).toBeUndefined();
   });
 
+  it("accepts --attach as the standalone frontend entry point", () => {
+    const selection = resolveWorkspaceTuiControllerSelection(
+      ["--attach", "https://workspace.example/", "--workspace-api-key", "secret"],
+      {}
+    );
+
+    expect(selection?.options).toMatchObject({
+      baseUrl: "https://workspace.example",
+      apiKey: "secret",
+      probeOnStart: true
+    });
+  });
+
   it("accepts explicit server/auth/agent args for opt-in remote workspace TUI mode", () => {
     const selection = resolveWorkspaceTuiControllerSelection(
       [

@@ -46,7 +46,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--input-format", "--output-schema",
   "--trust-directory", "--forged-tool-store", "--mcp",
   // Remote workspace selection (chat/tui/workspace-controller.ts).
-  "--workspace-server", "--workspace-server-url", "--workspace-transport", "--tui-workspace-transport",
+  "--attach", "--workspace-server", "--workspace-server-url", "--workspace-transport", "--tui-workspace-transport",
   "--workspace-server-api-key-env", "--workspace-api-key-env", "--server-api-key-env",
   "--workspace-api-key", "--api-key", "--workspace-agent", "--agent-id",
   "--workspace-title", "--title", "--workspace-conversation", "--conversation-id", "--workspace-mode",
@@ -279,7 +279,7 @@ function otherChatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessEnv
   if (hasFlag(args, "--events") && hasFlag(args, "--json")) {
     const transport = workspaceLaunchTransport(args);
     if (hasFlag(args, "--tui") || hasFlag(args, "--workspace-remote") || hasFlag(args, "--managed-agent-tui") ||
-        launchFlagValue(args, "--workspace-server").present || launchFlagValue(args, "--workspace-server-url").present ||
+        launchFlagValue(args, "--attach").present || launchFlagValue(args, "--workspace-server").present || launchFlagValue(args, "--workspace-server-url").present ||
         (transport !== undefined && transport !== "local")) {
       return "omega chat did not start: --json --events runs in local line mode, not the TUI or a remote workspace. Remove --events for a TUI launch.\n";
     }

@@ -122,9 +122,10 @@ describe("CLI-2 launch guidance within B09's unchanged help bounds", () => {
   });
   it("keeps every workspace transport, address precedence and conditional key rule", () => {
     const flat = chatHelpText().replace(/\n\s+/gu, " ");
+    expect(flat).toContain("--attach <url>, --workspace-server <url>");
     expect(flat).toContain("--workspace-transport local|daemon|remote|workspace");
     expect(flat).toContain("Other values refused.");
-    expect(flat).toContain("--workspace-server > --url > --server > --server-url > env > http://127.0.0.1:8787");
+    expect(flat).toContain("--attach/--workspace-server > --url > --server > --server-url > env > http://127.0.0.1:8787");
     expect(flat).toContain("--url/--server/--server-url and --api-key need daemon|remote|workspace; otherwise refused.");
     expect(flat).toContain("code-worker-only flags need omega code-worker chat");
   });
@@ -133,7 +134,7 @@ describe("CLI-2 launch guidance within B09's unchanged help bounds", () => {
 // Nothing ships hidden: every flag the chat launch accepts is named in `omega chat --help`, aliases included. The
 // only exceptions are listed below, each with a reason the test checks against the code.
 const ALIASES: Readonly<Record<string, string>> = {
-  "--workspace-id": "--project", "--learning": "--no-learning", "--yolo": "--dangerously-allow-all-tools",
+  "--attach": "--workspace-server", "--workspace-id": "--project", "--learning": "--no-learning", "--yolo": "--dangerously-allow-all-tools",
   "--full-access": "--dangerously-allow-all-tools", "--classic": "--no-tui", "--getstarted": "--onboarding",
   "--in-process": "--local", "--agent-id": "--workspace-agent", "--title": "--workspace-title",
   "--conversation-id": "--workspace-conversation", "--workspace-api-key-env": "--workspace-api-key",
