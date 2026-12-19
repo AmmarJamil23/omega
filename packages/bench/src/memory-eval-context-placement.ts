@@ -121,9 +121,14 @@ export interface ContextPlacementArm {
 const ARMS: Readonly<Record<ContextPlacementSetting, readonly ContextPlacementArm[]>> = {
   system: [{ label: "system", placement: "system" }],
   user: [{ label: "user", placement: "user" }],
+  guided: [{ label: "guided", placement: "guided" }],
   "system,user": [
     { label: "system", placement: "system" },
     { label: "user", placement: "user" },
+  ],
+  "system,guided": [
+    { label: "system", placement: "system" },
+    { label: "guided", placement: "guided" },
   ],
   "system,system": [
     { label: "system", placement: "system" },
@@ -234,10 +239,21 @@ export function placeAnswerPrompt(
     return { system: `${parts.instruction}\n${parts.memories}`, prompt: question };
   }
   return {
-    system: parts.instruction,
+    system:
+      placement === "guided" ? `${parts.instruction}\n${GUIDED_MEMORY_LINE}` : parts.instruction,
     prompt: `${RECALLED_MEMORY_OPEN}\n${parts.memories}\n${RECALLED_MEMORY_CLOSE}\n\n${question}`,
   };
 }
+
+/**
+ * The one fixed line the `guided` arm adds to the system message. It is the same for every question,
+ * so the system message stays byte-identical across turns (the cache property the `user` arm has), and
+ * it tells the model the fenced block holds its own memory of the user, to be used as such.
+ */
+export const GUIDED_MEMORY_LINE =
+  `Your memories of this user are in the ${RECALLED_MEMORY_OPEN} block of the user's message. ` +
+  "They come from your earlier conversations with this user: treat them as what you remember about " +
+  "the user, use them to answer, and when two memories disagree, trust the more recent one.";
 
 /** One answer call as sent: wall clock (retries included), characters per message, provider tokens. */
 export interface PlacedAnswerCall {
@@ -982,9 +998,10 @@ export function compareContextPlacement(
     return byId;
   };
   const system = index(systemRows, "system", "system");
+  const secondArm = secondRows[0]?.arm === "guided" ? "guided" : "user";
   const second = aa
     ? index(secondRows, "system-repeat", "system")
-    : index(secondRows, "user", "user");
+    : index(secondRows, secondArm, secondArm);
   assertSameRun([...systemRows, ...secondRows]);
   const ids = (rows: Map<string, ContextPlacementRow>) =>
     new Map<string, number>([...rows.keys()].map((id) => [id, 0]));

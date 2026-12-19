@@ -147,8 +147,8 @@ export interface ArmFlags {
   readonly contextPlacement?: ContextPlacementSetting;
 }
 
-/** The two request shapes. Omitting the flag keeps the runner's own single-message request. */
-export const CONTEXT_PLACEMENTS = ["system", "user"] as const;
+/** The request shapes. Omitting the flag keeps the runner's own single-message request. */
+export const CONTEXT_PLACEMENTS = ["system", "user", "guided"] as const;
 
 export type ContextPlacement = (typeof CONTEXT_PLACEMENTS)[number];
 
@@ -156,7 +156,14 @@ export type ContextPlacement = (typeof CONTEXT_PLACEMENTS)[number];
  * Every `--context-placement` value: one arm, the paired A/B run, or the paired A/A control. A pair is
  * written `system` first, so the two row files of a run always carry the same labels.
  */
-export const CONTEXT_PLACEMENT_SETTINGS = ["system", "user", "system,user", "system,system"] as const;
+export const CONTEXT_PLACEMENT_SETTINGS = [
+  "system",
+  "user",
+  "guided",
+  "system,user",
+  "system,guided",
+  "system,system",
+] as const;
 
 export type ContextPlacementSetting = (typeof CONTEXT_PLACEMENT_SETTINGS)[number];
 

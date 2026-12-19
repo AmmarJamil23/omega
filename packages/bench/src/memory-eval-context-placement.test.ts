@@ -31,6 +31,7 @@ import {
   answerPlacedArms,
   compareContextPlacement,
   contextPlacementArms,
+  GUIDED_MEMORY_LINE,
   contextPlacementOf,
   contextPlacementRows,
   createContextPlacementRecorder,
@@ -206,7 +207,7 @@ describe("--context-placement flag", () => {
 
   it("refuses a bare or unknown value", () => {
     expect(() => armFlags([...LME_ANSWER, "--context-placement"])).toThrow(
-      /requires one of: system, user, system,user, system,system \(got nothing\)/,
+      /requires one of: system, user, guided, system,user, system,guided, system,system \(got nothing\)/,
     );
     for (const value of ["", "SYSTEM", "assistant", "both", "user,system", "user,user"]) {
       expect(() => armFlags([...LME_ANSWER, "--context-placement", value])).toThrow(
@@ -997,5 +998,29 @@ describe("memory-eval --answer --context-placement, end to end through an inject
       ),
     ).rejects.toThrow(/exceeds the ceiling/);
     expect(run.requests.filter(isAnswerRequest)).toEqual([]);
+  });
+});
+
+describe("guided placement (v2)", () => {
+  it("adds one fixed line to the system message and fences the memories in the user message", () => {
+    const question = "What did I buy?";
+    const prompt = `${DIRECT_ANSWERER_PROMPT_GROUNDED}\nMemories:\n- bought a lamp\n\nQuestion: ${question}\n\nAnswer:`;
+    const guided = placeAnswerPrompt(prompt, question, "guided");
+    const user = placeAnswerPrompt(prompt, question, "user");
+    expect(guided.system).toBe(`${DIRECT_ANSWERER_PROMPT_GROUNDED}\n${GUIDED_MEMORY_LINE}`);
+    expect(guided.prompt).toBe(user.prompt);
+    const other = placeAnswerPrompt(
+      `${DIRECT_ANSWERER_PROMPT_GROUNDED}\nMemories:\n- bought a chair\n\nQuestion: ${question}\n\nAnswer:`,
+      question,
+      "guided",
+    );
+    expect(other.system).toBe(guided.system);
+  });
+
+  it("runs system then guided for system,guided", () => {
+    expect(contextPlacementArms("system,guided").map((arm) => arm.label)).toEqual([
+      "system",
+      "guided",
+    ]);
   });
 });
