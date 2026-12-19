@@ -75,7 +75,7 @@ describe("persistent workspace inventory", () => {
         { query: "src", maxHits: 1 },
         { sandbox } as never
       );
-      expect(toolResult).toMatchObject({ total: 2, truncated: true });
+      expect(toolResult).toMatchObject({ total: 3, truncated: true });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

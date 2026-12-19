@@ -780,6 +780,12 @@ export async function buildWorkspaceMap(
     ...(options.refresh !== undefined ? { refresh: options.refresh } : {}),
     ...(options.signal !== undefined ? { signal: options.signal } : {})
   });
+  if (options.waitForInventory === false && snapshot.entries.length === 0 && snapshot.status.source === "empty") {
+    // Keep the first cold map useful while the persistent inventory warms. The bounded legacy view is
+    // only a cold-start fallback; later maps consume the saved index and never rediscover the tree here.
+    const coldMap = await buildLegacyWorkspaceMap(sandbox, queryInput);
+    return { ...coldMap, inventory: snapshot.status };
+  }
   return workspaceMapFromInventory(snapshot, queryInput);
 }
 
