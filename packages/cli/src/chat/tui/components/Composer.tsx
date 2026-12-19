@@ -1721,6 +1721,7 @@ export const Composer = memo(function Composer({
         for (let idx = 0; idx < chars.length; idx += 1) {
           if (v.mode === "insert") {
             const rest = chars.slice(idx).join("");
+            if (rest.length > 0 && suppressRecord.current) { suppressRecord.current = false; }
             val = val.slice(0, cur) + rest + val.slice(cur);
             cur += rest.length;
             break;
@@ -1740,6 +1741,7 @@ export const Composer = memo(function Composer({
             }
           }
           else if (a.kind === "edit") {
+            if (suppressRecord.current && a.edit.value !== val) { suppressRecord.current = false; }
             v = a.vim;
             val = a.edit.value;
             cur = a.edit.cursor;
