@@ -2,7 +2,7 @@ import { applyFileEdits, applyFileEditsForReview, structuredUnifiedDiff, unified
   type CoreDiffReview, type CoreReviewSpan, type CoreReviewRow, type FileEditRequest, type JsonObject } from "@omega/core";
 import { isDeepStrictEqual, types as utilTypes } from "node:util";
 import { ownField } from "../own-fields.js";
-import { layoutDecisionProjection, projectRedactedDecisionField } from "./decision-surface-projection.js";
+import { DecisionProjectionError, layoutDecisionProjection, projectRedactedDecisionField } from "./decision-surface-projection.js";
 import { buildK1Display, k1OriginalRedactions, type K1DisplayEnvelope, type K1SemanticIdentity,
   type K1FieldInput, type K1SourceSpan, type K1Part, type K1ByteDomain, type K1Line,
   type K1Requirement, type K1Problem } from "./decision-surface-envelope.js";
@@ -149,13 +149,20 @@ export function writeApprovalPreview(
   if (current === undefined) {
     // K1-M1 compatibility display: project the entire original before any split.
     // This string remains non-authoritative; K1 grants use the mapped builder.
-    const projection = projectRedactedDecisionField("f0", proposed, () =>
-      k1OriginalRedactions(k1Field("f0", proposed, ["proposed"])));
-    const shown = layoutDecisionProjection(projection, "preview").text;
-    const lines = shown.length === 0 ? [] : shown.replace(/\n$/u, "").split("\n");
     const count = proposed.length === 0 ? 0 : proposed.replace(/\n$/u, "").split("\n").length;
-    const header = `@@ new file · ${count} line${count === 1 ? "" : "s"} @@`;
-    return capLines([header, ...lines.map((line) => `+${line}`)], maxLines);
+    const lineCount = `${count} line${count === 1 ? "" : "s"}`;
+    let shown: string;
+    try {
+      const projection = projectRedactedDecisionField("f0", proposed, () =>
+        k1OriginalRedactions(k1Field("f0", proposed, ["proposed"])));
+      shown = layoutDecisionProjection(projection, "preview").text;
+    } catch (error) {
+      // Past the display budget the content cannot be shown, so the card offers only deny (REG2-001).
+      if (error instanceof DecisionProjectionError) return `@@ new file · ${lineCount} (too large to show here) @@`;
+      throw error;
+    }
+    const lines = shown.length === 0 ? [] : shown.replace(/\n$/u, "").split("\n");
+    return capLines([`@@ new file · ${lineCount} @@`, ...lines.map((line) => `+${line}`)], maxLines);
   }
   if (current === proposed) {
     return "@@ no change — the content is identical to the file @@";
@@ -166,6 +173,12 @@ export function writeApprovalPreview(
   return diff.length > 0
     ? diff
     : `@@ rewrites the file · ${current.split("\n").length} → ${proposed.split("\n").length} lines (too large to diff here) @@`;
+}
+
+/** The previews above that stand in for a change too large to show. They are not a review, so no card approves on one. */
+const UNREVIEWABLE_PREVIEW = /^@@ (?:rewrites the file · \d+ → \d+ lines \(too large to diff here\)|new file · \d+ lines? \(too large to show here\)) @@$/u;
+export function isUnreviewableApprovalPreview(detail: string | undefined): boolean {
+  return detail !== undefined && UNREVIEWABLE_PREVIEW.test(detail);
 }
 
 // K1 producers use an identity whose raw snapshot contains { path, current,

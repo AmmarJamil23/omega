@@ -279,6 +279,14 @@ describe("F4 — edit and write approvals carry the change", () => {
     expect(prompts[0]!.detail!.split("\n")).toEqual(["@@ new file · 3 lines @@", "+one", "+two", "+three"]);
   });
 
+  it("a new file too large to show still gets a card, which names it and declines", async () => {
+    const { approve, prompts } = gate();
+    const decision = await approve(request("file_write", { path: "huge.txt", content: "x".repeat(1_100_000) }, { destructive: true, risk: "high" }));
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]!.detail).toBe("@@ new file · 1 line (too large to show here) @@");
+    expect(decision.approved).toBe(false);
+  });
+
   // Review finding — the edit branches matched on NAME only. MCP tools are imported with the server's
   // name as a prefix, so a server called `edit` with a `file` tool becomes `edit_file`: it borrowed the
   // diff card and, under /mode auto-edit, ran with no prompt although it writes outside Omega's sandbox.

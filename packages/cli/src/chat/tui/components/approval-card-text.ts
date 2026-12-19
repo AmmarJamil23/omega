@@ -106,9 +106,27 @@ export function wrapApprovalPaint(text: string, width: number): string[] {
   return [...rows];
 }
 
+// The caches above skip text over 16 KiB, so a long changed line was re-tokenized on every card
+// render (the wait clock repaints each second): about 50 ms per wrap of a 150K-character line, several
+// wraps per frame. Keep the wrapped rows of the few long lines a card can show at once.
+const LONG_LINE_UNITS = 16_384;
+const longLineRows = new Map<string, readonly string[]>();
+
 /** Greedy body word wrap: consume break spaces, but measure and split Ink paint units. */
 export function wrapWords(line: string, width: number): string[] {
   const columns = Math.max(1, Math.floor(width));
+  if (line.length <= LONG_LINE_UNITS) return wrapWordsUncached(line, columns);
+  const key = `${columns}\n${line}`;
+  let rows = longLineRows.get(key);
+  if (rows === undefined) {
+    rows = Object.freeze(wrapWordsUncached(line, columns));
+    if (longLineRows.size >= 8) longLineRows.clear();
+    longLineRows.set(key, rows);
+  }
+  return [...rows];
+}
+
+function wrapWordsUncached(line: string, columns: number): string[] {
   if (approvalCellWidth(line) <= columns) return [line];
   const characters = approvalPaintUnits(line, columns);
   const rows: string[] = [];
@@ -309,6 +327,8 @@ export function fitApprovalDiff(detail: string, width: number, budget: number, v
   });
   const fits = (window: ApprovalDiffWindow): boolean => {
     const disclosure = approvalDiffHiddenLine(window, viewKey);
+    // Every row paints at least one row: skip wrapping a window that cannot fit (a long line wraps to thousands).
+    if (window.rows.length + (disclosure === undefined ? 0 : 1) > room) return false;
     return window.rows.reduce((count, row) => count + wrapApprovalPaint(row.text || " ", width).length, 0)
       + (disclosure === undefined ? 0 : wrapApprovalPaint(disclosure, width).length) <= room;
   };
