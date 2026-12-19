@@ -1,8 +1,7 @@
 /**
  * In-TUI auth actions (Phase AUTH) — make authentication actually WORK from inside chat/onboarding, not just
  * print CLI guidance. Two non-browser paths a TUI can drive cleanly:
- *   - REUSE: read an existing Codex login (read-only) and persist it to the Connect store. A Claude Code
- *     login is never read or imported: a Claude subscription is used through Claude Code itself.
+ *   - REUSE: read an existing Codex login (read-only) and persist it to the Connect store.
  *   - API KEY: persist a pasted key for a vendor.
  * Both write through {@link ConnectStore} (connect.json), which `detectProviders` reads — so after either, the
  * vendor shows `configured · via:connect` in the model picker. (Live same-session provider rebind is the
@@ -81,15 +80,10 @@ export interface AuthActionResult {
   readonly reason?: string;
 }
 
-/** Where a reuse that found nothing points a Claude user. */
-export const CLAUDE_CODE_REUSE_HINT =
-  "A Claude Code login is not imported: Omega uses a Claude subscription only by running Claude Code itself " +
-  "(`omega chat --backend claude-code` or `omega code-worker chat --provider claude-code`). For metered API billing, add an Anthropic API key from the Anthropic Console.";
-
 /**
  * What `/import agents` says about a login it found for another agent CLI. Each line is exact against
  * the full-screen menu offers, through its shared rule:
- *   - Codex: while hidden from the menu, its login can be imported through the unchanged shell route.
+ *   - Codex: its login can be imported through the shell route or `/login`.
  *   - Claude Code: its login is never read or imported; the line names the route that runs Claude Code.
  *   - Gemini CLI: its Google login is not imported. Omega's Gemini chat reads `GEMINI_API_KEY` (Connect's
  *     `google` profile), or a Google key stored with `/login` → "Use an API key"; the line says which
@@ -98,7 +92,7 @@ export const CLAUDE_CODE_REUSE_HINT =
 export function foundLoginHint(agentId: string, env: Readonly<Record<string, string | undefined>> = {}): string {
   if (agentId === "codex") return AUTH_MENU_REUSABLE_LOGINS.includes("codex")
     ? "login available (reuse via /login)"
-    : "login found (/login does not reuse it; omega auth login --openai --reuse imports it)";
+    : "login found (omega auth login --openai --reuse imports it)";
   if (agentId === "claude-code") {
     return `Claude subscription: runs through Claude Code (omega chat --backend claude-code · ${CLAUDE_CODE_ROUTE_COMMAND}); its login is not imported`;
   }
@@ -164,7 +158,7 @@ export async function reuseExistingLogin(
       await deps.setCredential(codex.credential);
       return { ok: true, vendor: codex.credential.vendor };
     }
-    return { ok: false, reason: `${codex.reason ?? "no reusable Codex login found"} ${CLAUDE_CODE_REUSE_HINT}` };
+    return { ok: false, reason: codex.reason ?? "no reusable Codex login found" };
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : String(err) };
   }

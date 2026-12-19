@@ -159,10 +159,10 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
 /**
  * Shared menu-offering rule for the full-screen `/login` menu and `/import agents` guidance.
  * Offers API key, Subscription / OAuth (Claude Code local CLI + 8 direct OAuth providers),
- * Anthropic Console, and Future AGI AI Gateway. Reuse stays hidden in the menu until proven end-to-end.
+ * Anthropic Console, Future AGI AI Gateway, and read-only reuse of a Codex login.
  */
 export function authMenuOffers(entry: AuthMenuEntry): boolean {
-  if ("reuse" in entry) return entry.reuse !== "codex";
+  if ("reuse" in entry) return entry.reuse === "codex";
   if (entry.method === "browser-openai") return false;
   return entry.method !== "reuse" || REUSABLE_LOGIN_ORDER.some((reuse) => authMenuOffers({ reuse }));
 }
