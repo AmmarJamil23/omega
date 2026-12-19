@@ -173,7 +173,8 @@ async function readLinuxImage(
   return undefined;
 }
 
-export function clipboardEmptyMessage(content: Extract<TuiClipboardContent, { kind: "empty" }>): string {
+export function clipboardEmptyMessage(content: TuiClipboardContent): string {
+  if (content.kind !== "empty") return "nothing to paste (the clipboard is empty or unreadable here)";
   if (content.reason === "missing-pngpaste") {
     return "pngpaste is not installed; install it or use @<path> to attach an image";
   }

@@ -17,7 +17,7 @@ function text(stdout: string, ok = true): ClipboardCommandResult {
   return { ok, stdout };
 }
 
-function image(stdout: Uint8Array, ok = true): ClipboardCommandResult {
+function image(stdout: readonly number[], ok = true): ClipboardCommandResult {
   return { ok, stdout: Buffer.from(stdout) };
 }
 
@@ -82,7 +82,8 @@ describe("readSystemClipboard (I6)", () => {
       writeFile: async (_path, data) => { writes.push(data); },
     })).toEqual({ kind: "image", path: "/tmp/linux.png" });
     expect(calls).toEqual(["wl-paste --list-types", "wl-paste --no-newline --type image/png"]);
-    expect([...writes[0]]).toEqual([4, 5, 6]);
+    expect(writes[0]).toBeDefined();
+    expect([...writes[0]!]).toEqual([4, 5, 6]);
   });
 
   it("reads the Linux text clipboard through wl-paste, then xclip, then xsel", async () => {
@@ -112,7 +113,8 @@ describe("readSystemClipboard (I6)", () => {
       imageTargetPath: "C:\\Temp\\shot.png",
       writeFile: async (_path, data) => { writes.push(data); },
     })).toEqual({ kind: "image", path: "C:\\Temp\\shot.png" });
-    expect([...writes[0]]).toEqual([7, 8, 9]);
+    expect(writes[0]).toBeDefined();
+    expect([...writes[0]!]).toEqual([7, 8, 9]);
   });
 
   it("never blocks the event loop: a hung helper resolves through the runner's timeout", async () => {
