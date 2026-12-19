@@ -282,7 +282,7 @@ describe("learned observations narrow, and only narrow", () => {
 describe("provider surface", () => {
   const registry = builtinModelRegistry();
 
-  it("knows all 35 Connect vendors plus a selectable Vertex route", () => {
+  it("knows all 36 Connect vendors plus a selectable Vertex route", () => {
     const ids = registry.listProviders().map((provider) => provider.id);
     expect(ids).toEqual(
       expect.arrayContaining([
@@ -309,10 +309,11 @@ describe("provider surface", () => {
         "sambanova",
         "clova",
         "github-copilot",
-        "opencode"
+        "opencode",
+        "snowflake-cortex"
       ])
     );
-    expect(ids).toHaveLength(35);
+    expect(ids).toHaveLength(36);
     // The house default was previously unselectable: no Connect vendor, no catalog entry.
     expect(registry.endpointIds("google")).toEqual(expect.arrayContaining(["api", "vertex"]));
     const vertex = registry.resolveRoute({

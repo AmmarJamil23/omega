@@ -48,8 +48,8 @@ function sink(): { readonly stream: AuthCommandIo["stdout"]; readonly text: () =
   };
 }
 
-describe("CONNECT_OAUTH_PROVIDERS catalog (8 direct OAuth providers; Claude runs via local claude CLI)", () => {
-  it("registers all 8 direct OAuth providers with PKCE/Device configs, vendor-specific notices, and zero client secrets", () => {
+describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers; Claude runs via local claude CLI)", () => {
+  it("registers all 9 direct OAuth providers with PKCE/Device configs, vendor-specific notices, and zero client secrets", () => {
     expect([...CONNECT_OAUTH_VENDORS]).toEqual([
       "openai",
       "github-copilot",
@@ -58,9 +58,12 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (8 direct OAuth providers; Claude runs
       "huggingface",
       "moonshot",
       "openrouter",
-      "google"
+      "google",
+      "snowflake-cortex"
     ]);
     expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
+    expect(resolveOAuthProviderConfig("snowflake-cortex", { env: { SNOWFLAKE_ACCOUNT: "acme-org" } as NodeJS.ProcessEnv })?.authorizeUrl)
+      .toBe("https://acme-org.snowflakecomputing.com/oauth/authorize");
     for (const vendor of CONNECT_OAUTH_VENDORS) {
       const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
       expect(cfg, `${vendor} config missing`).toBeDefined();
@@ -670,7 +673,7 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(err.text()).toBe("OAuth sign-in isn't available for groq; use `omega login groq --api-key`.\n");
   });
 
-  it("TUI /login sign-in catalog exposes local Claude Code first plus all 8 direct OAuth vendors with vendor-only terms notices", () => {
+  it("TUI /login sign-in catalog exposes local Claude Code first plus all 9 direct OAuth vendors with vendor-only terms notices", () => {
     expect(OAUTH_PROVIDER_MENU_ENTRIES.map((e) => e.vendor)).toEqual(["claude-code", ...CONNECT_OAUTH_VENDORS]);
     expect(OAUTH_PROVIDER_MENU_ENTRIES[0]!.method).toBe("claude-code");
     expect(oauthMethodToVendor("claude-code")).toBeUndefined();

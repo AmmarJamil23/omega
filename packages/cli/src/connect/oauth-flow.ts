@@ -440,10 +440,10 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
   // only the bind target is forced to 127.0.0.1, which "localhost" resolves to in browsers.
   const bindHost = host;
   const bindPort = fixed !== undefined ? Number(fixed.port) : 0;
-  const callbackPath = fixed?.pathname ?? "/callback";
+  const callbackPath = fixed?.pathname ?? options.provider.callbackPath ?? "/callback";
   const { server, port } = await startLoopbackServer(bindHost, bindPort);
   const redirectHost = options.provider.redirectHost ?? host;
-  const redirectUri = fixed?.toString() ?? `http://${redirectHost}:${port}/callback`;
+  const redirectUri = fixed?.toString() ?? `http://${redirectHost}:${port}${callbackPath}`;
   const authorizeUrl = buildAuthorizeUrl(options.provider, redirectUri, pkce);
 
   try {

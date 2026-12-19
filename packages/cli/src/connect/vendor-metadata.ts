@@ -316,6 +316,14 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     baseUrl: "https://api.githubcopilot.com",
     aliases: ["copilot", "github"]
   },
+  "snowflake-cortex": {
+    label: "Snowflake Cortex",
+    defaultModel: "llama3.1-70b",
+    apiKeyEnv: "SNOWFLAKE_CORTEX_PAT",
+    modelEnv: "OMEGA_SNOWFLAKE_CORTEX_MODEL",
+    kind: "openai-compatible",
+    baseUrl: "https://${SNOWFLAKE_ACCOUNT}.snowflakecomputing.com/api/v2/cortex/v1"
+  },
   opencode: {
     label: "OpenCode",
     defaultModel: "big-pickle",

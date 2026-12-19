@@ -336,6 +336,16 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     oauthLabel: "GitHub Copilot (Device OAuth)"
   },
   {
+    id: "snowflake-cortex",
+    label: "Snowflake Cortex",
+    baseUrl: "https://${SNOWFLAKE_ACCOUNT}.snowflakecomputing.com/api/v2/cortex/v1",
+    defaultModel: "llama3.1-70b",
+    apiKeyEnv: "SNOWFLAKE_CORTEX_PAT",
+    modelEnv: "OMEGA_SNOWFLAKE_CORTEX_MODEL",
+    catalogProviderId: "snowflake-cortex",
+    oauthLabel: "Snowflake Cortex (OAuth)"
+  },
+  {
     id: "opencode",
     label: "OpenCode",
     baseUrl: "https://opencode.ai/zen/v1",
@@ -509,7 +519,7 @@ function compatibleEndpoint(vendor: CompatibleVendor): EndpointDescriptor {
   };
 }
 
-/** All 19 in-repo providers: 18 Connect vendors + Vertex as a second `google` endpoint. */
+/** All 20 in-repo providers: 19 Connect vendors + Vertex as a second `google` endpoint. */
 export const BUILTIN_PROVIDERS: readonly ProviderDescriptor[] = Object.freeze([
   ...NATIVE_PROVIDERS,
   ...COMPATIBLE_VENDORS.map(compatibleProvider)

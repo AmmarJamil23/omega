@@ -21,6 +21,7 @@ import { readProviderKeyFile } from "./key-file.js";
 import {
   CONNECT_OAUTH_PROVIDERS,
   normalizeEnterpriseHost,
+  normalizeSnowflakeAccount,
   resolveOAuthInferenceRoute,
   resolveOAuthProviderConfig
 } from "./providers.js";
@@ -1096,6 +1097,11 @@ function vendorBaseUrl(
   if (vendor === "ollama") {
     return ollamaHostBaseUrl(env) ?? profile.baseUrl ?? "";
   }
+  if (vendor === "snowflake-cortex") {
+    const rawAccount = credential?.meta?.snowflakeAccount?.trim() || env["SNOWFLAKE_ACCOUNT"]?.trim();
+    const account = normalizeSnowflakeAccount(rawAccount);
+    return (profile.baseUrl ?? "").replace("${SNOWFLAKE_ACCOUNT}", account);
+  }
   if (vendor === "github-copilot") {
     const enterpriseHost = credential?.meta?.enterpriseHost?.trim() || env["GH_HOST"]?.trim();
     if (enterpriseHost) {
@@ -1137,7 +1143,8 @@ function createOAuthTokenManager(
     env,
     // Refresh with the client ID the login used (`--client-id` or its env variable); the token belongs to that client.
     ...(credential.meta?.oauthClientId !== undefined ? { clientId: credential.meta.oauthClientId } : {}),
-    ...(credential.meta?.enterpriseHost !== undefined ? { enterpriseUrl: credential.meta.enterpriseHost } : {})
+    ...(credential.meta?.enterpriseHost !== undefined ? { enterpriseUrl: credential.meta.enterpriseHost } : {}),
+    ...(credential.meta?.snowflakeAccount !== undefined ? { account: credential.meta.snowflakeAccount } : {})
   });
   const fetchImpl = options.fetch ?? fetch;
   const store = options.store ?? new OmegaConnectStore({ env });
