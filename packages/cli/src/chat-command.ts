@@ -474,10 +474,13 @@ export async function chatCommand(
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
+  let worktreeRelease: (() => void) | undefined;
   let exitCode: number; try { const launch = await applyChatWorktreeLaunch(args, io); if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
+    worktreeRelease = launch.release;
     exitCode = await runChatCommand(launch.args, launch.io, setup);
   } finally {
     await setup.release?.();
+    worktreeRelease?.();
   } return finishChatRelaunch(io, exitCode); // /cd restarts the chat in its new folder
 }
 
@@ -3420,7 +3423,7 @@ function createCapturingTraceSink(
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
 import { registerLiveSession } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
-import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
+import { chatWorktreeArg, formatChatWorktreeNotice, liveSessionsUsingCheckout, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 
 /**
  * After a chat ended for `/cd`: when this process owns the terminal (the bin, no injected io), run the chat again in
@@ -3440,19 +3443,41 @@ function finishChatRelaunch(io: ChatCommandIo, exitCode: number): number {
 async function applyChatWorktreeLaunch(
   args: readonly string[],
   io: ChatCommandIo
-): Promise<{ readonly args: readonly string[]; readonly io: ChatCommandIo; readonly exitCode?: number }> {
+): Promise<{ readonly args: readonly string[]; readonly io: ChatCommandIo; readonly exitCode?: number; readonly release?: () => void }> {
   const flag = chatWorktreeArg(args);
-  if (!flag.present || chatHelpRequested(args)) return { args, io };
+  if (chatHelpRequested(args)) return { args, io };
   const json = hasFlag(args, "--json");
   const fail = (message: string): { readonly args: readonly string[]; readonly io: ChatCommandIo; readonly exitCode: number } => {
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: message })}\n`);
     else process.stderr.write(`omega chat did not start: ${message}\n`);
     return { args, io, exitCode: 2 };
   };
-  if (flag.value === undefined) return fail("--worktree needs a name, for example omega chat --worktree fix-login");
   const base = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
-  const prepared = await prepareChatWorktree({ workspaceRoot: base, name: flag.value });
+  const shared = hasFlag(args, "--shared");
+  if (!flag.present) {
+    if (!shared) {
+      const active = await liveSessionsUsingCheckout({ workspaceRoot: base, env: io.env });
+      if (active.length > 0) {
+        const holder = active[0]!;
+        return fail(
+          `another Omega chat session (process ${holder.pid}) is using ${base}. Start this session in a fresh worktree with ` +
+          `--worktree ${suggestWorktreeName()} or pass --shared to intentionally use the same checkout`
+        );
+      }
+    }
+    return { args, io };
+  }
+  if (flag.value === undefined) return fail("--worktree needs a name, for example omega chat --worktree fix-login");
+  const prepared = await prepareChatWorktree({ workspaceRoot: base, name: flag.value, shared });
   if (!prepared.ok) return fail(prepared.reason);
   if (!json) writeOut(io, formatChatWorktreeNotice(prepared));
-  return { args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path], io: { ...io, workspace: prepared.path } };
+  return {
+    args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path],
+    io: { ...io, workspace: prepared.path },
+    release: prepared.release
+  };
+}
+
+function suggestWorktreeName(): string {
+  return `chat-${process.pid.toString(36)}`;
 }

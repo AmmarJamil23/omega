@@ -29,11 +29,29 @@ describe("omega chat --worktree", () => {
     const first = await prepareChatWorktree({ workspaceRoot: root, name: "fix-login" });
     expect(first).toMatchObject({ ok: true, created: true, branch: "omega/worktree/fix-login", path: path.join(root, ".omega", "worktrees", "fix-login") });
     expect(existsSync(path.join(root, ".omega", "worktrees", "fix-login", "README.md"))).toBe(true);
+    if (first.ok) first.release();
     const again = await prepareChatWorktree({ workspaceRoot: root, name: "fix-login" });
     expect(again).toMatchObject({ ok: true, created: false, branch: "omega/worktree/fix-login" });
+    if (again.ok) again.release();
     // From inside the worktree the same name resolves to the same checkout.
     const inside = await prepareChatWorktree({ workspaceRoot: path.join(root, ".omega", "worktrees", "fix-login"), name: "fix-login" });
     expect(inside).toMatchObject({ ok: true, created: false, path: path.join(root, ".omega", "worktrees", "fix-login") });
+    if (inside.ok) inside.release();
+  });
+
+  it("blocks a second owner but permits an explicit shared session", async () => {
+    const root = repo();
+    const first = await prepareChatWorktree({ workspaceRoot: root, name: "shared-name" });
+    expect(first).toMatchObject({ ok: true, created: true });
+    const second = await prepareChatWorktree({ workspaceRoot: root, name: "shared-name" });
+    expect(second).toMatchObject({ ok: false, reason: expect.stringContaining("already in use") });
+    const shared = await prepareChatWorktree({ workspaceRoot: root, name: "shared-name", shared: true });
+    expect(shared).toMatchObject({ ok: true, created: false });
+    if (shared.ok) shared.release();
+    if (first.ok) first.release();
+    const afterRelease = await prepareChatWorktree({ workspaceRoot: root, name: "shared-name" });
+    expect(afterRelease).toMatchObject({ ok: true, created: false });
+    if (afterRelease.ok) afterRelease.release();
   });
 
   it("keeps the new checkout out of the main repo's git status and never makes one through a linked .omega", async () => {
