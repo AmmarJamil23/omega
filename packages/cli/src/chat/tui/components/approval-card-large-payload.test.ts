@@ -56,6 +56,15 @@ describe("approval card with a large change", () => {
       "a new file of 200K characters",
       writeApprovalPreview("big.txt", undefined, words(25_000), Number.POSITIVE_INFINITY),
     ],
+    [
+      "a new file of 5,000 short lines",
+      writeApprovalPreview(
+        "lines.txt",
+        undefined,
+        Array.from({ length: 5_000 }, (_, i) => `line ${i} ${"abcdefghij".repeat(4)}`).join("\n"),
+        Number.POSITIVE_INFINITY,
+      ),
+    ],
   ];
   for (const [name, detail] of cases) {
     it(`a repaint does not lay ${name} out again`, () => {

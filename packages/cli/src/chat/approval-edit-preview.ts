@@ -157,7 +157,7 @@ export function writeApprovalPreview(
         k1OriginalRedactions(k1Field("f0", proposed, ["proposed"])));
       shown = layoutDecisionProjection(projection, "preview").text;
     } catch (error) {
-      // Past the display budget the content cannot be shown, so the card offers only deny (REG2-001).
+      // Past the display budget the content cannot be shown, so the card offers only deny.
       if (error instanceof DecisionProjectionError) return `@@ new file · ${lineCount} (too large to show here) @@`;
       throw error;
     }
