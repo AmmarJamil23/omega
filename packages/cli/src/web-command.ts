@@ -1674,7 +1674,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   const hasTlsFlags = args.includes("--tls-cert") || args.includes("--tls-key");
   if (host !== undefined && !isLoopbackBindHost(host) && !hasTlsFlags) {
     process.stderr.write(
-      "warning: --allow-remote exposes the unauthenticated web GUI over plain HTTP; pair --tls-cert and --tls-key with an authenticating proxy on any network you do not fully control.\n"
+      "warning: --allow-remote exposes the unauthenticated web GUI (authenticates no one) over plain HTTP, with no TLS here: put an authenticating, TLS-terminating proxy in front of it on any network you do not fully control.\n"
     );
   }
   const wsIndex = args.indexOf("--workspace");
