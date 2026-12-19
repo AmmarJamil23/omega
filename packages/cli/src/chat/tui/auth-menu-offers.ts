@@ -111,6 +111,16 @@ export function providerSignInMethods(vendor: ConnectVendor): readonly ProviderS
   return methods;
 }
 
+/** The compact coverage row shown for a selected subscription/OAuth provider. */
+export interface OAuthProviderCoverage {
+  /** How Omega reaches the provider after sign-in. */
+  readonly connection: string;
+  /** The user-facing surfaces supported by the route. */
+  readonly works: string;
+  /** The provider or local setup constraint users should know before choosing it. */
+  readonly limits: string;
+}
+
 /** Per-provider OAuth / subscription entry shown in the `/login` Subscription / OAuth sub-picker. */
 export interface OAuthProviderMenuEntry {
   readonly vendor: ConnectVendor | "claude-code";
@@ -118,6 +128,7 @@ export interface OAuthProviderMenuEntry {
   readonly label: string;
   readonly planLabel: string;
   readonly hint: string;
+  readonly coverage: OAuthProviderCoverage;
   readonly termsNotice: string;
 }
 
@@ -127,6 +138,11 @@ const CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
   label: "Claude Pro/Max (via local Claude Code)",
   planLabel: "Claude Pro / Max (local claude CLI)",
   hint: "Claude subscription · runs your unmodified local `claude` CLI (no token stored) · switches to claude-code",
+  coverage: {
+    connection: "via local Claude Code",
+    works: "chat · tools · Claude models",
+    limits: "requires `claude` on PATH · no Omega token"
+  },
   termsNotice: ""
 };
 
@@ -150,6 +166,27 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
         label: cfg.label ?? vendor,
         planLabel: cfg.planLabel ?? cfg.label ?? vendor,
         hint: `${cfg.planLabel ?? cfg.label ?? vendor} · ${flowSummary}${pilotTag} · or API key / Future AGI AI Gateway`,
+        coverage: {
+          connection: vendor === "openrouter"
+            ? "direct OAuth → user-owned API key"
+            : `direct OAuth${cfg.bestEffort === true ? " (best-effort)" : ""}`,
+          works: `${vendor === "openrouter" ? "routed" : cfg.label ?? vendor} chat · tools · models`,
+          limits: vendor === "openai"
+            ? "ChatGPT plan limits and availability apply"
+            : vendor === "github-copilot"
+              ? "account and organization policy apply"
+              : vendor === "google"
+                ? "Gemini AI Ultra access applies"
+                : vendor === "moonshot"
+                  ? "Kimi Code access applies"
+                  : vendor === "huggingface"
+                    ? "Inference access applies"
+                    : vendor === "opencode"
+                      ? "OpenCode Console access applies"
+                      : vendor === "openrouter"
+                        ? "OpenRouter balance applies"
+                        : "provider access and plan limits apply"
+        },
         termsNotice: cfg.termsNotice ?? ""
       }
     ];

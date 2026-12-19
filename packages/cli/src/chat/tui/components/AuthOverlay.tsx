@@ -10,6 +10,7 @@ import {
   oauthMethodToVendor,
   providerSignInMethods,
   type AuthMethod,
+  type OAuthProviderCoverage,
   type OAuthProviderMenuEntry,
   type OAuthProviderMethod,
   type ProviderSignInMethod
@@ -28,6 +29,7 @@ export {
   providerSignInMethods,
   type AuthMethod,
   type AuthMenuEntry,
+  type OAuthProviderCoverage,
   type OAuthProviderMenuEntry,
   type OAuthProviderMethod,
   type ProviderSignInMethod
@@ -66,6 +68,7 @@ export interface AuthMethodEntry {
   readonly method: AuthMethod;
   readonly label: string;
   readonly hint: string;
+  readonly coverage?: OAuthProviderCoverage;
 }
 
 export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
@@ -99,7 +102,8 @@ export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
 export const OAUTH_PROVIDER_METHODS: readonly AuthMethodEntry[] = OAUTH_PROVIDER_MENU_ENTRIES.map((entry) => ({
   method: entry.method,
   label: entry.label,
-  hint: entry.hint
+  hint: entry.hint,
+  coverage: entry.coverage
 }));
 
 /**
@@ -253,6 +257,13 @@ export function AuthOverlay({
       : selectedVendor !== undefined
         ? `available for ${selectedVendor}: ${providerSignInMethods(selectedVendor).map((m) => m.label).join(" · ")}`
         : undefined;
+  const coverageLines = selected.coverage === undefined
+    ? []
+    : [
+        `connects: ${selected.coverage.connection}`,
+        `works: ${selected.coverage.works}`,
+        `limits: ${selected.coverage.limits}`
+      ];
   const width = boundedOverlayWidth(columns, 114);
   const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
   const clip = (text: string, reserve = 0): string => contentWidth === undefined
@@ -284,6 +295,9 @@ export function AuthOverlay({
         {availableMethodsLine !== undefined ? (
           <Text color={theme.dim} wrap="truncate-end">{clip(availableMethodsLine)}</Text>
         ) : null}
+        {coverageLines.map((line) => (
+          <Text key={line} color={theme.dim} wrap="truncate-end">{clip(line)}</Text>
+        ))}
       </Box>
       {/* Where it lands + the OTHER login. This overlay authenticates a MODEL VENDOR. Org/account
           sign-in (email one-time code or --password) is `omega account login` and writes account.json. */}
