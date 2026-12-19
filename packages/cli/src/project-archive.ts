@@ -69,7 +69,7 @@ function remapText(
   sourceRoot: string | undefined,
   targetRoot: string | undefined,
 ): string {
-  if (sourceRoot !== undefined) {
+  if (sourceRoot !== undefined && path.isAbsolute(value)) {
     const resolvedSource = path.resolve(sourceRoot);
     const resolvedValue = path.resolve(value);
     const destination = targetRoot ?? WORKSPACE_PLACEHOLDER;
