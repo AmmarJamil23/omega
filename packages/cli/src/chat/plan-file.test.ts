@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Message, RunOutput } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { CHAT_PLAN_KIND, ChatPlanParseError, type ChatPlan } from "../chat-plan.js";
-import { chatPlanFilePath, loadChatPlanFile, openChatPlanInEditor, parseChatPlanMarkdown, renderChatPlanMarkdown, saveChatPlanFile } from "./plan-file.js";
+import { chatHandoffFilePath, loadChatContinuityBrief, chatPlanFilePath, loadChatPlanFile, openChatPlanInEditor, parseChatPlanMarkdown, renderChatContinuityBrief, renderChatPlanMarkdown, saveChatContinuityBrief, saveChatPlanFile } from "./plan-file.js";
 import { createPlanSlashCommand, type PlanSlashCommandInput } from "./plan-surface.js";
 import type { ChatCommandIo } from "./types.js";
 
@@ -23,6 +23,11 @@ const plan: ChatPlan = {
   kind: CHAT_PLAN_KIND,
   goal: "rename the retry budget",
   summary: "two edits",
+  decisions: ["keep the public API stable"],
+  openItems: ["confirm the migration owner"],
+  pendingItems: ["CI result"],
+  changedFiles: ["src/retry.ts"],
+  successCriteria: ["all targeted tests pass"],
   steps: [
     { id: 1, title: "Find every use", intent: "list the call sites", risk: "low", reversible: true, reversibility: "read only" },
     { id: 2, title: "Rename it", intent: "edit the module", risk: "high", reversible: false, reversibility: "rewrites files", preview: "sed -i s/a/b/ x.ts" }
@@ -32,6 +37,19 @@ const plan: ChatPlan = {
 describe("plan file", () => {
   it("round-trips a plan through its Markdown form", () => {
     expect(parseChatPlanMarkdown(renderChatPlanMarkdown(plan))).toEqual(plan);
+  });
+
+  it("round-trips continuity sections and keeps them editable", () => {
+    const text = renderChatPlanMarkdown(plan);
+    expect(text).toContain("## Decisions\n- keep the public API stable");
+    expect(text).toContain("## Success criteria\n- all targeted tests pass");
+    expect(parseChatPlanMarkdown(text)).toMatchObject({
+      decisions: ["keep the public API stable"],
+      openItems: ["confirm the migration owner"],
+      pendingItems: ["CI result"],
+      changedFiles: ["src/retry.ts"],
+      successCriteria: ["all targeted tests pass"]
+    });
   });
 
   it("reads a hand-edited file: steps renumbered, a dropped step gone, a new step added", () => {
@@ -47,6 +65,23 @@ describe("plan file", () => {
     expect(() => parseChatPlanMarkdown("just notes")).toThrow(ChatPlanParseError);
     expect(() => parseChatPlanMarkdown("# Plan: x\n")).toThrow(/no steps/);
     expect(() => parseChatPlanMarkdown("# Plan: x\n## 1. a\n- risk: spicy\n")).toThrow(/risk "spicy"/);
+  });
+
+  it("persists and reloads a handoff brief as a plain editable file", () => {
+    const e = env();
+    const brief = {
+      sessionId: "chat/1",
+      goal: "finish the migration",
+      decisions: ["use the compatibility path"],
+      openItems: ["review the diff"],
+      pendingItems: ["CI"],
+      changedFiles: ["src/migrate.ts"],
+      successCriteria: ["the migration is reversible"],
+      generatedAt: "2026-12-20T00:00:00.000Z"
+    } as const;
+    expect(saveChatContinuityBrief(brief, e.HOME!)).toBe(chatHandoffFilePath("chat/1", e.HOME!));
+    expect(loadChatContinuityBrief("chat/1", e.HOME!)).toEqual(brief);
+    expect(renderChatContinuityBrief(brief)).toContain("# Handoff: finish the migration");
   });
 
   it("saves in the workspace's .omega folder per session and opens the editor on it", () => {

@@ -82,6 +82,16 @@ export interface ChatPlan {
   readonly steps: readonly ChatPlanStep[];
   /** Optional one-line framing/summary the model offered for the plan as a whole. */
   readonly summary?: string;
+  /** Decisions that should survive a restart or handoff. */
+  readonly decisions?: readonly string[];
+  /** Work that is still open and needs an owner or answer. */
+  readonly openItems?: readonly string[];
+  /** Work that is pending on an external event, command, or person. */
+  readonly pendingItems?: readonly string[];
+  /** Files changed or expected to change for this plan. */
+  readonly changedFiles?: readonly string[];
+  /** Observable conditions that define when the goal is complete. */
+  readonly successCriteria?: readonly string[];
 }
 
 /** Does a step require the per-step approval gate? high/critical risk OR irreversible ⇒ yes. */
@@ -107,6 +117,11 @@ export function chatPlanPrompt(goal: string): string {
     `object with this exact shape:`,
     `{`,
     `  "summary": "<one-line framing of the overall plan>",`,
+    `  "decisions": ["<decision already made>"],`,
+    `  "openItems": ["<question or work still open>"],`,
+    `  "pendingItems": ["<item waiting on an external event or person>"],`,
+    `  "changedFiles": ["<path changed or expected to change>"],`,
+    `  "successCriteria": ["<observable condition that means the goal is done>"],`,
     `  "steps": [`,
     `    {`,
     `      "title": "<short imperative title>",`,
@@ -121,6 +136,7 @@ export function chatPlanPrompt(goal: string): string {
     ``,
     `Rules: order the steps; rate each step's risk honestly; mark a step NOT reversible if its effect`,
     `cannot be cleanly undone (deletes, force-pushes, schema/data migrations, external side-effects).`,
+    `Record decisions, open items, pending items, changed files, and success criteria as short strings; use [] when a section is empty.`,
     `Keep it to the steps actually needed — no filler.`
   ].join("\n");
 }
@@ -157,6 +173,21 @@ function extractPlanJson(text: string): string | undefined {
 }
 
 /** Normalize one raw step object into a typed {@link ChatPlanStep}, fail-closed on missing fields. */
+function parseStringList(obj: Record<string, unknown>, key: string): readonly string[] | undefined {
+  if (!(key in obj) || obj[key] === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(obj[key])) {
+    throw new ChatPlanParseError(`the plan '${key}' field must be an array of strings`);
+  }
+  const values = obj[key] as unknown[];
+  if (values.some((value) => typeof value !== "string")) {
+    throw new ChatPlanParseError(`the plan '${key}' field must contain only strings`);
+  }
+  const cleaned = values.map((value) => (value as string).trim()).filter((value) => value.length > 0);
+  return cleaned;
+}
+
 function parseStep(raw: unknown, id: number): ChatPlanStep {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     throw new ChatPlanParseError(`step ${id} is not an object`);
@@ -221,11 +252,21 @@ export function parseChatPlan(modelText: string, goal: string): ChatPlan {
   }
   const steps = obj.steps.map((raw, index) => parseStep(raw, index + 1));
   const summary = typeof obj.summary === "string" && obj.summary.trim().length > 0 ? trimUnlessProtected(obj.summary) : undefined;
+  const decisions = parseStringList(obj, "decisions");
+  const openItems = parseStringList(obj, "openItems");
+  const pendingItems = parseStringList(obj, "pendingItems");
+  const changedFiles = parseStringList(obj, "changedFiles");
+  const successCriteria = parseStringList(obj, "successCriteria");
   return {
     kind: CHAT_PLAN_KIND,
     goal,
     steps,
-    ...(summary !== undefined ? { summary } : {})
+    ...(summary !== undefined ? { summary } : {}),
+    ...(decisions !== undefined ? { decisions } : {}),
+    ...(openItems !== undefined ? { openItems } : {}),
+    ...(pendingItems !== undefined ? { pendingItems } : {}),
+    ...(changedFiles !== undefined ? { changedFiles } : {}),
+    ...(successCriteria !== undefined ? { successCriteria } : {})
   };
 }
 
@@ -245,6 +286,13 @@ function riskGlyph(risk: ChatPlanRisk): string {
   }
 }
 
+function renderPlanContinuity(lines: string[], label: string, values: readonly string[] | undefined): void {
+  if (values === undefined || values.length === 0) {
+    return;
+  }
+  lines.push(`  ${label}: ${values.join(" · ")}`);
+}
+
 /**
  * Render the plan as a compact, reviewable card: the goal, an optional summary, then one line per step
  * (`N. title — risk · reversible/irreversible`) with the reversibility note + any command preview
@@ -257,6 +305,11 @@ export function renderChatPlanCard(plan: ChatPlan): string {
   if (plan.summary !== undefined) {
     lines.push(`  ${plan.summary}`);
   }
+  renderPlanContinuity(lines, "decisions", plan.decisions);
+  renderPlanContinuity(lines, "open items", plan.openItems);
+  renderPlanContinuity(lines, "pending items", plan.pendingItems);
+  renderPlanContinuity(lines, "changed files", plan.changedFiles);
+  renderPlanContinuity(lines, "success criteria", plan.successCriteria);
   lines.push("  ┌─");
   for (const step of plan.steps) {
     const rev = step.reversible ? "reversible" : "IRREVERSIBLE";
