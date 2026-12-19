@@ -13,8 +13,8 @@ afterEach(() => {
 describe("portable SKILL.md bundles", () => {
   it("exposes regular bundled files and allowed-tools as an approval request", async () => {
     const workspace = mkdtempSync(path.join(tmpdir(), "omega-skill-bundle-"));
-    roots.push(workspace);
-    const omegaHome = path.join(workspace, "omega-home");
+    const omegaHome = mkdtempSync(path.join(tmpdir(), "omega-skill-bundle-home-"));
+    roots.push(workspace, omegaHome);
     const env = { OMEGA_HOME: omegaHome };
     const skill = path.join(omegaHome, "skills", "release-notes");
     mkdirSync(path.join(skill, "scripts"), { recursive: true });
