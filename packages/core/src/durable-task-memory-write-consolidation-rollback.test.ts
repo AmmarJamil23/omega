@@ -4,8 +4,12 @@
  * step restored the store as it was before that step (every other writer's later record went with it) and the step's
  * receipt carried every other tenant's records.
  */
-import { describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import {
+  FileMemoryStore,
   InMemoryMemoryConsolidationReceiptStore,
   InMemoryMemoryStore,
   InMemoryOmegaDurableTaskJournalStore,
@@ -15,7 +19,9 @@ import {
   createContextLease,
   createOmegaDurableTaskMemoryWriteCompensator,
   omegaDurableTaskMemoryWriteReceiptToJson,
+  SqliteMemoryStore,
   type ContextLease,
+  type MemoryConnector,
   type MemoryRecord,
   type MemorySnapshotBundle,
   type OmegaDurableTaskMemoryRecordInput,
@@ -29,8 +35,7 @@ const consolidation = () => ({
 });
 
 /** One memory store and one rollback store shared by every writer, with a lease on the store's one block. */
-async function sharedStore() {
-  const memory = new InMemoryMemoryStore({ embedder: null, selector: null });
+async function sharedStore(memory: MemoryConnector = new InMemoryMemoryStore({ embedder: null, selector: null })) {
   const rollbackStore = new InMemoryOmegaDurableTaskMemoryRollbackBundleStore();
   const block = await memory.createBlock({
     label: "agent scratch",
@@ -97,7 +102,7 @@ const fact = (
   importance: 0.8,
 });
 
-const contents = async (memory: InMemoryMemoryStore) =>
+const contents = async (memory: MemoryConnector) =>
   (await memory.list()).map((record) => record.content).sort();
 
 describe("durable memory_write with consolidation: record-scoped rollback", () => {
@@ -228,41 +233,79 @@ describe("durable memory_write with consolidation: record-scoped rollback", () =
     ).toEqual([globex.memoryRecord!.id]);
   });
 
-  it("a step re-run after its journal was lost replaces its record in place, and its undo puts the earlier record back under the same id", async () => {
-    const { memory, write, undo } = await sharedStore();
-    const first = await write(
-      "agent-a",
-      "task-a",
-      new InMemoryOmegaDurableTaskJournalStore(),
-      fact("agent-a", "acme", "invoices close on the 25th"),
-    );
+  const dirs: string[] = [];
+  const closers: Array<() => void> = [];
+  afterEach(async () => {
+    for (const close of closers.splice(0)) close();
+    for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
+  });
+  async function scratchFile(name: string): Promise<string> {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-durable-consolidated-undo-"));
+    dirs.push(dir);
+    return path.join(dir, name);
+  }
+  /** A step written once, then re-run with its journal lost: the re-run replaces the first record in place. */
+  async function rerunInPlace(memory: MemoryConnector) {
+    const { write, undo } = await sharedStore(memory);
+    const first = await write("agent-a", "task-a", new InMemoryOmegaDurableTaskJournalStore(), {
+      ...fact("agent-a", "acme", "invoices close on the 25th"),
+      kind: "episodic",
+      tags: ["first"],
+      importance: 0.4,
+    });
     const other = await write(
       "agent-b",
       "task-b",
       new InMemoryOmegaDurableTaskJournalStore(),
       fact("agent-b", "globex", "globex invoices close on the 3rd"),
     );
+    const firstAsWritten = (await memory.list()).find((record) => record.id === first.memoryRecord!.id)!;
     const rerunJournal = new InMemoryOmegaDurableTaskJournalStore();
-    const again = await write(
-      "agent-a",
-      "task-a",
-      rerunJournal,
-      fact("agent-a", "acme", "invoices close on the 26th now"),
-    );
+    const again = await write("agent-a", "task-a", rerunJournal, fact("agent-a", "acme", "invoices close on the 26th now"));
     expect(again.memoryRecord?.id).toBe(first.memoryRecord?.id);
-    expect(
-      again.rollbackBundle?.records.map((record: MemoryRecord) => [record.id, record.content]),
-    ).toEqual([[first.memoryRecord!.id, "invoices close on the 25th"]]);
+    expect(again.rollbackBundle?.records.map((record: MemoryRecord) => [record.id, record.content])).toEqual([
+      [first.memoryRecord!.id, "invoices close on the 25th"],
+    ]);
+    return { first, other, firstAsWritten, undo: () => undo("task-a", rerunJournal, "agent-a") };
+  }
 
-    const compensation = await undo("task-a", rerunJournal, "agent-a");
-    expect(compensation.compensated).toBe(1);
-    const held = (await memory.list()).map((record) => [record.id, record.content]).sort();
-    expect(held).toEqual(
-      [
-        [first.memoryRecord!.id, "invoices close on the 25th"],
-        [other.memoryRecord!.id, "globex invoices close on the 3rd"],
-      ].sort(),
-    );
+  for (const [name, open] of [
+    ["InMemoryMemoryStore", async () => new InMemoryMemoryStore({ embedder: null, selector: null })],
+    ["FileMemoryStore", async () => new FileMemoryStore(await scratchFile("memory.json"), { embedder: null })],
+  ] as const) {
+    it(`${name}: a step re-run after its journal was lost replaces its record in place, and its undo puts the earlier record back under the same id`, async () => {
+      const memory: MemoryConnector = await open();
+      const { first, other, firstAsWritten, undo } = await rerunInPlace(memory);
+      const compensation = await undo();
+      expect(compensation.compensated).toBe(1);
+      const held = await memory.list();
+      expect(held.map((record) => record.id).sort()).toEqual([first.memoryRecord!.id, other.memoryRecord!.id].sort());
+      const restored = held.find((record) => record.id === first.memoryRecord!.id)!;
+      expect({
+        content: restored.content,
+        kind: restored.kind,
+        tags: restored.tags,
+        importance: restored.importance,
+        metadata: restored.metadata,
+        orgId: restored.orgId,
+      }).toEqual({
+        content: "invoices close on the 25th",
+        kind: "episodic",
+        tags: ["first"],
+        importance: 0.4,
+        metadata: firstAsWritten.metadata,
+        orgId: "acme",
+      });
+    });
+  }
+
+  it("SqliteMemoryStore (no update): the undo of a step that replaced its record in place is refused and changes nothing", async () => {
+    const memory = await SqliteMemoryStore.open(await scratchFile("memory.sqlite"));
+    closers.push(() => memory.close());
+    const { undo } = await rerunInPlace(memory);
+    const before = (await memory.list()).map((record) => [record.id, record.content]).sort();
+    await expect(undo()).rejects.toThrow(/no update\(\) to put the earlier record back under its id/);
+    expect((await memory.list()).map((record) => [record.id, record.content]).sort()).toEqual(before);
   });
 
   it("every bundle a consolidated step saves for its undo is record-scoped, also when its apply is held", async () => {
@@ -310,6 +353,11 @@ describe("durable memory_write with consolidation: record-scoped rollback", () =
     const held = await step(true, "held");
     const applied = await step(false, "applied");
     expect([held.status, applied.status]).toEqual(["failed", "succeeded"]);
+    const globexId = (await memory.list()).find((record) => record.orgId === "globex")!.id;
+    for (const receipt of [held, applied]) {
+      const text = JSON.stringify(omegaDurableTaskMemoryWriteReceiptToJson(receipt));
+      for (const other of ["globex private note", globexId]) expect(text).not.toContain(other);
+    }
     expect(await contents(memory)).toEqual(["acme note applied", "globex private note"]);
     expect(saved).toHaveLength(2);
     for (const bundle of saved) {

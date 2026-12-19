@@ -1203,6 +1203,7 @@ The compensator throws, and the compensation rejects, when:
 - its rollback refs name no bundle or snapshot;
 - neither source has the bundle: `Durable memory_write rollback bundle <id> was not available for step <stepId>.`;
 - the bundle's snapshot is not the one the journal recorded;
+- a step with `consolidation` replaced a record in place (a re-run of the step after its journal was lost) and the store has no `update` to write the earlier record back under its id, as core's `SqliteMemoryStore`: nothing is written for that step;
 - the store refuses the restore. A bundle an earlier version saved is `sha256-v2`, whose fingerprint does not cover `orgId`, and one of its records may name another organization than the step's record: that is `MemorySnapshotOrgRehomeError`. The compensator passes the step's record's organization as the restore's `orgId`, so a rollback bundle of that organization restores as before ([Consolidation and snapshots options](../memory/consolidation-and-snapshots-options.md#memorysnapshotrestoreoptions)).
 
 What it returns for a step names the bundle, the restored snapshot and the step's record ids. `compensateOmegaDurableTaskEpoch` saves it as `compensationResult` on the step's journal record.

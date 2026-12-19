@@ -2171,7 +2171,7 @@ export function createOmegaDurableTaskMemoryWriteCompensator(
       // gave the write a new id left the prior record untouched, and putting it again would copy it.
       for (const prior of rollbackBundle.records) {
         if (targetIds.includes(prior.id)) {
-          await omegaDurableTaskPutBackPriorRecord(input.memory, prior, compActor); // under its own id, never as a copy
+          await omegaDurableTaskPutBackPriorRecord(input.memory, prior, compActor, rollbackBundle.metadata?.capturedBy === "memory_consolidation_receipt", record.stepId);
         }
       }
       for (const recordId of targetIds) {
@@ -3188,19 +3188,26 @@ function omegaDurableTaskRecordScopedRollbackBundle(priorRecords: readonly Memor
 }
 
 /**
- * Puts back `prior`, the record a durable `memory_write` step replaced under the same id. A consolidated write replaces a
- * record in place even on a store whose `put` gives every record a new id (the in-memory, file and SQLite stores), so a
- * `put` there would add a copy and leave the step's record. When the store holds the id and has `update`, the record's own
- * fields are written back through `update`, which keeps the id; otherwise the record is `put` (a store whose `put` keeps
- * a caller's id replaces the step's record with it).
+ * Puts back `prior`, the record a durable `memory_write` step replaced under the same id. A direct step's record is
+ * `put`, as before. A consolidated step's write replaced the record in place, also on a store whose `put` gives every
+ * record a new id (the in-memory, file and SQLite stores), where a `put` would add a copy and leave the step's record.
+ * So when the store still holds the id, the record's content, kind, tags, importance and metadata are written back
+ * through the store's `update`, which keeps the id (and screens the write and sets a new `updatedAt`, as any update
+ * does). A store without `update` is refused before anything is written, rather than left holding a copy.
  */
-async function omegaDurableTaskPutBackPriorRecord(memory: MemoryConnector, prior: MemoryRecord, actor: MemoryOperationActor): Promise<void> {
-  const update = (memory as { readonly update?: (id: string, patch: MemoryRecordUpdate, opts?: { readonly actor?: MemoryOperationActor }) => Promise<MemoryRecord | undefined> }).update;
-  if (typeof update === "function" && (await readDurableMemoryRecordById(memory, prior.id)) !== undefined) {
-    const patch: MemoryRecordUpdate = { content: prior.content, importance: prior.importance, tags: [...prior.tags], metadata: prior.metadata ?? {}, ...(prior.kind !== undefined ? { kind: prior.kind } : {}) };
-    if ((await update.call(memory, prior.id, patch, { actor })) !== undefined) return;
+async function omegaDurableTaskPutBackPriorRecord(memory: MemoryConnector, prior: MemoryRecord, actor: MemoryOperationActor, consolidated: boolean, stepId: string): Promise<void> {
+  if (!consolidated || (await readDurableMemoryRecordById(memory, prior.id)) === undefined) {
+    await memory.put(prior, { actor });
+    return;
   }
-  await memory.put(prior, { actor });
+  const update = (memory as { readonly update?: (id: string, patch: MemoryRecordUpdate, opts?: { readonly actor?: MemoryOperationActor }) => Promise<MemoryRecord | undefined> }).update;
+  if (typeof update !== "function") {
+    throw new Error(`Durable memory_write step ${stepId} replaced record ${prior.id} in place, and this memory store has no update() to put the earlier record back under its id; nothing was undone for this step.`);
+  }
+  const patch: MemoryRecordUpdate = { content: prior.content, importance: prior.importance, tags: [...prior.tags], metadata: prior.metadata ?? {}, ...(prior.kind !== undefined ? { kind: prior.kind } : {}) };
+  if ((await update.call(memory, prior.id, patch, { actor })) === undefined) {
+    throw new Error(`Durable memory_write step ${stepId} could not put record ${prior.id} back: the store's update() found no record it may change under that id.`);
+  }
 }
 
 /**
