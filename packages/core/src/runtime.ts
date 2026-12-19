@@ -2460,7 +2460,7 @@ export class OmegaRuntime {
     this.routePolicyStore = options.routePolicyStore;
     this.speechProvider = options.speechProvider;
     this.audioPartTranscription = options.audioPartTranscription ?? "utterance";
-    this.toolConcurrency = Math.max(1, Math.floor(finiteRuntimeLimit(options.toolConcurrency ?? 1, "toolConcurrency")));
+    this.toolConcurrency = Math.max(1, Math.floor(finiteRuntimeLimit(options.toolConcurrency ?? (this.approvalRequired === undefined ? 4 : 1), "toolConcurrency")));
     this.rotDetector = options.rotDetector;
     this.onContextWindowExceeded = contextWindowMode(ownField(options, "onContextWindowExceeded"), "OmegaRuntime") ?? "error";
     this.preActionAuthorizer = runtimeGateOption(options, "preActionAuthorizer");

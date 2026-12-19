@@ -1236,7 +1236,7 @@ The options and `createAgentContract`: `packages/core/src/agent-contract.ts:116-
 2. The runtime default for every agent. With `toolConcurrency: 3`, the three calls of one turn overlap.
 3. The same field on an agent's spec overrides the runtime default for that agent.
 
-The default is 1: a turn's tool calls run one after another. Only calls to tools annotated `readOnly: true` that need no approval can overlap, unless the tool is marked for serial execution or sets `repeatPolicy: "reuse-until-mutation"`. Every other call, the handoff tool's included, runs alone and in order. Results reach the model in the order the model asked for them either way. Raise it when an agent makes several independent lookups per turn.
+The default is 4: up to four of a turn's read-only calls run at once, and 1 runs every call one after another. A runtime with an `approvalRequired` callback defaults to 1, so the callback is read once per call, in order. Only calls to tools annotated `readOnly: true` that need no approval can overlap, unless the tool is marked for serial execution or sets `repeatPolicy: "reuse-until-mutation"`. Every other call, the handoff tool's included, runs alone and in order. Results reach the model in the order the model asked for them either way. Set it to 1 when an agent's read-only tools share state that a parallel call could disturb.
 
 ### Tool time limit: `toolTimeoutMs`
 

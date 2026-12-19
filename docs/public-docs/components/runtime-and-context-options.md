@@ -292,7 +292,7 @@ The registry is built in the constructor (`packages/core/src/runtime.ts:2456`) a
 
 ### Concurrency: toolConcurrency
 
-`toolConcurrency` is how many read-only tool calls of one turn may run at once; the default is 1. Destructive, approval-gated and order-sensitive calls still run one at a time, in order. Raise it when a turn fans out several independent lookups. Example: [concurrency](agents-options.md#concurrency-toolconcurrency).
+`toolConcurrency` is how many read-only tool calls of one turn may run at once; the default is 4, or 1 when the runtime has an `approvalRequired` callback. Destructive, approval-gated and order-sensitive calls still run one at a time, in order. Set it to 1 to run every call in turn. Example: [concurrency](agents-options.md#concurrency-toolconcurrency).
 
 ### Tool time limit: toolTimeoutMs
 

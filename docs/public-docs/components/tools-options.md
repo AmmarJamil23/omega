@@ -716,7 +716,7 @@ export async function main(toolConcurrency = 4) {
 3. `metadata.executionOrder: "serial"` makes a read-only call run alone anyway, here because reading a shared browser page depends on what ran before it.
 4. `toolConcurrency` is a run option of `runAgent` and `createOmega`: how many read-only calls may run at once.
 
-`toolConcurrency` above 1 parallelises consecutive read-only calls, up to that limit. Here two price lookups overlap; the serial read and write run alone. Default 1 serialises everything. A spec's `toolConcurrency` overrides the run option; `agent()` has no such option ([Agent options](agents-options.md#concurrency-toolconcurrency)).
+`toolConcurrency` above 1 parallelises consecutive read-only calls, up to that limit. Here two price lookups overlap; the serial read and write run alone. The default is 4, or 1 when the run sets `approvalRequired`; 1 serialises everything. A spec's `toolConcurrency` overrides the run option; `agent()` has no such option ([Agent options](agents-options.md#concurrency-toolconcurrency)).
 
 `readOnly` is also what resets the [repeat policy](tools-runtime-controls.md#repeat-policy): any call to a tool without it counts as a change. `metadata` is carried with the tool; the tool loop reads only its `executionOrder` key.
 
