@@ -25,7 +25,7 @@ describe("video_transcript", () => {
     const tool = createVideoTranscriptTool({ fetch: fetch as unknown as WebPageFetch });
     const result = await tool.execute({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }, {} as never) as Record<string, unknown>;
     expect(result).toMatchObject({ ok: true, media: "youtube", documentCount: 1 });
-    expect((result.documents as Array<{ pageContent: string }>)[0]?.pageContent).toContain("[00:00] Hello world");
+    expect((result.documents as Array<{ pageContent: string }>)[0]?.pageContent).toContain("[0:00] Hello world");
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
