@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { LocalSandbox } from "@omega/core";
+import { chatSandboxPolicy } from "./sandbox-policy.js";
 import { workspaceSearchTool } from "./agent-runtime.js";
 import { buildWorkspaceMap, searchWorkspaceInventory } from "./context-files.js";
 
@@ -82,7 +83,7 @@ describe("persistent workspace inventory", () => {
     }
   });
 
-  it("cancels a cold scan without writing a partial inventory", async () => {
+  it("cancels a cold scan without writing a partial inventory and retries without refresh", async () => {
     const { root, sandbox } = fixture();
     try {
       const controller = new AbortController();
@@ -96,11 +97,39 @@ describe("persistent workspace inventory", () => {
       expect(() =>
         readFileSync(path.join(root, ".omega", "workspace-index.json"), "utf8"),
       ).toThrow();
-      const repaired = await buildWorkspaceMap(sandbox, undefined, {
-        waitForInventory: true,
-        refresh: true,
-      });
+      const repaired = await buildWorkspaceMap(sandbox);
       expect(repaired.entries).toContain("src/keep.ts");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not read or overwrite a symlinked persisted index", async () => {
+    const { root, sandbox } = fixture();
+    const victim = path.join(root, "outside.txt");
+    try {
+      mkdirSync(path.join(root, ".omega"), { recursive: true });
+      writeFileSync(victim, "keep me\n", "utf8");
+      symlinkSync(victim, path.join(root, ".omega", "workspace-index.json"));
+      const map = await buildWorkspaceMap(sandbox);
+      expect(map.entries).toContain("src/keep.ts");
+      expect(readFileSync(victim, "utf8")).toBe("keep me\n");
+      expect(lstatSync(path.join(root, ".omega", "workspace-index.json")).isSymbolicLink()).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("retains persistent lexical impact sources for queried maps", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-workspace-impact-index-"));
+    mkdirSync(path.join(root, "src"), { recursive: true });
+    writeFileSync(path.join(root, "src", "definition.ts"), "export function alpha() {}\n", "utf8");
+    writeFileSync(path.join(root, "src", "caller.ts"), "alpha();\n", "utf8");
+    const sandbox = new LocalSandbox(root);
+    try {
+      await buildWorkspaceMap(sandbox);
+      const map = await buildWorkspaceMap(sandbox, "alpha");
+      expect(map.impact?.incoming.map((reference) => reference.path)).toEqual(["src/caller.ts"]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
