@@ -20,20 +20,35 @@ afterEach(() => {
 
 function message(messageId: string): MessageEvent {
   return {
-    source: { platform: "telegram", chatId: "chat-1", userId: "user-1", chatType: "dm", threadId: "thread-1" },
+    source: {
+      platform: "telegram",
+      chatId: "chat-1",
+      userId: "user-1",
+      chatType: "dm",
+      threadId: "thread-1",
+    },
     text: "hello",
-    messageId
+    messageId,
   };
 }
 
 function runner(brain: GatewayBrain) {
-  return createGatewayRunner({ brain, authorize: () => true, dedupeStore: createFsGatewayDedupeStore(env) });
+  return createGatewayRunner({
+    brain,
+    authorize: () => true,
+    dedupeStore: createFsGatewayDedupeStore(env),
+  });
 }
 
 describe("durable local gateway dedupe", () => {
   it("returns duplicate after a fresh runner is created without invoking the brain again", async () => {
     let calls = 0;
-    const brain: GatewayBrain = { async runTurn() { calls += 1; return "ok"; } };
+    const brain: GatewayBrain = {
+      async runTurn() {
+        calls += 1;
+        return "ok";
+      },
+    };
 
     expect((await runner(brain).handle(message("m1"))).status).toBe("ok");
     expect((await runner(brain).handle(message("m1"))).status).toBe("duplicate");
@@ -44,15 +59,19 @@ describe("durable local gateway dedupe", () => {
     let calls = 0;
     let release!: () => void;
     let started!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    const brainStarted = new Promise<void>((resolve) => { started = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const brainStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     const brain: GatewayBrain = {
       async runTurn() {
         calls += 1;
         started();
         await gate;
         return "ok";
-      }
+      },
     };
 
     const first = runner(brain).handle(message("m1"));
@@ -83,17 +102,28 @@ describe("durable local gateway dedupe", () => {
 
   it("releases a claim when authorization throws so a retry can be admitted", async () => {
     const first = createGatewayRunner({
-      brain: { async runTurn() { return "ok"; } },
-      authorize: () => { throw new Error("temporarily unavailable"); },
-      dedupeStore: createFsGatewayDedupeStore(env)
+      brain: {
+        async runTurn() {
+          return "ok";
+        },
+      },
+      authorize: () => {
+        throw new Error("temporarily unavailable");
+      },
+      dedupeStore: createFsGatewayDedupeStore(env),
     });
     await expect(first.handle(message("m1"))).rejects.toThrow("temporarily unavailable");
 
     let calls = 0;
     const second = createGatewayRunner({
-      brain: { async runTurn() { calls += 1; return "ok"; } },
+      brain: {
+        async runTurn() {
+          calls += 1;
+          return "ok";
+        },
+      },
       authorize: () => true,
-      dedupeStore: createFsGatewayDedupeStore(env)
+      dedupeStore: createFsGatewayDedupeStore(env),
     });
     expect((await second.handle(message("m1"))).status).toBe("ok");
     expect(calls).toBe(1);
