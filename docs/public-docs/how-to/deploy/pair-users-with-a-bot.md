@@ -106,6 +106,16 @@ omega gateway approve <code> --account acct-ana
 ```
 
 Without `--account`, the account is `owner`. `omega gateway status` lists the pending codes and the linked users.
+
+### Revoke a user's access
+
+When a linked user should no longer reach the bot, revoke the link from the same `OMEGA_HOME`:
+
+```bash
+omega gateway unpair telegram <platform-user-id>
+```
+
+The command prints `revoked` and exits 0 when it removes a link. If no link exists for that platform and user ID, it prints `not found` and exits 1. The user's next message must go through pairing again.
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -139,7 +149,13 @@ The first message did not reach the model: the code went back through Telegram i
 
 <!-- tabs -->
 <!-- tab: Remove a user -->
-No `omega gateway` command removes a link. Remove it in code, from any process that shares the gateway home:
+Use the CLI when revoking access from a terminal:
+
+```bash
+omega gateway unpair telegram <platform-user-id>
+```
+
+For programmatic revocation, remove the link from any process that shares the gateway home:
 
 <!-- include: examples/docs/how-to/deploy/hd/pair-users-with-a-bot.ts#L49-L52 -->
 ```ts
@@ -155,7 +171,7 @@ export function unpair(platform: string, platformUserId: string) {
 
 <details><summary>Source</summary>
 
-`unlink`: `packages/gateway/src/identity-store.ts:100-107`. The subcommands of `omega gateway`: `packages/cli/src/gateway/gateway-manage.ts:29`.
+`unlink`: `packages/gateway/src/identity-store.ts:100-107`. The `unpair` subcommand of `omega gateway`: `packages/cli/src/gateway/gateway-manage.ts:29` and `packages/cli/src/gateway/gateway-manage.ts:140-154`.
 
 </details>
 
