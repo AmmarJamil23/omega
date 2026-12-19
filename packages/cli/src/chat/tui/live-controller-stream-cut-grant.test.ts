@@ -36,6 +36,8 @@ describe("live chat controller stream-cut resend grant", () => {
     };
     await live.start(events);
     expect(createRetryingModelProvider).toHaveBeenCalled();
-    expect(vi.mocked(createRetryingModelProvider).mock.calls[0]![1]).toMatchObject({ resendStreamCutBeforeOutput: true });
+    expect(vi.mocked(createRetryingModelProvider).mock.calls[0]![1]).toMatchObject({
+      resendStreamCutBeforeOutput: true,
+    });
   }, 45_000);
 });
