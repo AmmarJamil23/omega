@@ -64,6 +64,56 @@ describe("cost slash surface", () => {
   });
 });
 
+describe("cache accounting", () => {
+  it("shows session and last-turn cache accounting", () => {
+    const out = capture();
+    const command = createCostSlashCommand<void>({
+      io: { stdout: out.stdout },
+      json: false,
+      getCost: () => ({
+        inputTokens: 2_000,
+        outputTokens: 100,
+        usd: 0.02,
+        priced: true,
+        cacheReadInputTokens: 1_500,
+        cacheWriteInputTokens: 500,
+        cacheWrite1hInputTokens: 100,
+        cacheSavingsUsd: 0.003,
+        lastCacheTurn: { inputTokens: 1_000, cacheReadInputTokens: 900, cacheWriteInputTokens: 100, cacheWrite1hInputTokens: 0, hitRate: 0.9, estimatedSavingsUsd: 0.002 }
+      })
+    });
+
+    void command.run("/cost", undefined);
+
+    expect(out.text()).toContain("cache: 1500 read · 500 write · 75.0% hit · ~$0.0030 saved");
+    expect(out.text()).toContain("last turn cache: 900 read · 100 write");
+
+    const jsonOut = capture();
+    const jsonCommand = createCostSlashCommand<void>({
+      io: { stdout: jsonOut.stdout },
+      json: false,
+      getCost: () => ({
+        inputTokens: 2_000,
+        outputTokens: 100,
+        usd: 0.02,
+        priced: true,
+        cacheReadInputTokens: 1_500,
+        cacheWriteInputTokens: 500,
+        cacheSavingsUsd: 0.003,
+        lastCacheTurn: { inputTokens: 1_000, cacheReadInputTokens: 900, cacheWriteInputTokens: 100, cacheWrite1hInputTokens: 0, hitRate: 0.9, estimatedSavingsUsd: 0.002 }
+      })
+    });
+    void jsonCommand.run("/cost --json", undefined);
+    expect(jsonLine(jsonOut.text())).toMatchObject({ cost: { cache: {
+      cacheReadInputTokens: 1500,
+      cacheWriteInputTokens: 500,
+      hitRate: 0.75,
+      estimatedSavingsUsd: 0.003,
+      lastTurn: { cacheReadInputTokens: 900, cacheWriteInputTokens: 100 }
+    } } });
+  });
+});
+
 function costWorkflowReceipt(): ChatWorkflowTurnReceipt {
   return {
     protocol: "omega-chat-workflow-turn-receipt/v0",

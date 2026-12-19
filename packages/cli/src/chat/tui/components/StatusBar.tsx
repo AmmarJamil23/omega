@@ -257,6 +257,15 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
       {/* Context — a LABELLED percentage, pressure-colored (green/amber/rose). No bar. WOW-4: the bare
           number read as "5%" of nothing on a first run; every comparable CLI names this figure
           ("context: 0%" / "ctx --"). Three extra cells buy a first-time reader the meaning. */}
+      {(status.cacheReadInputTokens ?? 0) > 0 || (status.cacheWriteInputTokens ?? 0) > 0 ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={footerTextColor} {...bgProps}>
+            {`cache ${fmtTokens(status.cacheReadInputTokens ?? 0)}r/${fmtTokens(status.cacheWriteInputTokens ?? 0)}w${status.cacheHitRate === undefined ? "" : ` · ${Math.round(status.cacheHitRate * 100)}% hit`}${status.cacheMissNotice === undefined ? "" : " · ⚠ drop"}`}
+          </Text>
+        </>
+      ) : null}
+
       {hasContext ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />

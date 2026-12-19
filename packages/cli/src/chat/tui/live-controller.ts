@@ -77,7 +77,7 @@ import { hasFlag, numericValueAfter, valueAfter } from "../utils.js"; import { m
 import { createIdentifierSuffix } from "../../identifiers.js";
 import { isHostedBackendUnavailableToken, renderUnknownSlashCommand } from "../command-palette.js";
 import type { ChatSessionCost, TurnUsageTokens } from "../turn-cost.js";
-import { addChatTurnCost, priceChatTurn } from "../turn-cost.js";
+import { addChatTurnCost, chatCacheStatus, priceChatTurn, recordChatCacheUsage } from "../turn-cost.js";
 import { createChatSessionSpend, formatSocietyBudgetStops, mergeTurnUsage, type ChatSessionSpend } from "../turn-cost.js";
 import { routeBilling } from "../../providers/resolve-selection.js";
 import { createChatOmegaRuntime, type ChatRuntimeCapabilityManifest } from "../omega-runtime.js";
@@ -4281,6 +4281,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let refreshSessionCostFn: (usage?: TurnUsageTokens) => void = () => {};
   let checkpointUsageFn: () => void = () => {};
   let currentUsageAccountingFn: () => ChatUsageAccounting | undefined = () => undefined;
+  let cacheStatusFn: () => ReturnType<typeof chatCacheStatus> = () => undefined;
   // SOC-S2 — hoisted accessor to the session-scoped spend accumulator (task-tree and background lanes add to it;
   // a society checks its budgets before each member call); undefined until startup binds it.
   let sessionSpendFn: () => ChatSessionSpend | undefined = () => undefined;
@@ -7380,7 +7381,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           priced: restoredUsage.priced,
           unpricedTurns: restoredUsage.unpricedTurns,
           unpricedReasons: [...restoredUsage.unpricedReasons],
-          usage: restoredUsage.usage
+          usage: restoredUsage.usage,
+          ...(restoredUsage.cacheReadInputTokens !== undefined ? { cacheReadInputTokens: restoredUsage.cacheReadInputTokens } : {}),
+          ...(restoredUsage.cacheWriteInputTokens !== undefined ? { cacheWriteInputTokens: restoredUsage.cacheWriteInputTokens } : {}),
+          ...(restoredUsage.cacheWrite1hInputTokens !== undefined ? { cacheWrite1hInputTokens: restoredUsage.cacheWrite1hInputTokens } : {}),
+          ...(restoredUsage.cacheSavingsUsd !== undefined ? { cacheSavingsUsd: restoredUsage.cacheSavingsUsd } : {})
         };
         liveSessionCost = sessionCost;
         // D1 — keep `sessionCost` LIVE so /cost · /status · /recap · /health · /handoff report the real
@@ -7397,10 +7402,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // MA-N6-b: priced by how the route is billed (a subscription login unpriced, `--backend gateway` at the cost
           // the gateway reported), and an unpriced turn is counted with the reason it has none, so `/cost` prints
           // "(N turns unpriced)" beside the dollars and its record carries `unpricedTurns` and `reason`.
-          addChatTurnCost(sessionCost, priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route }));
+          const turnCost = priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route });
+          addChatTurnCost(sessionCost, turnCost);
+          recordChatCacheUsage(sessionCost, usage, {
+            model,
+            ...(turnCost?.cacheSavingsUsd !== undefined ? { estimatedSavingsUsd: turnCost.cacheSavingsUsd } : {})
+          });
           // An unpriced turn adds no dollars.
         };
         refreshSessionCostFn = refreshSessionCost; // D1 — expose to runTurn (different lexical scope)
+        cacheStatusFn = () => chatCacheStatus(sessionCost);
         // Resume-picker data (SE1): the live store's sessions, summarized for this project.
         // MC-1 — the ● current marker names the session new turns save to, NOT the boot session:
         // after `/resume` the picker used to keep marking the session the process started in.
@@ -7451,6 +7462,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             priced: sessionCost.priced,
             unpricedTurns: sessionCost.unpricedTurns ?? 0,
             unpricedReasons: [...(sessionCost.unpricedReasons ?? [])],
+            cacheReadInputTokens: sessionCost.cacheReadInputTokens ?? 0,
+            cacheWriteInputTokens: sessionCost.cacheWriteInputTokens ?? 0,
+            cacheWrite1hInputTokens: sessionCost.cacheWrite1hInputTokens ?? 0,
+            cacheSavingsUsd: sessionCost.cacheSavingsUsd ?? 0,
             billedTotalTokens: sentinel.status.totalTokens + (unreplayed?.totalTokens ?? 0),
             billedTotalCostUsd: sentinel.status.totalCostUsd + (unreplayed?.totalCostUsd ?? 0),
             usage: sessionCost.usage
@@ -7468,6 +7483,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           sessionCost.unpricedTurns = next.unpricedTurns;
           sessionCost.unpricedReasons = [...next.unpricedReasons];
           sessionCost.usage = next.usage;
+          sessionCost.cacheReadInputTokens = next.cacheReadInputTokens ?? 0;
+          sessionCost.cacheWriteInputTokens = next.cacheWriteInputTokens ?? 0;
+          sessionCost.cacheWrite1hInputTokens = next.cacheWrite1hInputTokens ?? 0;
+          sessionCost.cacheSavingsUsd = next.cacheSavingsUsd ?? 0;
           sentinel.seedBaseline({ totalTokens: next.billedTotalTokens, totalCostUsd: next.billedTotalCostUsd, priced: next.priced });
         };
         const resetUsageAccounting = (): void => {
@@ -7494,6 +7513,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             get unpricedTurns() { return sessionCost.unpricedTurns ?? 0; }, set unpricedTurns(value) { sessionCost.unpricedTurns = value; },
             get unpricedReasons() { return sessionCost.unpricedReasons ?? []; }, set unpricedReasons(value) { sessionCost.unpricedReasons = value; },
             get usage() { return sessionCost.usage; }, set usage(value) { sessionCost.usage = value; },
+            get cacheReadInputTokens() { return sessionCost.cacheReadInputTokens ?? 0; }, set cacheReadInputTokens(value) { sessionCost.cacheReadInputTokens = value; },
+            get cacheWriteInputTokens() { return sessionCost.cacheWriteInputTokens ?? 0; }, set cacheWriteInputTokens(value) { sessionCost.cacheWriteInputTokens = value; },
+            get cacheWrite1hInputTokens() { return sessionCost.cacheWrite1hInputTokens ?? 0; }, set cacheWrite1hInputTokens(value) { sessionCost.cacheWrite1hInputTokens = value; },
+            get cacheSavingsUsd() { return sessionCost.cacheSavingsUsd ?? 0; }, set cacheSavingsUsd(value) { sessionCost.cacheSavingsUsd = value; },
           },
           getModel: () => model,
           priceUsage: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route }),
@@ -7502,7 +7525,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {}),
           onAdd: () => {
             refreshSessionCost();
-            handlers?.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
+            const cache = cacheStatusFn();
+            handlers?.onStatus({
+              inputTokens: sessionInputTokens,
+              outputTokens: sessionOutputTokens,
+              ...(cache !== undefined ? {
+                cacheReadInputTokens: cache.cacheReadInputTokens,
+                cacheWriteInputTokens: cache.cacheWriteInputTokens,
+                ...(cache.hitRate !== undefined ? { cacheHitRate: cache.hitRate } : {}),
+                ...(cache.cacheMissNotice !== undefined ? { cacheMissNotice: cache.cacheMissNotice } : {})
+              } : {})
+            });
             checkpointUsageFn();
           },
         });
@@ -10043,8 +10076,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               sessionSpendFn()?.recordSide(society.usage, "society");
               sessionInputTokens += society.usage.inputTokens;
               sessionOutputTokens += society.usage.outputTokens;
-              h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
               refreshSessionCostFn(society.usage); // D1 — keep /cost et al. current for society turns too
+              const cache = cacheStatusFn();
+              h.onStatus({
+                inputTokens: sessionInputTokens,
+                outputTokens: sessionOutputTokens,
+                ...(cache !== undefined ? {
+                  cacheReadInputTokens: cache.cacheReadInputTokens,
+                  cacheWriteInputTokens: cache.cacheWriteInputTokens,
+                  ...(cache.hitRate !== undefined ? { cacheHitRate: cache.hitRate } : {}),
+                  ...(cache.cacheMissNotice !== undefined ? { cacheMissNotice: cache.cacheMissNotice } : {})
+                } : {})
+              });
               // GATE-CMP-008 — a DELIVERED society turn settles via the finally and never reaches the
               // direct lane's sentinel observe below, so its (usually much larger) member+synthesis
               // spend has to count against the launch cap here or the cap would under-count the
@@ -12023,7 +12066,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               (runOutput.usage.inputTokens ?? 0) + (runOutput.usage.outputTokens ?? 0),
               runOutput.toolResults.length + 1
             );
-            h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
             if (nextUsageSource !== undefined) {
               sessionSpendFn()?.recordSide(runOutput.usage, nextUsageSource);
               nextUsageSource = undefined;
@@ -12031,6 +12073,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               sessionSpendFn()?.recordLead(runOutput.usage);
             }
             refreshSessionCostFn(runOutput.usage);
+            const cache = cacheStatusFn();
+            h.onStatus({
+              inputTokens: sessionInputTokens,
+              outputTokens: sessionOutputTokens,
+              ...(cache !== undefined ? {
+                cacheReadInputTokens: cache.cacheReadInputTokens,
+                cacheWriteInputTokens: cache.cacheWriteInputTokens,
+                ...(cache.hitRate !== undefined ? { cacheHitRate: cache.hitRate } : {}),
+                ...(cache.cacheMissNotice !== undefined ? { cacheMissNotice: cache.cacheMissNotice } : {})
+              } : {})
+            });
           };
           // B4: emit REAL cumulative token usage (the run output's aggregated usage). No fabrication —
           // if the provider reports no usage, the totals simply don't move.
@@ -12152,7 +12205,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             turnUsageRecorded = true;
             sessionInputTokens += out.usage.inputTokens ?? 0;
             sessionOutputTokens += out.usage.outputTokens ?? 0;
-            h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
             if (nextUsageSource !== undefined) {
               sessionSpendFn()?.recordSide(out.usage, nextUsageSource);
               nextUsageSource = undefined;
@@ -12160,6 +12212,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               sessionSpendFn()?.recordLead(out.usage);
             }
             refreshSessionCostFn(out.usage);
+            const cache = cacheStatusFn();
+            h.onStatus({
+              inputTokens: sessionInputTokens,
+              outputTokens: sessionOutputTokens,
+              ...(cache !== undefined ? {
+                cacheReadInputTokens: cache.cacheReadInputTokens,
+                cacheWriteInputTokens: cache.cacheWriteInputTokens,
+                ...(cache.hitRate !== undefined ? { cacheHitRate: cache.hitRate } : {}),
+                ...(cache.cacheMissNotice !== undefined ? { cacheMissNotice: cache.cacheMissNotice } : {})
+              } : {})
+            });
             // A provider can fail after returning a usage-bearing RunOutput. It is still billed,
             // so route this settlement through the same sentinel exactly once as the success path.
             observeSentinelTurnFn({

@@ -286,4 +286,27 @@ describe("chat statusline", () => {
       expect(rendered.endsWith("\n")).toBe(true);
     }
   });
+
+  it("shows cache reads, writes and hit rate when cache usage is known", () => {
+    const rendered = renderChatStatusline({
+      sessionId: "chat-123",
+      projectId: "omega",
+      model: "fixture",
+      providerId: "fixture",
+      turn: 2,
+      historyMessages: 4,
+      pinnedContexts: 1,
+      cost: {
+        inputTokens: 2_000,
+        outputTokens: 100,
+        usd: 0.02,
+        priced: true,
+        cacheReadInputTokens: 1_500,
+        cacheWriteInputTokens: 500,
+        cacheHitRate: 0.75
+      },
+      backgroundTasks: []
+    });
+    expect(rendered).toContain("cache=1500r/500w/75%");
+  });
 });

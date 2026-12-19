@@ -45,6 +45,7 @@ import {
   type TranscriptTurnCount
 } from "./transcript-turns.js";
 import { backgroundArrayField, backgroundObjectField } from "./background-own-fields.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
+import type { ChatCacheTurn } from "./turn-cost.js";
 import { parseLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-transcript.js"; import { parseBackgroundWorkflowRunRef, type ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
 import { zeroChatSessionUsage, type ChatSessionUsageBreakdown } from "./turn-cost.js";
@@ -67,6 +68,13 @@ export interface ChatUsageAccounting {
   readonly priced: boolean;
   readonly unpricedTurns: number;
   readonly unpricedReasons: readonly string[];
+  readonly cacheReadInputTokens?: number;
+  readonly cacheWriteInputTokens?: number;
+  readonly cacheWrite1hInputTokens?: number;
+  readonly cacheSavingsUsd?: number;
+  readonly lastCacheTurn?: ChatCacheTurn;
+  readonly cacheMissNotice?: string;
+  readonly lastCacheModel?: string;
   /** ChatSentinel's cumulative billed totals, including thinking tokens where reported. */
   readonly billedTotalTokens: number;
   readonly billedTotalCostUsd: number;
@@ -360,6 +368,10 @@ export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageA
     priced: raw.priced,
     unpricedTurns: raw.unpricedTurns,
     unpricedReasons: [...raw.unpricedReasons],
+    ...(typeof raw.cacheReadInputTokens === "number" && Number.isSafeInteger(raw.cacheReadInputTokens) && raw.cacheReadInputTokens >= 0 ? { cacheReadInputTokens: raw.cacheReadInputTokens } : {}),
+    ...(typeof raw.cacheWriteInputTokens === "number" && Number.isSafeInteger(raw.cacheWriteInputTokens) && raw.cacheWriteInputTokens >= 0 ? { cacheWriteInputTokens: raw.cacheWriteInputTokens } : {}),
+    ...(typeof raw.cacheWrite1hInputTokens === "number" && Number.isSafeInteger(raw.cacheWrite1hInputTokens) && raw.cacheWrite1hInputTokens >= 0 ? { cacheWrite1hInputTokens: raw.cacheWrite1hInputTokens } : {}),
+    ...(typeof raw.cacheSavingsUsd === "number" && Number.isFinite(raw.cacheSavingsUsd) && raw.cacheSavingsUsd >= 0 ? { cacheSavingsUsd: raw.cacheSavingsUsd } : {}),
     billedTotalTokens: raw.billedTotalTokens,
     billedTotalCostUsd: raw.billedTotalCostUsd,
     ...(usage !== undefined ? { usage } : {})
@@ -376,6 +388,10 @@ export function zeroChatUsageAccounting(): ChatUsageAccounting {
     priced: false,
     unpricedTurns: 0,
     unpricedReasons: [],
+    cacheReadInputTokens: 0,
+    cacheWriteInputTokens: 0,
+    cacheWrite1hInputTokens: 0,
+    cacheSavingsUsd: 0,
     billedTotalTokens: 0,
     billedTotalCostUsd: 0,
     usage: zeroChatSessionUsage()

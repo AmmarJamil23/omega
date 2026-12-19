@@ -54,6 +54,99 @@ export interface TurnUsageTokens {
   readonly cacheWrite1hInputTokens?: number;
 }
 
+/** Cache accounting for one settled turn, kept separate from the ordinary input/output totals. */
+export interface ChatCacheTurn {
+  readonly inputTokens: number;
+  readonly cacheReadInputTokens: number;
+  readonly cacheWriteInputTokens: number;
+  readonly cacheWrite1hInputTokens: number;
+  readonly hitRate?: number;
+  readonly estimatedSavingsUsd?: number;
+}
+
+/** The cache fields exposed by `/cost`, the line HUD and the TUI HUD. */
+export interface ChatCacheStatus {
+  readonly cacheReadInputTokens: number;
+  readonly cacheWriteInputTokens: number;
+  readonly cacheWrite1hInputTokens: number;
+  readonly hitRate?: number;
+  readonly estimatedSavingsUsd?: number;
+  readonly lastTurn?: ChatCacheTurn;
+  readonly cacheMissNotice?: string;
+}
+
+function finiteTokenCount(value: number | undefined): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function cacheHitRate(inputTokens: number, cacheReadInputTokens: number): number | undefined {
+  return inputTokens > 0 ? Math.min(1, cacheReadInputTokens / inputTokens) : undefined;
+}
+
+/** Add one usage reading to the session cache counters and retain its last-turn breakdown. */
+export function recordChatCacheUsage(
+  session: ChatSessionCost,
+  usage: TurnUsageTokens | undefined,
+  options: { readonly model?: string; readonly estimatedSavingsUsd?: number } = {}
+): void {
+  if (usage === undefined) return;
+  const inputTokens = finiteTokenCount(usage.inputTokens);
+  const cacheReadInputTokens = finiteTokenCount(usage.cacheReadInputTokens);
+  const cacheWriteInputTokens = finiteTokenCount(usage.cacheWriteInputTokens);
+  const cacheWrite1hInputTokens = Math.min(cacheWriteInputTokens, finiteTokenCount(usage.cacheWrite1hInputTokens));
+  if (inputTokens === 0 && cacheReadInputTokens === 0 && cacheWriteInputTokens === 0) return;
+
+  const previous = session.lastCacheTurn;
+  const currentRate = cacheHitRate(inputTokens, cacheReadInputTokens);
+  const previousRate = previous?.hitRate;
+  if (
+    previousRate !== undefined &&
+    currentRate !== undefined &&
+    currentRate < previousRate - 0.25 &&
+    currentRate < previousRate * 0.6
+  ) {
+    const cause = session.lastCacheModel !== undefined && options.model !== undefined && session.lastCacheModel !== options.model
+      ? "a model switch"
+      : "a prompt or tool-set change, compaction, or resumed context";
+    session.cacheMissNotice = `cache hit rate dropped from ${formatCachePercent(previousRate)} to ${formatCachePercent(currentRate)}; likely ${cause}`;
+  }
+  session.cacheReadInputTokens = (session.cacheReadInputTokens ?? 0) + cacheReadInputTokens;
+  session.cacheWriteInputTokens = (session.cacheWriteInputTokens ?? 0) + cacheWriteInputTokens;
+  session.cacheWrite1hInputTokens = (session.cacheWrite1hInputTokens ?? 0) + cacheWrite1hInputTokens;
+  if (options.model !== undefined) session.lastCacheModel = options.model;
+  session.lastCacheTurn = {
+    inputTokens,
+    cacheReadInputTokens,
+    cacheWriteInputTokens,
+    cacheWrite1hInputTokens,
+    ...(currentRate !== undefined ? { hitRate: currentRate } : {}),
+    ...(options.estimatedSavingsUsd !== undefined ? { estimatedSavingsUsd: options.estimatedSavingsUsd } : {})
+  };
+}
+
+type ChatCacheCostSource = Pick<ChatSessionCost, "inputTokens" | "cacheReadInputTokens" | "cacheWriteInputTokens" | "cacheWrite1hInputTokens" | "cacheSavingsUsd" | "lastCacheTurn" | "cacheMissNotice">;
+
+export function chatCacheStatus(cost: ChatCacheCostSource): ChatCacheStatus | undefined {
+  const read = cost.cacheReadInputTokens ?? 0;
+  const write = cost.cacheWriteInputTokens ?? 0;
+  const write1h = cost.cacheWrite1hInputTokens ?? 0;
+  const rate = cacheHitRate(cost.inputTokens, read);
+  if (read === 0 && write === 0 && cost.lastCacheTurn === undefined) return undefined;
+  return {
+    cacheReadInputTokens: read,
+    cacheWriteInputTokens: write,
+    cacheWrite1hInputTokens: write1h,
+    ...(rate !== undefined ? { hitRate: rate } : {}),
+    ...(cost.cacheSavingsUsd !== undefined ? { estimatedSavingsUsd: cost.cacheSavingsUsd } : {}),
+    ...(cost.lastCacheTurn !== undefined ? { lastTurn: cost.lastCacheTurn } : {}),
+    ...(cost.cacheMissNotice !== undefined ? { cacheMissNotice: cost.cacheMissNotice } : {})
+  };
+}
+
+function formatCachePercent(rate: number): string {
+  return `${(rate * 100).toFixed(1)}%`;
+}
+
 /** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */
 const VENDOR_PREFIX = /^[a-z][a-z0-9-]*:/i;
 
@@ -122,10 +215,23 @@ export function estimateChatTurnCostUsd(
   return accrueSpend(ZERO_SPEND, usage, providerId, { [providerId]: price }).usd;
 }
 
+/** Estimated savings from cache reads compared with charging those same prompt tokens at the input rate. */
+export function estimateChatCacheSavingsUsd(
+  providerId: string,
+  usage: TurnUsageTokens | undefined,
+  model?: string,
+  vendor?: string
+): number | undefined {
+  const read = finiteTokenCount(usage?.cacheReadInputTokens);
+  const price = chatTurnPrice(providerId, model, vendor);
+  if (read === 0 || price?.cacheReadPerMillionUsd === undefined) return undefined;
+  return read / 1_000_000 * Math.max(0, price.inputPerMillionUsd - price.cacheReadPerMillionUsd);
+}
+
 /** One settled turn's price: its USD figure, or the reason it has none. */
 export type ChatTurnCost =
-  | { readonly usd: number; readonly unpricedReason?: undefined }
-  | { readonly usd?: undefined; readonly unpricedReason: string };
+  | { readonly usd: number; readonly cacheSavingsUsd?: number; readonly unpricedReason?: undefined }
+  | { readonly usd?: undefined; readonly cacheSavingsUsd?: undefined; readonly unpricedReason: string };
 
 /**
  * The price of one settled turn, the ONE function both chat surfaces call, by how the route it ran on is billed:
@@ -163,7 +269,10 @@ export function priceChatTurn(input: {
     return { unpricedReason: "local usage · unpriced" };
   }
   const usd = estimateChatTurnCostUsd(input.providerId, input.usage, input.model, input.route?.providerId);
-  return usd !== undefined ? { usd } : { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
+  const cacheSavingsUsd = estimateChatCacheSavingsUsd(input.providerId, input.usage, input.model, input.route?.providerId);
+  return usd !== undefined
+    ? { usd, ...(cacheSavingsUsd !== undefined ? { cacheSavingsUsd } : {}) }
+    : { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
 }
 
 /** A provider request's cumulative token reading, grouped by the work that caused it. */
@@ -213,6 +322,18 @@ export interface ChatSessionCost {
   usage?: ChatSessionUsageBreakdown | undefined;
   /** Physical requests from the most recently settled turn, for `/cost --json`. */
   requests?: readonly ChatRequestLedgerRow[];
+  /** Cumulative prompt-cache reads and writes, if a provider reported them. */
+  cacheReadInputTokens?: number;
+  cacheWriteInputTokens?: number;
+  cacheWrite1hInputTokens?: number;
+  /** Estimated savings from cache reads, when the active route has a published cache rate. */
+  cacheSavingsUsd?: number;
+  /** The most recent usage-bearing turn's cache breakdown. */
+  lastCacheTurn?: ChatCacheTurn;
+  /** A retained one-line warning when cache effectiveness drops sharply. */
+  cacheMissNotice?: string;
+  /** Model used by the last cache-bearing turn; internal comparison state. */
+  lastCacheModel?: string;
 }
 
 /** Adds one turn's price to the session: its dollars, or one more unpriced turn and its reason. */
@@ -223,6 +344,9 @@ export function addChatTurnCost(session: ChatSessionCost, turn: ChatTurnCost | u
   if (turn.usd !== undefined) {
     session.usd += turn.usd;
     session.priced = true;
+    if (turn.cacheSavingsUsd !== undefined) {
+      session.cacheSavingsUsd = (session.cacheSavingsUsd ?? 0) + turn.cacheSavingsUsd;
+    }
     return;
   }
   session.unpricedTurns = (session.unpricedTurns ?? 0) + 1;
@@ -343,6 +467,10 @@ export function createChatSessionSpend(input: {
     cost.inputTokens += tokens(usage.inputTokens);
     cost.outputTokens += tokens(usage.outputTokens);
     addChatTurnCost(cost, billed);
+    recordChatCacheUsage(cost, usage, {
+      model: input.getModel(),
+      ...(billed?.cacheSavingsUsd !== undefined ? { estimatedSavingsUsd: billed.cacheSavingsUsd } : {})
+    });
     return billed;
   };
   const blockReason: ChatSessionSpend["blockReason"] = (extra) => {
