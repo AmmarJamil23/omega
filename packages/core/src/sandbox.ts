@@ -94,6 +94,7 @@ import {
 import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import path from "node:path";
+import { isPathInsideRoot } from "./path-containment.js";
 import {
   formatOmegaShellArgv,
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
@@ -7259,12 +7260,6 @@ async function inspectAntiLeakMetadataEntry(
     }
     throw error;
   }
-}
-
-function isPathInsideRoot(root: string, resolved: string): boolean {
-  return root === path.parse(root).root
-    ? resolved.startsWith(root)
-    : resolved === root || resolved.startsWith(`${root}${path.sep}`);
 }
 
 async function canonicalizeFromNearestExistingAncestor(resolved: string, mustExist: boolean): Promise<string> {

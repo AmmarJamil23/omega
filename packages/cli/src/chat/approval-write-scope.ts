@@ -1,5 +1,6 @@
 import path from "node:path";
 import { realpathSync } from "node:fs";
+import { isPathStrictlyInsideRoot } from "@omega/core";
 
 /**
  * Does the path a file-edit card writes land INSIDE the workspace? The answer rides the approval
@@ -16,7 +17,7 @@ export function writeTargetInsideWorkspace(root: string | undefined, target: str
   if (root === undefined || root.trim().length === 0 || target.trim().length === 0) return false;
   const base = path.resolve(root);
   const resolved = path.resolve(base, target);
-  if (!isStrictlyInside(base, resolved)) return false;
+  if (!isPathStrictlyInsideRoot(base, resolved)) return false;
   try {
     const realBase = realpathSync.native(base);
     const realTarget = realExistingPrefix(resolved);
@@ -24,11 +25,6 @@ export function writeTargetInsideWorkspace(root: string | undefined, target: str
   } catch {
     return false;
   }
-}
-
-function isStrictlyInside(base: string, candidate: string): boolean {
-  const rel = path.relative(base, candidate);
-  return rel.length > 0 && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
 /**
