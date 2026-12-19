@@ -442,6 +442,10 @@ async function updatePlugin(args: readonly string[], io: PluginCommandIo, out: (
     out(`  version: ${current.version} → ${candidate.version}\n`);
     out(`  state: ${current.enabled ? "enabled" : "disabled"} (preserved)\n`);
     out(`  permission surface (MCP servers/config): +${changes.servers.added.length} server(s), -${changes.servers.removed.length}; +${changes.config.added.length} config var(s), -${changes.config.removed.length}\n`);
+    for (const server of changes.servers.added) out(`    + server ${server}\n`);
+    for (const server of changes.servers.removed) out(`    - server ${server}\n`);
+    for (const variable of changes.config.added) out(`    + config ${variable}\n`);
+    for (const variable of changes.config.removed) out(`    - config ${variable}\n`);
     if (changes.unsupportedContributions.added.length > 0 || changes.unsupportedContributions.removed.length > 0) {
       out(`  declared unsupported contributions: +${changes.unsupportedContributions.added.join(", ") || "none"}, -${changes.unsupportedContributions.removed.join(", ") || "none"}\n`);
     }
