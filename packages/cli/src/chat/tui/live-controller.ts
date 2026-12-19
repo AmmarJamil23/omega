@@ -11434,8 +11434,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           if (
             !providerRecoveryFailed
-            // A provider decline with no text is a terminal outcome: its notice below says what happened.
-            && (out === undefined || (finalText.length === 0 && out.handoff === undefined && out.decline === undefined))
+            // A content-filter block with no text is a terminal outcome: its notice below says what happened.
+            && (out === undefined || (finalText.length === 0 && out.handoff === undefined && out.decline?.kind !== "content_blocked"))
           ) {
             throw new HostRejectedAnswerError("Omega runtime completed without an accepted final answer.");
           }
@@ -11499,7 +11499,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           const declineNotice = turnDeclineNotice(out?.decline, finalText.length > 0);
           if (declineNotice !== undefined) {
-            h.onMessage({ id: `decline-${turn}-${createIdentifierSuffix()}`, role: "system", text: declineNotice });
+            // With no answer, clear any unresolved narration rather than finalize it (as a handoff does).
+            h.onMessage({
+              id: `decline-${turn}-${createIdentifierSuffix()}`,
+              role: "system",
+              text: declineNotice,
+              ...(finalText.length === 0 ? { liveStream: "discard" as const } : {}),
+            });
           }
           if (
             candidateResolutionAuthorityOpened

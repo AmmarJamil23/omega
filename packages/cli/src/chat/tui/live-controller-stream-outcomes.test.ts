@@ -31,6 +31,7 @@ class ScriptedProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
   mainAttempts = 0;
+  readonly mainRequests: ModelRequest[] = [];
   constructor(
     private readonly reply: ModelResponse,
     private readonly failures = 0,
@@ -46,6 +47,7 @@ class ScriptedProvider implements ModelProvider {
       return;
     }
     this.mainAttempts += 1;
+    this.mainRequests.push(request);
     if (this.mainAttempts <= this.failures) {
       throw Object.assign(new Error("connection refused"), {
         code: "ECONNREFUSED",
@@ -80,8 +82,16 @@ function collector(): {
   return { handlers, messages, status };
 }
 
-const settledTurn = (status: readonly Partial<TuiStatus>[]): boolean =>
-  status.some((next) => next.busy === false && next.settledTurn === true);
+const settledTurns = (status: readonly Partial<TuiStatus>[]): number =>
+  status.filter((next) => next.busy === false && next.settledTurn === true).length;
+const settledTurn = (status: readonly Partial<TuiStatus>[]): boolean => settledTurns(status) > 0;
+
+/** One Chat Completions SSE reply, as the gateway streams it. */
+const sseReply = (content: string): Response =>
+  new Response(
+    `data: ${JSON.stringify({ id: "g1", model: "gw-model", choices: [{ index: 0, delta: { content }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+    { status: 200, headers: { "content-type": "text/event-stream" } },
+  );
 
 describe("live chat stream outcomes", () => {
   let ws: string | undefined;
@@ -128,6 +138,56 @@ describe("live chat stream outcomes", () => {
     expect(labels.some((label) => label.startsWith("↻ reconnecting 1/3"))).toBe(true);
   }, 45_000);
 
+  it("a gateway provider built by its factory is retried by the chat's own layer, and the HUD names each retry", async () => {
+    ws = await mkdtemp(path.join(tmpdir(), "omega-stream-outcomes-"));
+    let mainSends = 0;
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const serialized = JSON.stringify(
+        (JSON.parse(String(init?.body)) as { messages?: unknown }).messages ?? [],
+      );
+      const verifier =
+        serialized.includes("verification-contract extractor") ||
+        serialized.includes("ADVERSARIAL VERIFIER");
+      if (verifier) return sseReply(SKEPTIC_RESPONSE.content);
+      mainSends += 1;
+      if (mainSends <= 2) {
+        return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
+          status: 429,
+          headers: { "content-type": "application/json", "retry-after": "0" },
+        });
+      }
+      return sseReply("gateway recovered");
+    }) as typeof fetch;
+    const c = collector();
+    controller = createLiveTuiController({
+      io: {
+        provider: new ScriptedProvider({ content: "initial provider" }),
+        env: {
+          ...process.env,
+          OMEGA_HOME: path.join(ws, ".omega-home"),
+          OMEGA_BRAIN_DIR: path.join(ws, ".omega-brain"),
+          OMEGA_MODEL_BASE_URL: "http://127.0.0.1:1/v1",
+          OMEGA_MODEL_API_KEY: "test-gateway-key",
+        } as NodeJS.ProcessEnv,
+        fetch: fetchImpl,
+        memory: new InMemoryMemoryStore(),
+        workspace: ws,
+      },
+      args: ["--model", "fixture", "--no-society-auto"],
+      workspaceRoot: ws,
+    });
+    await controller.start(c.handlers);
+    expect(await controller.switchModel?.("gateway", "gw-model")).toMatchObject({ ok: true });
+    controller.submit("retry me through the gateway");
+    await vi.waitFor(() => expect(settledTurn(c.status)).toBe(true), { timeout: 20_000 });
+    expect(mainSends).toBe(3);
+    const labels = c.status
+      .map((next) => next.statusLabel)
+      .filter((label): label is string => typeof label === "string");
+    expect(labels.filter((label) => label.startsWith("↻ reconnecting")).length).toBe(2);
+    expect(labels.some((label) => label.startsWith("↻ reconnecting 1/3"))).toBe(true);
+  }, 45_000);
+
   it("a reply the content filter cut short is shown with a notice", async () => {
     const c = await start(
       new ScriptedProvider({
@@ -145,18 +205,26 @@ describe("live chat stream outcomes", () => {
     );
   }, 45_000);
 
-  it("a reply the content filter blocked outright says so", async () => {
-    const c = await start(
-      new ScriptedProvider({
-        content: "",
-        decline: { kind: "content_blocked", providerReason: "content_filter" },
-      }),
-    );
+  it("a reply the content filter blocked outright says so, and the next turn still runs", async () => {
+    const provider = new ScriptedProvider({
+      content: "",
+      decline: { kind: "content_blocked", providerReason: "content_filter" },
+    });
+    const c = await start(provider);
     controller!.submit("write a long poem");
     await vi.waitFor(() => expect(settledTurn(c.status)).toBe(true), { timeout: 20_000 });
     const systemTexts = c.messages.filter((m) => m.role === "system").map((m) => m.text);
     expect(systemTexts, JSON.stringify(c.messages)).toContain(
       "The provider's content filter blocked this reply.",
     );
+    expect(systemTexts.some((text) => text.startsWith("Message failed"))).toBe(false);
+    controller!.submit("try a short haiku instead");
+    await vi.waitFor(() => expect(settledTurns(c.status)).toBeGreaterThanOrEqual(2), {
+      timeout: 20_000,
+    });
+    const sent = JSON.stringify(provider.mainRequests.at(-1)?.messages ?? []);
+    expect(sent).toContain("write a long poem");
+    expect(sent).toContain("try a short haiku instead");
+    expect(sent).not.toContain("content filter blocked");
   }, 45_000);
 });
