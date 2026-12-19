@@ -570,6 +570,7 @@ import {
   crossesPlanToMeteredFailover,
   decideTurnRecovery,
   failoverChainEntryKey,
+  failoverContextWindow,
   formatFailoverReceipt,
   formatFailoverRollbackReceipt,
   isVendorBrownout,
@@ -10400,6 +10401,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                         options: modelOptions(),
                         currentVendor: activeProvider,
                         currentModel: model,
+                        currentContextTokens: contextLedger.snapshot().used,
                         tried: failoverTriedVendors,
                         quarantined: quarantinedAutomaticFailoverVendors,
                       });
@@ -10417,6 +10419,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   const failoverProvider = chainOption ?? pickFailoverProvider({
                     options: modelOptions(),
                     currentVendor: activeProvider,
+                    currentContextTokens: contextLedger.snapshot().used,
                     tried: new Set([
                       ...failoverTriedVendors,
                       ...quarantinedAutomaticFailoverVendors,
@@ -10565,7 +10568,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     h.onMessage({
                       id: `failover-${turn}-${retry}-${createIdentifierSuffix()}`,
                       role: "system",
-                      text: formatFailoverReceipt({ from: fromModel, to: decision.provider.label, reason: decision.reason }),
+                      text: formatFailoverReceipt({
+                        from: fromModel,
+                        to: decision.provider.label,
+                        reason: decision.reason,
+                        targetContextWindow: failoverContextWindow(decision.provider),
+                        currentContextWindow: contextLedger.snapshot().max,
+                      }),
                     });
                     return { retry: true };
                   }

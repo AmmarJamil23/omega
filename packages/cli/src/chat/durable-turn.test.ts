@@ -7,6 +7,7 @@ import {
   decideTurnRecovery,
   durableTurnRunId,
   failoverChainEntryKey,
+  failoverContextWindow,
   formatFailoverReceipt,
   formatFailoverRollbackReceipt,
   formatResumeReceipt,
@@ -112,6 +113,30 @@ describe("pickFailoverProvider", () => {
       tried: new Set(),
     })).toBe(sameModelOnAnthropic);
   });
+  it("skips a target whose context window cannot hold the current prompt", () => {
+    expect(failoverContextWindow(anthropic)).toBe(200_000);
+    expect(pickFailoverProvider({
+      options: [gemini, anthropic],
+      currentVendor: "google",
+      tried: new Set(),
+      currentContextTokens: 200_001,
+    })).toBeUndefined();
+  });
+  it("continues to a larger-window target after skipping a smaller one", () => {
+    const openai: TuiModelOption = {
+      vendor: "openai",
+      label: "OpenAI",
+      defaultModel: "gpt-5.5",
+      configured: true,
+      via: "env",
+    };
+    expect(pickFailoverProvider({
+      options: [anthropic, openai],
+      currentVendor: "google",
+      tried: new Set(),
+      currentContextTokens: 250_000,
+    })).toBe(openai);
+  });
 });
 
 describe("parseProviderFailoverChain", () => {
@@ -208,6 +233,16 @@ describe("pickFailoverChainCandidate", () => {
   it("returns undefined for an empty chain so the caller keeps the registry pick", () => {
     expect(pickFailoverChainCandidate({ chain: [], options: [openrouter], currentVendor: "openai", currentModel: "x", tried: new Set() }))
       .toBeUndefined();
+  });
+  it("skips a chain model whose window cannot hold the current prompt", () => {
+    expect(pickFailoverChainCandidate({
+      chain: [{ vendor: "openrouter", model: "claude-opus-4-8" }],
+      options: [openrouter],
+      currentVendor: "google",
+      currentModel: "gemini-2.5-flash",
+      currentContextTokens: 200_001,
+      tried: new Set(),
+    })).toBeUndefined();
   });
 });
 
@@ -307,6 +342,15 @@ describe("receipts", () => {
   it("names the outgoing model, the honest cause, and the provider switched to", () => {
     expect(formatFailoverReceipt({ from: "gemini-2.5-flash", to: "Anthropic (Claude)", reason: "rate limiting us" }))
       .toBe("⇄ failover — gemini-2.5-flash was rate limiting us; switched to Anthropic (Claude), re-running this turn");
+  });
+  it("names a smaller target context window so the switch is explicit", () => {
+    expect(formatFailoverReceipt({
+      from: "gemini-2.5-flash",
+      to: "Anthropic (Claude)",
+      reason: "rate limiting us",
+      targetContextWindow: 200_000,
+      currentContextWindow: 1_048_576,
+    })).toContain("switched to Anthropic (Claude) (200k context window)");
   });
   it("reports a failed alternate as a rollback instead of a committed switch", () => {
     expect(formatFailoverRollbackReceipt({ target: "OpenRouter", restored: "gpt-5.6-terra" }))

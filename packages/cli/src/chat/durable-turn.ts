@@ -45,6 +45,7 @@ import type {
   OmegaDurableTaskJournalStatus
 } from "@omega/core";
 import { isTransientChatError } from "./retry-policy.js";
+import { contextWindowForModel } from "./tui/context-ledger.js";
 import type { TuiModelOption } from "./tui/types.js";
 
 /** Epoch id the core runtime journal defaults to for tool steps. */
@@ -110,6 +111,8 @@ export interface PickFailoverProviderInput {
   readonly currentVendor: string;
   /** Vendors already tried this turn — excluded so a multi-brownout turn cannot ping-pong. */
   readonly tried: ReadonlySet<string>;
+  /** Current context tokens; candidates whose window cannot hold this are skipped. */
+  readonly currentContextTokens?: number;
 }
 
 /**
@@ -170,6 +173,19 @@ export function failoverChainEntryKey(entry: ProviderFailoverChainEntry): string
   return `${entry.vendor.trim().toLowerCase()}${entry.model.trim()}`;
 }
 
+/** Resolve the context window for an automatic failover target. */
+export function failoverContextWindow(option: Pick<TuiModelOption, "defaultModel" | "vendor">): number {
+  return contextWindowForModel(option.defaultModel, undefined, option.vendor);
+}
+
+/** A target is only usable when its model window can carry the already-built prompt. */
+function canHoldCurrentContext(model: string, vendor: string, currentContextTokens: number | undefined): boolean {
+  return currentContextTokens === undefined
+    || !Number.isFinite(currentContextTokens)
+    || currentContextTokens <= 0
+    || failoverContextWindow({ defaultModel: model, vendor }) >= currentContextTokens;
+}
+
 export interface PickFailoverChainCandidateInput {
   /** The parsed `OMEGA_BENCH_FAILOVER` chain, consulted in declared order. */
   readonly chain: readonly ProviderFailoverChainEntry[];
@@ -178,6 +194,8 @@ export interface PickFailoverChainCandidateInput {
   readonly currentVendor: string;
   /** The live model — an entry naming the exact active route is not a failover. */
   readonly currentModel: string;
+  /** Current context tokens; candidates whose window cannot hold this are skipped. */
+  readonly currentContextTokens?: number;
   /**
    * Vendor keys AND `failoverChainEntryKey` keys already tried this turn. A vendor key blocks the
    * entry only when it is NOT the current vendor: the current vendor is seeded into this set at
@@ -209,7 +227,8 @@ export function pickFailoverChainCandidate(
     const option = input.options.find((candidate) => candidate.vendor.trim().toLowerCase() === vendor);
     return option !== undefined
       && option.configured
-      && (option.via === "env" || option.authMode === "apiKey");
+      && (option.via === "env" || option.authMode === "apiKey")
+      && canHoldCurrentContext(entry.model, vendor, input.currentContextTokens);
   });
 }
 
@@ -228,6 +247,7 @@ export function pickFailoverProvider(input: PickFailoverProviderInput): TuiModel
       && (option.via === "env" || option.authMode === "apiKey")
       && option.vendor.trim().toLowerCase() !== currentVendor
       && !tried.has(option.vendor.trim().toLowerCase())
+      && canHoldCurrentContext(option.defaultModel, option.vendor, input.currentContextTokens)
   );
 }
 
@@ -345,8 +365,19 @@ export function formatFailoverReceipt(input: {
   readonly from: string;
   readonly to: string;
   readonly reason: string;
+  /** Target window, shown when it is smaller than the active model's window. */
+  readonly targetContextWindow?: number;
+  readonly currentContextWindow?: number;
 }): string {
-  return `⇄ failover — ${input.from} was ${input.reason}; switched to ${input.to}, re-running this turn`;
+  const targetWindow = input.targetContextWindow;
+  const currentWindow = input.currentContextWindow;
+  const windowNote = targetWindow !== undefined
+    && Number.isFinite(targetWindow)
+    && targetWindow > 0
+    && (currentWindow === undefined || targetWindow < currentWindow)
+    ? ` (${Math.round(targetWindow / 1000)}k context window)`
+    : "";
+  return `⇄ failover — ${input.from} was ${input.reason}; switched to ${input.to}${windowNote}, re-running this turn`;
 }
 
 /**
