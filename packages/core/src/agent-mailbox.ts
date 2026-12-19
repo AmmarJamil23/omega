@@ -5,6 +5,8 @@ import {
   DEFAULT_AGENT_MAILBOX_CLAIM_LEASE_MS,
   agentMailboxClaimOptionsWithPolicy,
   agentMailboxDeliveryAttemptsExhausted,
+  assertAgentMailboxClaimAuthorized,
+  assertAgentMailboxPeerEdgeAllowed,
   assertAgentMailboxPolicyAdmitsDelivery,
   assertAgentMailboxSessionMayClose,
   assertStoredAgentMailboxSessionPolicy,
@@ -71,12 +73,21 @@ export interface AgentMailboxParticipant {
   readonly metadata?: JsonObject;
 }
 
+export interface AgentMailboxPeerEdge {
+  /** The participant that may send on this edge. */
+  readonly fromId: string;
+  /** The participant that may receive on this edge. */
+  readonly toId: string;
+}
+
 export interface AgentMailboxSessionPolicy {
   readonly maxPendingDeliveries?: number;
   readonly requireAcknowledgement?: boolean;
   readonly defaultClaimLeaseMs?: number;
   readonly maxDeliveryAttempts?: number;
   readonly allowedIntentKinds?: readonly AgentMessageIntent[];
+  /** Directed sender-to-recipient edges. An empty list admits no mailbox route. */
+  readonly allowedPeerEdges?: readonly AgentMailboxPeerEdge[];
   readonly metadata?: JsonObject;
 }
 
@@ -216,10 +227,17 @@ export interface AgentMailboxDeliveryFilter {
   readonly limit?: number;
 }
 
+export interface AgentMailboxDeliveryOptions {
+  /** Identity supplied by the transport or adapter, never inferred from the message envelope. */
+  readonly caller?: AgentReference | AgentEndpoint;
+}
+
 export interface AgentMailboxClaimOptions {
   readonly leaseMs?: number;
   readonly now?: string;
   readonly metadata?: JsonObject;
+  /** Authenticated transport identity for this claim. */
+  readonly caller?: AgentReference | AgentEndpoint;
 }
 
 export interface AgentMailboxCloseOptions {
@@ -275,7 +293,10 @@ export interface AgentMailboxStore {
   getSession(id: string): Promise<AgentMailboxSession | undefined>;
   listSessions(filter?: AgentMailboxSessionFilter): Promise<AgentMailboxSession[]>;
   closeSession(id: string, options?: AgentMailboxCloseOptions): Promise<AgentMailboxSession>;
-  appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+  appendDelivery(
+    input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery,
+    options?: AgentMailboxDeliveryOptions
+  ): Promise<AgentMailboxDelivery>;
   getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
   listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]>;
   claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
@@ -324,16 +345,20 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
     return updated;
   }
 
-  async appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery> {
+  async appendDelivery(
+    input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery,
+    options: AgentMailboxDeliveryOptions = {}
+  ): Promise<AgentMailboxDelivery> {
     const sessionId = isAgentMailboxDelivery(input) ? input.sessionId : input.sessionId;
     assertAgentMailboxSessionAcceptsDeliveries(this.requireSession(sessionId));
     const delivery = normalizeAgentMailboxDelivery(withDeliverySequence(input, nextDeliverySequence(this.deliveriesForSession(sessionId))));
+    const session = this.requireSession(sessionId);
     const current = this.deliveries.get(delivery.id);
     if (current !== undefined) {
       assertAgentMailboxDeliveryIdentity(current, delivery);
       return current;
     }
-    assertAgentMailboxPolicyAdmitsDelivery(this.requireSession(sessionId), delivery, this.deliveriesForSession(sessionId));
+    assertAgentMailboxPolicyAdmitsDelivery(session, delivery, this.deliveriesForSession(sessionId), options.caller);
     this.deliveries.set(delivery.id, delivery);
     this.touchSession(sessionId, delivery.updatedAt);
     return delivery;
@@ -352,6 +377,10 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
     claimer: AgentReference | AgentEndpoint,
     options: AgentMailboxClaimOptions = {}
   ): Promise<AgentMailboxDelivery | undefined> {
+    const session = filter.sessionId !== undefined ? this.requireSession(filter.sessionId) : undefined;
+    if (session !== undefined) {
+      assertAgentMailboxClaimAuthorized(session, filter.toId, claimer.id, options.caller);
+    }
     const { claimed, changed } = claimNextFromStore(this.sessions, this.deliveries.values(), filter, claimer, options);
     for (const delivery of changed) {
       this.deliveries.set(delivery.id, delivery);
@@ -366,7 +395,12 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
     options: AgentMailboxAcknowledgementGuardOptions = {}
   ): Promise<AgentMailboxDelivery> {
     const current = this.requireDelivery(id);
-    assertAgentMailboxAcknowledgementAuthorized(current, acknowledgement, options);
+    const session = this.requireSession(current.sessionId);
+    assertAgentMailboxAcknowledgementAuthorized(current, acknowledgement, {
+      ...options,
+      requireCaller: session.policy?.allowedPeerEdges !== undefined,
+      requireRecipientMatch: session.policy?.allowedPeerEdges !== undefined
+    });
     const acknowledged = acknowledgeAgentMailboxDelivery(
       options.takeover === undefined ? current : applyAgentMailboxClaimTakeover(current, acknowledgement, options.takeover),
       acknowledgement
@@ -524,7 +558,10 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     });
   }
 
-  async appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery> {
+  async appendDelivery(
+    input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery,
+    options: AgentMailboxDeliveryOptions = {}
+  ): Promise<AgentMailboxDelivery> {
     return this.withLockedState(async (state) => {
       const sessionId = input.sessionId;
       const session = this.requireSession(state, sessionId);
@@ -536,6 +573,8 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
         assertAgentMailboxDeliveryIdentity(current, delivery);
         return current;
       }
+      const policyDeliveries = session.policy !== undefined ? sessionActiveDeliveriesFromState(state, sessionId) : [];
+      assertAgentMailboxPolicyAdmitsDelivery(session, delivery, policyDeliveries, options.caller);
       if (mayContainArchivedDelivery(state, delivery.id)) {
         const archived = await findArchivedDeliveryInStore(this.filePath, delivery.id, FileAgentMailboxStore.codec);
         if (archived !== undefined) {
@@ -543,8 +582,6 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
           return archived;
         }
       }
-      const policyDeliveries = session.policy !== undefined ? sessionActiveDeliveriesFromState(state, sessionId) : [];
-      assertAgentMailboxPolicyAdmitsDelivery(session, delivery, policyDeliveries);
       await persistMailboxMutations(
         this.filePath,
         state,
@@ -592,6 +629,9 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     options: AgentMailboxClaimOptions = {}
   ): Promise<AgentMailboxDelivery | undefined> {
     return this.withLockedState(async (state) => {
+      if (filter.sessionId !== undefined) {
+        assertAgentMailboxClaimAuthorized(this.requireSession(state, filter.sessionId), filter.toId, claimer.id, options.caller);
+      }
       const { claimed, changed } = claimNextFromMailboxState(state, filter, claimer, options, FileAgentMailboxStore.codec);
       if (changed.length === 0) {
         return undefined;
@@ -620,7 +660,12 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
       try {
         return await this.withLockedState(async (state) => {
           const current = await this.requireDeliveryWithArchive(state, id);
-          assertAgentMailboxAcknowledgementAuthorized(current, acknowledgement, options);
+          const session = this.requireSession(state, current.sessionId);
+          assertAgentMailboxAcknowledgementAuthorized(current, acknowledgement, {
+            ...options,
+            requireCaller: session.policy?.allowedPeerEdges !== undefined,
+            requireRecipientMatch: session.policy?.allowedPeerEdges !== undefined
+          });
           const acknowledged = acknowledgeAgentMailboxDelivery(
             options.takeover === undefined ? current : applyAgentMailboxClaimTakeover(current, acknowledgement, options.takeover),
             acknowledgement
@@ -1123,6 +1168,9 @@ function normalizeAgentMailboxSessionPolicy(policy: AgentMailboxSessionPolicy): 
     defaultClaimLeaseMs: policy.defaultClaimLeaseMs,
     maxDeliveryAttempts: policy.maxDeliveryAttempts,
     allowedIntentKinds: policy.allowedIntentKinds !== undefined ? [...policy.allowedIntentKinds] : undefined,
+    allowedPeerEdges: policy.allowedPeerEdges !== undefined
+      ? policy.allowedPeerEdges.map((edge) => ({ fromId: edge.fromId, toId: edge.toId }))
+      : undefined,
     metadata: policy.metadata
   }) as AgentMailboxSessionPolicy;
 }
