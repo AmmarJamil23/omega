@@ -46,7 +46,7 @@ async function runAcpFirstPrompt(bundlePath) {
   const child = spawn(process.execPath, [bundlePath, "--echo-test"], {
     cwd: workspace,
     env: { ...process.env, OMEGA_ACP_ECHO_TEST: "1" },
-    stdio: ["pipe", "pipe", "pipe"]
+    stdio: ["pipe", "pipe", "pipe"],
   });
   const messages = [];
   const waiters = [];
@@ -85,7 +85,9 @@ async function runAcpFirstPrompt(bundlePath) {
   child.once("error", (error) => rejectWaiters(error));
   child.once("exit", (code, signal) => {
     exited = true;
-    rejectWaiters(new Error(`Bundled ACP exited before replying (code=${code}, signal=${signal}): ${stderr}`));
+    rejectWaiters(
+      new Error(`Bundled ACP exited before replying (code=${code}, signal=${signal}): ${stderr}`),
+    );
   });
 
   const waitFor = (predicate) => {
@@ -105,32 +107,37 @@ async function runAcpFirstPrompt(bundlePath) {
     const initialized = await request(1, "initialize", {
       protocolVersion: 1,
       clientInfo: { name: "omega-vscode-smoke", version: "1.0.0" },
-      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true } }
+      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true } },
     });
     assert.equal(initialized.agentInfo?.name, "omega-acp");
 
     const session = await request(2, "session/new", {
       cwd: workspace,
       mode: "default",
-      mcpServers: []
+      mcpServers: [],
     });
     assert.match(session.sessionId, /^acp_/);
 
     const prompt = "Say hello from the installed Omega extension";
     const resultPromise = request(3, "session/prompt", {
       sessionId: session.sessionId,
-      prompt: [{ type: "text", text: prompt }]
+      prompt: [{ type: "text", text: prompt }],
     });
     const update = await waitFor(
       (message) =>
         message.method === "session/update" &&
-        message.params?.update?.sessionUpdate === "agent_message_chunk"
+        message.params?.update?.sessionUpdate === "agent_message_chunk",
     );
-    assert.match(update.params.update.content.text, new RegExp(prompt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.match(
+      update.params.update.content.text,
+      new RegExp(prompt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+    );
     const result = await resultPromise;
     assert.equal(result.stopReason, "end_turn");
 
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 4, method: "shutdown", params: {} })}\n`);
+    child.stdin.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 4, method: "shutdown", params: {} })}\n`,
+    );
   } finally {
     if (!exited) child.kill("SIGTERM");
     await new Promise((resolve) => child.once("close", resolve));
@@ -149,7 +156,7 @@ function extractVsix() {
     "-c",
     "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])",
     vsixPath,
-    extracted
+    extracted,
   ]);
 }
 
@@ -165,7 +172,9 @@ try {
   requireOne([path.join(extensionRoot, "README.md"), path.join(extensionRoot, "readme.md")]);
   requireOne([path.join(extensionRoot, "LICENSE"), path.join(extensionRoot, "LICENSE.txt")]);
   await runAcpFirstPrompt(bundle);
-  process.stdout.write("vscode-extension-smoke: installed VSIX launched bundled ACP and completed the first prompt\n");
+  process.stdout.write(
+    "vscode-extension-smoke: installed VSIX launched bundled ACP and completed the first prompt\n",
+  );
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
