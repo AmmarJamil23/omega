@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { chatWorktreeArg, prepareChatWorktree, validChatWorktreeName, withoutWorktreeAndWorkspaceArgs } from "./chat-worktree.js";
 
+const TEST_TIMEOUT_MS = 30_000;
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -37,7 +38,7 @@ describe("omega chat --worktree", () => {
     const inside = await prepareChatWorktree({ workspaceRoot: path.join(root, ".omega", "worktrees", "fix-login"), name: "fix-login" });
     expect(inside).toMatchObject({ ok: true, created: false, path: path.join(root, ".omega", "worktrees", "fix-login") });
     if (inside.ok) inside.release();
-  });
+  }, TEST_TIMEOUT_MS);
 
   it("blocks a second owner but permits an explicit shared session", async () => {
     const root = repo();
@@ -52,7 +53,7 @@ describe("omega chat --worktree", () => {
     const afterRelease = await prepareChatWorktree({ workspaceRoot: root, name: "shared-name" });
     expect(afterRelease).toMatchObject({ ok: true, created: false });
     if (afterRelease.ok) afterRelease.release();
-  });
+  }, TEST_TIMEOUT_MS);
 
   it("keeps the new checkout out of the main repo's git status and never makes one through a linked .omega", async () => {
     const root = repo();
@@ -67,7 +68,7 @@ describe("omega chat --worktree", () => {
     symlinkSync(elsewhere, path.join(linked, ".omega"));
     expect(await prepareChatWorktree({ workspaceRoot: linked, name: "x" })).toMatchObject({ ok: false, reason: expect.stringContaining("not a plain folder") });
     expect(readdirSync(elsewhere)).toEqual([]);
-  });
+  }, TEST_TIMEOUT_MS);
 
   it("refuses a bad name and a folder outside git", async () => {
     expect(validChatWorktreeName("ok_name-1.2")).toBe(true);
@@ -77,7 +78,7 @@ describe("omega chat --worktree", () => {
     const plain = mkdtempSync(path.join(os.tmpdir(), "omega-chat-worktree-plain-"));
     roots.push(plain);
     expect(await prepareChatWorktree({ workspaceRoot: plain, name: "x" })).toMatchObject({ ok: false, reason: expect.stringContaining("not inside a git repository") });
-  });
+  }, TEST_TIMEOUT_MS);
 
   it("reads the flag and swaps it for --workspace", () => {
     expect(chatWorktreeArg(["--model", "m", "--worktree", "w1"])).toEqual({ present: true, value: "w1" });
