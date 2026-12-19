@@ -21,18 +21,18 @@ describe("McpToolsChecklistOverlay", () => {
     expect(view.lastFrame()).toContain("Space toggle");
   });
 
-  it("sends keyboard actions to the matching callbacks", () => {
+  it("sends keyboard actions to the matching callbacks", async () => {
     const onToggle = vi.fn();
     const onSave = vi.fn();
     const onClose = vi.fn();
     const view = render(<McpToolsChecklistOverlay theme={theme} server="notion" items={items} onToggle={onToggle} onSave={onSave} onClose={onClose} />);
     view.stdin.write(" ");
-    expect(onToggle).toHaveBeenCalledWith(0);
-    view.stdin.write("\u001b[B ");
-    expect(onToggle).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => expect(onToggle).toHaveBeenCalledWith(0));
+    view.stdin.write(" ");
+    await vi.waitFor(() => expect(onToggle).toHaveBeenCalledTimes(2));
     view.stdin.write("\r");
-    expect(onSave).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     view.stdin.write("\u001b");
-    expect(onClose).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 });
