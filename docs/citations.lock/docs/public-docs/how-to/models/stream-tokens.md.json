@@ -10,9 +10,9 @@
       "packages/core/src/runtime.ts:10146-10152": [{ "text": "return output;", "sha": "3eaf1aa8cbdf" }],
       "packages/core/src/runtime.ts:2373-2375": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:2396": [{ "text": "readonly pressure: RuntimePressure | undefined;", "sha": "57f4691f3e7b" }],
-      "packages/core/src/runtime.ts:5571-5574": [{ "text": "// `block` (default) throws OmegaSpendBudgetExceededError; `warn` only traces. Absent a policy", "sha": "b9be658b1206" }],
-      "packages/core/src/runtime.ts:8450-8459": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
-      "packages/core/src/runtime.ts:9635-9639": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "5e598c227421" }],
+      "packages/core/src/runtime.ts:5590-5593": [{ "text": "// `block` (default) throws OmegaSpendBudgetExceededError; `warn` only traces. Absent a policy", "sha": "b9be658b1206" }],
+      "packages/core/src/runtime.ts:8477-8486": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
+      "packages/core/src/runtime.ts:9662-9666": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "5e598c227421" }],
       "packages/core/src/runtime.ts:9979-9981": [{ "text": "if (conversationSource(saved) !== undefined) acceptedConversationSources.push(saved);", "sha": "1583b15adb1b" }],
       "packages/core/src/streaming.ts:45-151": [{ "text": "/**", "sha": "a16106f771c8" }],
       "packages/core/src/vertex-gemini-stream.ts:320-323": [{ "text": "const { deltas, reasoning } = state.acceptChunk(chunk);", "sha": "4f1d973a2220" }]

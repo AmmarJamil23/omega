@@ -4542,14 +4542,33 @@ export class OmegaRuntime {
       let consecutiveOutputTruncations = 0;
       let middlewareModelNudgePending = false;
       // True while no hard spend limit is already reached, so a re-ask is not sent into a refusal.
-      const thinkingOnlyReaskSpendLeft = (): boolean => {
+      // Includes a ledger already bound to `registeredProvider` via `createSpendBudgetedModelProvider`
+      // even when the runtime itself was constructed without its own `spendBudget`.
+      const activeSpendLedgers = (): OmegaSpendBudgetLedger[] => {
+        const ledgers: OmegaSpendBudgetLedger[] = [];
         for (const ledger of [hardSpendLedger, runSpendLedger, spendBudgetLedgerForProvider(registeredProvider)]) {
-          if (ledger === undefined) continue;
+          if (ledger !== undefined && !ledgers.includes(ledger)) ledgers.push(ledger);
+        }
+        return ledgers;
+      };
+      const thinkingOnlyReaskSpendLeft = (): boolean => {
+        for (const ledger of activeSpendLedgers()) {
           const spent = ledger.snapshot();
           const reserved = ledger.reservedSnapshot();
           const { maxRunTokens, maxRunUsd } = ledger.policy;
           if (maxRunTokens !== undefined && spent.totalTokens + reserved.totalTokens >= maxRunTokens) return false;
           if (maxRunUsd !== undefined && spent.usd + reserved.usd >= maxRunUsd) return false;
+        }
+        return true;
+      };
+      const continuationSpendAdmits = (request: ModelRequest, suffix: readonly Message[]): boolean => {
+        const ledgers = activeSpendLedgers();
+        if (ledgers.length === 0) return true;
+        if (!thinkingOnlyReaskSpendLeft()) return false;
+        if (registeredProvider.honorsMaxOutputTokens !== true || registeredProvider.hardBudget === undefined) return true;
+        const nextRequest = { ...request, messages: [...request.messages, ...suffix] };
+        for (const ledger of ledgers) {
+          if (!ledger["wouldAdmit"](registeredProvider, nextRequest)) return false;
         }
         return true;
       };
@@ -6559,13 +6578,13 @@ export class OmegaRuntime {
           }
           // Output-limit truncation continuation: when the provider stops at max_tokens/length with no
           // tool calls on a tool-enabled turn, the response was cut off mid-thought/mid-answer rather
-          // than intentionally concluding. Recover gracefully with all tools preserved.
+          // than intentionally concluding. Recover gracefully with all tools preserved, unless a byte
+          // cap ended the answer or the remaining hard spend budget cannot admit another call.
           if (
             !fromTool &&
             !finalizationOnly &&
             tools.length > 0 &&
-            modelResponseOutputTruncation(response) !== undefined &&
-            thinkingOnlyReaskSpendLeft() &&
+            turnOutputTruncation !== undefined &&
             outputTruncationRecoveries < 2 &&
             runSignal?.aborted !== true &&
             deadlineRun?.endsRun() !== true &&
@@ -6574,30 +6593,38 @@ export class OmegaRuntime {
             (this.unboundedTurns || turn + 1 < this.maxTurns) &&
             (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 2 <= this.callControls.maxModelCalls)
           ) {
-            pidBudgetController?.observeTurn({
-              turn,
-              outputTokens: response.usage?.outputTokens ?? 0,
-              ...(response.usage?.reasoningTokens !== undefined ? { reasoningTokens: response.usage.reasoningTokens } : {}),
-              hadError: true,
-              madeProgress: false,
-              truncated: true
-            });
-            outputTruncationRecoveries += 1;
-            outputTruncationRecoveryPending = true;
-            await retractProvisionalStream("output_truncation", "truncated");
-            appendAssistantMessage({ role: "assistant", content: response.content, ...providerTurnMetadata(response) });
-            messages.push({
+            const recoveryAssistantMessage: Message = {
+              role: "assistant",
+              content: response.content,
+              ...providerTurnMetadata(response)
+            };
+            const recoveryUserMessage: Message = {
               role: "user",
               metadata: { runtimeContinuation: "output_truncation_recovery" },
               content:
                 "Your previous response hit the output token limit before finishing. " +
                 "Keep reasoning concise and immediately execute the next concrete tool call, or provide a brief final summary if all requirements are already verified."
-            });
-            await onTurnCommitted?.(
-              { index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() },
-              context
-            );
-            return false;
+            };
+            if (continuationSpendAdmits(sentModelRequest, [recoveryAssistantMessage, recoveryUserMessage])) {
+              pidBudgetController?.observeTurn({
+                turn,
+                outputTokens: response.usage?.outputTokens ?? 0,
+                ...(response.usage?.reasoningTokens !== undefined ? { reasoningTokens: response.usage.reasoningTokens } : {}),
+                hadError: true,
+                madeProgress: false,
+                truncated: true
+              });
+              outputTruncationRecoveries += 1;
+              outputTruncationRecoveryPending = true;
+              await retractProvisionalStream("output_truncation", "truncated");
+              appendAssistantMessage(recoveryAssistantMessage);
+              messages.push(recoveryUserMessage);
+              await onTurnCommitted?.(
+                { index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() },
+                context
+              );
+              return false;
+            }
           }
           // ── Completion contract (DEFAULT-OFF): a text-only turn does not end the run while a declared
           // output is missing or a file the answer names does not exist (runtime-completion-contract.ts).
