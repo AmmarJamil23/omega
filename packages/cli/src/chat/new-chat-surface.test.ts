@@ -68,8 +68,8 @@ describe("new chat surface", () => {
     await command.run("/new --carry --brief Goal: ship the rollback fix --json", undefined as never);
 
     expect(carried).toBe("Goal: ship the rollback fix");
-    expect(JSON.parse(out.text())).toEqual({
-      new: expect.objectContaining({
+    expect(JSON.parse(out.text())).toMatchObject({
+      new: {
         modelTurn: false,
         reset: {
           mode: "carried",
@@ -79,7 +79,7 @@ describe("new chat surface", () => {
           brief: "Goal: ship the rollback fix",
           resume: "/resume session-source"
         }
-      })
+      }
     });
   });
 

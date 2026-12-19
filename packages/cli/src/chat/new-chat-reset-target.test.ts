@@ -62,7 +62,11 @@ describe("new-chat reset target (OMEGA-QA-044)", () => {
     const carried = await store.get(target.recordId);
     expect(carried?.metadata?.startedBy).toBe("new-chat-carry");
     expect(restoreTranscript(carried!)).toEqual([
-      { role: "user", content: "Goal: finish the migration. Open item: verify rollback." }
+      {
+        role: "user",
+        content: "Goal: finish the migration. Open item: verify rollback.",
+        metadata: { omegaSyntheticTurn: "new-carry" }
+      }
     ]);
   });
 
