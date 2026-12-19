@@ -19,6 +19,8 @@ const passThrough = process.env.FAKE_TELEGRAM_ALLOW;
 const realFetch = globalThis.fetch;
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
 let served = false;
+const configuredMessageIdStart = Number.parseInt(process.env.FAKE_TELEGRAM_MESSAGE_ID_START ?? "10", 10);
+const incomingMessageIdStart = Number.isSafeInteger(configuredMessageIdStart) ? configuredMessageIdStart : 10;
 let nextMessageId = 500;
 
 globalThis.fetch = async (input, init = {}) => {
@@ -42,7 +44,7 @@ globalThis.fetch = async (input, init = {}) => {
       served = true;
       const result = updates.map((update, i) => ({
         update_id: i + 1,
-        message: { message_id: 10 + i, from: { id: update.from, username: `user${update.from}` }, chat: update.chat ?? { id: update.from, type: "private" }, text: update.text }
+        message: { message_id: incomingMessageIdStart + i, from: { id: update.from, username: `user${update.from}` }, chat: update.chat ?? { id: update.from, type: "private" }, text: update.text }
       }));
       log({ method, served: result.length });
       return json({ ok: true, result });
