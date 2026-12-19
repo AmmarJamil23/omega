@@ -37,6 +37,7 @@ import {
   runOAuthLogin,
   type DevicePromptInfo
 } from "./connect/oauth-flow.js";
+import { readAzureCliCredential } from "./connect/azure-cli.js";
 import { readCodexCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
 import type { ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
 import {
@@ -92,6 +93,8 @@ export interface AuthCommandIo {
   readonly readCodex?: typeof readCodexCredential;
   /** OpenCode credential reader override (tests inject fixtures instead of the real file). */
   readonly readOpenCode?: typeof readOpenCodeCredential;
+  /** Azure CLI credential reader override (tests inject a fixture instead of invoking `az`). */
+  readonly readAzureCli?: typeof readAzureCliCredential;
   /** False when `prompt` only handles terms cards (TUI) and cannot read a pasted OAuth code. */
   readonly supportsCodePastePrompt?: boolean;
   /**
@@ -293,7 +296,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   }
 }
 
-const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--org"]);
+const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--org", "--resource"]);
 const LOGIN_BOOL_FLAGS = new Set([
   "--api-key",
   "--reuse",
@@ -450,7 +453,11 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   if (explicitVendor !== undefined || explicitMethod !== undefined) {
     const vendorFlag = `--${explicitVendor ?? "anthropic"}`;
     const keyValue = valueAfter(args, "--key");
-    const method = explicitMethod ?? (keyValue !== undefined ? "--api-key" : (explicitVendor === "github-copilot" || explicitVendor === "opencode") ? "--oauth" : "--api-key");
+    const method = explicitMethod ?? (keyValue !== undefined
+      ? "--api-key"
+      : explicitVendor === "azure" || explicitVendor === "github-copilot" || explicitVendor === "opencode"
+        ? "--reuse"
+        : "--api-key");
     const enterpriseUrl = valueAfter(args, "--enterprise-url");
     const clientId = valueAfter(args, "--client-id");
     return await authCommand(
@@ -461,6 +468,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
         ...(keyValue !== undefined ? ["--key", keyValue] : []),
         ...(enterpriseUrl !== undefined ? ["--enterprise-url", enterpriseUrl] : []),
         ...(clientId !== undefined ? ["--client-id", clientId] : []),
+        ...(valueAfter(args, "--resource") !== undefined ? ["--resource", valueAfter(args, "--resource")!] : []),
         ...(hasFlag(args, "--yes") ? ["--yes"] : []),
         ...(hasFlag(args, "--accept-subscription-terms") ? ["--accept-subscription-terms"] : []),
         ...(hasFlag(args, "--device") ? ["--device"] : []),
@@ -595,7 +603,7 @@ function vendorMaybe(args: readonly string[]): ConnectVendor | undefined {
 
 function loginHelp(): string {
   return [
-    "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key <value>] [--device | --headless | --browser] [--enterprise-url <url>] [--accept-subscription-terms] [--yes]",
+    "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key <value>] [--resource <name>] [--device | --headless | --browser] [--enterprise-url <url>] [--accept-subscription-terms] [--yes]",
     "",
     "The quick way to connect a model. With no arguments it offers a choice:",
     "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker",
@@ -867,12 +875,21 @@ async function authLogin(
     );
   }
 
+  // Azure CLI is an official Entra sign-in, not a browser OAuth flow. Both `--oauth` and `--reuse`
+  // select the read-only Azure CLI token importer so the shell and TUI use the same path.
+  if (vendor === "azure" && (wantsOAuth || hasFlag(rest, "--reuse"))) {
+    return await reuseForeignCredential(io, store, env, vendor, {
+      ...(valueAfter(rest, "--resource") !== undefined ? { resourceName: valueAfter(rest, "--resource") } : {})
+    });
+  }
+
   // --- Subscription / OAuth paths: vendor support is validated BEFORE any terms gate! ---
   if (wantsOAuth || hasFlag(rest, "--reuse")) {
     if (hasFlag(rest, "--reuse")) {
       return await reuseForeignCredential(io, store, env, vendor, {
         acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
-        yesPassed: hasFlag(rest, "--yes")
+        yesPassed: hasFlag(rest, "--yes"),
+        ...(valueAfter(rest, "--resource") !== undefined ? { resourceName: valueAfter(rest, "--resource") } : {})
       });
     }
     const enterpriseUrl = valueAfter(rest, "--enterprise-url");
@@ -1328,9 +1345,20 @@ async function reuseForeignCredential(
   store: OmegaConnectStore,
   env: NodeJS.ProcessEnv,
   vendor: ConnectVendor,
-  options: { readonly acceptSubscriptionTerms?: boolean; readonly yesPassed?: boolean } = {}
+  options: { readonly acceptSubscriptionTerms?: boolean; readonly yesPassed?: boolean; readonly resourceName?: string | undefined } = {}
 ): Promise<number> {
   const provider = CONNECT_OAUTH_PROVIDERS[vendor];
+  if (vendor === "azure") {
+    const result = await (io.readAzureCli ?? readAzureCliCredential)({ env, ...(options.resourceName !== undefined ? { resourceName: options.resourceName } : {}) });
+    if (!result.ok || result.credential === undefined) {
+      writeErr(io, `Could not reuse Azure CLI credentials: ${maskEchoedValue(result.reason ?? "unknown reason")}\n`);
+      return 1;
+    }
+    await store.setCredential(result.credential);
+    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode), { onlyIfUnset: true });
+    writeOut(io, `Imported azure oauth credential from ${result.origin ?? "Azure CLI"} (${result.credential.secret.preview()}; read-only, the source was not modified).\n`);
+    return 0;
+  }
   if (provider === undefined || (vendor !== "openai" && vendor !== "opencode")) {
     writeErr(io, unsupportedOAuthVendorMessage(vendor));
     return 2;
@@ -1379,6 +1407,7 @@ function authHelp(): string {
     "                                           (auto-defaulted over SSH, CI, and containers)",
     "          --browser                        force browser loopback PKCE S256 flow",
     "          --enterprise-url <url>           GitHub Enterprise Server URL for --github-copilot (or GH_HOST)",
+    "          --resource <name>                Azure OpenAI resource name for --azure --reuse (or set AZURE_OPENAI_RESOURCE)",
     "          --client-id <id>                 override the public OAuth client id",
     "          --accept-subscription-terms      acknowledge the vendor's subscription/OAuth terms non-interactively",
     "                                           (--yes alone does not accept vendor subscription terms)",

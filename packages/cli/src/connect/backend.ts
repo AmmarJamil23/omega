@@ -4,6 +4,7 @@ import {
   StructuredResponsesProvider,
   chatCompletionsTransportFlags,
   codexResponsesTransportFlags,
+  createAzureOpenAIProvider,
   createOpenAIAdaptiveProvider,
   meetLimits,
   normalizeOpenAIBaseUrl,
@@ -17,6 +18,7 @@ import {
 import { request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
 import { RedactedSecret } from "./redacted-secret.js";
+import { readAzureCliToken } from "./azure-cli.js";
 import { readProviderKeyFile } from "./key-file.js";
 import {
   CONNECT_OAUTH_PROVIDERS,
@@ -1226,6 +1228,35 @@ function buildProvider(
   // registered provider id. The managed Anthropic Sonnet 5 route is vendor-qualified; existing
   // Connect backend/model pairs retain their bare-model identities.
   const profile = VENDOR_PROFILES[vendor];
+  if (vendor === "azure") {
+    const env = options.env ?? process.env;
+    const endpoint = env.AZURE_OPENAI_ENDPOINT?.trim() || (() => {
+      const resource = credential.meta?.resourceName?.trim() || env.AZURE_OPENAI_RESOURCE?.trim() || env.AZURE_OPENAI_RESOURCE_NAME?.trim();
+      return resource ? `https://${resource}.openai.azure.com` : undefined;
+    })();
+    if (!endpoint) {
+      throw new Error("Azure OpenAI needs AZURE_OPENAI_ENDPOINT or AZURE_OPENAI_RESOURCE (the resource name).");
+    }
+    const apiVersion = env.AZURE_OPENAI_API_VERSION?.trim();
+    const azureOptions = {
+      id: model,
+      endpoint,
+      deployment: model,
+      ...(apiVersion !== undefined && apiVersion.length > 0 ? { apiVersion } : {}),
+      ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
+    };
+    if (credential.authMode === "oauth") {
+      return createAzureOpenAIProvider({
+        ...azureOptions,
+        token: async () => (await readAzureCliToken({
+          env,
+          ...(credential.meta?.resourceName !== undefined ? { resourceName: credential.meta.resourceName } : {})
+        })).accessToken.reveal()
+      });
+    }
+    return createAzureOpenAIProvider({ ...azureOptions, apiKey: credential.secret.reveal() });
+  }
   if (profile.kind === "anthropic") {
     // Honor ANTHROPIC_BASE_URL (for proxies, LiteLLM, CLIProxy, local relays) so private proxy keys
     // never leak upstream to public https://api.anthropic.com.

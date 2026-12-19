@@ -323,6 +323,15 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     modelEnv: "OMEGA_OPENCODE_MODEL",
     kind: "openai-compatible",
     baseUrl: "https://opencode.ai/zen/v1"
+  },
+  azure: {
+    label: "Azure OpenAI / AI Services",
+    defaultModel: "azure-deployment",
+    apiKeyEnv: "AZURE_OPENAI_API_KEY",
+    modelEnv: "AZURE_OPENAI_MODEL",
+    kind: "openai-compatible",
+    baseUrl: "https://{resource}.openai.azure.com",
+    aliases: ["azure-openai", "azure-ai"]
   }
 };
 
