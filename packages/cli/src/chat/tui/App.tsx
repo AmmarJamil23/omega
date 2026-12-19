@@ -5608,7 +5608,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               : addressee !== undefined
                 ? `talking to ${addressee} · type a message (/talk all to clear)`
                 : state.status.keylessFallback === true
-                  ? "offline echo — type /login to connect a model"
+                  ? "type a task, or /login to connect a model"
                   : "type a task, or /help"
           }
           />
