@@ -263,6 +263,20 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     caveat:
       "Pilot: Google's Unpaid Services Terms apply (prompts/code may be logged for training). Use `omega login google --api-key` for paid data terms."
   },
+  vertex: {
+    vendor: "vertex",
+    label: "Google Vertex AI (gcloud ADC)",
+    clientId: "google-cloud-sdk",
+    authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+    scopes: ["https://www.googleapis.com/auth/cloud-platform"],
+    headlessMode: "device-code",
+    defaultFlow: "device-code",
+    supportsBrowserPkce: false,
+    planLabel: "Google Vertex AI (gcloud ADC)",
+    termsNotice: "Google Vertex AI sign-in uses your official gcloud Application Default Credentials and bills the Google Cloud project selected by your gcloud configuration.",
+    confidence: "high"
+  },
   openrouter: {
     vendor: "openrouter",
     label: "OpenRouter",
@@ -295,7 +309,8 @@ export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "huggingface",
   "moonshot",
   "openrouter",
-  "google"
+  "google",
+  "vertex"
 ];
 
 /**

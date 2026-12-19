@@ -38,6 +38,7 @@ import {
   type DevicePromptInfo
 } from "./connect/oauth-flow.js";
 import { readCodexCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
+import { resolveGoogleAdcCredential } from "./connect/vertex-adc.js";
 import type { ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
 import {
   CLAUDE_CODE_BACKEND,
@@ -85,6 +86,8 @@ export interface AuthCommandIo {
   readonly sleep?: (ms: number) => Promise<void>;
   readonly pollIntervalMs?: number;
   readonly onDevicePrompt?: (info: DevicePromptInfo) => void | Promise<void>;
+  /** Test seam for the read-only gcloud ADC fallback. */
+  readonly execGcloud?: (args: readonly string[]) => Promise<string>;
   /** Project/workspace root for setup flows that need chat config parity. */
   readonly workspaceRoot?: string;
   readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
@@ -105,7 +108,7 @@ export interface AuthCommandIo {
   readonly runClaudeCodeLogin?: () => Promise<RunClaudeCodeLoginResult>;
 }
 
-const VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS;
+const VENDORS: readonly ConnectVendor[] = [...CONNECT_VENDORS, "vertex"];
 
 function writeOut(io: AuthCommandIo, text: string): void {
   io.stdout.write(text);
@@ -304,6 +307,7 @@ const LOGIN_BOOL_FLAGS = new Set([
   "--device",
   "--headless",
   "--browser",
+  "--adc",
   "--default",
   "--set-default",
   "--help",
@@ -424,6 +428,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   // Explicit forms delegate straight to `auth login` (which auto-opens the browser or device flow for --oauth).
   const explicitVendor = vendorArgument.kind === "vendor" ? vendorArgument.vendor : undefined;
   const implicitOAuth =
+    hasFlag(args, "--adc") ||
     hasFlag(args, "--device") ||
     hasFlag(args, "--headless") ||
     hasFlag(args, "--browser") ||
@@ -466,6 +471,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
         ...(hasFlag(args, "--device") ? ["--device"] : []),
         ...(hasFlag(args, "--headless") ? ["--headless"] : []),
         ...(hasFlag(args, "--browser") ? ["--browser"] : []),
+        ...(hasFlag(args, "--adc") ? ["--adc"] : []),
         ...(hasFlag(args, "--default") ? ["--default"] : []),
         ...(hasFlag(args, "--set-default") ? ["--set-default"] : [])
       ],
@@ -611,7 +617,7 @@ function loginHelp(): string {
     "                            Claude subscription via your own local Claude Code (`claude auth status` / `claude auth login`);",
     "                            reads and stores no Claude token; ready for `omega chat --backend claude-code`",
     "  omega login <vendor> --oauth [--device|--headless|--browser] [--accept-subscription-terms]",
-    `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")}`,
+    `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")}, vertex (--adc)`,
     "                            (auto-defaults to device-code / code-paste over SSH, CI, and containers;",
     "                            GitHub Copilot supports --enterprise-url <url> or GH_HOST)",
     "  omega login <vendor> --api-key [--key <value>]   store an API key (else a hidden paste prompt)",
@@ -681,6 +687,8 @@ async function authStatus(
         io,
         `  ${vendor}: ${cred.authMode} (${cred.source ?? "manual"}) ${cred.secret.preview()}${expiry}${hostNote}${flowNote}${quarantineNote}\n`
       );
+    } else if (vendor === "vertex") {
+      writeOut(io, "  vertex: not configured (run `omega auth login --vertex --adc`)\n");
     } else {
       const envFallback = vendorEnvApiKey(vendor, env);
       if (envFallback !== undefined) {
@@ -835,7 +843,7 @@ async function authLogin(
   }
   const attemptMethod: ManagedLoginMethod = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
     ? "oauth-device"
-    : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse") || valueAfter(rest, "--enterprise-url") !== undefined
+    : hasFlag(rest, "--adc") || hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse") || valueAfter(rest, "--enterprise-url") !== undefined
       ? "oauth-browser"
       : "api-key";
   const attemptOrg = valueAfter(rest, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
@@ -852,6 +860,7 @@ async function authLogin(
 
   // --- Claude subscription routes (`--anthropic --reuse` or `--anthropic --oauth`): use local unmodified `claude` CLI. ---
   const wantsOAuth =
+    hasFlag(rest, "--adc") ||
     hasFlag(rest, "--oauth") ||
     hasFlag(rest, "--device") ||
     hasFlag(rest, "--headless") ||
@@ -883,6 +892,7 @@ async function authLogin(
       yesPassed: hasFlag(rest, "--yes"),
       forceDevice: hasFlag(rest, "--device") || hasFlag(rest, "--headless"),
       forceBrowser: hasFlag(rest, "--browser"),
+      forceAdc: hasFlag(rest, "--adc"),
       ...(enterpriseUrl !== undefined ? { enterpriseUrl } : {}),
       ...(clientId !== undefined ? { clientId } : {})
     });
@@ -1078,6 +1088,7 @@ export interface OAuthLoginInvocationOptions {
   readonly yesPassed?: boolean;
   readonly forceDevice?: boolean;
   readonly forceBrowser?: boolean;
+  readonly forceAdc?: boolean;
   readonly enterpriseUrl?: string;
   readonly clientId?: string;
   /**
@@ -1151,6 +1162,32 @@ async function oauthLogin(
   if (provider === undefined) {
     writeErr(io, unsupportedOAuthVendorMessage(vendor));
     return 2;
+  }
+  if (vendor === "vertex" && options.forceAdc === true) {
+    const adc = await resolveGoogleAdcCredential({ env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(io.now !== undefined ? { now: io.now } : {}), ...(io.execGcloud !== undefined ? { execGcloud: io.execGcloud } : {}) });
+    if (!adc.ok) {
+      writeErr(io, `Google Vertex AI sign-in failed: ${adc.reason}\n`);
+      return 1;
+    }
+    const projectId = env.GOOGLE_CLOUD_PROJECT?.trim() || adc.projectId || adc.authorizedUser?.quotaProjectId;
+    const credential: ConnectCredential = {
+      vendor,
+      authMode: "oauth",
+      secret: new RedactedSecret(adc.token.accessToken, "vertex-oauth"),
+      ...(adc.token.refreshToken !== undefined || adc.authorizedUser !== undefined
+        ? { refreshToken: new RedactedSecret(adc.token.refreshToken ?? adc.authorizedUser!.refreshToken, "vertex-refresh") }
+        : {}),
+      expiresAt: adc.token.expiresAt,
+      source: "login",
+      meta: {
+        adcPath: adc.path,
+        ...(projectId !== undefined ? { projectId } : {})
+      }
+    };
+    await store.setCredential(credential);
+    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, "oauth"), { onlyIfUnset: true });
+    writeOut(io, `Stored ${vendor} ADC OAuth credential (${credential.secret.preview()}) in ${store.file}.\n`);
+    return 0;
   }
   if (options.forceBrowser === true && provider.supportsBrowserPkce === false) {
     writeErr(

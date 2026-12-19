@@ -13564,6 +13564,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           { ...login.io, env, openBrowser: defaultOpenBrowser },
           {
             ...(signal !== undefined ? { signal } : {}),
+            ...(v === "vertex" ? { forceAdc: true } : {}),
             ...(waiting.flow === "browser" ? { timeoutMs: OAUTH_BROWSER_LOGIN_TIMEOUT_MS } : {}),
             onFailure: (reported) => { failure = reported; },
           }

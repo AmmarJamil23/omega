@@ -13,7 +13,8 @@ export type OAuthProviderMethod =
   | "oauth-huggingface"
   | "oauth-moonshot"
   | "oauth-openrouter"
-  | "oauth-google";
+  | "oauth-google"
+  | "oauth-vertex";
 
 /** Known actions in the `/login` overlay, including retained handlers. */
 export type AuthMethod =
@@ -40,6 +41,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
   if (method === "oauth-huggingface") return "huggingface";
   if (method === "oauth-moonshot") return "moonshot";
   if (method === "oauth-google") return "google";
+  if (method === "oauth-vertex") return "vertex";
   if (method === "oauth-openrouter") return "openrouter";
   return undefined;
 }
@@ -54,6 +56,7 @@ export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod 
     case "huggingface": return "oauth-huggingface";
     case "moonshot": return "oauth-moonshot";
     case "google": return "oauth-google";
+    case "vertex": return "oauth-vertex";
     case "openrouter": return "oauth-openrouter";
     default: return undefined;
   }
@@ -84,7 +87,7 @@ export function providerSignInMethods(vendor: ConnectVendor): readonly ProviderS
     });
   }
   const profile = VENDOR_PROFILES[vendor];
-  if (profile.keyless !== true) {
+  if (profile.keyless !== true && profile.authKind !== "adc") {
     methods.push({
       kind: "api-key",
       label: `${profile.label} API key`,
@@ -136,8 +139,9 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
     const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
     const method = vendorToOAuthMethod(vendor);
     if (cfg === undefined || method === undefined) return [];
-    const flowSummary =
-      cfg.headlessMode === "device-code"
+    const flowSummary = cfg.vendor === "vertex"
+      ? "gcloud ADC import"
+      : cfg.headlessMode === "device-code"
         ? cfg.defaultFlow === "device-code"
           ? "Device OAuth / Browser PKCE"
           : "Browser PKCE / Device code"

@@ -58,7 +58,8 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (8 direct OAuth providers; Claude runs
       "huggingface",
       "moonshot",
       "openrouter",
-      "google"
+      "google",
+      "vertex"
     ]);
     expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
     for (const vendor of CONNECT_OAUTH_VENDORS) {
@@ -680,7 +681,7 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
       expect(entry.termsNotice).toBe(oauthTermsNoticeForVendor(vendor));
       const methods = providerSignInMethods(vendor);
       expect(methods.some((m) => m.kind === "oauth")).toBe(true);
-      expect(methods.some((m) => m.kind === "api-key")).toBe(true);
+      expect(methods.some((m) => m.kind === "api-key")).toBe(vendor !== "vertex");
       expect(methods.some((m) => m.kind === "gateway")).toBe(true);
     }
 

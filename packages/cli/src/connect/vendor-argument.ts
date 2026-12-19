@@ -1,5 +1,5 @@
 import { closestProviderNames, providerNameNotShown, shownProviderName, UNKNOWN_PROVIDER_EXIT_CODE } from "../provider-name-refusal.js";
-import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "./vendor-metadata.js";
+import { CONNECT_VENDORS, NATIVE_CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "./vendor-metadata.js";
 import type { ConnectVendor } from "./store.js";
 
 /** The exit code of a refused vendor name: a usage error; it exited 1 before. */
@@ -32,7 +32,7 @@ export const VENDOR_ARGUMENT_VALUE_FLAGS: readonly string[] = ["--key", "--vendo
 /** Every token a user may legitimately type to name a vendor: ids first, then aliases. */
 export function knownVendorTokens(): readonly string[] {
   const tokens: string[] = [];
-  for (const vendor of CONNECT_VENDORS) {
+  for (const vendor of [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS]) {
     tokens.push(vendor);
     for (const alias of VENDOR_PROFILES[vendor].aliases ?? []) {
       tokens.push(alias);
@@ -90,11 +90,11 @@ export function resolveVendorArgument(
  * `--provider` or `vendor`), the closest vendors when one is within a typo, and every vendor the build supports.
  */
 export function unknownVendorMessage(token: string, command: string, flag = "vendor"): string {
-  const ids = CONNECT_VENDORS.map((vendor) => {
+  const ids = [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].map((vendor) => {
     const aliases = VENDOR_PROFILES[vendor].aliases ?? [];
     return aliases.length > 0 ? `${vendor} (${aliases.join(", ")})` : vendor;
   });
-  const known = CONNECT_VENDORS.map((vendor) => ({ name: vendor, aliases: VENDOR_PROFILES[vendor].aliases ?? [] }));
+  const known = [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].map((vendor) => ({ name: vendor, aliases: VENDOR_PROFILES[vendor].aliases ?? [] }));
   const closest = closestProviderNames(token, known);
   const shown = shownProviderName(token, known);
   return (

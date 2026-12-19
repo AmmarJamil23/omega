@@ -10,10 +10,12 @@ export interface VendorProfile {
   readonly label: string;
   readonly defaultModel: string;
   readonly apiKeyEnv: string;
+  /** Vertex uses the Google Cloud ADC file/token flow rather than an API key. */
+  readonly authKind?: "adc";
   /** Additional API-key env var aliases checked after `apiKeyEnv` (e.g. `ANTHROPIC_AUTH_TOKEN`). */
   readonly apiKeyEnvAliases?: readonly string[];
   readonly modelEnv: string;
-  readonly kind: "anthropic" | "openai-responses" | "openai-compatible";
+  readonly kind: "anthropic" | "openai-responses" | "openai-compatible" | "vertex";
   /** Base URL for `openai-compatible` vendors (the chat-completions endpoint). */
   readonly baseUrl?: string;
   /** Extra `--backend`/`login` aliases beyond the vendor id itself. */
@@ -323,11 +325,23 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     modelEnv: "OMEGA_OPENCODE_MODEL",
     kind: "openai-compatible",
     baseUrl: "https://opencode.ai/zen/v1"
+  },
+  vertex: {
+    label: "Google Vertex AI (gcloud ADC)",
+    defaultModel: "gemini-3.5-flash",
+    apiKeyEnv: "GOOGLE_APPLICATION_CREDENTIALS",
+    modelEnv: "OMEGA_AGENT_LOOP_MODEL",
+    kind: "vertex",
+    authKind: "adc",
+    aliases: ["vertex-ai", "gcp-vertex"]
   }
 };
 
 /** All vendor ids Connect knows (native + OpenAI-compatible). */
-export const CONNECT_VENDORS = Object.keys(VENDOR_PROFILES) as readonly ConnectVendor[];
+// Vertex is a native local backend with a separate google/vertex registry route. Keep it out of the
+// OpenAI-compatible provider list while exposing it to auth and backend argument resolution.
+export const CONNECT_VENDORS = Object.keys(VENDOR_PROFILES).filter((vendor) => vendor !== "vertex") as readonly ConnectVendor[];
+export const NATIVE_CONNECT_VENDORS = ["vertex"] as const satisfies readonly ConnectVendor[];
 /** Single-source total count of built-in Omega Connect vendors (cloud + local). */
 export const CONNECT_VENDOR_COUNT = CONNECT_VENDORS.length;
 /** Single-source count of cloud Connect vendors (excluding keyless local servers). */
@@ -353,7 +367,7 @@ export function vendorForBackend(backend: string | undefined): ConnectVendor | u
     return undefined;
   }
   const needle = backend.trim().toLowerCase();
-  return CONNECT_VENDORS.find(
+  return [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].find(
     (vendor) => vendor === needle || (VENDOR_PROFILES[vendor].aliases ?? []).includes(needle)
   );
 }
