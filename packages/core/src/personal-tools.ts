@@ -787,7 +787,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         let ocrUsage: JsonValue | undefined;
         try {
           parsed = localPdfConnector.parse(source);
-          const needsOcr = parsed.dropped.some((drop) => pdfPageOrdinalFromDrop(drop.sample) !== undefined);
+          const needsOcr = parsed.segments.length === 0 || parsed.dropped.some((drop) => pdfPageOrdinalFromDrop(drop.sample) !== undefined);
           if (needsOcr) {
             if (pdfVisionModel === undefined) return scannedPdfOcrUnavailable(filePath);
             const docs = await visionOcrParser({ model: pdfVisionModel }).parse({
