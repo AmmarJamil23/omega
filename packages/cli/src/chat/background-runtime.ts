@@ -1032,6 +1032,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           // A clean checkout has no merge payload. Release it immediately; the artifact below keeps
           // its branch and empty-diff evidence. Changed worktrees remain available for merge review.
           if (backgroundWorktreeIsClean(completedWorktree)) {
+            await saveRecoveryPatch(record);
             const released = await removeBackgroundWorktree({
               workspaceRoot: input.workspaceRoot,
               worktree: completedWorktree,
@@ -1447,6 +1448,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     // A no-change review leaves the source payload unmerged; keep it available for another review.
     // Only an applied receipt releases the checkout under the existing merge cleanup policy.
     if (task.worktree !== undefined && receiptArtifact.mergeReceipts?.at(-1)?.status === "applied") {
+      await saveRecoveryPatch(task);
       const released = await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: task.worktree });
       if (released) {
         delete task.worktree;
