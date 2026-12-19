@@ -120,8 +120,8 @@ export interface FixedSocietyMemberRunnerInput {
   /** Invocation-scoped observation for the owning society tree, separate from the host receipt sink. */
   readonly onToolResult?: (result: ToolResult) => Promise<void> | void;
   readonly signal?: AbortSignal;
-  /** Told the usage of each of the member's model responses (the society usage ledger, SOC-S2). */
-  readonly onUsage?: (usage: RunOutput["usage"]) => void;
+  /** Told the usage and model of each member response (the society usage ledger, SOC-S2). */
+  readonly onUsage?: (usage: RunOutput["usage"], model?: string) => void;
 }
 
 export type FixedSocietyMemberRunner = (input: FixedSocietyMemberRunnerInput) => Promise<string>;
