@@ -59,8 +59,8 @@ export interface TuiOAuthLogin {
 }
 
 /**
- * The io the TUI hands `loginViaOAuth`. Its prompt answers only the terms question (the one that carries
- * `opts.notice`): it shows the card and answers `yes` or `no`. Any other question gets an empty answer.
+ * The io the TUI hands `loginViaOAuth`. Its prompt answers the terms question (the one that carries
+ * `opts.notice`) through a card, and routes the OAuth code/redirect question to the masked TUI overlay.
  * Without a `confirmTerms` hook nothing can be asked, so the terms are declined (fail-closed). After a
  * decline the flow's own lines are not relayed: the TUI shows {@link TERMS_DECLINED_LINE} instead.
  */

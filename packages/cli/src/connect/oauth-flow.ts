@@ -478,10 +478,7 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
       ? await callbackResult
       : await Promise.race([
           callbackResult,
-          manualResult.then((pasted) => {
-            const parsed = parsePastedOAuthCode(pasted);
-            return { ...parsed, state: parsed.state ?? pkce.state };
-          }),
+          manualResult.then((pasted) => parsePastedOAuthCode(pasted)),
         ]);
     if (!code) {
       throw new OAuthError("authorization was not completed (no code).");

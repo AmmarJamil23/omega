@@ -23,5 +23,12 @@ describe("browser OAuth manual fallback", () => {
     expect(messages[0]).toContain("\u001b]8;;");
     expect(messages[0]).toContain(authorizeUrl);
     expect(result.accessToken.reveal()).toBe(FAKE_KEY);
+
+    await expect(runOAuthLogin({
+      provider: CONNECT_OAUTH_PROVIDERS.openrouter!,
+      openBrowser: () => undefined,
+      prompt: async () => "code-without-state",
+      fetch: (async () => Response.json({ key: FAKE_KEY })) as unknown as typeof fetch
+    })).rejects.toThrow(/state mismatch/i);
   });
 });
