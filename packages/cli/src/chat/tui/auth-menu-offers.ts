@@ -20,6 +20,7 @@ export type OAuthProviderMethod =
   | "oauth-vertex"
   | "oauth-azure"
   | "oauth-gitlab"
+  | "oauth-snowflake-cortex"
   | "oauth-poe"
   | `oauth-config:${string}`;
 
@@ -55,6 +56,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
   if (method === "oauth-openrouter") return "openrouter";
   if (method === "oauth-azure") return "azure";
   if (method === "oauth-gitlab") return "gitlab";
+  if (method === "oauth-snowflake-cortex") return "snowflake-cortex";
   if (method === "oauth-poe") return "poe";
   if (method.startsWith("oauth-config:")) return method.slice("oauth-config:".length) as ConnectVendor;
   return undefined;
@@ -77,6 +79,7 @@ export function vendorToOAuthMethod(vendor: ConnectVendor, env: NodeJS.ProcessEn
     case "openrouter": return "oauth-openrouter";
     case "azure": return "oauth-azure";
     case "gitlab": return "oauth-gitlab";
+    case "snowflake-cortex": return "oauth-snowflake-cortex";
     case "poe": return "oauth-poe";
     default: return configuredOAuthProviderIds(env).includes(vendor) ? `oauth-config:${vendor}` : undefined;
   }
@@ -103,7 +106,9 @@ export function providerSignInMethods(vendor: ConnectVendor): readonly ProviderS
     methods.push({
       kind: "oauth",
       label: oauth?.planLabel ?? oauth?.label ?? configuredLabel ?? vendor,
-      command: `omega auth login ${oauth !== undefined ? `--${vendor}` : `--provider ${vendor}`} --oauth`,
+      command: vendor === "snowflake-cortex"
+        ? "omega auth login --snowflake-cortex --oauth --account <account>"
+        : `omega auth login ${oauth !== undefined ? `--${vendor}` : `--provider ${vendor}`} --oauth`,
       ...(oauth?.termsNotice !== undefined ? { termsNotice: oauth.termsNotice } : {})
     });
   } else if (vendor === "azure") {

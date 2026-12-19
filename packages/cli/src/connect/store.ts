@@ -47,7 +47,7 @@ export type ConnectVendor =
   | "apertis"
   | "doubleword"
   | "github-copilot" | "opencode" | "antigravity"
-  | "vertex" | "azure" | "gitlab";
+  | "vertex" | "azure" | "gitlab" | "snowflake-cortex";
 
 const CONNECT_VENDOR_IDS = [
   "anthropic",
@@ -86,7 +86,7 @@ const CONNECT_VENDOR_IDS = [
   "apertis",
   "doubleword",
   "github-copilot", "opencode", "antigravity",
-  "vertex", "azure", "gitlab"
+  "vertex", "azure", "gitlab", "snowflake-cortex"
 ] as const satisfies readonly ConnectVendor[];
 
 /** How a stored credential authenticates: a sanctioned API key, or a subscription OAuth token. */

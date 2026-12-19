@@ -116,6 +116,7 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("OpenRouter");
     expect(frame).toContain("Google Gemini / AI Ultra");
     expect(frame).toContain("GitLab Duo / Agent Platform");
+    expect(frame).toContain("Snowflake Cortex");
     expect(frame).toContain("available for anthropic:");
     await new Promise((r) => setTimeout(r, 25));
     stdin.write("1");

@@ -356,6 +356,16 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     oauthLabel: "GitHub Copilot (Device OAuth)"
   },
   {
+    id: "snowflake-cortex",
+    label: "Snowflake Cortex",
+    baseUrl: "https://${SNOWFLAKE_ACCOUNT}.snowflakecomputing.com/api/v2/cortex/v1",
+    defaultModel: "llama3.1-70b",
+    apiKeyEnv: "SNOWFLAKE_CORTEX_PAT",
+    modelEnv: "OMEGA_SNOWFLAKE_CORTEX_MODEL",
+    catalogProviderId: "snowflake-cortex",
+    oauthLabel: "Snowflake Cortex (OAuth)"
+  },
+  {
     id: "opencode",
     label: "OpenCode",
     baseUrl: "https://opencode.ai/zen/v1",

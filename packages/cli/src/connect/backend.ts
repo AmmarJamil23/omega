@@ -25,6 +25,7 @@ import {
   ANTHROPIC_OAUTH_BETA,
   CONNECT_OAUTH_PROVIDERS,
   normalizeEnterpriseHost,
+  normalizeSnowflakeAccount,
   resolveOAuthInferenceRoute,
   resolveOAuthProviderConfig
 } from "./providers.js";
@@ -1203,6 +1204,11 @@ function vendorBaseUrl(
   if (vendor === "ollama") {
     return ollamaHostBaseUrl(env) ?? profile.baseUrl ?? "";
   }
+  if (vendor === "snowflake-cortex") {
+    const rawAccount = credential?.meta?.snowflakeAccount?.trim() || env["SNOWFLAKE_ACCOUNT"]?.trim();
+    const account = normalizeSnowflakeAccount(rawAccount);
+    return (profile.baseUrl ?? "").replace("${SNOWFLAKE_ACCOUNT}", account);
+  }
   if (vendor === "github-copilot") {
     const enterpriseHost = credential?.meta?.enterpriseHost?.trim() || env["GH_HOST"]?.trim();
     if (enterpriseHost) {
@@ -1259,7 +1265,8 @@ function createOAuthTokenManager(
       ? { enterpriseUrl: credential.meta.enterpriseHost }
       : credential.meta?.gitlabInstanceUrl !== undefined
         ? { enterpriseUrl: credential.meta.gitlabInstanceUrl }
-        : {})
+        : {}),
+    ...(credential.meta?.snowflakeAccount !== undefined ? { account: credential.meta.snowflakeAccount } : {})
   });
   const fetchImpl = options.fetch ?? fetch;
   const store = options.store ?? new OmegaConnectStore({ env });

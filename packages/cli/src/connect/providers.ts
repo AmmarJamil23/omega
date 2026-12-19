@@ -61,6 +61,8 @@ export interface ConnectOAuthProviderConfig {
    * when `redirectUri` is not pinned. Loopback binding still uses IPv4 `127.0.0.1`.
    */
   readonly redirectHost?: "localhost" | "127.0.0.1";
+  /** Callback path for dynamic loopback redirects (default: `/callback`). */
+  readonly callbackPath?: string;
   /**
    * Redirect URI used in headless manual code-paste mode when the provider supplies a hosted
    * code-display callback page.
@@ -330,6 +332,26 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     caveat:
       "Kimi OAuth routes to api.kimi.com/coding/v1 (default model `kimi-for-coding`); use `omega login moonshot --api-key` for api.moonshot.ai/v1."
   },
+  "snowflake-cortex": {
+    vendor: "snowflake-cortex",
+    label: "Snowflake Cortex",
+    clientId: "LOCAL_APPLICATION",
+    authorizeUrl: "https://account.snowflakecomputing.com/oauth/authorize",
+    tokenUrl: "https://account.snowflakecomputing.com/oauth/token-request",
+    redirectHost: "127.0.0.1",
+    callbackPath: "/",
+    scopes: ["refresh_token"],
+    defaultFlow: "browser",
+    resultAuthMode: "oauth",
+    extraHeaders: {
+      Authorization: "Basic TE9DQUxfQVBQTElDQVRJT046TE9DQUxfQVBQTElDQVRJT04="
+    },
+    planLabel: "Snowflake Cortex (OAuth)",
+    termsNotice:
+      "Snowflake Cortex OAuth signs in to your Snowflake account and uses its Cortex service under Snowflake's subscription, account, and usage terms.",
+    confidence: "high",
+    caveat: "Set SNOWFLAKE_ACCOUNT or pass --account <account> so Omega can build the Snowflake account endpoint."
+  },
   google: {
     vendor: "google",
     label: "Google Gemini / AI Ultra",
@@ -448,6 +470,7 @@ export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "antigravity",
   "vertex",
   "gitlab",
+  "snowflake-cortex",
   "poe"
 ];
 
@@ -456,6 +479,29 @@ export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
  * to its HTTPS origin + bare hostname. Rejects non-http(s) schemes and returns `undefined` for
  * github.com or empty values.
  */
+export function normalizeSnowflakeAccount(raw: string | undefined): string {
+  const trimmed = raw?.trim() ?? "";
+  if (trimmed.length === 0) {
+    throw new Error("Snowflake account is required. Pass --account <account> or set SNOWFLAKE_ACCOUNT.");
+  }
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  let parsed: URL;
+  try { parsed = new URL(withScheme); }
+  catch { throw new Error(`Invalid Snowflake account "${trimmed}".`); }
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && !parsed.hostname.toLowerCase().endsWith(".snowflakecomputing.com")) {
+    throw new Error(`Invalid Snowflake account "${trimmed}".`);
+  }
+  if (parsed.pathname !== "/" || parsed.search.length > 0 || parsed.hash.length > 0) {
+    throw new Error(`Invalid Snowflake account "${trimmed}".`);
+  }
+  let host = parsed.hostname.toLowerCase();
+  host = host.replace(/\.snowflakecomputing\.com$/u, "");
+  if (!/^[a-z0-9](?:[a-z0-9_.-]*[a-z0-9])?$/u.test(host)) {
+    throw new Error(`Invalid Snowflake account "${trimmed}".`);
+  }
+  return host;
+}
+
 export function normalizeEnterpriseHost(raw: string | undefined, defaultHost = "github.com"): { readonly origin: string; readonly host: string } | undefined {
   const trimmed = raw?.trim() ?? "";
   if (trimmed.length === 0) return undefined;
@@ -685,6 +731,7 @@ export function resolveOAuthProviderConfig(
     readonly enterpriseUrl?: string;
     /** Endpoints discovered during login and persisted as non-secret credential metadata. */
     readonly oauthEndpoints?: Readonly<Pick<ConnectOAuthProviderConfig, "authorizeUrl" | "tokenUrl" | "deviceAuthorizationUrl">>;
+    readonly account?: string;
   } = {}
 ): ConnectOAuthProviderConfig | undefined {
   const env = options.env ?? process.env;
@@ -720,6 +767,15 @@ export function resolveOAuthProviderConfig(
     resolved = envClientSecret !== undefined && envClientSecret.length > 0
       ? { ...base, clientSecret: envClientSecret }
       : base;
+  }
+
+  if (vendor === "snowflake-cortex") {
+    const account = normalizeSnowflakeAccount(options.account ?? env["SNOWFLAKE_ACCOUNT"]);
+    resolved = {
+      ...resolved,
+      authorizeUrl: `https://${account}.snowflakecomputing.com/oauth/authorize`,
+      tokenUrl: `https://${account}.snowflakecomputing.com/oauth/token-request`
+    };
   }
 
   if (base.supportsEnterpriseHost) {
@@ -841,6 +897,12 @@ export function resolveOAuthInferenceRoute(
         "user-agent": "omega"
       }
     };
+  }
+  if (vendor === "snowflake-cortex") {
+    const rawAccount = meta?.["snowflakeAccount"] ?? env["SNOWFLAKE_ACCOUNT"];
+    if (rawAccount === undefined || rawAccount.trim().length === 0) return undefined;
+    const account = normalizeSnowflakeAccount(rawAccount);
+    return { baseUrl: `https://${account}.snowflakecomputing.com/api/v2/cortex/v1` };
   }
   if (vendor === "moonshot") {
     return {

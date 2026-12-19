@@ -319,7 +319,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   }
 }
 
-const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--org", "--resource"]);
+const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--account", "--org", "--resource"]);
 const LOGIN_BOOL_FLAGS = new Set([
   "--api-key",
   "--reuse",
@@ -465,7 +465,8 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     hasFlag(args, "--headless") ||
     hasFlag(args, "--browser") ||
     hasFlag(args, "--accept-subscription-terms") ||
-    valueAfter(args, "--enterprise-url") !== undefined;
+    valueAfter(args, "--enterprise-url") !== undefined ||
+    valueAfter(args, "--account") !== undefined;
   const explicitMethod = hasFlag(args, "--api-key")
     ? "--api-key"
     : hasFlag(args, "--reuse")
@@ -508,6 +509,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
           : "--api-key");
     const enterpriseUrl = valueAfter(args, "--enterprise-url");
     const clientId = valueAfter(args, "--client-id");
+    const account = valueAfter(args, "--account");
     return await authCommand(
       [
         "login",
@@ -517,6 +519,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
         ...(enterpriseUrl !== undefined ? ["--enterprise-url", enterpriseUrl] : []),
         ...(clientId !== undefined ? ["--client-id", clientId] : []),
         ...(valueAfter(args, "--resource") !== undefined ? ["--resource", valueAfter(args, "--resource")!] : []),
+        ...(account !== undefined ? ["--account", account] : []),
         ...(hasFlag(args, "--yes") ? ["--yes"] : []),
         ...(hasFlag(args, "--accept-subscription-terms") ? ["--accept-subscription-terms"] : []),
         ...(hasFlag(args, "--device") ? ["--device"] : []),
@@ -696,13 +699,13 @@ async function runAntigravityLoginAndPersist(
 
 function loginHelp(): string {
   return [
-    "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key <value>] [--resource <name>] [--device | --headless | --browser] [--enterprise-url <url>] [--accept-subscription-terms] [--yes]",
+    "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key <value>] [--resource <name>] [--device | --headless | --browser] [--enterprise-url <url>] [--account <account>] [--accept-subscription-terms] [--yes]",
     "",
     "The quick way to connect a model. With no arguments it offers a choice:",
     "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker",
     "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)",
     "  3) OpenAI API key",
-    "  4) Sign in with OAuth / subscription — Claude Pro/Max, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google, Antigravity, Vertex AI, Poe",
+    "  4) Sign in with OAuth / subscription — Claude Pro/Max, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google, Antigravity, Vertex AI, GitLab Duo, Snowflake Cortex, Poe",
     "  5) Other vendor API key — any supported model provider",
     "",
     "  omega login [--device | --api-key <key>] [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json; default: device-code)\n  omega login --provider <id> [--api-key <k> | --oauth | --device] [--base-url <url>]  multi-provider keyring login",
@@ -716,7 +719,7 @@ function loginHelp(): string {
     "  omega login <vendor> --oauth [--device|--headless|--browser] [--accept-subscription-terms]",
     `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")} (vertex uses --adc)`,
     "                            (auto-defaults to device-code / code-paste over SSH, CI, and containers;",
-    "                            GitHub Copilot supports --enterprise-url <url> or GH_HOST)",
+    "                            GitHub Copilot supports --enterprise-url <url> or GH_HOST; Snowflake Cortex accepts --account <account> or SNOWFLAKE_ACCOUNT)",
     "  omega login <vendor> --api-key [--key <value>]   store an API key (else a hidden paste prompt)",
     "  omega login --pair        pair a headless box (SSH/CI): approve from another Omega install that shares this $OMEGA_HOME",
     "",
@@ -927,7 +930,7 @@ async function authLogin(
   }
   const attemptMethod: ManagedLoginMethod = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
     ? "oauth-device"
-    : hasFlag(rest, "--adc") || hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse") || valueAfter(rest, "--enterprise-url") !== undefined
+    : hasFlag(rest, "--adc") || hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse") || valueAfter(rest, "--enterprise-url") !== undefined || valueAfter(rest, "--account") !== undefined
       ? "oauth-browser"
       : "api-key";
   const attemptOrg = valueAfter(rest, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
@@ -949,7 +952,8 @@ async function authLogin(
     hasFlag(rest, "--device") ||
     hasFlag(rest, "--headless") ||
     hasFlag(rest, "--browser") ||
-    valueAfter(rest, "--enterprise-url") !== undefined;
+    valueAfter(rest, "--enterprise-url") !== undefined ||
+    valueAfter(rest, "--account") !== undefined;
   if (vendor === "antigravity" && (hasFlag(rest, "--reuse") || wantsOAuth || (!hasFlag(rest, "--api-key") && valueAfter(rest, "--key") === undefined))) {
     return await runAntigravityLoginAndPersist(
       io,
@@ -1004,6 +1008,7 @@ async function authLogin(
       });
       if (reused !== -1) return reused;
     }
+    const account = valueAfter(rest, "--account");
     return await oauthLogin(io, store, vendor, {
       env,
       acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
@@ -1012,7 +1017,8 @@ async function authLogin(
       forceBrowser: hasFlag(rest, "--browser"),
       forceAdc: hasFlag(rest, "--adc"),
       ...(enterpriseUrl !== undefined ? { enterpriseUrl } : {}),
-      ...(clientId !== undefined ? { clientId } : {})
+      ...(clientId !== undefined ? { clientId } : {}),
+      ...(account !== undefined ? { account } : {})
     });
   }
 
@@ -1209,6 +1215,8 @@ export interface OAuthLoginInvocationOptions {
   readonly forceAdc?: boolean;
   readonly enterpriseUrl?: string;
   readonly clientId?: string;
+  /** Account identifier used to build account-scoped OAuth endpoints (Snowflake Cortex). */
+  readonly account?: string;
   /**
    * Stops a waiting browser or device login: the loopback callback listener closes (or polling stops), nothing is
    * stored, and the login returns 1 after reporting `{ kind: "cancelled" }` to {@link onFailure}.
@@ -1269,7 +1277,8 @@ async function oauthLogin(
       env,
       ...(options.enterpriseUrl !== undefined ? { enterpriseUrl: options.enterpriseUrl } : {}),
       ...(options.clientId !== undefined ? { clientId: options.clientId } : {}),
-      ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
+      ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+      ...(options.account !== undefined ? { account: options.account } : {})
     });
   } catch (error) {
     writeErr(io, `${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
@@ -1460,6 +1469,10 @@ async function oauthLogin(
     if (vendor === "google") {
       meta.oauthFlow = "google-code-assist-pkce";
     }
+    if (vendor === "snowflake-cortex") {
+      const account = options.account ?? env["SNOWFLAKE_ACCOUNT"]?.trim();
+      if (account !== undefined && account.length > 0) meta.snowflakeAccount = account;
+    }
     // The token was issued to this client: a refresh must send the same client ID, not the built-in one.
     if (provider.clientId !== CONNECT_OAUTH_PROVIDERS[vendor]?.clientId && result.clientId === undefined) {
       meta.oauthClientId = provider.clientId;
@@ -1615,6 +1628,7 @@ function authHelp(): string {
     "          --browser                        force browser loopback PKCE S256 flow",
     "          --enterprise-url <url>           Enterprise URL for --github-copilot (GH_HOST) or --gitlab (GITLAB_HOST/GITLAB_INSTANCE_URL)",
     "          --resource <name>                Azure OpenAI resource name for --azure --reuse (or set AZURE_OPENAI_RESOURCE)",
+    "          --account <account>              Snowflake Cortex account (or set SNOWFLAKE_ACCOUNT)",
     "          --client-id <id>                 override the public OAuth client id",
     "          --accept-subscription-terms      acknowledge the vendor's subscription/OAuth terms non-interactively",
     "                                           (--yes alone does not accept vendor subscription terms)",
@@ -1692,7 +1706,7 @@ async function runInteractiveLoginPicker(
   writeOut(io, "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker\n");
   writeOut(io, "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)\n");
   writeOut(io, "  3) OpenAI API key\n");
-  writeOut(io, "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Poe, Google\n");
+  writeOut(io, "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google, GitLab Duo, Snowflake Cortex, Poe\n");
   writeOut(io, "  5) Other vendor API key — any supported model provider\n");
   const choice = (await prompt("Choose [1-5] or type a vendor name: ")).trim();
   if (choice === "1" || /^(?:claude-code|claude-sub|claude-subscription|claude\s+(?:--)?oauth|anthropic\s+(?:--)?oauth)$/iu.test(choice)) {

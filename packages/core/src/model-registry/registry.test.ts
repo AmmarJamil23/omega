@@ -310,7 +310,8 @@ describe("provider surface", () => {
         "sambanova",
         "clova",
         "github-copilot",
-        "opencode"
+        "opencode",
+        "snowflake-cortex"
       ])
     );
     expect(ids).toHaveLength(36);

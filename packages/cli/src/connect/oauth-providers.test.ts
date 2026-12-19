@@ -67,6 +67,7 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
       "antigravity",
       "vertex",
       "gitlab",
+      "snowflake-cortex",
       "poe"
     ]);
     expect(CONNECT_OAUTH_PROVIDERS.anthropic).toMatchObject({
@@ -77,6 +78,8 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
     expect(CONNECT_OAUTH_PROVIDERS["openai-chatgpt"]?.registrationUrl).toBe("https://auth.openai.com/api/accounts/authorize");
     expect(CONNECT_OAUTH_PROVIDERS.gitlab!.redirectUri).toBe("http://127.0.0.1:8080/callback");
     expect(CONNECT_OAUTH_PROVIDERS.gitlab!.scopes).toEqual(["api"]);
+    expect(resolveOAuthProviderConfig("snowflake-cortex", { env: { SNOWFLAKE_ACCOUNT: "acme-org" } as NodeJS.ProcessEnv })?.authorizeUrl)
+      .toBe("https://acme-org.snowflakecomputing.com/oauth/authorize");
     for (const vendor of CONNECT_OAUTH_VENDORS) {
       const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
       expect(cfg, `${vendor} config missing`).toBeDefined();
