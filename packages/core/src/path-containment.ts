@@ -1,24 +1,17 @@
+import { realpathSync } from "node:fs";
 import path from "node:path";
 
 /**
  * Normalize a path for containment comparisons without changing the filesystem path used for I/O.
  * Windows accepts several spellings for the same filesystem path; native realpath calls below are
- * still responsible for resolving aliases such as 8.3 names and junctions.
+ * also used when available to resolve aliases such as 8.3 names and junctions.
  */
 export function normalizePathForContainment(value: string, platform: NodeJS.Platform = process.platform): string {
   if (platform !== "win32") return path.normalize(value);
 
-  let normalized = value.replaceAll("/", "\\");
-  if (normalized.startsWith("\\\\?\\UNC\\")) {
-    normalized = `\\\\${normalized.slice("\\\\?\\UNC\\".length)}`;
-  } else if (normalized.startsWith("\\\\?\\")) {
-    normalized = normalized.slice("\\\\?\\".length);
-  } else if (normalized.startsWith("\\\\.\\UNC\\")) {
-    normalized = `\\\\${normalized.slice("\\\\.\\UNC\\".length)}`;
-  } else if (normalized.startsWith("\\\\.\\") && /^[A-Za-z]:\\/.test(normalized.slice("\\\\.\\".length))) {
-    normalized = normalized.slice("\\\\.\\".length);
-  }
-  return path.win32.normalize(normalized).toLowerCase();
+  const withoutPrefix = stripWindowsDevicePrefix(value.replaceAll("/", "\\"));
+  const canonical = platform === process.platform ? realpathWithNearestExistingAncestor(withoutPrefix) : undefined;
+  return path.win32.normalize((canonical ?? withoutPrefix)).toLowerCase();
 }
 
 /**
@@ -40,4 +33,31 @@ export function isPathInsideRoot(root: string, candidate: string, platform: Node
 export function isPathStrictlyInsideRoot(root: string, candidate: string, platform: NodeJS.Platform = process.platform): boolean {
   if (!isPathInsideRoot(root, candidate, platform)) return false;
   return normalizePathForContainment(root, platform) !== normalizePathForContainment(candidate, platform);
+}
+
+function stripWindowsDevicePrefix(value: string): string {
+  if (value.startsWith("\\\\?\\UNC\\")) return `\\\\${value.slice("\\\\?\\UNC\\".length)}`;
+  if (value.startsWith("\\\\?\\")) return value.slice("\\\\?\\".length);
+  if (value.startsWith("\\\\.\\UNC\\")) return `\\\\${value.slice("\\\\.\\UNC\\".length)}`;
+  if (value.startsWith("\\\\.\\") && /^[A-Za-z]:\\/.test(value.slice("\\\\.\\".length))) {
+    return value.slice("\\\\.\\".length);
+  }
+  return value;
+}
+
+function realpathWithNearestExistingAncestor(value: string): string | undefined {
+  const suffix: string[] = [];
+  let current = value;
+  for (;;) {
+    try {
+      return path.win32.join(realpathSync.native(current), ...suffix.reverse());
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") return undefined;
+    }
+    const parent = path.win32.dirname(current);
+    if (parent === current) return undefined;
+    suffix.push(path.win32.basename(current));
+    current = parent;
+  }
 }
