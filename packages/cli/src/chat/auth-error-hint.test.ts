@@ -4,6 +4,7 @@ import {
   isAuthError,
   isNetworkError,
   isQuotaError,
+  isReasoningRepetitionError,
   isRateLimitError,
   isRevokedOAuthError,
   isTemporaryProviderRequestError,
@@ -73,6 +74,10 @@ describe("error classification", () => {
   it("classifies temporary provider request failures", () => {
     expect(isTemporaryProviderRequestError("An error occurred while processing your request. You can retry your request, or contact us with request ID req_123.")).toBe(true);
     expect(isTemporaryProviderRequestError("400 Bad Request")).toBe(false);
+  });
+  it("recognises provider reasoning repetition aborts without classifying ordinary repeated text", () => {
+    expect(isReasoningRepetitionError("DeepSeek reasoning stream stopped: sustained short-phrase repetition detected.")).toBe(true);
+    expect(isReasoningRepetitionError("The assistant repeated text in its answer")).toBe(false);
   });
 });
 
@@ -154,6 +159,14 @@ describe("decorateTurnError", () => {
     const out = decorateTurnError("An error occurred while processing your request. You can retry your request, or contact us with request ID req_123.");
     expect(out).toContain("Message failed: the AI provider hit a temporary request error.");
     expect(out).toContain("Fix: resend the request, or switch models with /model if it keeps happening.");
+    expect(out.split("\n").at(-1)).toBe("Details withheld.");
+  });
+
+  it("explains a provider reasoning repetition abort and offers a fresh chat or model switch", () => {
+    const out = decorateTurnError("DeepSeek reasoning stream stopped: sustained short-phrase repetition detected.");
+    expect(out).toContain("Message failed: the provider stopped reasoning after detecting repeated text.");
+    expect(out).toContain("/new");
+    expect(out).toContain("/model");
     expect(out.split("\n").at(-1)).toBe("Details withheld.");
   });
 
