@@ -193,7 +193,7 @@ Recall sends only the stored turns that match, and no tool calls. [Short-term me
 
 <details><summary>Source</summary>
 
-The `"session"` preset enables memory and both conversation-write flags (`packages/core/src/framework.ts:7650-7652`). When memory and the corresponding flag are enabled, the runtime attempts to store the user input and final answer as session records, rather than the tool-call transcript (`packages/core/src/runtime.ts:9607-9620`, `packages/core/src/runtime.ts:9641-9656`). A screened-out write is skipped, and a persistence failure is traced without failing the completed run (`packages/core/src/runtime.ts:9572-9601`).
+The `"session"` preset enables memory and both conversation-write flags (`packages/core/src/framework.ts:7650-7652`). When memory and the corresponding flag are enabled, the runtime attempts to store the user input and final answer as session records, rather than the tool-call transcript (`packages/core/src/runtime.ts:9634-9647`, `packages/core/src/runtime.ts:9668-9683`). A screened-out write is skipped, and a persistence failure is traced without failing the completed run (`packages/core/src/runtime.ts:9599-9628`).
 
 </details>
 

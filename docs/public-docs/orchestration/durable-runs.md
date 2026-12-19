@@ -738,7 +738,6 @@ A graph workflow `tool` node journals its calls the same way: see [Tool nodes in
 > - Stale recovery resumes after the latest saved tool turn, or from the stored input without one: delivery is at least once. [Details](../help/known-issues.md#stale-run-recovery-restarts-from-scratch)
 > - A step running when the process died runs again on re-drive (after its claim, or with `takeOverStepIds`): only succeeded steps are replayed.
 > - Nothing plans, applies or re-drives epochs for you: call these functions from your own worker or cron job.
-> - Undoing a `memory_write` step with `consolidation` puts the whole memory store back to its state before the write, so records written after it are removed too. [Details](durable-runs-options.md#undo-rollbackstore)
 > - SQLite run stores and journals keep inputs and outputs unencrypted. [Details](../help/known-issues.md#plain-text-run-stores)
 
 ## Related
