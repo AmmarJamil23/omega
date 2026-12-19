@@ -18,7 +18,7 @@ const session = (workspace: string) => ({
     model: "echo",
     skills: ["private-skill"],
   },
-  input: { input: "", sessionId: "session-1", workspaceId: path.basename(workspace) },
+  input: { input: "", sessionId: "session-1", userId: "alice", workspaceId: path.basename(workspace) },
   status: "running",
   sessionId: "session-1",
   traceId: "trace-1",
@@ -29,6 +29,7 @@ const session = (workspace: string) => ({
     chatSessionId: "session-1",
     chatSessionProtocol: "omega-chat-session-transcript/v0",
     projectId: path.basename(workspace),
+    userId: "alice",
     transcript: [{ role: "user", content: "Keep this local conversation" }],
     backgroundTasks: [
       {
@@ -108,8 +109,14 @@ describe("project archive", () => {
     expect(imported.staleTasks).toBe(1);
     const restored = JSON.parse(
       await readFile(path.join(target, ".omega", "chat-sessions.json"), "utf8"),
-    ) as { metadata: Record<string, unknown>; status: string }[];
+    ) as {
+      input: Record<string, unknown>;
+      metadata: Record<string, unknown>;
+      status: string;
+    }[];
+    expect(restored[0]!.input.userId).toBe("alice");
     expect(restored[0]!.metadata.projectId).toBe(path.basename(target));
+    expect(restored[0]!.metadata.userId).toBe("alice");
     expect(restored[0]!.status).toBe("failed");
     expect(restored[0]!.metadata.backgroundTasks).toMatchObject([{ status: "stale" }]);
     expect(JSON.stringify(restored)).not.toContain("worktree");

@@ -5,6 +5,7 @@ import { knownSecretValues, stringifyRedacted } from "./connect/known-secret-val
 import { projectChatConfigPath } from "./chat/config.js";
 import { openChatSessionStore, resolveSessionStorePath } from "./chat/session-controls.js";
 import { chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { regExpTest } from "./own-fields.js";
 
 export const PROJECT_ARCHIVE_PROTOCOL = "omega-project-snapshot/v1" as const;
 const WORKSPACE_PLACEHOLDER = "$OMEGA_WORKSPACE";
@@ -103,8 +104,8 @@ function sanitizeValue(
     if (
       !safeKey(key) ||
       (omitWorktrees && key === "worktree") ||
-      DROPPED_KEYS.test(key) ||
-      SECRET_KEY.test(key)
+      regExpTest(DROPPED_KEYS, key) ||
+      regExpTest(SECRET_KEY, key)
     )
       continue;
     result[key] = sanitizeValue(child, sourceRoot, targetRoot, omitWorktrees);
@@ -121,7 +122,7 @@ function projectConfig(value: unknown, sourceRoot: string): Record<string, unkno
   if (!isRecord(value)) return undefined;
   const selected: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
-    if (CONFIG_KEYS.has(key) && !DROPPED_KEYS.test(key) && !SECRET_KEY.test(key)) {
+    if (CONFIG_KEYS.has(key) && !regExpTest(DROPPED_KEYS, key) && !regExpTest(SECRET_KEY, key)) {
       selected[key] = sanitizeValue(child, sourceRoot, undefined, false);
     }
   }
@@ -135,6 +136,7 @@ function archiveMetadata(record: DurableRunRecord, sourceRoot: string): JsonObje
     "chatSessionId",
     "chatSessionProtocol",
     "projectId",
+    "userId",
     "sessionTitle",
     "transcript",
     "backgroundTasks",
@@ -153,10 +155,12 @@ function archiveMetadata(record: DurableRunRecord, sourceRoot: string): JsonObje
 }
 
 function archiveRecord(record: DurableRunRecord, sourceRoot: string): DurableRunRecord {
+  const sessionId = own(record.input, "sessionId");
+  const userId = own(record.input, "userId");
   const input = {
     input: "",
-    ...(typeof record.input.sessionId === "string" ? { sessionId: record.input.sessionId } : {}),
-    ...(typeof record.input.userId === "string" ? { userId: record.input.userId } : {}),
+    ...(typeof sessionId === "string" ? { sessionId } : {}),
+    ...(typeof userId === "string" ? { userId } : {}),
     workspaceId: own(record.metadata ?? {}, "projectId") as string | undefined,
   };
   const value = {
@@ -296,6 +300,7 @@ function importedMetadata(
   for (const key of [
     "chatSessionId",
     "chatSessionProtocol",
+    "userId",
     "sessionTitle",
     "transcript",
     "backgroundTasks",
@@ -326,10 +331,16 @@ function importRecord(
   targetRoot: string,
 ): DurableRunRecord {
   const status = record.status === "running" ? "failed" : record.status;
+  const userId = own(record.input, "userId");
   return {
     id: record.id,
     agent: safeJson(record.agent, undefined, targetRoot, true),
-    input: { input: "", sessionId: record.sessionId, workspaceId: targetProject },
+    input: {
+      input: "",
+      ...(typeof userId === "string" ? { userId } : {}),
+      sessionId: record.sessionId,
+      workspaceId: targetProject,
+    },
     status,
     sessionId: record.sessionId,
     traceId: record.traceId,
