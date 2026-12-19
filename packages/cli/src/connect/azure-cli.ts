@@ -32,9 +32,10 @@ export function clearAzureCliTokenCache(): void {
 /** Resolve the resource name from an explicit option, environment, or a standard endpoint hostname. */
 export function azureResourceName(
   env: Readonly<Record<string, string | undefined>> = process.env,
-  explicit?: string
+  explicit?: string,
 ): string | undefined {
-  const candidate = explicit?.trim() || env.AZURE_OPENAI_RESOURCE?.trim() || env.AZURE_OPENAI_RESOURCE_NAME?.trim();
+  const candidate =
+    explicit?.trim() || env.AZURE_OPENAI_RESOURCE?.trim() || env.AZURE_OPENAI_RESOURCE_NAME?.trim();
   if (candidate) return AZURE_RESOURCE_PATTERN.test(candidate) ? candidate : undefined;
   const endpoint = env.AZURE_OPENAI_ENDPOINT?.trim();
   if (!endpoint) return undefined;
@@ -51,7 +52,7 @@ async function runAz(args: readonly string[], env: NodeJS.ProcessEnv): Promise<s
   const result = await execFileAsync("az", [...args], {
     env: { ...process.env, ...env },
     encoding: "utf8",
-    maxBuffer: 1024 * 1024
+    maxBuffer: 1024 * 1024,
   });
   return result.stdout;
 }
@@ -67,18 +68,21 @@ function parseToken(raw: string, now: () => number): AzureCliAccessToken {
     throw new Error("Azure CLI returned an unexpected token response.");
   }
   const value = parsed as Record<string, unknown>;
-  const accessToken = typeof value.accessToken === "string"
-    ? value.accessToken.trim()
-    : typeof value.access_token === "string"
-      ? value.access_token.trim()
-      : "";
-  if (!accessToken) throw new Error("Azure CLI returned no access token. Run `az login` and try again.");
+  const accessToken =
+    typeof value.accessToken === "string"
+      ? value.accessToken.trim()
+      : typeof value.access_token === "string"
+        ? value.access_token.trim()
+        : "";
+  if (!accessToken)
+    throw new Error("Azure CLI returned no access token. Run `az login` and try again.");
   const expiresOn = value.expires_on ?? value.expiresOn;
-  const expiresAt = typeof expiresOn === "number"
-    ? expiresOn * (expiresOn < 10_000_000_000 ? 1000 : 1)
-    : typeof expiresOn === "string"
-      ? Date.parse(expiresOn)
-      : Number.NaN;
+  const expiresAt =
+    typeof expiresOn === "number"
+      ? expiresOn * (expiresOn < 10_000_000_000 ? 1000 : 1)
+      : typeof expiresOn === "string"
+        ? Date.parse(expiresOn)
+        : Number.NaN;
   if (!Number.isFinite(expiresAt) || expiresAt <= now()) {
     throw new Error("Azure CLI returned an invalid or expired token expiration.");
   }
@@ -86,7 +90,9 @@ function parseToken(raw: string, now: () => number): AzureCliAccessToken {
 }
 
 /** Read an Entra access token from Azure CLI, caching it until five minutes before expiry. */
-export async function readAzureCliToken(options: AzureCliCredentialOptions = {}): Promise<AzureCliAccessToken> {
+export async function readAzureCliToken(
+  options: AzureCliCredentialOptions = {},
+): Promise<AzureCliAccessToken> {
   const now = options.now ?? (() => Date.now());
   if (cachedToken !== undefined && cachedToken.expiresAt - now() > AZURE_TOKEN_CACHE_LEEWAY_MS) {
     return cachedToken;
@@ -99,7 +105,7 @@ export async function readAzureCliToken(options: AzureCliCredentialOptions = {})
     "--scope",
     AZURE_COGNITIVE_SERVICES_SCOPE,
     "--output",
-    "json"
+    "json",
   ]);
   cachedToken = parseToken(raw, now);
   return cachedToken;
@@ -107,7 +113,7 @@ export async function readAzureCliToken(options: AzureCliCredentialOptions = {})
 
 /** Import the current Azure CLI token into Omega's own store. The Azure CLI store is never written. */
 export async function readAzureCliCredential(
-  options: AzureCliCredentialOptions = {}
+  options: AzureCliCredentialOptions = {},
 ): Promise<ForeignCredentialResult> {
   const env = options.env ?? process.env;
   const resourceName = azureResourceName(env, options.resourceName);
@@ -115,7 +121,7 @@ export async function readAzureCliCredential(
     return {
       ok: false,
       reason:
-        "An Azure resource is required. Pass `--resource <name>`, set AZURE_OPENAI_RESOURCE, or set AZURE_OPENAI_ENDPOINT before running `omega auth login --azure --reuse`."
+        "An Azure resource is required. Pass `--resource <name>`, set AZURE_OPENAI_RESOURCE, or set AZURE_OPENAI_ENDPOINT before running `omega auth login --azure --reuse`.",
     };
   }
   try {
@@ -129,13 +135,13 @@ export async function readAzureCliCredential(
         secret: token.accessToken,
         expiresAt: token.expiresAt,
         source: "reuse",
-        ...(resourceName ? { meta: { resourceName } } : {})
-      } as ConnectCredential
+        ...(resourceName ? { meta: { resourceName } } : {}),
+      } as ConnectCredential,
     };
   } catch (error) {
     return {
       ok: false,
-      reason: error instanceof Error ? error.message : String(error)
+      reason: error instanceof Error ? error.message : String(error),
     };
   }
 }

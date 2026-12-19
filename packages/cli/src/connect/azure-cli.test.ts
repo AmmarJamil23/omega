@@ -11,12 +11,15 @@ describe("Azure CLI credential import", () => {
     const calls: readonly string[][] = [];
     const run = vi.fn(async (args: readonly string[]) => {
       (calls as string[][]).push([...args]);
-      return JSON.stringify({ accessToken: "entra-access-token", expiresOn: "2030-01-01T00:00:00Z" });
+      return JSON.stringify({
+        accessToken: "entra-access-token",
+        expiresOn: "2030-01-01T00:00:00Z",
+      });
     });
     const result = await readAzureCliCredential({
       env: { AZURE_OPENAI_RESOURCE: "my-resource" },
       run,
-      now: () => Date.parse("2029-01-01T00:00:00Z")
+      now: () => Date.parse("2029-01-01T00:00:00Z"),
     });
 
     expect(result.ok).toBe(true);
@@ -25,10 +28,19 @@ describe("Azure CLI credential import", () => {
       vendor: "azure",
       authMode: "oauth",
       source: "reuse",
-      meta: { resourceName: "my-resource" }
+      meta: { resourceName: "my-resource" },
     });
     expect(result.credential?.secret.reveal()).toBe("entra-access-token");
-    expect(calls).toEqual([["account", "get-access-token", "--scope", "https://cognitiveservices.azure.com/.default", "--output", "json"]]);
+    expect(calls).toEqual([
+      [
+        "account",
+        "get-access-token",
+        "--scope",
+        "https://cognitiveservices.azure.com/.default",
+        "--output",
+        "json",
+      ],
+    ]);
   });
 
   it("caches a token only while it has more than five minutes left", async () => {
@@ -51,8 +63,13 @@ describe("Azure CLI credential import", () => {
   });
 
   it("rejects an invalid resource name instead of constructing an unsafe endpoint", async () => {
-    const run = vi.fn(async () => JSON.stringify({ accessToken: "token", expires_on: 2_000_000_000 }));
-    const result = await readAzureCliCredential({ env: { AZURE_OPENAI_RESOURCE: "bad/resource" }, run });
+    const run = vi.fn(async () =>
+      JSON.stringify({ accessToken: "token", expires_on: 2_000_000_000 }),
+    );
+    const result = await readAzureCliCredential({
+      env: { AZURE_OPENAI_RESOURCE: "bad/resource" },
+      run,
+    });
     expect(result.ok).toBe(false);
     expect(run).not.toHaveBeenCalled();
     expect(result.reason).toContain("resource");
