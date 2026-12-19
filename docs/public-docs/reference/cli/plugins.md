@@ -10,6 +10,7 @@ A plugin contributes tools by declaring an MCP server. That server runs as a SEP
 omega plugins — install and manage third-party extensions
   omega plugins list [--json]               installed plugins and whether each can run right now
   omega plugins add <dir> [--yes] [--json]  install from a directory containing omega.plugin.json
+  omega plugins update <id> [--yes] [--json] re-read the source, show changes, and keep state/config
   omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims
   omega plugins verify [<id>] [--json] [--repin]  re-digest the plugin on disk and report drift;
   omega plugins enable|disable <id>         toggle without uninstalling
@@ -22,6 +23,7 @@ Subcommands documented in `omega plugins --help`:
 
 - `list`
 - `add`
+- `update`
 - `inspect`
 - `verify`
 - `enable`

@@ -484,10 +484,11 @@ The options and the resolution (`packages/core/src/plugin-registry.ts:74-119`, `
 | `list [--json]` | Every installed plugin and whether it can currently start, with the same checks as startup. |
 | `inspect <id> [--json]` | The servers that would start, with resolved commands and the names of their variables, and why any would not. |
 | `verify [<id>] [--json]` | Re-digests the plugins on disk; exits 1 when any has changed or cannot be read. |
+| `update <id> [--yes] [--json]` | Re-reads the installed local source, shows the version and MCP/config surface diff, preserves enabled state and environment config, and rolls back if a previously runnable plugin would no longer start. |
 | `enable <id>`, `disable <id>` | Switches a plugin on or off without uninstalling it. |
 | `remove <id>` | Removes the record; the directory on disk is left alone. |
 
-The fingerprint covers the manifest, every file under the directory except those in `.git`, `.hg`, `.svn` and `.omega`, and the installed dependencies: every package under `node_modules` by name, version and file content, symbolic links by target. A plugin of more than 512 files or 16 MiB, or a `node_modules` of more than 2,000 packages, 20,000 files or 256 MiB, is refused.
+The fingerprint covers the manifest, every file under the directory except those in `.git`, `.hg`, `.svn` and `.omega`, including regular-file permission bits, and the installed dependencies: every package under `node_modules` by name, version, file content and permission bits, symbolic links by target. A plugin of more than 512 files or 16 MiB, or a `node_modules` of more than 2,000 packages, 20,000 files or 256 MiB, is refused.
 
 The manifest digest hashes every field, including each MCP server's command, args and env. `omega plugins verify` checks each recorded digest against disk, and `omega plugins verify --repin` re-records a plugin with the current full digest format.
 
@@ -535,7 +536,7 @@ Plugin failures (`packages/cli/src/plugin-command.ts:218-300`, `packages/core/sr
 
 > [!WARNING]
 > **Limits.**
-> - Plugins install from local directories only; there is no plugin registry or download.
+> - Plugins install from local directories only; there is no plugin registry or download. `omega plugins update <id>` re-reads that installed local source; it does not fetch a remote version.
 > - A plugin contributes MCP servers and nothing else; commands, hooks and providers are recorded, not loaded.
 > - Only `omega chat` starts installed plugins by itself. `omega run` and the SDK start them only through your own code.
 > - A plugin's stdio server is an ordinary process with your user's permissions. Omega limits its environment and gates its tool calls, not what the process itself does.

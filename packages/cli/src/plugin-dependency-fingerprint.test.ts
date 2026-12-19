@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -107,6 +107,15 @@ describe("plugin fingerprint over installed dependencies", () => {
     expect(fingerprint(root)).toBe(first);
     const loaded = store.loadPluginFromDirectory(root);
     expect(loaded.ok && loaded.integrity.dependencies).toMatchObject({ packages: 4 });
+  });
+
+  it("changes the fingerprint when an executable permission bit changes", () => {
+    const root = writePlugin();
+    const server = path.join(root, "server.mjs");
+    chmodSync(server, 0o644);
+    const before = fingerprint(root);
+    chmodSync(server, 0o755);
+    expect(fingerprint(root)).not.toBe(before);
   });
 
   it("a pnpm layout's store, a node_modules elsewhere in the plugin and a linked node_modules are covered", () => {

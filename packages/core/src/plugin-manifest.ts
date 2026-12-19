@@ -65,6 +65,8 @@ export interface OmegaPluginFileDigest {
   readonly path: string;
   readonly bytes: number;
   readonly sha256: string;
+  /** Permission bits that affect whether a plugin entry point can execute. */
+  readonly mode?: number;
 }
 
 /**
@@ -79,6 +81,8 @@ export interface OmegaPluginDependencyDigest {
   readonly files: number;
   /** sha256 over the sorted per-package lines. */
   readonly sha256: string;
+  /** `2` means regular-file permission bits are included in the dependency digest. */
+  readonly modes?: 2;
 }
 
 export interface OmegaPluginIntegrity {
@@ -99,6 +103,8 @@ export interface OmegaPluginIntegrity {
    * top-level keys were hashed; those verify against that older digest until re-recorded.
    */
   readonly digest?: 2;
+  /** `2` means the regular-file permission bits in `files` are part of the fingerprint. */
+  readonly fileModes?: 2;
   /**
    * The installed dependency set, part of `fingerprint`. Absent on records made before dependencies
    * were covered; those verify without them until re-recorded (`omega plugins verify --repin`).
@@ -454,13 +460,14 @@ const sha256 = (value: string): string => createHash("sha256").update(value, "ut
 export function omegaPluginIntegrity(
   manifest: OmegaPluginManifest,
   files: readonly OmegaPluginFileDigest[],
-  options: { readonly legacyDigest?: boolean; readonly dependencies?: OmegaPluginDependencyDigest } = {}
+  options: { readonly legacyDigest?: boolean; readonly legacyModes?: boolean; readonly dependencies?: OmegaPluginDependencyDigest } = {}
 ): OmegaPluginIntegrity {
   const sorted = [...files].sort((a, b) => a.path.localeCompare(b.path));
   const legacyDigest = options.legacyDigest === true;
+  const legacyModes = options.legacyModes === true;
   const dependencies = Object.hasOwn(options, "dependencies") ? options.dependencies : undefined;
   const manifestSha256 = sha256(legacyDigest ? legacyNormalizedOmegaPluginManifestJson(manifest) : normalizedOmegaPluginManifestJson(manifest));
-  const filesSha256 = sha256(sorted.map((f) => `${f.path}\u0000${f.bytes}\u0000${f.sha256}`).join("\n"));
+  const filesSha256 = sha256(sorted.map((f) => [f.path, f.bytes, f.sha256, ...(legacyModes || f.mode === undefined ? [] : [f.mode])].join("\u0000")).join("\n"));
   return {
     algorithm: "sha256",
     manifestSha256,
@@ -469,6 +476,7 @@ export function omegaPluginIntegrity(
     fingerprint: sha256(dependencies === undefined ? `${manifestSha256}\u0000${filesSha256}` : `${manifestSha256}\u0000${filesSha256}\u0000${dependencies.sha256}`),
     files: sorted,
     ...(legacyDigest ? {} : { digest: 2 as const }),
+    ...(!legacyModes && sorted.every((file) => file.mode !== undefined) ? { fileModes: 2 as const } : {}),
     ...(dependencies === undefined ? {} : { dependencies })
   };
 }

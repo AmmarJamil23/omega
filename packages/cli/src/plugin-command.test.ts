@@ -341,6 +341,42 @@ describe("omega plugins enable / disable / remove", () => {
     expect(registry.plugins).toHaveLength(1);
     expect(registry.plugins[0]?.version).toBe("1.1.0");
   });
+
+  it("updates in place, preserves enabled state, and reports the permission diff", async () => {
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "token" });
+    await pluginCommand(["add", root, "--yes"], h.io);
+    await pluginCommand(["disable", "acme.wordcount"], h.io);
+    const manifest = JSON.parse(readFileSync(path.join(root, "omega.plugin.json"), "utf8")) as Record<string, any>;
+    manifest.version = "1.1.0";
+    manifest.contributes.mcpServers.push({ name: "summarize", url: "https://example.com/mcp" });
+    writeFileSync(path.join(root, "omega.plugin.json"), JSON.stringify(manifest, null, 2));
+
+    let json = "";
+    const code = await pluginCommand(["update", "acme.wordcount", "--yes", "--json"], { ...h.io, stdout: (chunk: string) => { json += chunk; } });
+    expect(code).toBe(0);
+    const payload = JSON.parse(json) as { updated: boolean; previousVersion: string; version: string; enabled: boolean; changes: { servers: { added: string[] } } };
+    expect(payload).toMatchObject({ updated: true, previousVersion: "1.0.0", version: "1.1.0", enabled: false });
+    expect(payload.changes.servers.added).toEqual(["acme.wordcount.summarize"]);
+    expect(readPluginRegistry(h.env).plugins).toMatchObject([{ id: "acme.wordcount", version: "1.1.0", enabled: false }]);
+  });
+
+  it("rolls back an update that would make an enabled plugin unavailable", async () => {
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "token" });
+    await pluginCommand(["add", root, "--yes"], h.io);
+    const manifest = JSON.parse(readFileSync(path.join(root, "omega.plugin.json"), "utf8")) as Record<string, any>;
+    manifest.version = "2.0.0";
+    manifest.engines.omega = ">=999.0.0";
+    writeFileSync(path.join(root, "omega.plugin.json"), JSON.stringify(manifest, null, 2));
+
+    let json = "";
+    const code = await pluginCommand(["update", "acme.wordcount", "--yes", "--json"], { ...h.io, stdout: (chunk: string) => { json += chunk; } });
+    const payload = JSON.parse(json) as { updated: boolean; rolledBack: boolean };
+    expect(code).toBe(1);
+    expect(payload).toMatchObject({ updated: false, rolledBack: true });
+    expect(readPluginRegistry(h.env).plugins[0]).toMatchObject({ version: "1.0.0", enabled: true });
+  });
 });
 
 describe("omega plugins usage", () => {

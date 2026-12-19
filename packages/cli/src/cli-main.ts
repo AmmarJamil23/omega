@@ -10244,6 +10244,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
   omega mcp list | get <name> | remove <name> | connect <name> | add-json <name> '{…}'
   omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
+  omega plugins update <id> [--yes] (re-read a plugin source while preserving its state and config)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
   omega ide [status|connect|context|diff|disconnect|acp] [--json]   (connect to a local editor bridge or run ACP)
   omega acp [--echo-test]   (start the bundled Agent Client Protocol stdio server)

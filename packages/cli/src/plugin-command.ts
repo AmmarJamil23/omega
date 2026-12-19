@@ -29,6 +29,7 @@ import {
 import {
   installedPluginRecord,
   isLegacyDependencyRecord,
+  isLegacyFileModes,
   isLegacyManifestDigest,
   isLegacyPluginIntegrity,
   loadPluginFromDirectory,
@@ -36,6 +37,7 @@ import {
   pluginIntegrityCheck,
   pluginRegistryPath,
   readPluginRegistry,
+  readPluginRegistryForUpdate,
   updatePluginRegistry,
   recomputePluginIntegrity,
 } from "./plugin-store.js";
@@ -44,6 +46,7 @@ export const OMEGA_PLUGINS_LIST_PROTOCOL = "omega-plugins-list/v1" as const;
 export const OMEGA_PLUGINS_ADD_PROTOCOL = "omega-plugins-add/v1" as const;
 export const OMEGA_PLUGINS_INSPECT_PROTOCOL = "omega-plugins-inspect/v1" as const;
 export const OMEGA_PLUGINS_VERIFY_PROTOCOL = "omega-plugins-verify/v1" as const;
+export const OMEGA_PLUGINS_UPDATE_PROTOCOL = "omega-plugins-update/v1" as const;
 
 export interface PluginCommandIo {
   readonly stdout?: (text: string) => void;
@@ -60,6 +63,7 @@ export interface PluginCommandIo {
 const ADD_FLAGS = ["--yes", "--disabled", "--json"] as const;
 const READ_FLAGS = ["--json"] as const;
 const VERIFY_FLAGS = ["--json", "--repin"] as const;
+const UPDATE_FLAGS = ["--yes", "--json"] as const;
 const TOGGLE_FLAGS: readonly string[] = [];
 
 function unknownFlags(args: readonly string[], known: readonly string[]): string[] {
@@ -98,6 +102,7 @@ function usage(): string {
     "",
     "  omega plugins list [--json]               installed plugins and whether each can run right now",
     "  omega plugins add <dir> [--yes] [--json]  install from a directory containing omega.plugin.json",
+    "  omega plugins update <id> [--yes] [--json] re-read the source, show changes, and keep state/config",
     "  omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims",
     "  omega plugins verify [<id>] [--json] [--repin]  re-digest the plugin on disk and report drift;",
     "                                            --repin re-records a pre-dist/ fingerprint that still matches",
@@ -130,6 +135,7 @@ export async function pluginCommand(args: readonly string[], io: PluginCommandIo
     return listPlugins(sub === undefined ? [] : rest, io, out);
   }
   if (sub === "add" || sub === "install") return addPlugin(rest, io, out);
+  if (sub === "update" || sub === "upgrade") return updatePlugin(rest, io, out);
   if (sub === "inspect" || sub === "get") return inspectPlugin(rest, io, out);
   if (sub === "verify") return verifyPlugins(rest, io, out);
   if (sub === "enable" || sub === "disable") return togglePlugin(sub === "enable", rest, io, out);
@@ -336,6 +342,136 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   return 0;
 }
 
+function updateListDiff(before: readonly string[], after: readonly string[]): { readonly added: string[]; readonly removed: string[] } {
+  const previous = new Set(before);
+  const next = new Set(after);
+  return {
+    added: [...next].filter((value) => !previous.has(value)).sort(),
+    removed: [...previous].filter((value) => !next.has(value)).sort()
+  };
+}
+
+function pluginUpdateChanges(before: InstalledOmegaPlugin, after: InstalledOmegaPlugin) {
+  return {
+    version: { from: before.version, to: after.version },
+    servers: updateListDiff(contributedServerNames(before), contributedServerNames(after)),
+    config: updateListDiff(before.manifest.config.map((entry) => entry.name), after.manifest.config.map((entry) => entry.name)),
+    unsupportedContributions: updateListDiff(before.manifest.unsupportedContributions, after.manifest.unsupportedContributions)
+  };
+}
+
+async function updatePlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {
+  const unknown = unknownFlags(args, UPDATE_FLAGS);
+  if (unknown.length > 0) {
+    out(`Nothing was updated: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. Supported: ${UPDATE_FLAGS.join(", ")}\n`);
+    return 2;
+  }
+  const id = positional(args)[0];
+  if (id === undefined) {
+    out("Usage: omega plugins update <id> [--yes] [--json]\n");
+    return 2;
+  }
+  const env = io.env ?? process.env;
+  let registry: ReturnType<typeof readPluginRegistryForUpdate>;
+  try {
+    registry = readPluginRegistryForUpdate(env);
+  } catch (error) {
+    out(`${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
+    return 1;
+  }
+  const current = registry.plugins.find((entry) => entry.id === id);
+  if (current === undefined) {
+    out(`No plugin named '${maskEchoedSpan(id)}' is installed. Run: omega plugins list\n`);
+    return 1;
+  }
+
+  const loaded = loadPluginFromDirectory(current.root);
+  if (!loaded.ok) {
+    const errors = loaded.errors;
+    if (args.includes("--json")) {
+      out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_UPDATE_PROTOCOL, updated: false, id, errors })}\n`);
+    } else {
+      out(`Nothing was updated — ${OMEGA_PLUGIN_MANIFEST_FILE} is not valid:\n`);
+      for (const error of errors) out(`  - ${maskEchoedSpan(error)}\n`);
+    }
+    return 1;
+  }
+  if (loaded.manifest.id !== current.id) {
+    const error = `plugin source declares id ${loaded.manifest.id}, expected ${current.id}`;
+    if (args.includes("--json")) {
+      out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_UPDATE_PROTOCOL, updated: false, id, errors: [error] })}\n`);
+    } else {
+      out(`Nothing was updated — ${error}.\n`);
+    }
+    return 1;
+  }
+
+  const candidate = installedPluginRecord({
+    root: current.root,
+    manifest: loaded.manifest,
+    integrity: loaded.integrity,
+    enabled: current.enabled,
+    now: io.now?.() ?? new Date().toISOString()
+  });
+  const changes = pluginUpdateChanges(current, candidate);
+  const priorAvailability = resolveOmegaPluginAvailability(current, {
+    env: (env as Record<string, string | undefined>),
+    omegaVersion: omegaCliVersion()
+  });
+  const nextAvailability = availabilityOf(candidate, io);
+  // An enabled plugin that was runnable before the update must remain runnable. The existing
+  // needs-config/disabled state is preserved rather than turning an update into a surprise failure.
+  if (current.enabled && priorAvailability.status === "available" && nextAvailability.status !== "available") {
+    const detail = describeOmegaPluginAvailability(nextAvailability);
+    if (args.includes("--json")) {
+      out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_UPDATE_PROTOCOL, updated: false, rolledBack: true, id, changes, availability: nextAvailability, errors: [`updated plugin would not start: ${detail}`] })}\n`);
+    } else {
+      out(`Nothing was updated — the new version would not start: ${detail}\n`);
+      out("The existing registry record was kept; fix the plugin source and retry.\n");
+    }
+    return 1;
+  }
+
+  const asJson = args.includes("--json");
+  if (asJson && !args.includes("--yes")) {
+    out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_UPDATE_PROTOCOL, updated: false, id, errors: ["refusing to update non-interactively without --yes"] })}\n`);
+    return 1;
+  }
+  if (!asJson && !args.includes("--yes")) {
+    out(`\n${candidate.manifest.name} (${candidate.id})\n`);
+    out(`  version: ${current.version} → ${candidate.version}\n`);
+    out(`  state: ${current.enabled ? "enabled" : "disabled"} (preserved)\n`);
+    out(`  permission surface (MCP servers/config): +${changes.servers.added.length} server(s), -${changes.servers.removed.length}; +${changes.config.added.length} config var(s), -${changes.config.removed.length}\n`);
+    if (changes.unsupportedContributions.added.length > 0 || changes.unsupportedContributions.removed.length > 0) {
+      out(`  declared unsupported contributions: +${changes.unsupportedContributions.added.join(", ") || "none"}, -${changes.unsupportedContributions.removed.join(", ") || "none"}\n`);
+    }
+    out("  The existing enabled state and environment-based config are preserved.\n\n");
+    if (!(await askConfirm(io, `Update ${candidate.id} to ${candidate.version}?`))) {
+      out("Nothing was updated.\n");
+      return 1;
+    }
+  }
+
+  try {
+    await updatePluginRegistry(env, (registry) => {
+      const latest = registry.plugins.find((entry) => entry.id === current.id);
+      if (latest === undefined || latest.root !== current.root || latest.integrity.fingerprint !== current.integrity.fingerprint) {
+        throw new Error("the installed plugin changed while the update was prepared; retry");
+      }
+      return { registry: upsertOmegaPlugin(registry, candidate), result: undefined };
+    });
+  } catch (error) {
+    out(`${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
+    return 1;
+  }
+  if (asJson) {
+    out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_UPDATE_PROTOCOL, updated: true, id, previousVersion: current.version, version: candidate.version, enabled: candidate.enabled, changes, availability: nextAvailability, integrity: { algorithm: loaded.integrity.algorithm, fingerprint: loaded.integrity.fingerprint, files: loaded.integrity.files.length } })}\n`);
+  } else {
+    out(`Updated ${id} ${current.version} → ${candidate.version}; enabled state and config preserved.\n`);
+  }
+  return 0;
+}
+
 async function askConfirm(io: PluginCommandIo, question: string): Promise<boolean> {
   if (io.confirm !== undefined) return io.confirm(question);
   const tty = io.isTty ?? process.stdin.isTTY === true;
@@ -501,7 +637,7 @@ async function legacyRecordNotes(
   env: NodeJS.ProcessEnv
 ): Promise<Map<string, string>> {
   const legacy = targets.filter((plugin) =>
-    (isLegacyPluginIntegrity(plugin) || isLegacyManifestDigest(plugin) || isLegacyDependencyRecord(plugin))
+    (isLegacyPluginIntegrity(plugin) || isLegacyManifestDigest(plugin) || isLegacyDependencyRecord(plugin) || isLegacyFileModes(plugin))
       && results.find((r) => r.id === plugin.id)?.status === "ok"
   );
   const notes = new Map<string, string>();
@@ -512,7 +648,9 @@ async function legacyRecordNotes(
         ? "recorded by an earlier version without dist/, build/ or server entry files; run 'omega plugins verify --repin' to cover them"
         : isLegacyManifestDigest(plugin)
           ? "recorded by an earlier version whose manifest digest skipped nested fields (server command, args, env, config flags); the files are unchanged. Run 'omega plugins verify --repin' to cover them"
-          : "recorded by an earlier version without its installed dependencies (node_modules); the files are unchanged. Run 'omega plugins verify --repin' to cover them");
+          : isLegacyDependencyRecord(plugin)
+            ? "recorded by an earlier version without its installed dependencies (node_modules); the files are unchanged. Run 'omega plugins verify --repin' to cover them"
+            : "recorded by an earlier version without executable permission bits; the files are unchanged. Run 'omega plugins verify --repin' to cover them");
       continue;
     }
     const current = recomputePluginIntegrity(plugin.root);

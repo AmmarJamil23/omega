@@ -334,6 +334,7 @@ function parseIntegrityRecord(value: unknown): OmegaPluginIntegrity | undefined 
     files,
     ...(record["walk"] === 2 ? { walk: 2 as const } : {}),
     ...(record["digest"] === 2 ? { digest: 2 as const } : {}),
+    ...(record["fileModes"] === 2 ? { fileModes: 2 as const } : {}),
     ...dependencyDigestOf(record)
   };
 }
@@ -347,7 +348,14 @@ function dependencyDigestOf(record: Record<string, unknown>): { readonly depende
   const files = Object.hasOwn(fields, "files") ? fields["files"] : undefined;
   const digest = Object.hasOwn(fields, "sha256") ? fields["sha256"] : undefined;
   if (!Number.isSafeInteger(packages) || !Number.isSafeInteger(files) || typeof digest !== "string" || digest.length !== 64 || !/^[0-9a-f]{64}$/u.test(digest)) return {};
-  return { dependencies: { packages: packages as number, files: files as number, sha256: digest } };
+  return {
+    dependencies: {
+      packages: packages as number,
+      files: files as number,
+      sha256: digest,
+      ...(fields["modes"] === 2 ? { modes: 2 as const } : {})
+    }
+  };
 }
 
 /** Insert or replace a plugin by id, keeping the list sorted so the file has a stable diff. */

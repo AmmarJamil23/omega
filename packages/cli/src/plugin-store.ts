@@ -164,7 +164,8 @@ function digestFile(root: string, abs: string, size: number): OmegaPluginFileDig
   return {
     path: path.relative(root, abs).split(path.sep).join("/"),
     bytes: size,
-    sha256: createHash("sha256").update(bytes).digest("hex")
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    mode: statSync(abs).mode & 0o7777
   };
 }
 
@@ -193,7 +194,8 @@ const DEPENDENCY_STATE_ENTRIES = new Set([
 export function walkPluginDependencies(
   root: string,
   limits: OmegaPluginDependencyLimits = OMEGA_PLUGIN_DEPENDENCY_LIMITS,
-  moduleDirs?: readonly string[]
+  moduleDirs?: readonly string[],
+  includeModes = true
 ): OmegaPluginDependencyDigest {
   const lines: string[] = [];
   const count = { packages: 0, files: 0, bytes: 0 };
@@ -281,7 +283,8 @@ export function walkPluginDependencies(
         if (read > size) throw new OmegaPluginDependencyLimitError("bytes", limits.bytes);
         hash.update(chunk.subarray(0, n));
       }
-      return `${read}\u0000${hash.digest("hex")}`;
+      const digest = `${read}\u0000${hash.digest("hex")}`;
+      return includeModes ? `${digest}\u0000${fstatSync(fd).mode & 0o7777}` : digest;
     } finally {
       closeSync(fd);
     }
@@ -289,7 +292,12 @@ export function walkPluginDependencies(
   const starts = moduleDirs === undefined ? [path.join(rootAbs, "node_modules")] : [...moduleDirs].map((dir) => path.resolve(dir)).sort();
   for (const modules of starts) visitModules(modules, 1);
   lines.sort();
-  return { packages: count.packages, files: count.files, sha256: createHash("sha256").update(lines.join("\n")).digest("hex") };
+  return {
+    packages: count.packages,
+    files: count.files,
+    sha256: createHash("sha256").update(lines.join("\n")).digest("hex"),
+    ...(includeModes ? { modes: 2 as const } : {})
+  };
 }
 
 /** A directory's entries in a stable order (code-unit order, as the lines are sorted); none when it cannot be read. */
@@ -357,7 +365,7 @@ function serverEntryFiles(root: string, manifest: OmegaPluginManifest, seen: Rea
  * exceeds the walk caps, yields errors and NOTHING is installed.
  */
 export function loadPluginFromDirectory(root: string, options: PluginLoadOptions = {}): PluginLoadResult {
-  return loadPlugin(root, false, false, true, options);
+  return loadPlugin(root, false, false, true, false, options);
 }
 
 /**
@@ -368,12 +376,12 @@ export function loadPluginFromDirectory(root: string, options: PluginLoadOptions
  */
 export function recomputePluginIntegrity(
   root: string,
-  options: { readonly legacyWalk?: boolean; readonly legacyDigest?: boolean; readonly withoutDependencies?: boolean } = {}
+  options: { readonly legacyWalk?: boolean; readonly legacyDigest?: boolean; readonly legacyModes?: boolean; readonly withoutDependencies?: boolean } = {}
 ): PluginLoadResult {
-  return loadPlugin(root, options.legacyWalk === true, options.legacyDigest === true, options.withoutDependencies !== true);
+  return loadPlugin(root, options.legacyWalk === true, options.legacyDigest === true, options.withoutDependencies !== true, options.legacyModes === true);
 }
 
-function loadPlugin(root: string, legacyWalk: boolean, legacyDigest = false, withDependencies = true, options: PluginLoadOptions = {}): PluginLoadResult {
+function loadPlugin(root: string, legacyWalk: boolean, legacyDigest = false, withDependencies = true, legacyModes = false, options: PluginLoadOptions = {}): PluginLoadResult {
   const manifestPath = path.join(root, OMEGA_PLUGIN_MANIFEST_FILE);
   let raw: unknown;
   try {
@@ -406,21 +414,21 @@ function loadPlugin(root: string, legacyWalk: boolean, legacyDigest = false, wit
     return { ok: false, errors: missing.map((c) => `contributes.mcpServers command "${c}" does not exist in the plugin`)};
   }
 
-  if (legacyWalk) return { ok: true, manifest: parsed.manifest, integrity: omegaPluginIntegrity(parsed.manifest, walked.files, { legacyDigest }) };
+  if (legacyWalk) return { ok: true, manifest: parsed.manifest, integrity: omegaPluginIntegrity(parsed.manifest, walked.files, { legacyDigest, legacyModes }) };
   const files = [...walked.files, ...serverEntryFiles(root, parsed.manifest, new Set(walked.files.map((f) => f.path)))];
   if (!withDependencies) {
-    return { ok: true, manifest: parsed.manifest, integrity: { ...omegaPluginIntegrity(parsed.manifest, files, { legacyDigest }), walk: 2 } };
+    return { ok: true, manifest: parsed.manifest, integrity: { ...omegaPluginIntegrity(parsed.manifest, files, { legacyDigest, legacyModes }), walk: 2 } };
   }
   const given = Object.hasOwn(options, "dependencyLimits") ? options.dependencyLimits ?? {} : {};
   const limits: OmegaPluginDependencyLimits = { ...OMEGA_PLUGIN_DEPENDENCY_LIMITS, ...given };
   let dependencies: OmegaPluginDependencyDigest;
   try {
-    dependencies = walkPluginDependencies(root, limits, walked.moduleDirs);
+    dependencies = walkPluginDependencies(root, limits, walked.moduleDirs, !legacyModes);
   } catch (error) {
     if (error instanceof OmegaPluginDependencyLimitError) return { ok: false, errors: [error.message], error };
     throw error;
   }
-  return { ok: true, manifest: parsed.manifest, integrity: { ...omegaPluginIntegrity(parsed.manifest, files, { legacyDigest, dependencies }), walk: 2 } };
+  return { ok: true, manifest: parsed.manifest, integrity: { ...omegaPluginIntegrity(parsed.manifest, files, { legacyDigest, legacyModes, dependencies }), walk: 2 } };
 }
 
 /** A record made by the first walk, which left `dist/` and `build/` out of the fingerprint. */
@@ -438,6 +446,11 @@ export function isLegacyManifestDigest(plugin: InstalledOmegaPlugin): boolean {
   return plugin.integrity.digest !== 2;
 }
 
+/** A record made before executable permission bits were included in the fingerprint. */
+export function isLegacyFileModes(plugin: InstalledOmegaPlugin): boolean {
+  return plugin.integrity.fileModes !== 2 || (plugin.integrity.dependencies?.modes !== 2);
+}
+
 /**
  * Re-digest an installed plugin and say whether the tree on disk is still the one the operator
  * approved at install. This is the function that makes the recorded fingerprint MEAN something at load
@@ -449,7 +462,10 @@ export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginI
   let recomputed: PluginLoadResult;
   try {
     recomputed = recomputePluginIntegrity(plugin.root, {
-      legacyWalk: isLegacyPluginIntegrity(plugin), legacyDigest: isLegacyManifestDigest(plugin), withoutDependencies: isLegacyDependencyRecord(plugin)
+      legacyWalk: isLegacyPluginIntegrity(plugin),
+      legacyDigest: isLegacyManifestDigest(plugin),
+      legacyModes: isLegacyFileModes(plugin),
+      withoutDependencies: isLegacyDependencyRecord(plugin)
     });
   } catch (err) {
     return { status: "unreadable", detail: maskCaughtErrorText(err, err instanceof Error ? err.message : String(err)) };
