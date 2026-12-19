@@ -205,6 +205,7 @@ import {
   type LocalServerProbeResult,
   type LocalServerVendor,
 } from "../../connect/local-server-probe.js";
+import { probeLocalModelMemory } from "../../connect/local-model-memory.js";
 import { persistOnboardingProviderChoice } from "../onboarding-persistence.js";
 import { importAgentsScanText, importedProviderKeysNote, reuseExistingLogin, storeProviderApiKey } from "../auth-actions.js";
 import { emptyTurnOutcomes } from "../turn-outcomes.js";
@@ -8779,6 +8780,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return output;
         };
 
+        // A local server can answer model discovery while still hiding a VRAM/KV-cache failure until
+        // the first request. Do the best-effort memory preflight before the ready frame so queued input
+        // cannot become that first request before the warning is visible.
+        if (isLocalServerVendor(activeProvider)) {
+          try {
+            const context = contextHudFields();
+            const memory = await probeLocalModelMemory({
+              vendor: activeProvider,
+              model,
+              contextTokens: context.contextMax ?? contextLedger.snapshot().max,
+              env: options.io.env ?? process.env,
+              ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
+            });
+            if (memory.warning !== undefined) {
+              h.onMessage({ id: `local-memory-${createIdentifierSuffix()}`, role: "system", text: memory.warning });
+            }
+          } catch {
+            // Local memory telemetry is advisory; an unavailable endpoint must never block chat startup.
+          }
+        }
         ready = true;
         // Settle lane — `sessionReady` makes this frame a DRAIN point. start() claimed busy
         // ("starting") above, so the App queued anything typed before now; a ready frame that only
