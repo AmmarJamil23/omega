@@ -438,11 +438,11 @@ function validWorkspaceIndexEntry(value: unknown): value is WorkspaceIndexEntry 
 
 function validWorkspaceScanStats(value: unknown): value is WorkspaceScanStats {
   if (value === null || typeof value !== "object") return false;
-  const stats = value as Partial<WorkspaceScanStats>;
-  return Number.isSafeInteger(stats.scannedEntries) && stats.scannedEntries >= 0 &&
-    Number.isSafeInteger(stats.changedPaths) && stats.changedPaths >= 0 &&
-    Number.isSafeInteger(stats.removedPaths) && stats.removedPaths >= 0 &&
-    Number.isSafeInteger(stats.ignoredPaths) && stats.ignoredPaths >= 0 &&
+  const stats = value as Record<string, unknown>;
+  return typeof stats.scannedEntries === "number" && Number.isSafeInteger(stats.scannedEntries) && stats.scannedEntries >= 0 &&
+    typeof stats.changedPaths === "number" && Number.isSafeInteger(stats.changedPaths) && stats.changedPaths >= 0 &&
+    typeof stats.removedPaths === "number" && Number.isSafeInteger(stats.removedPaths) && stats.removedPaths >= 0 &&
+    typeof stats.ignoredPaths === "number" && Number.isSafeInteger(stats.ignoredPaths) && stats.ignoredPaths >= 0 &&
     typeof stats.truncated === "boolean";
 }
 
