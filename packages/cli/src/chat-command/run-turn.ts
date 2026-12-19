@@ -73,7 +73,7 @@ export interface ChatCommandTurnRuntimeInput {
   /** Opt-in post-budget window for trace-free transient provider failures. */
   readonly retryWindowMs?: number;
   /** Injectable clock for deterministic retry-window fixtures. */
-  readonly now?(): number;
+  now?(): number;
   readonly sleep: (ms: number) => Promise<void>;
 }
 
