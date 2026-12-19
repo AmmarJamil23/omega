@@ -408,13 +408,6 @@ function BootableChatRoot({
 
   useInput(
     (_input, key) => {
-      if (hydrationFailure !== undefined) {
-        if (_input.toLowerCase() === "r") {
-          setHydrationFailure(undefined);
-          setHydrationAttempt((attempt) => attempt + 1);
-        }
-        return;
-      }
       if (key.ctrl && _input === "d" && !composerDraft.hasNonWhitespace()) {
         cancelledRef.current = true;
         onAbortEarly();
@@ -435,6 +428,14 @@ function BootableChatRoot({
         }
         lastCtrlCRef.current = now;
         setCtrlCHint(true);
+        return;
+      }
+      if (hydrationFailure !== undefined) {
+        if (_input.toLowerCase() === "r") {
+          setHydrationFailure(undefined);
+          setHydrationAttempt((attempt) => attempt + 1);
+        }
+        return;
       }
     },
     { isActive: prepared === undefined },
