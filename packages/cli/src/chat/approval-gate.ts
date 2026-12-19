@@ -686,7 +686,8 @@ function makeChatApproveToolBase(
       ? ["path", "from", "to"].map((field) => stringField(request.arguments, field)).flatMap((value) => value === undefined ? [] : [sandboxHomeShorthandRefusal(value)]).find((refusal) => refusal !== undefined)
       : undefined;
     if (homeShorthand !== undefined) {
-      return { approved: false, reason: homeShorthand, reviewerId: CHAT_CONFIRM_REVIEWER };
+      // Not a person declining this file: the marker keeps the path out of the declined-write ledger.
+      return { approved: false, reason: homeShorthand, metadata: { posture: "sandbox-path" } };
     }
     if (mode === "full-access") {
       // `rm` under kernel confinement is ASKED EVERY TIME — here too (it was refused in every mode; "ask" must not run it unasked).
@@ -1348,7 +1349,7 @@ async function approveNonShellTool(
     return {
       approved: false,
       reason: `${toolName} not run. ${fetchRefusals.map((target) => `${target.url}: ${target.refusal}`).join(" ")} Only public http(s) URLs can be fetched.`,
-      reviewerId: CHAT_CONFIRM_REVIEWER
+      metadata: { posture: "web-fetch-destination" }
     };
   }
   if (webFetchEgress !== undefined && !webFetchEgress.requiresApproval && !reducedNetwork) {

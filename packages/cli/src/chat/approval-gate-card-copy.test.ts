@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { LocalSandbox, type ToolApprovalRequest } from "@omega/core";
 import { makeChatApproveTool } from "./approval-gate.js";
 import { describeApprovalFactor } from "./approval-risk-gloss.js";
+import { approvalEnterDefault } from "./tui/components/approval-default-tier.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
@@ -79,6 +80,7 @@ describe("file_delete card", () => {
     expect(describeApprovalFactor("file_delete_recursive")).toMatch(
       /directory and every file under it/,
     );
+    expect(approvalEnterDefault({ ...asked[0]!, risk: "high", fromLocalGate: true })).toBe("deny");
   });
 
   it("keeps the plain card for a non-recursive delete", async () => {
@@ -101,6 +103,8 @@ describe("~ paths", () => {
       const decision = await approve(call(tool, args));
       expect(decision.approved).toBe(false);
       expect(decision.reason).toMatch(/"~" is not expanded/);
+      // Nobody declined it: kept out of the declined-write ledger like a plan-mode refusal.
+      expect(decision.metadata).toMatchObject({ posture: "sandbox-path" });
       expect(asked).toHaveLength(0);
       expect(existsSync(path.join(ws, "~"))).toBe(false);
     },

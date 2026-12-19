@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   InMemoryMemoryStore,
+  type JsonObject,
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
@@ -29,10 +30,12 @@ const SKEPTIC_RESPONSE: ModelResponse = {
     'VERDICT: CORRECT\n{"deliverables":[],"statedCheck":null,"properties":[],"examples":[],"requiredMechanisms":[],"mechanismGroundings":[],"sizeLimits":[]}',
 };
 
-/** Asks to delete one file, then answers once it sees the tool result. */
-class DeleteOnceProvider implements ModelProvider {
+/** Asks for one tool call, then answers once it sees the tool result. */
+class CallOnceProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
+
+  constructor(private readonly call: { readonly name: string; readonly arguments: JsonObject }) {}
 
   private respond(request: ModelRequest): ModelResponse {
     if (SKEPTIC_AGENT_IDS.has(request.agent.id)) return SKEPTIC_RESPONSE;
@@ -43,7 +46,7 @@ class DeleteOnceProvider implements ModelProvider {
     }
     return {
       content: "",
-      toolCalls: [{ id: "del-1", name: "file_delete", arguments: { path: "note.txt" } }],
+      toolCalls: [{ id: "del-1", name: this.call.name, arguments: this.call.arguments }],
     };
   }
 
@@ -75,9 +78,15 @@ describe("live controller — the tool row while its approval card is open", () 
     }
   });
 
-  it.each(["deny", "once"] as const)(
-    "reads awaiting approval, not queued, until the card is answered (%s)",
-    async (answer) => {
+  const deleteNote = { name: "file_delete", arguments: { path: "note.txt" } };
+  const inlineShell = { name: "shell", arguments: { command: "python3 -c 'print(1)'" } };
+  it.each([
+    ["deny", deleteNote],
+    ["once", deleteNote],
+    ["deny", inlineShell],
+  ] as const)(
+    "reads awaiting approval, not queued, until the card is answered (%s, %j)",
+    async (answer, call) => {
       ws = await mkdtemp(path.join(tmpdir(), "omega-awaiting-row-"));
       execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
       await writeFile(path.join(ws, "note.txt"), "x\n");
@@ -86,7 +95,7 @@ describe("live controller — the tool row while its approval card is open", () 
       const statesAtCard: string[] = [];
       const live = createLiveTuiController({
         io: {
-          provider: new DeleteOnceProvider(),
+          provider: new CallOnceProvider(call),
           memory: new InMemoryMemoryStore(),
           workspace: ws,
         },
