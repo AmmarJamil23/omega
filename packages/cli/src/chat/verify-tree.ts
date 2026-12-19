@@ -976,7 +976,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
 
   // Check 4: Workspace test/lint verification signal when code files changed.
   const codeFilesChanged = diff.files.some((file) => CODE_FILE_EXT_RE.test(file.path));
-  if (codeFilesChanged) {
+  if (codeFilesChanged && input.toolResults !== undefined) {
     const signal = inspectTurnVerificationSignal(input.toolResults);
     if (signal.ranAfterLastEdit && !signal.passed) {
       checks.push({
