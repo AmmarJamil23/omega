@@ -107,7 +107,7 @@ export interface WebSearchExecution {
   /** Backend id of the provider that answered, kept compatible with the direct-port result. */
   readonly backend: string;
   readonly provider?: string;
-  readonly failures?: readonly WebSearchProviderFailure[];
+  readonly failures?: WebSearchProviderFailure[];
 }
 
 /** Search backend. The Brave adapter is one implementation; a mock satisfies it in tests. */
