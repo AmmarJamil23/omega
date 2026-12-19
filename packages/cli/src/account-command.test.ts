@@ -311,6 +311,20 @@ function governanceServer(options: { readonly denyMutations?: boolean } = {}) {
     if (url.endsWith("/auth/cli/session")) {
       return new Response(JSON.stringify(ATTACHMENT), { status: 200, headers: { "content-type": "application/json" } });
     }
+    if (url.endsWith("/auth/orgs/org-team/invites")) {
+      if (options.denyMutations) {
+        return new Response(JSON.stringify({ error: { message: "Only an owner or admin may manage members." } }), {
+          status: 403,
+          headers: { "content-type": "application/json" }
+        });
+      }
+      if (method === "POST") {
+        return new Response(JSON.stringify({ token: "one-time-invite-secret", invite: { id: "inv-bob", email: (body as { email: string }).email, role: (body as { role: string }).role, status: "pending" } }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+    }
     if (url.endsWith("/auth/orgs/org-team/members")) {
       if (options.denyMutations && method !== "GET") {
         return new Response(JSON.stringify({ error: { message: "Only an owner or admin may manage members." } }), {
@@ -320,12 +334,6 @@ function governanceServer(options: { readonly denyMutations?: boolean } = {}) {
       }
       if (method === "GET") {
         return new Response(JSON.stringify({ members: [{ orgId: "org-team", accountId: "acct-bob", role: "member", createdAt: "2026-07-27T00:00:00.000Z" }] }), {
-          status: 200,
-          headers: { "content-type": "application/json" }
-        });
-      }
-      if (method === "POST") {
-        return new Response(JSON.stringify({ token: "one-time-invite-secret", invite: { id: "inv-bob", email: (body as { email: string }).email, role: (body as { role: string }).role, status: "pending" } }), {
           status: 200,
           headers: { "content-type": "application/json" }
         });
@@ -381,10 +389,10 @@ describe("omega account org members", () => {
     expect(await accountCommand(["org", "members", "role", "acct-bob", "member"], { stdout: out.stream, store, fetch: server.impl })).toBe(0);
     expect(await accountCommand(["org", "members", "remove", "acct-bob"], { stdout: out.stream, store, fetch: server.impl })).toBe(0);
 
-    const governanceCalls = server.seen.filter((request) => request.url.includes("/auth/orgs/org-team/members"));
+    const governanceCalls = server.seen.filter((request) => request.url.includes("/auth/orgs/org-team/"));
     expect(governanceCalls.map((request) => [request.method, request.url, request.body])).toEqual([
       ["GET", "http://omega.test/auth/orgs/org-team/members", undefined],
-      ["POST", "http://omega.test/auth/orgs/org-team/members", { email: "bob@example.test", role: "admin" }],
+      ["POST", "http://omega.test/auth/orgs/org-team/invites", { email: "bob@example.test", role: "admin" }],
       ["PATCH", "http://omega.test/auth/orgs/org-team/members/acct-bob", { role: "member" }],
       ["DELETE", "http://omega.test/auth/orgs/org-team/members/acct-bob", undefined]
     ]);
@@ -411,7 +419,7 @@ describe("omega account org members", () => {
 
     expect(await accountCommand(["org", "members", "invite", "bob@example.test"], { stdout: collector().stream, stderr: err.stream, store, fetch: server.impl })).toBe(2);
     expect(err.text()).toContain("Only an owner or admin may manage members");
-    expect(server.seen.some((request) => request.method === "POST" && request.url.endsWith("/auth/orgs/org-team/members"))).toBe(true);
+    expect(server.seen.some((request) => request.method === "POST" && request.url.endsWith("/auth/orgs/org-team/invites"))).toBe(true);
   });
 });
 
