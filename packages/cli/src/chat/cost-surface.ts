@@ -8,6 +8,7 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatRequestLedgerRow } from "./request-ledger.js";
 
 const COST_PROTOCOL = "omega-chat-cost/v0";
 
@@ -21,6 +22,8 @@ export interface ChatCostSnapshot {
   readonly unpricedTurns?: number;
   /** Why they had none, each reason once (`billed by your plan, not per token`, ...). */
   readonly unpricedReasons?: readonly string[];
+  /** Physical model requests from the most recently settled turn, in provider order. */
+  readonly requests?: readonly ChatRequestLedgerRow[];
 }
 
 export interface CostSlashCommandInput {
@@ -67,6 +70,7 @@ export function formatCostStatus(cost: ChatCostSnapshot, json: boolean, workflow
         ...(cost.priced ? { usd: Number(cost.usd.toFixed(4)) } : {}),
         ...(unpricedTurns > 0 ? { unpricedTurns } : {}),
         ...(reason !== undefined ? { reason } : {}),
+        ...(cost.requests !== undefined && cost.requests.length > 0 ? { requests: cost.requests } : {}),
         ...(workflow !== undefined ? { workflow } : {}),
         modelTurn: false
       }
@@ -75,10 +79,21 @@ export function formatCostStatus(cost: ChatCostSnapshot, json: boolean, workflow
   const dollars = cost.priced
     ? ` \u00b7 ${approximateChatCostUsd(cost.usd)}${unpricedTurns > 0 ? ` (${unpricedTurns} ${unpricedTurns === 1 ? "turn" : "turns"} unpriced)` : ""}`
     : ` \u00b7 (${reason ?? "price unknown for this model"})`;
+  const requests = cost.requests === undefined || cost.requests.length === 0
+    ? ""
+    : `\n  last turn: ${cost.requests.length} physical ${cost.requests.length === 1 ? "request" : "requests"}\n${cost.requests.map(formatRequestLedgerLine).join("\n")}`;
   return "\n" +
     (cost.outcomes ? `  ${outcomeLine(cost.outcomes)}\n` : "") +
     `  session: ${cost.inputTokens} tok in \u00b7 ${cost.outputTokens} out${dollars}` +
+    `${requests}` +
     `${workflow !== undefined ? `\n  workflow: ${formatWorkflowCockpitSummary(workflow)}` : ""}\n`;
+}
+
+function formatRequestLedgerLine(request: ChatRequestLedgerRow, index: number): string {
+  const provider = request.provider === undefined ? "" : ` · ${request.provider}`;
+  const cost = request.costUsd === undefined ? "" : ` · ${approximateChatCostUsd(request.costUsd)}`;
+  const extra = request.reasoningTokens === undefined ? "" : ` · ${request.reasoningTokens} reasoning`;
+  return `    ${index + 1}. ${request.kind} · ${request.model}${provider} · ${request.inputTokens} tok in · ${request.outputTokens} out${extra}${cost}`;
 }
 
 /** Dollars as the `/cost` line prints them: `~$0.0139` below $1, `<$0.0001` below $0.00005 (not zero), `~$1.27` from $1. */
