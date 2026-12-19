@@ -197,7 +197,7 @@ export function mcpLifecycleStatus(state: McpLifecycleState): ProcessStatus {
 
 /** Keep the newest useful shell output visible even when the source retains a cumulative buffer. */
 export function latestProcessOutput(output: string): string {
-  const latest = output.split(/\r?\n/u).findLast((line) => line.trim().length > 0)?.trim() ?? "";
+  const latest = [...output.split(/\r?\n/u)].reverse().find((line) => line.trim().length > 0)?.trim() ?? "";
   const maxChars = 240;
   return latest.length > maxChars ? `…${latest.slice(-(maxChars - 1))}` : latest;
 }
