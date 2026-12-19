@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelProvider, ModelUsage } from "@omega/core";
-import { chatModelPrice, createChatSessionSpend, priceChatTurn, type ChatSessionCost } from "./turn-cost.js";
+import { ChatSessionSpendBudgetError, chatModelPrice, createChatSessionSpend, priceChatTurn, type ChatSessionCost } from "./turn-cost.js";
 import { createSocietyUsageLedger } from "../society/society-usage-ledger.js";
 import { createUsageCountingProvider } from "../society/usage-counter.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
@@ -112,6 +112,26 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     expect(settled.unpricedReason).toBe("price unknown for this model");
     expect(cost.unpricedTurns).toBe(1);
     expect(cost.unpricedReasons).toEqual(["price unknown for this model"]);
+  });
+
+  it("reserves concurrent side calls before dispatch and releases the estimate on settlement", () => {
+    const cost = freshCost();
+    const spend = createChatSessionSpend({ cost, getModel: () => "fixture", tokenBudget: 100 });
+    const first = spend.reserve({ inputTokens: 60, outputTokens: 40 });
+    expect(() => spend.reserve({ inputTokens: 1, outputTokens: 1 })).toThrow(ChatSessionSpendBudgetError);
+    first.settle({ inputTokens: 10, outputTokens: 5 });
+    expect(spend.blockReason()).toBeUndefined();
+    const second = spend.reserve({ inputTokens: 40, outputTokens: 40 });
+    second.release();
+    expect(spend.blockReason()).toBeUndefined();
+    expect(cost).toMatchObject({ inputTokens: 10, outputTokens: 5 });
+  });
+
+  it("does not retain a reservation when the caller abandons a failed physical call", () => {
+    const spend = createChatSessionSpend({ cost: freshCost(), getModel: () => "fixture", tokenBudget: 10 });
+    const reservation = spend.reserve({ inputTokens: 5, outputTokens: 5 });
+    reservation.release();
+    expect(() => spend.reserve({ inputTokens: 5, outputTokens: 5 })).not.toThrow();
   });
 
   it("the counting wrapper retains its provider's exact route object", () => {

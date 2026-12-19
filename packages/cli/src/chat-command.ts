@@ -912,6 +912,7 @@ async function runChatCommand(
     try {
       return await createChatToolRuntime({
         provider: reasoningProvider, browserConfirm: () => (request) => requestChatConfirmation(promptIo, isTty && !json, request), // read when asked: the prompt is built after the runtime
+        getSessionSpend: () => sessionSpend,
         config,
         workspaceRoot,
         io,
@@ -2273,6 +2274,11 @@ async function runChatCommand(
       slashTurnInput = slashCtx.pendingTurnInput;
     }
     if (line.length === 0) continue;
+    const sessionBudgetStop = sessionSpend.blockReason();
+    if (sessionBudgetStop !== undefined) {
+      writeOut(io, `\n  stopped before this turn at the ${sessionBudgetStop}; the configured session budget has been reached.\n`);
+      continue;
+    }
 
     // Phase 2B capture: detect a correction/convention signal on this turn. A `/correct`·`/learn`
     // command or a natural lead-in (`always …`/`from now on …`/`remember: …`) yields the convention

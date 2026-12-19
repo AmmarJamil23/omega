@@ -50,8 +50,7 @@ import type {
   FixedSocietyMemberRunner,
   SocietyMemberToolEvent,
 } from "../society/tool-member-runner.js";
-import { createUsageCountingProvider } from "../society/usage-counter.js";
-import type { ChatSessionSpend } from "./turn-cost.js";
+import { createChatSessionBudgetedProvider, type ChatSessionSpend } from "./turn-cost.js";
 import { FileOmegaDurableTaskJournalStore } from "@omega/core";
 import { orchestrationJournalPath } from "./orchestration-script-journal.js";
 import { createBackgroundLaneLauncher } from "./orchestration-script-lanes.js";
@@ -133,8 +132,17 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
   let backgroundRuntime: ChatAutonomyBackgroundRuntime | undefined;
   let getTaskTreeReceipts: (() => readonly ChatTaskTreeReceiptRecord[]) | undefined;
   const provider = createDynamicChatModelProvider(resolveChatProviderGetter(options));
-  // The planner and direct nodes call the model outside any society ledger: count those calls for the session.
-  const laneProvider = createUsageCountingProvider(provider, (usage) => options.getSessionSpend?.()?.add(usage));
+  // Society calls release the reservation here because its usage ledger settles and counts them;
+  // direct task-tree calls use laneProvider below, which settles into the session itself.
+  const budgetedProvider = createChatSessionBudgetedProvider(
+    provider,
+    () => options.getSessionSpend?.(),
+    { countUsage: false },
+  );
+  const laneProvider = createChatSessionBudgetedProvider(
+    provider,
+    () => options.getSessionSpend?.(),
+  );
   const delegateTaskTreeSociety = async (input: {
     readonly task: string;
     readonly node: ChatTaskPlanNode;
@@ -166,7 +174,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     const result = await runSocietyChatTurn({
       text: input.task,
       successCriteria: input.node.successCriteria,
-      provider,
+      provider: budgetedProvider,
       getWorkBlockReason,
       ...(spend !== undefined ? { spend } : {}),
       ...(signal !== undefined ? { signal } : {}),
@@ -246,7 +254,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     const spend = options.getSessionSpend?.()?.society({ live: true });
     const result = await runElasticSocietyChatTurn({
       text: input.text,
-      provider,
+      provider: budgetedProvider,
       ...(spend !== undefined ? { spend } : {}),
       ...(signal !== undefined ? { signal } : {}),
       ...(toolCallBudget !== undefined ? { toolCallBudget } : {}),

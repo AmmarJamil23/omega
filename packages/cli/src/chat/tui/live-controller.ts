@@ -6084,6 +6084,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const scheduleTaskTool = createScheduleTaskTool((spec) => admitAndSchedule(spec, "model"));
         const toolRuntime = await createChatToolRuntime({
           provider: startupProvider, browserConfirm: () => scheduleMonitorConfirm, // the overlay's confirmation, once the first turn has one
+          getSessionSpend: () => sessionSpendFn(),
           config: rt.config,
           workspaceRoot: options.workspaceRoot,
           io: options.io,
@@ -8972,6 +8973,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           text: "No model connected yet — held your task (not sent to Echo). Connect a provider with /login or /getstarted, or switch with /model, then run /continue (or /send-held) to send it."
         });
         h.onStatus({ busy: false, statusLabel: "no model — /login" });
+        return;
+      }
+      const sessionBudgetStop = sessionSpendFn()?.blockReason();
+      if (sessionBudgetStop !== undefined) {
+        h.onMessage({
+          id: `budget-stop-${createIdentifierSuffix()}`,
+          role: "system",
+          text: `Stopped before this turn at the ${sessionBudgetStop}; the configured session budget has been reached.`
+        });
+        h.onStatus({ busy: false, statusLabel: "session budget reached" });
         return;
       }
       // Settle lane — the 90% "compact now?" prompt no longer captures this input: its answer is

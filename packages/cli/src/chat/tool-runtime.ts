@@ -115,6 +115,8 @@ export interface CreateChatToolRuntimeOptions {
   readonly mcpHintSurface?: McpFailureHintSurface;
   readonly discoverPlatformTools?: () => Promise<PlatformAgentTools>;
   readonly buildBaseTools?: (provider: ModelProvider) => ToolDefinition[];
+  /** Session spend reservation for orchestration tools constructed by the default base builder. */
+  readonly getSessionSpend?: () => Pick<import("./turn-cost.js").ChatSessionSpend, "reserve"> | undefined;
   /**
    * Cooperative wiring for the direct `delegate_to_society` tool. It is threaded only through the
    * default base-tool builder; an explicitly supplied builder remains authoritative.
@@ -1338,6 +1340,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const buildBaseTools = options.buildBaseTools
     ?? ((provider: ModelProvider) => chatTools(provider, {
       defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate,
+      ...(options.getSessionSpend !== undefined ? { getSessionSpend: options.getSessionSpend } : {}),
       ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {})
     }));
 

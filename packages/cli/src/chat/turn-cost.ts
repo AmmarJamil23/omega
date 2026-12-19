@@ -27,9 +27,12 @@ import {
   OMEGA_MODEL_LIST_PRICES,
   VERTEX_REGION_PLACEHOLDER,
   ZERO_SPEND,
+  estimateRequestTokens,
   type ModelProvider,
+  type ModelRequest,
   type OmegaModelPrice
 } from "@omega/core";
+import { createUsageCountingProvider } from "../society/usage-counter.js";
 import { routeBilling } from "../providers/resolve-selection.js";
 import { gatewayTurnCost } from "./gateway-billed-cost.js";
 
@@ -213,11 +216,59 @@ export const SESSION_COST_BUDGET_REASON = "session cost budget";
  */
 export type ChatSessionSpendSource = "side" | "society";
 
+/** A preflight hold for one side-call's conservative input/output estimate. */
+export interface ChatSessionSpendReservation {
+  readonly estimate: TurnUsageTokens;
+  settle(usage: TurnUsageTokens | undefined): void;
+  release(): void;
+}
+
+/** Wrap a provider so every physical side call reserves before dispatch and settles into this session. */
+export function createChatSessionBudgetedProvider(
+  provider: ModelProvider,
+  getSpend: () => Pick<ChatSessionSpend, "reserve"> | undefined,
+  options: { readonly countUsage?: boolean } = {},
+): ModelProvider {
+  const reservations = new WeakMap<ModelRequest, ChatSessionSpendReservation>();
+  return createUsageCountingProvider(
+    provider,
+    (usage, request) => {
+      const reservation = reservations.get(request);
+      if (reservation === undefined) return;
+      if (options.countUsage === false) reservation.release();
+      else reservation.settle(usage);
+    },
+    (request) => {
+      const spend = getSpend();
+      if (spend === undefined) return;
+      const estimate = estimateRequestTokens(request.messages, request.maxOutputTokens ?? 1024, request.tools);
+      reservations.set(request, spend.reserve({
+        inputTokens: estimate.inputTokens,
+        outputTokens: estimate.reservedOutputTokens,
+      }));
+    },
+    (request) => reservations.get(request)?.release(),
+  );
+}
+
+/** Raised before a side-call provider is invoked when its reservation cannot fit the session budget. */
+export class ChatSessionSpendBudgetError extends Error {
+  readonly reason: string;
+
+  constructor(reason: string) {
+    super(`The chat ${reason} would exceed the configured session budget; no model call was started.`);
+    this.name = "ChatSessionSpendBudgetError";
+    this.reason = reason;
+  }
+}
+
 export interface ChatSessionSpend {
   /** The session cost this accumulator writes (`/cost` reads it). */
   readonly cost: ChatSessionCost;
   /** Add usage spent outside the lead's own run: to the cost now (priced with the session's model) and to the next settled turn. */
   add(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource): void;
+  /** Reserve a conservative side-call estimate before dispatch; the hold is replaced by reported usage on settle. */
+  reserve(estimate: TurnUsageTokens): ChatSessionSpendReservation;
   /**
    * Settle a lead turn: add its run's own usage to the cost, and return the turn's whole usage (the lead's plus
    * everything added since the last settle, `mergeTurnUsage`) and its USD, `undefined` when the model has no rate.
@@ -276,6 +327,9 @@ export function createChatSessionSpend(input: {
     { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, any: false };
   let societyStops: string[] = [];
   let pendingBilled = false;
+  let reservedInputTokens = 0;
+  let reservedOutputTokens = 0;
+  let reservedUsd = 0;
   const price = (usage: TurnUsageTokens): ChatTurnCost | undefined => input.priceUsage !== undefined
     ? input.priceUsage(usage)
     : priceChatTurn({ providerId: input.getModel(), usage });
@@ -297,13 +351,45 @@ export function createChatSessionSpend(input: {
           totalTokens: billed.totalTokens + (pendingBilled ? 0 : pending.inputTokens + pending.outputTokens),
           totalCostUsd: billed.totalCostUsd + (pendingBilled ? 0 : pending.usd)
         };
-    const totals = { totalTokens: spent.totalTokens + extraTokens, totalCostUsd: spent.totalCostUsd + extraUsd };
+    const totals = {
+      totalTokens: spent.totalTokens + reservedInputTokens + reservedOutputTokens + extraTokens,
+      totalCostUsd: spent.totalCostUsd + reservedUsd + extraUsd
+    };
     if (sentinelBudgetExceeded(totals, { tokenBudget: input.tokenBudget })) return SESSION_TOKEN_BUDGET_REASON;
     if (sentinelBudgetExceeded(totals, { costBudgetUsd: input.costBudgetUsd })) return SESSION_COST_BUDGET_REASON;
     return undefined;
   };
   const spend: ChatSessionSpend = {
     cost,
+    reserve(estimate) {
+      const normalized = {
+        inputTokens: tokens(estimate.inputTokens),
+        outputTokens: tokens(estimate.outputTokens),
+      };
+      const reason = blockReason(normalized);
+      if (reason !== undefined) throw new ChatSessionSpendBudgetError(reason);
+      const billed = price(normalized);
+      reservedInputTokens += normalized.inputTokens;
+      reservedOutputTokens += normalized.outputTokens;
+      if (billed?.usd !== undefined) reservedUsd += billed.usd;
+      let active = true;
+      const release = (): void => {
+        if (!active) return;
+        active = false;
+        reservedInputTokens -= normalized.inputTokens;
+        reservedOutputTokens -= normalized.outputTokens;
+        if (billed?.usd !== undefined) reservedUsd -= billed.usd;
+      };
+      return {
+        estimate: normalized,
+        settle(usage) {
+          if (!active) return;
+          release();
+          spend.add(usage);
+        },
+        release,
+      };
+    },
     add(usage, source = "side") {
       if (usage === undefined) return;
       const billed = addToCost(usage);
