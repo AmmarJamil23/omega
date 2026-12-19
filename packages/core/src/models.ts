@@ -1048,14 +1048,23 @@ const CHAT_COMPLETIONS_CONTENT_BLOCKED_FINISH_REASONS = new Set([
 const CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA = Object.freeze(["image"] as const);
 
 // HTTP header names are case-insensitive; the last caller default replaces the whole value.
+// `{session_id}` is intentionally resolved at request time so one provider instance can serve a
+// long-lived conversation without freezing its first session id into the route configuration.
 function mergeProviderDefaultHeaders(
   headers: Record<string, string>,
-  defaultHeaders: Record<string, string> | undefined
+  defaultHeaders: Record<string, string> | undefined,
+  sessionKey?: string
 ): Record<string, string> {
   const merged = new Map<string, [string, string]>();
-  for (const [name, value] of [...Object.entries(headers), ...Object.entries(defaultHeaders ?? {})]) {
+  const apply = (name: string, value: string): void => {
+    if (value === "{session_id}") {
+      if (sessionKey === undefined || sessionKey.length === 0) return;
+      value = sessionKey;
+    }
     merged.set(name.toLowerCase(), [name, value]);
-  }
+  };
+  for (const [name, value] of Object.entries(headers)) apply(name, value);
+  for (const [name, value] of Object.entries(defaultHeaders ?? {})) apply(name, value);
   return Object.fromEntries(merged.values());
 }
 
@@ -1222,11 +1231,12 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     namedToolChoiceName(providerRequest, this.id);
     const postUrl = chatCompletionsPostUrl(this.options.baseUrl);
     const body = JSON.stringify(this.chatBody(postUrl, providerRequest, false, toolNames));
+    const sessionKey = promptCacheKeyField(providerRequest).prompt_cache_key;
     const headers = mergeProviderDefaultHeaders({
       "content-type": "application/json",
       ...this.openRouterAppHeaders(),
       ...(await this.authHeader())
-    }, this.options.defaultHeaders);
+    }, this.options.defaultHeaders, typeof sessionKey === "string" ? sessionKey.trim() : undefined);
     const maskDiagnostic = modelFailureDiagnosticMask(providerRequest, headers, ownField(this.options, "apiKey"));
     const response = await call.fetch(postUrl, {
       method: "POST",
@@ -1319,12 +1329,13 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     namedToolChoiceName(providerRequest, this.id);
     const postUrl = chatCompletionsPostUrl(this.options.baseUrl);
     const body = JSON.stringify(this.chatBody(postUrl, providerRequest, true, toolNames));
+    const sessionKey = promptCacheKeyField(providerRequest).prompt_cache_key;
     const headers = mergeProviderDefaultHeaders({
       "content-type": "application/json",
       accept: "text/event-stream",
       ...this.openRouterAppHeaders(),
       ...(await this.authHeader())
-    }, this.options.defaultHeaders);
+    }, this.options.defaultHeaders, typeof sessionKey === "string" ? sessionKey.trim() : undefined);
     const maskDiagnostic = modelFailureDiagnosticMask(providerRequest, headers, ownField(this.options, "apiKey"));
     const response = await call.fetch(postUrl, {
       method: "POST",
@@ -3042,7 +3053,7 @@ export class StructuredResponsesProvider implements ModelProvider {
       ...(tok ? { authorization: `Bearer ${tok}` } : {}),
       ...(stream ? { accept: "text/event-stream" } : {}),
       ...(this.options.cacheSystemInInput === true && stickyKey !== undefined ? { session_id: stickyKey } : {})
-    }, this.options.defaultHeaders);
+    }, this.options.defaultHeaders, stickyKey);
   }
 
   /**
@@ -4976,10 +4987,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const body = JSON.stringify(withTokens);
     const { headers: baseHeaders, token } = await this.buildHeaders(stream);
     const rawCacheKey = promptCacheKeyField(request).prompt_cache_key;
-    const cacheKey = typeof rawCacheKey === "string" && rawCacheKey.length > 0 ? rawCacheKey : undefined;
-    const headers = cacheKey !== undefined && !isAnthropicApiBaseUrl(this.baseUrl) && baseHeaders["session_id"] === undefined
-      ? { ...baseHeaders, session_id: cacheKey }
-      : baseHeaders;
+    const cacheKey = typeof rawCacheKey === "string" && rawCacheKey.trim().length > 0 ? rawCacheKey.trim() : undefined;
+    const resolvedBaseHeaders = mergeProviderDefaultHeaders(baseHeaders, undefined, cacheKey);
+    const headers = cacheKey !== undefined && !isAnthropicApiBaseUrl(this.baseUrl) && resolvedBaseHeaders["session_id"] === undefined
+      ? { ...resolvedBaseHeaders, session_id: cacheKey }
+      : resolvedBaseHeaders;
     const response = await call.fetch(`${this.baseUrl}/v1/messages${count === undefined ? "" : "/count_tokens"}`, {
       method: "POST",
       headers,
