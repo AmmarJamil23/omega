@@ -57,6 +57,7 @@ export function MapToolCalls({
                   data-testid="map-tool-call"
                   data-tool={tool.name}
                   data-status={tool.status}
+                  title={`${tool.name}: ${look.word}`}
                 >
                   {words}
                 </span>
@@ -68,7 +69,7 @@ export function MapToolCalls({
                   data-tool={tool.name}
                   data-status={tool.status}
                   aria-label={`${name}. Open ${agent}'s calls`}
-                  title={`Open ${agent}'s calls`}
+                  title={`${tool.name}: ${look.word}. Open ${agent}'s calls`}
                   onClick={click}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") event.stopPropagation();

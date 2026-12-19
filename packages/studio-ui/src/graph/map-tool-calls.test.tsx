@@ -223,6 +223,8 @@ describe("drawn under the card", () => {
     expect(buttons[1]!.getAttribute("aria-label")).toBe(
       "lookup_order, tool, called 2 times, done, 0.4 s. Open Assist's calls",
     );
+    // A name cut to fit keeps its whole text one hover away.
+    expect(buttons[0]!.title).toBe("write_file: Waiting for you. Open Assist's calls");
     // State is icon and word, never colour alone; the repeat count is shown.
     expect(buttons[0]!.textContent).toContain("Waiting for you");
     expect(buttons[1]!.textContent).toContain("×2");
