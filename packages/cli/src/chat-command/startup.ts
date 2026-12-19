@@ -13,6 +13,7 @@ import {
   type ChatStartupFailureContext,
   type ChatStartupRuntimeResolution,
 } from "../chat/startup-runtime.js";
+import { isKeylessFallbackRefusal } from "../chat/backend-resolution.js";
 import {
   chatOutputColumns,
   isChatOutputTty,
@@ -118,6 +119,14 @@ export async function resolveChatCommandStartup(
   let continuation: AsyncIterable<string> | undefined;
   while (!startup.ok) {
     startupActivity.stop();
+    // The implicit echo is useful only as an interactive, clearly labelled offline fallback. Headless launches
+    // must fail before producing fake model output, and keep the exact one-step connection command on stderr so
+    // stdout remains safe for pipes and JSON consumers.
+    const keylessDetail = startup.context.guidance?.detail;
+    if (keylessDetail !== undefined && isKeylessFallbackRefusal(keylessDetail)) {
+      (io.stderr ?? process.stderr).write(`${keylessDetail}\n`);
+      return { kind: "exit", code: 1 };
+    }
     // A one-shot launch has no session after a failed start: a human gets the one-shot screen, --json a
     // setupRequired record with what failed and then a record whose next steps are shell commands.
     if (options.oneShot === true) {

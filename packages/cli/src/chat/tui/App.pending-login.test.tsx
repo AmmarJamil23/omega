@@ -335,9 +335,9 @@ describe("finding where to connect a model", () => {
       <ChatApp controller={controller} initialStatus={KEYLESS} columns={100} />,
     );
     await vi.waitFor(() =>
-      expect(flat(lastFrame())).toContain("type a task, or /login to connect a model"),
+      expect(flat(lastFrame())).toContain("offline echo — type /login to connect a model"),
     );
-    expect(flat(lastFrame())).toContain("no model — /login to connect a model");
+    expect(flat(lastFrame())).toContain("offline echo — /login to connect a model");
   });
 
   it("with a model connected, the prompt hint stays the plain one", async () => {

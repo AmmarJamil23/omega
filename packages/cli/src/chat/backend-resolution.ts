@@ -59,7 +59,7 @@ export type ChatBackendResolution =
  * A vendor's API key in the environment is named the same way ({@link envKeyFallbackNotice}, audit FR-05).
  */
 export const KEYLESS_FALLBACK_NOTICE =
-  "No AI model is connected yet — type /login to connect one (about a minute).";
+  "Offline echo only — no AI model is connected yet. Type /login to connect one (about a minute).";
 
 /** The implicit-fallback notice when a `vendor` credential IS stored but no `--backend` was given. */
 function storedCredentialFallbackNotice(vendor: ConnectVendor): string {
@@ -83,11 +83,23 @@ export function firstEnvKeyVendor(env: NodeJS.ProcessEnv): ConnectVendor | undef
 }
 
 /**
- * The same notice for `--json`, where the reader is a script that cannot type `/login`, and for a one-shot
- * (`omega chat "hello"`), whose chat exits after the turn: it names the shell commands instead.
+ * The actionable notice for headless launches. These launches must not return an echo that a script can mistake for
+ * model output; they fail before the prompt is sent and leave the guidance on stderr (or in the JSON error record).
  */
 export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
-  "No model is connected, so the offline echo model answered. Connect one with `omega login <vendor> --api-key`, then pass --backend <vendor>.";
+  "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
+
+/** True for the implicit-echo refusal used by one-shot and JSON launches. */
+export function isKeylessFallbackRefusal(message: string): boolean {
+  return message.startsWith("No model is connected, so this non-interactive run was not sent.")
+    || message.startsWith("No backend was selected, so this non-interactive run was not sent.");
+}
+
+function keylessFallbackRefusalMessage(vendor: ConnectVendor | undefined): string {
+  return vendor === undefined
+    ? KEYLESS_FALLBACK_SCRIPT_NOTICE
+    : `No backend was selected, so this non-interactive run was not sent. Run \`omega chat --backend ${vendor}\` to use the configured credential.`;
+}
 
 /** The refusal for `--model <id>` when no backend is named or configured, so the model has nowhere to run. */
 export function formatModelWithoutBackendMessage(model: string): string {
@@ -482,14 +494,19 @@ export async function resolveChatBackend(
       const stored = await firstStoredVendor(io.env ?? process.env);
       const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
       const envKeyVar = envKey !== undefined ? vendorEnvApiKey(envKey, io.env ?? process.env)?.envVar : undefined;
+      const configuredVendor = stored ?? envKey;
+      // A prompt argument and JSON output are machine-facing launches. Never let an implicit echo response become
+      // successful-looking output for a script; explicit `--backend echo` and `--model echo` remain deliberate offline
+      // requests and are handled above.
+      if ((io.oneShot === true || io.isTty === false || hasFlag(args, "--json")) && requestedModel === undefined) {
+        return { ok: false, message: keylessFallbackRefusalMessage(configuredVendor) };
+      }
       const notice =
         stored !== undefined
           ? storedCredentialFallbackNotice(stored)
           : envKey !== undefined
             ? envKeyFallbackNotice(envKey, envKeyVar)
-            : hasFlag(args, "--json") || io.oneShot === true
-              ? KEYLESS_FALLBACK_SCRIPT_NOTICE
-              : KEYLESS_FALLBACK_NOTICE;
+            : KEYLESS_FALLBACK_NOTICE;
       return { ok: true, provider: keylessFallbackEchoProvider(notice), keylessFallback: true };
     }
     return { ok: true, provider: new EchoModelProvider() };

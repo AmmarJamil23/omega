@@ -51,11 +51,12 @@ async function reply(args: readonly string[]): Promise<{ content: string; keyles
 }
 
 describe("resolveChatBackend echo contract (implicit fallback vs explicit echo)", () => {
-  it("IMPLICIT keyless fallback: the reply leads with the plain not-connected notice", async () => {
+  it("IMPLICIT keyless fallback: the reply identifies the offline echo and the login path", async () => {
     const r = await reply([]);
     expect(r.keylessFallback).toBe(true);
     expect(r.content).toBe(`${KEYLESS_FALLBACK_NOTICE}\nEcho: hi`);
-    expect(r.content.startsWith("No AI model is connected yet")).toBe(true);
+    expect(r.content).toContain("Offline echo only");
+    expect(r.content).toContain("/login");
   });
 
   it("EXPLICIT --backend echo stays byte-identical (no notice) — harnesses depend on it", async () => {
@@ -169,14 +170,20 @@ describe("a named model never runs on the keyless echo fallback (punch R7)", () 
     }
   });
 
-  it("--json without a model keeps the echo fallback, with a notice a script can act on", async () => {
+  it("--json without a model refuses before the echo provider can answer", async () => {
     const resolved = await resolveChatBackend(io, ["--json"]);
-    expect(resolved.ok).toBe(true);
-    if (!resolved.ok) throw new Error(resolved.message);
-    expect(resolved.keylessFallback).toBe(true);
-    const response = await resolved.provider.generate(request);
-    expect(response.content).toBe(`${KEYLESS_FALLBACK_SCRIPT_NOTICE}\nEcho: hi`);
-    expect(String(response.content)).not.toContain("/login");
+    expect(resolved.ok).toBe(false);
+    if (resolved.ok) throw new Error("expected a non-interactive refusal");
+    expect(resolved.message).toBe(KEYLESS_FALLBACK_SCRIPT_NOTICE);
+    expect(resolved.message).toContain("omega login <vendor> --api-key");
+    expect(resolved.message).toContain("omega chat --backend <vendor>");
+  });
+
+  it("piped chat without a model refuses even without --json", async () => {
+    const resolved = await resolveChatBackend({ ...io, isTty: false }, []);
+    expect(resolved.ok).toBe(false);
+    if (resolved.ok) throw new Error("expected a piped non-interactive refusal");
+    expect(resolved.message).toBe(KEYLESS_FALLBACK_SCRIPT_NOTICE);
   });
 });
 

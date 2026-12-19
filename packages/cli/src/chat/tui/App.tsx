@@ -432,7 +432,7 @@ function uniqueTuiMessage(message: TuiMessage, usedIds: Set<string>): TuiMessage
  *  fallback) there is nothing to keep, and its internal provider name must never be shown as a model. */
 function modelKeptLine(status: TuiStatus, modelId: string): string {
   return status.keylessFallback === true
-    ? "no model connected — /login or /model <vendor> <model> to choose one"
+    ? "offline echo — /login or /model <vendor> <model> to choose one"
     : `model unchanged — kept ${modelId}`;
 }
 
@@ -5608,7 +5608,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               : addressee !== undefined
                 ? `talking to ${addressee} · type a message (/talk all to clear)`
                 : state.status.keylessFallback === true
-                  ? "type a task, or /login to connect a model"
+                  ? "offline echo — type /login to connect a model"
                   : "type a task, or /help"
           }
           />

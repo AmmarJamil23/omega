@@ -10,6 +10,7 @@ import {
   resolveChatBackend,
   extractUnknownModelLine,
   isGatewayEndpointMissing,
+  isKeylessFallbackRefusal,
   isUnknownModelResolutionMessage,
   UNKNOWN_MODEL_FIX
 } from "./backend-resolution.js";
@@ -362,6 +363,16 @@ export function buildChatStartupActionableFailure(input: {
         { label: "next", text: `start again without --model (uses ${provider}'s default)` },
         { label: "list", text: "omega models   (the model ids this install knows)" }
       ]
+    };
+  }
+  if (isKeylessFallbackRefusal(detail)) {
+    const separator = ". ";
+    const splitAt = detail.indexOf(separator);
+    const summary = splitAt >= 0 ? detail.slice(0, splitAt) : detail;
+    const next = splitAt >= 0 ? detail.slice(splitAt + separator.length) : "connect a model, then run omega chat --backend <vendor>";
+    return {
+      summary: summary.replace(/^No /u, "no "),
+      fixes: [{ label: "next", text: next }]
     };
   }
   const fixes: { readonly label: string; readonly text: string }[] = [];
