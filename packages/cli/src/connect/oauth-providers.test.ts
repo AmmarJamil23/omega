@@ -19,7 +19,9 @@ import {
   refreshTokens,
   resolveOAuthFlowVariant,
   runCodePasteLogin,
-  runDeviceCodeLogin
+  runDeviceCodeLogin,
+  revokeOAuthToken,
+  runOAuthLogin
 } from "./oauth-flow.js";
 import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor } from "./store.js";
 import { RedactedSecret } from "./redacted-secret.js";
@@ -48,8 +50,8 @@ function sink(): { readonly stream: AuthCommandIo["stdout"]; readonly text: () =
   };
 }
 
-describe("CONNECT_OAUTH_PROVIDERS catalog (8 direct OAuth providers; Claude runs via local claude CLI)", () => {
-  it("registers all 8 direct OAuth providers with PKCE/Device configs, vendor-specific notices, and zero client secrets", () => {
+describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers; Claude runs via local claude CLI)", () => {
+  it("registers all 9 direct OAuth providers with PKCE/Device configs, vendor-specific notices, and zero client secrets", () => {
     expect([...CONNECT_OAUTH_VENDORS]).toEqual([
       "openai",
       "github-copilot",
@@ -58,9 +60,13 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (8 direct OAuth providers; Claude runs
       "huggingface",
       "moonshot",
       "openrouter",
-      "google"
+      "google",
+      "digitalocean"
     ]);
     expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
+    expect(CONNECT_OAUTH_PROVIDERS.digitalocean!.browserFlow).toBe("implicit");
+    expect(CONNECT_OAUTH_PROVIDERS.digitalocean!.redirectUri).toBe("http://localhost:1456/auth/callback");
+    expect(CONNECT_OAUTH_PROVIDERS.digitalocean!.revokeUrl).toBe("https://cloud.digitalocean.com/v1/oauth/revoke");
     for (const vendor of CONNECT_OAUTH_VENDORS) {
       const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
       expect(cfg, `${vendor} config missing`).toBeDefined();
@@ -82,11 +88,19 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (8 direct OAuth providers; Claude runs
       const redirect = cfg.redirectUri ?? "http://127.0.0.1:41234/callback";
       const url = new URL(buildAuthorizeUrl(cfg, redirect, pkce));
 
-      expect(url.searchParams.get("code_challenge")).toBe(pkce.challenge);
-      expect(url.searchParams.get("code_challenge_method")).toBe("S256");
       expect(url.searchParams.get("state")).toBe(pkce.state);
+      if (vendor === "digitalocean") {
+        expect(url.searchParams.get("response_type")).toBe("token");
+        expect(url.searchParams.get("code_challenge")).toBeNull();
+      } else {
+        expect(url.searchParams.get("code_challenge")).toBe(pkce.challenge);
+        expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+      }
 
-      if (vendor === "openrouter") {
+      if (vendor === "digitalocean") {
+        expect(url.searchParams.get("response_type")).toBe("token");
+        expect(url.searchParams.get("redirect_uri")).toBe(redirect);
+      } else if (vendor === "openrouter") {
         expect(url.origin + url.pathname).toBe("https://openrouter.ai/auth");
         const cb = url.searchParams.get("callback_url");
         expect(cb).toBeTruthy();
@@ -134,6 +148,58 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (8 direct OAuth providers; Claude runs
       env: { GH_HOST: "ghe.internal.example" } as NodeJS.ProcessEnv
     })!;
     expect(fromEnv.deviceAuthorizationUrl).toBe("https://ghe.internal.example/login/device/code");
+  });
+});
+
+describe("DigitalOcean implicit OAuth", () => {
+  it("builds the fragment-token authorize URL without PKCE", () => {
+    const cfg = CONNECT_OAUTH_PROVIDERS.digitalocean!;
+    const pkce = generatePkce();
+    const url = new URL(buildAuthorizeUrl(cfg, cfg.redirectUri!, pkce));
+    expect(url.origin + url.pathname).toBe("https://cloud.digitalocean.com/v1/oauth/authorize");
+    expect(url.searchParams.get("client_id")).toBe(cfg.clientId);
+    expect(url.searchParams.get("response_type")).toBe("token");
+    expect(url.searchParams.get("scope")).toBe("genai:read inference:query");
+    expect(url.searchParams.get("code_challenge")).toBeNull();
+  });
+
+  it("captures an implicit fragment token through the loopback callback", async () => {
+    const cfg = CONNECT_OAUTH_PROVIDERS.digitalocean!;
+    let authorize: URL | undefined;
+    const result = await runOAuthLogin({
+      provider: cfg,
+      now: () => 1_000,
+      openBrowser: async (url) => {
+        authorize = new URL(url);
+        const state = authorize.searchParams.get("state") ?? "";
+        await fetch(`${cfg.redirectUri}#${new URLSearchParams({
+          access_token: "do-implicit-access",
+          state,
+          expires_in: "2592000"
+        })}`);
+        await fetch("http://localhost:1456/auth/token", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ access_token: "do-implicit-access", state, expires_in: "2592000" })
+        });
+      }
+    });
+    expect(authorize?.searchParams.get("response_type")).toBe("token");
+    expect(result.accessToken.reveal()).toBe("do-implicit-access");
+    expect(result.expiresAt).toBe(2_592_001_000);
+    expect(result.refreshToken).toBeUndefined();
+  });
+
+  it("revokes the bearer token with the provider's form endpoint", async () => {
+    let request: RequestInit | undefined;
+    await revokeOAuthToken({
+      provider: CONNECT_OAUTH_PROVIDERS.digitalocean!,
+      accessToken: "do-access-token",
+      fetch: (async (_url, init) => { request = init; return new Response("{}", { status: 200 }); }) as typeof fetch
+    });
+    expect(request?.method).toBe("POST");
+    expect(new Headers(request?.headers).get("authorization")).toBe("Bearer do-access-token");
+    expect(String(request?.body)).toContain("token=do-access-token");
   });
 });
 
@@ -670,7 +736,7 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(err.text()).toBe("OAuth sign-in isn't available for groq; use `omega login groq --api-key`.\n");
   });
 
-  it("TUI /login sign-in catalog exposes local Claude Code first plus all 8 direct OAuth vendors with vendor-only terms notices", () => {
+  it("TUI /login sign-in catalog exposes local Claude Code first plus all 9 direct OAuth vendors with vendor-only terms notices", () => {
     expect(OAUTH_PROVIDER_MENU_ENTRIES.map((e) => e.vendor)).toEqual(["claude-code", ...CONNECT_OAUTH_VENDORS]);
     expect(OAUTH_PROVIDER_MENU_ENTRIES[0]!.method).toBe("claude-code");
     expect(oauthMethodToVendor("claude-code")).toBeUndefined();

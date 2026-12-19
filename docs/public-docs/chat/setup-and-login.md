@@ -144,6 +144,7 @@ Every backend `--backend` accepts. Aliases work anywhere the name does, in `--ba
 | `cerebras` | | `CEREBRAS_API_KEY` | Chat Completions |
 | `perplexity` | `pplx`, `sonar` | `PERPLEXITY_API_KEY` | Chat Completions |
 | `github-copilot` | `copilot`, `github` | `GITHUB_TOKEN`, or Device OAuth (`omega login github-copilot --oauth`) | Chat Completions (`api.githubcopilot.com` or GHE) |
+| `digitalocean` | `do-genai`, `do-ai` | `DIGITALOCEAN_ACCESS_TOKEN` or DigitalOcean OAuth (`omega login digitalocean --oauth`) | Chat Completions (`inference.do-ai.run`) |
 | `ollama` | | none; the server at `OLLAMA_HOST`, or `http://localhost:11434/v1` | Chat Completions |
 | `lmstudio` | `lm-studio`, `lms` | none; the server at `http://localhost:1234/v1` | Chat Completions |
 | `gateway` | `omega`, `futureagi` | `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_API_KEY` | Chat Completions to any endpoint |
@@ -289,11 +290,11 @@ The backend order is `resolveChatBackend`, `packages/cli/src/chat/backend-resolu
 | Command | What it stores |
 | --- | --- |
 | `omega login <vendor> --api-key` | An API key for any vendor in the table above, typed at a masked prompt. Add `--key <value>` in a script |
-| `omega login` | Nothing at first. Opens an interactive picker: Claude subscription via local Claude Code, Anthropic Console API key, OpenAI API key, OAuth / subscription sign-in (8 providers), or any vendor API key |
+| `omega login` | Nothing at first. Opens an interactive picker: Claude subscription via local Claude Code, Anthropic Console API key, OpenAI API key, OAuth / subscription sign-in (9 providers), or any vendor API key |
 | `omega login claude` | An Anthropic API key: it opens the Anthropic Console's API-keys page in your browser, then asks for the key you create there at a masked prompt. Usage is metered |
 | `omega login --reuse` / `omega login claude --oauth` | No Claude token stored: checks `claude auth status --json` on your unmodified local Claude Code CLI (`claude`), launches `claude auth login --claudeai` interactively if needed, and sets `claude-code` (`omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`) |
 | `omega login --pair` | A credential for a box with no browser, approved from another Omega install that shares its Omega home (`$OMEGA_HOME`, such as a mounted home directory). Approval from a browser on another machine needs a pairing endpoint the public CLI does not ship; the box prints an approval link only when `OMEGA_PAIR_URL_BASE` names one |
-| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter) for a supported OAuth vendor (`openai`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google`), stored mode `0600`. Shows only that vendor's terms notice; unsupported vendors exit `2`. (`claude --oauth` delegates to your local Claude Code CLI.) |
+| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter) for a supported OAuth vendor (`openai`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google`, `digitalocean`), stored mode `0600`. Shows only that vendor's terms notice; unsupported vendors exit `2`. (`claude --oauth` delegates to your local Claude Code CLI.) |
 | `omega login --api-key <key> [--gateway-url <url>]` | Future AGI AI Gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models |
 | `omega auth status` | Nothing: it lists each vendor's state without printing a secret |
 
@@ -304,13 +305,13 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 | Row | What it does |
 | --- | --- |
 | `1. Use an API key`, highlighted | A masked entry for a key from any supported provider |
-| `2. Sign in with a subscription / OAuth` | Opens the per-provider picker leading with **Claude Pro/Max (via local Claude Code)** plus the 8 direct OAuth vendors (`openai`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google` pilot), displays each provider's available sign-in methods, and shows **only that vendor's own terms card** before starting OAuth |
+| `2. Sign in with a subscription / OAuth` | Opens the per-provider picker leading with **Claude Pro/Max (via local Claude Code)** plus the 9 direct OAuth vendors (`openai`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google` pilot, `digitalocean`), displays each provider's available sign-in methods, and shows **only that vendor's own terms card** before starting OAuth |
 | `3. Sign in to the Anthropic Console` | Opens the Console's API-keys page in your browser, then the same masked entry for the key you create there |
 | `4. Future AGI AI Gateway` | Shows the one-key Future AGI AI Gateway login command (`omega login --api-key <key> --gateway-url <url>`) |
 
 ## Subscriptions and OAuth
 
-Claude Pro/Max subscriptions run through your own unmodified local Claude Code CLI (`--backend claude-code`, checked with `claude auth status --json`, signed in with `claude auth login --claudeai`); Omega never reads or stores a Claude OAuth token. Eight more vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, alongside BYOK API keys (33 cloud vendors and local `ollama`/`lmstudio`, 35 Connect vendors total) and Future AGI AI Gateway. Direct OAuth credentials are saved mode `0600` in `~/.omega/connect.json`, refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw.
+Claude Pro/Max subscriptions run through your own unmodified local Claude Code CLI (`--backend claude-code`, checked with `claude auth status --json`, signed in with `claude auth login --claudeai`); Omega never reads or stores a Claude OAuth token. Nine more vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, alongside BYOK API keys (34 cloud vendors and local `ollama`/`lmstudio`, 36 Connect vendors total) and Future AGI AI Gateway. Direct OAuth credentials are saved mode `0600` in `~/.omega/connect.json`, refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw.
 
 | Vendor | Method & command | Plan / program | Data & terms notes | Headless / SSH / CI | Alternatives |
 | --- | --- | --- | --- | --- | --- |

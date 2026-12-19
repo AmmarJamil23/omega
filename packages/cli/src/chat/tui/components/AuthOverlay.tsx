@@ -60,7 +60,7 @@ export type AuthOverlayAction =
 /**
  * The order: API key first and highlighted (works for every supported provider, no browser or
  * terms prompt), then Subscription / OAuth sign-in (ChatGPT, GitHub Copilot, xAI,
- * Google Gemini AI Ultra pilot, OpenRouter PKCE), Anthropic Console, and Future AGI AI Gateway.
+ * Google Gemini AI Ultra pilot, OpenRouter PKCE, DigitalOcean GenAI), Anthropic Console, and Future AGI AI Gateway.
  */
 export interface AuthMethodEntry {
   readonly method: AuthMethod;

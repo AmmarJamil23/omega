@@ -35,6 +35,7 @@ import {
   runCodePasteLogin,
   runDeviceCodeLogin,
   runOAuthLogin,
+  revokeOAuthToken,
   type DevicePromptInfo
 } from "./connect/oauth-flow.js";
 import { readCodexCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
@@ -762,6 +763,10 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         }
       }
       return code;
+    }
+    const oauthProvider = stored.authMode === "oauth" ? resolveOAuthProviderConfig(vendor, { env }) : undefined;
+    if (oauthProvider?.revokeUrl !== undefined) {
+      await revokeOAuthToken({ provider: oauthProvider, accessToken: stored.secret.reveal(), fetch: io.fetch ?? fetch }).catch(() => undefined);
     }
     await store.clearCredential(vendor);
     removedFromConnect = true;
