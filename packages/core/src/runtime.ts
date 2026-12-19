@@ -8997,14 +8997,15 @@ export class OmegaRuntime {
         // construction: a tool that forgets the readOnly annotation simply serializes.
         // A host beforeTool middleware may edit arguments only after this classification, so with an
         // argument-dependent `approvalRequired` the model's call cannot say whether approval will be
-        // asked. Middleware without an explicit no-op declaration stays serial; declarations may be
-        // per-call so lifecycle hooks do not block unrelated read-only tools.
+        // asked. When approval is configured, middleware without an explicit no-op declaration stays
+        // serial; declarations may be per-call so lifecycle hooks do not block unrelated read-only tools.
         const isSerialCall = (call: ToolCall): boolean => {
           if (agent.handoffs?.length && call.name === OMEGA_HANDOFF_TOOL_NAME) {
             return true;
           }
           if (
             hasHostBeforeToolMiddleware &&
+            this.approvalRequired !== undefined &&
             this.hostMiddleware.some((middleware) => runtimeMiddlewareCanEditArguments(middleware, call, middlewareContext(turn)))
           ) {
             return true;

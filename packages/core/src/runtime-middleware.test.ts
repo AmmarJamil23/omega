@@ -300,7 +300,7 @@ describe("runtime middleware", () => {
     expect(output.toolResults.map((result) => (result.content as { path: string }).path)).toEqual(["a", "b", "c"]);
   });
 
-  it("keeps an explicitly editing beforeTool path serial without approval", async () => {
+  it("fans out an explicitly editing beforeTool path without approval", async () => {
     let inFlight = 0;
     let maxInFlight = 0;
     const read = defineTool({
@@ -333,7 +333,7 @@ describe("runtime middleware", () => {
 
     await runtime.run({ ...supportAgent, tools: ["read"] }, { input: "Read two files." });
 
-    expect(maxInFlight).toBe(1);
+    expect(maxInFlight).toBeGreaterThan(1);
   });
 
   it("keeps an undeclared beforeTool refusal path serial", async () => {

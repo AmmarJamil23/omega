@@ -915,7 +915,7 @@ export function hasRuntimeMiddlewareHook(
 
 /**
  * Returns whether one host `beforeTool` hook may affect this call. Missing declarations fail closed
- * to serial dispatch; a throwing predicate also stays serial rather than weakening the guard.
+ * to serial dispatch when approval is configured; a throwing predicate also stays serial rather than weakening the guard.
  */
 export function runtimeMiddlewareCanEditArguments(
   middleware: RuntimeMiddleware,
