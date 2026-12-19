@@ -160,6 +160,7 @@ import {
   operatorSnapshot
 } from "./operator-state.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import type { PrSlashCommandInput } from "./pr-surface.js";
 import type { ChatProjectInstructionStatus } from "./project-instructions.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import type { ChatHealthRuntime } from "./health-runtime.js";
@@ -201,6 +202,7 @@ export interface ChatSlashCompositionInput {
    * `/help all` lists them and `/help <name>` describes them in that surface's words.
    */
   readonly surfaceCommands?: readonly ChatSurfaceCommand[];
+  readonly pr?: PrSlashCommandInput;
   readonly rich: boolean;
   readonly activityIndicatorEnabled?: boolean;
   readonly workspaceRoot: string;
@@ -1626,6 +1628,13 @@ export function createChatSlashComposition(
       getTurns: () => input.history.filter((message) => message.role === "user").length,
       getHistoryMessages: () => input.history.length,
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    },
+    pr: input.pr ?? {
+      io,
+      json: input.json,
+      workspaceRoot: input.workspaceRoot,
+      getSignal: input.getSignal,
+      confirm: (request) => requestChatConfirmation(input.promptIo, input.isTty && !input.json, request)
     },
     prComments: {
       io: io,
