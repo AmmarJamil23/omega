@@ -83171,6 +83171,7 @@ export interface RunInput {
 
 // @public (undocumented)
 export interface RunInput {
+    readonly memoryText?: string;
     readonly recallText?: string;
 }
 

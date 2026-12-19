@@ -917,6 +917,12 @@ function rememberMemberInstructionRenderer(
   }
 }
 
+/** `spec` with the automatic conversation writes off; recall is unchanged. For runs whose input is not a user turn. */
+export function withoutAutomaticConversationWrites(spec: OmegaAgent["spec"]): OmegaAgent["spec"] {
+  if (spec.memory === undefined) return spec;
+  return { ...spec, memory: { ...spec.memory, writeUserMessages: false, writeAssistantMessages: false } };
+}
+
 /** The base spec for members given `memberTools`: `spec` with instructions rendered for those tools. */
 export function chatMemberBaseAgentSpec(
   spec: OmegaAgent["spec"],

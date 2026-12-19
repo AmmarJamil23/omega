@@ -115,6 +115,7 @@ import {
   chatAgent,
   chatMemberBaseAgentSpec,
   createChatViewImageTool,
+  withoutAutomaticConversationWrites,
   resolveMemoryStorePath,
   resolveChatUserId,
   resolveProjectId,
@@ -2011,19 +2012,6 @@ function candidateResolutionReadinessAuditProjection(
     namedSourceUnavailable: readiness.fatal.namedSourceUnavailable,
     collectionOutputModeUnavailable: readiness.fatal.collectionOutputModeUnavailable,
     fatal: readiness.fatal.any,
-  };
-}
-
-/** Internal/member and high-risk validation passes must not auto-promote provisional model copy. */
-function withoutAutomaticConversationWrites(agentSpec: AgentSpec): AgentSpec {
-  if (agentSpec.memory === undefined) return agentSpec;
-  return {
-    ...agentSpec,
-    memory: {
-      ...agentSpec.memory,
-      writeUserMessages: false,
-      writeAssistantMessages: false,
-    },
   };
 }
 
@@ -9024,6 +9012,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             if (imageParts.length === 0) modelInput = stripLocalImageRefs(text); // no image sent: keep its URL as text
           }
+          // What the user typed, before this turn's recalled facts, cautions and @file bodies join it: memory stores only this.
+          const typedTurnText = modelInput;
           // `@file` mention parity (Gemini CLI / Claude Code): expand @paths into governed file context
           // the model sees, before the turn. Anti-leak enforced by the sandbox. Runs on `modelInput` (image
           // refs already stripped) so an `@image.png` isn't double-handled as a text file.
@@ -9776,6 +9766,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const liveReceiptSession = sessionStore === undefined ? undefined : liveChatSessionRef(sessionStore);
           const runInput: RunInput = {
             input: turnInput, sessionId: liveReceiptSession?.sessionId ?? activeSessionId, workspaceId,
+            ...(typedTurnText.trim().length > 0 ? { memoryText: typedTurnText } : {}),
             ...(userId !== undefined ? { userId } : {}),
             ...(controlledHistory.length > 0 ? { history: tagSyntheticHistoryTurns(controlledHistory) } : {}),
           };
