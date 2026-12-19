@@ -82,6 +82,11 @@ test("buildBottleTarball packages a portable Homebrew :all bottle with Cellar la
       encoding: "utf8",
     });
     assert.equal(out.trim(), "omega-bottle-ok:opt:--version,check");
+    const envOut = execFileSync(linkedBin, ["deploy", "--env-file", "/nonexistent.omega-homebrew-test.env"], {
+      env: { PATH: "/usr/bin:/bin" },
+      encoding: "utf8",
+    });
+    assert.equal(envOut.trim(), "omega-bottle-ok:opt:deploy,--env-file,/nonexistent.omega-homebrew-test.env");
   });
 });
 
