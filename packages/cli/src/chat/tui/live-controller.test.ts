@@ -8965,7 +8965,7 @@ describe("live TUI controller (real runtime turn)", () => {
     // The elastic lane engaged (its prompts hit the provider) and its collapse is on the record…
     expect(provider.seen.join(" ")).toContain("tool-capable member of an elastic society");
     expect(c.messages.some((message) =>
-      message.role === "system" && message.text.includes("synthesizing its completed work directly instead")
+      message.role === "system" && message.text.includes("no member finished its work — answering directly instead")
     )).toBe(true);
     expect(provider.seen.join(" ")).toContain("[automatic continuation context]");
     expect(provider.seen.join(" ")).toContain("Current candidate answer:");
