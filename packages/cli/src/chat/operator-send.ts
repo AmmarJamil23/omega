@@ -41,8 +41,12 @@ export async function chatSendCommand(args: readonly string[], io: ChatSendComma
     return sendFailure(io, json, `more than one running Omega chat session has id "${parsed.sessionId}"`);
   }
   const entry = live[0]!;
+  const prompt = parsed.prompt;
+  if (prompt === undefined) {
+    return sendUsageError(err, "omega chat send needs a prompt");
+  }
   const socketPath = entry.controlSocket ?? path.join(liveSessionsDir(env), `${entry.pid}.sock`);
-  const response = await sendOperatorRequest(socketPath, parsed.prompt);
+  const response = await sendOperatorRequest(socketPath, prompt);
   if (!response.ok) {
     return sendFailure(io, json, response.error ?? "the TUI did not acknowledge the prompt");
   }

@@ -110,19 +110,21 @@ function handleConnection(
       return;
     }
     const parsed = parseRequest(request);
-    if (parsed.error !== undefined) {
-      respond({ protocol: OPERATOR_CHANNEL_PROTOCOL, ok: false, error: parsed.error });
+    if (parsed.error !== undefined || parsed.request === undefined) {
+      respond({ protocol: OPERATOR_CHANNEL_PROTOCOL, ok: false, error: parsed.error ?? "operator request is invalid" });
       return;
     }
+    const parsedRequest = parsed.request;
     let result: OperatorSubmitResult;
-    try { result = options.submit(parsed.request.text); } catch {
+    try { result = options.submit(parsedRequest.text); } catch {
       result = { accepted: false, error: "the TUI could not accept the prompt" };
     }
+    const sessionId = options.sessionId();
     respond({
       protocol: OPERATOR_CHANNEL_PROTOCOL,
       ok: result.accepted,
-      sessionId: options.sessionId(),
-      ...(parsed.request.requestId !== undefined ? { requestId: parsed.request.requestId } : {}),
+      ...(sessionId !== undefined ? { sessionId } : {}),
+      ...(parsedRequest.requestId !== undefined ? { requestId: parsedRequest.requestId } : {}),
       ...(result.turnId !== undefined ? { turnId: result.turnId } : {}),
       ...(result.error !== undefined ? { error: result.error } : {})
     });
