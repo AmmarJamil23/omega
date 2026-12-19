@@ -1,9 +1,20 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { agent, agentStep, createFrameworkBundle, defineWorkflow, frameworkBundleToFiles, outputStep } from "@omega/core";
+import {
+  agent,
+  agentStep,
+  createFrameworkBundle,
+  defineWorkflow,
+  frameworkBundleToFiles,
+  outputStep,
+} from "@omega/core";
 import { describe, expect, it } from "vitest";
-import { frameworkCommand, frameworkManifestPatternSegments, type FrameworkCommandIo } from "./framework-command.js";
+import {
+  frameworkCommand,
+  frameworkManifestPatternSegments,
+  type FrameworkCommandIo,
+} from "./framework-command.js";
 import { isExpectedCliUserError } from "./telemetry/schema.js";
 
 // OME-2847: `omega init` wrote `omega framework check .omega/framework/*/omega.framework.json --json` as the
@@ -21,12 +32,14 @@ describe("framework check with a literal * or ? in the manifest path (OME-2847)"
       expect(star.json).toMatchObject({
         action: "framework.check",
         manifestPath: path.join(".omega", "framework", "solo", "omega.framework.json"),
-        result: { passed: true, errors: 0 }
+        result: { passed: true, errors: 0 },
       });
 
       const question = await runCheck([".omega/framework/s?l?/omega.framework.json", "--json"]);
       expect(question.code).toBe(0);
-      expect(question.json.manifestPath).toBe(path.join(".omega", "framework", "solo", "omega.framework.json"));
+      expect(question.json.manifestPath).toBe(
+        path.join(".omega", "framework", "solo", "omega.framework.json"),
+      );
     });
   });
 
@@ -39,9 +52,15 @@ describe("framework check with a literal * or ? in the manifest path (OME-2847)"
       const { error, stdout } = await rejectedCheck([PATTERN, "--json"]);
 
       expect(error).toBeInstanceOf(Error);
-      expect(error).toMatchObject({ name: "FrameworkManifestPatternError", pattern: PATTERN, matches: [] });
+      expect(error).toMatchObject({
+        name: "FrameworkManifestPatternError",
+        pattern: PATTERN,
+        matches: [],
+      });
       expect(error).not.toHaveProperty("code");
-      expect((error as Error).message).toContain(`Framework manifest file not found: nothing matches ${PATTERN}.`);
+      expect((error as Error).message).toContain(
+        `Framework manifest file not found: nothing matches ${PATTERN}.`,
+      );
       expect((error as Error).message).not.toContain("ENOENT");
       // A user's input error, so the CLI does not report it as a crash.
       expect(isExpectedCliUserError(error)).toBe(true);
@@ -58,8 +77,14 @@ describe("framework check with a literal * or ? in the manifest path (OME-2847)"
 
       const { error, stdout } = await rejectedCheck([PATTERN, "--json"]);
 
-      expect(error).toMatchObject({ name: "FrameworkManifestPatternError", pattern: PATTERN, matches: [alpha, beta] });
-      expect((error as Error).message).toContain(`Invalid argument: ${PATTERN} matches 2 framework manifests`);
+      expect(error).toMatchObject({
+        name: "FrameworkManifestPatternError",
+        pattern: PATTERN,
+        matches: [alpha, beta],
+      });
+      expect((error as Error).message).toContain(
+        `Invalid argument: ${PATTERN} matches 2 framework manifests`,
+      );
       expect((error as Error).message).toContain(`\n  ${alpha}\n  ${beta}`);
       expect(isExpectedCliUserError(error)).toBe(true);
       // Nothing was checked: no result for the first bundle on stdout.
@@ -76,45 +101,66 @@ describe("framework check with a literal * or ? in the manifest path (OME-2847)"
       expect(checked.code).toBe(0);
       expect(checked.json).toMatchObject({ manifestPath, result: { passed: true } });
 
-      const missing = await rejectedCheck([path.join(".omega", "framework", "absent", "omega.framework.json"), "--json"]);
+      const missing = await rejectedCheck([
+        path.join(".omega", "framework", "absent", "omega.framework.json"),
+        "--json",
+      ]);
       expect(missing.error).toMatchObject({ code: "ENOENT" });
       expect(missing.error).not.toMatchObject({ name: "FrameworkManifestPatternError" });
     });
   });
 
-  it.skipIf(process.platform === "win32")("reads an existing path that holds a * as it is, without expanding it", async () => {
-    await inProject(async () => {
-      // A folder named `*` (allowed on POSIX) next to another bundle: expanding the path would match both.
-      await writeBundle("*");
-      await writeBundle("other");
+  it.skipIf(process.platform === "win32")(
+    "reads an existing path that holds a * as it is, without expanding it",
+    async () => {
+      await inProject(async () => {
+        // A folder named `*` (allowed on POSIX) next to another bundle: expanding the path would match both.
+        await writeBundle("*");
+        await writeBundle("other");
 
-      const checked = await runCheck([PATTERN, "--json"]);
+        const checked = await runCheck([PATTERN, "--json"]);
 
-      expect(checked.code).toBe(0);
-      expect(checked.json).toMatchObject({ manifestPath: PATTERN, result: { passed: true } });
-    });
-  });
+        expect(checked.code).toBe(0);
+        expect(checked.json).toMatchObject({ manifestPath: PATTERN, result: { passed: true } });
+      });
+    },
+  );
 
   it("splits a pattern on / and \\ on Windows, and on / only elsewhere", () => {
     expect(frameworkManifestPatternSegments(PATTERN, "win32")).toEqual({
       root: "",
-      segments: [".omega", "framework", "*", "omega.framework.json"]
+      segments: [".omega", "framework", "*", "omega.framework.json"],
     });
-    expect(frameworkManifestPatternSegments("C:\\Users\\dev\\app\\.omega\\framework\\*\\omega.framework.json", "win32")).toEqual({
+    expect(
+      frameworkManifestPatternSegments(
+        "C:\\Users\\dev\\app\\.omega\\framework\\*\\omega.framework.json",
+        "win32",
+      ),
+    ).toEqual({
       root: "C:\\",
-      segments: ["Users", "dev", "app", ".omega", "framework", "*", "omega.framework.json"]
+      segments: ["Users", "dev", "app", ".omega", "framework", "*", "omega.framework.json"],
     });
-    expect(frameworkManifestPatternSegments("C:/Users/dev/app/.omega/framework/*/omega.framework.json", "win32")).toEqual({
+    expect(
+      frameworkManifestPatternSegments(
+        "C:/Users/dev/app/.omega/framework/*/omega.framework.json",
+        "win32",
+      ),
+    ).toEqual({
       root: "C:/",
-      segments: ["Users", "dev", "app", ".omega", "framework", "*", "omega.framework.json"]
+      segments: ["Users", "dev", "app", ".omega", "framework", "*", "omega.framework.json"],
     });
-    expect(frameworkManifestPatternSegments("/home/dev/app/.omega/framework/*/omega.framework.json", "linux")).toEqual({
+    expect(
+      frameworkManifestPatternSegments(
+        "/home/dev/app/.omega/framework/*/omega.framework.json",
+        "linux",
+      ),
+    ).toEqual({
       root: "/",
-      segments: ["home", "dev", "app", ".omega", "framework", "*", "omega.framework.json"]
+      segments: ["home", "dev", "app", ".omega", "framework", "*", "omega.framework.json"],
     });
     expect(frameworkManifestPatternSegments("a\\b/*/omega.framework.json", "linux")).toEqual({
       root: "",
-      segments: ["a\\b", "*", "omega.framework.json"]
+      segments: ["a\\b", "*", "omega.framework.json"],
     });
   });
 });
@@ -134,23 +180,33 @@ async function inProject(body: () => Promise<void>): Promise<void> {
 
 /** A framework bundle at `.omega/framework/<folder>/`, where `omega init` writes one. */
 async function writeBundle(folder: string): Promise<void> {
-  const drafter = agent({ id: "wildcard-drafter", name: "Wildcard Drafter", instructions: "Draft.", memory: false });
-  const reviewer = agent({ id: "wildcard-reviewer", name: "Wildcard Reviewer", instructions: "Review.", memory: false });
+  const drafter = agent({
+    id: "wildcard-drafter",
+    name: "Wildcard Drafter",
+    instructions: "Draft.",
+    memory: false,
+  });
+  const reviewer = agent({
+    id: "wildcard-reviewer",
+    name: "Wildcard Reviewer",
+    instructions: "Review.",
+    memory: false,
+  });
   const workflow = defineWorkflow({
     id: "wildcard-review-flow",
     name: "Wildcard Review Flow",
     steps: [
       agentStep("draft", drafter),
       agentStep("review", reviewer, { inputFrom: "nodes.draft.content" }),
-      outputStep("final", { inputFrom: "nodes.review.content" })
-    ]
+      outputStep("final", { inputFrom: "nodes.review.content" }),
+    ],
   });
   const bundle = createFrameworkBundle({
     id: "wildcard-bundle",
     name: "Wildcard Bundle",
     agents: [drafter, reviewer],
     workflows: [workflow],
-    cases: [{ id: "smoke", input: "omega" }]
+    cases: [{ id: "smoke", input: "omega" }],
   });
   for (const file of frameworkBundleToFiles(bundle, { basePath: `.omega/framework/${folder}` })) {
     await mkdir(path.dirname(file.path), { recursive: true });
@@ -164,11 +220,14 @@ async function runCheck(args: string[]): Promise<{ readonly code: number; readon
   return { code, json: JSON.parse(chunks.join("")) };
 }
 
-async function rejectedCheck(args: string[]): Promise<{ readonly error: unknown; readonly stdout: string }> {
+async function rejectedCheck(
+  args: string[],
+): Promise<{ readonly error: unknown; readonly stdout: string }> {
   const chunks: string[] = [];
   const error = await frameworkCommand(["check", ...args], outputTo(chunks)).then(
-    (code) => new Error(`framework check resolved with exit code ${code}; a rejection was expected`),
-    (caught: unknown) => caught
+    (code) =>
+      new Error(`framework check resolved with exit code ${code}; a rejection was expected`),
+    (caught: unknown) => caught,
   );
   return { error, stdout: chunks.join("") };
 }
@@ -178,7 +237,7 @@ function outputTo(chunks: string[]): FrameworkCommandIo {
     stdout: {
       write(chunk: string): void {
         chunks.push(chunk);
-      }
-    }
+      },
+    },
   };
 }
