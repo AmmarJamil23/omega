@@ -8,7 +8,7 @@ import {
   createCoreAgentToolkit,
   createWideResearchTool,
   defineTool,
-  hardenIntrinsicsSource, type JsonValue,
+  hardenIntrinsicsSource, modelContextWindow, type JsonValue,
   type MemoryPolicy,
   type Message,
   type ModelProvider,
@@ -73,6 +73,17 @@ export interface ChatToolsOptions {
 /** Broad repository discovery should return or fail with narrowing guidance before the TUI looks frozen. */
 export const CHAT_FIND_FILES_TIMEOUT_MS = 10_000;
 
+/** Keep tool results useful on small routes without letting one result consume a large model's context. */
+export const CHAT_TOOL_OUTPUT_MIN_CHARS = 4_000;
+export const CHAT_TOOL_OUTPUT_MAX_CHARS = 64_000;
+const CHAT_TOOL_OUTPUT_CHARS_PER_CONTEXT_TOKEN = 4 / 40;
+
+/** Scale the inline tool-result budget with the active route's input window. */
+export function chatToolOutputChars(provider: ModelProvider): number {
+  const scaled = Math.floor(modelContextWindow(provider).tokens * CHAT_TOOL_OUTPUT_CHARS_PER_CONTEXT_TOKEN);
+  return Math.min(CHAT_TOOL_OUTPUT_MAX_CHARS, Math.max(CHAT_TOOL_OUTPUT_MIN_CHARS, scaled));
+}
+
 export function chatProviderCanViewImages(provider: ModelProvider): boolean {
   return provider.supports.includes("image") && provider.toolResultMedia?.includes("image") === true;
 }
@@ -89,11 +100,19 @@ export function chatToolsForProvider(
   provider: ModelProvider,
   tools: readonly ToolDefinition[],
   viewImageTool?: ToolDefinition,
+  rebuildToolsForProvider?: (provider: ModelProvider) => readonly ToolDefinition[],
 ): ToolDefinition[] {
-  const existing = tools.find((tool) => tool.name === "view_image");
-  if (!chatProviderCanViewImages(provider)) return tools.filter((tool) => tool.name !== "view_image");
-  if (existing !== undefined) return [...tools];
-  return viewImageTool !== undefined ? [...tools, viewImageTool] : [...tools];
+  const rebuilt = rebuildToolsForProvider?.(provider);
+  const rebuiltByName = rebuilt === undefined
+    ? undefined
+    : new Map(rebuilt.map((tool) => [tool.name, tool] as const));
+  const nextTools = rebuiltByName === undefined
+    ? [...tools]
+    : tools.map((tool) => rebuiltByName.get(tool.name) ?? tool);
+  const existing = nextTools.find((tool) => tool.name === "view_image");
+  if (!chatProviderCanViewImages(provider)) return nextTools.filter((tool) => tool.name !== "view_image");
+  if (existing !== undefined) return nextTools;
+  return viewImageTool !== undefined ? [...nextTools, viewImageTool] : nextTools;
 }
 
 export function chatTools(
@@ -107,10 +126,13 @@ export function chatTools(
   const orchestrationProvider = options.getSessionSpend === undefined
     ? provider
     : createChatSessionBudgetedProvider(provider, options.getSessionSpend);
+  const toolOutputChars = chatToolOutputChars(provider);
   const coreTools = createCoreAgentToolkit({
     enableViewImage: chatProviderCanViewImages(provider),
     salienceCompression: true,
-    maxOutputChars: 18_000,
+    maxOutputChars: toolOutputChars,
+    maxStdoutChars: toolOutputChars,
+    maxStderrChars: Math.floor(toolOutputChars / 4),
     ...(options.defaultTimeoutMs !== undefined ? { defaultTimeoutMs: options.defaultTimeoutMs } : {}),
     findFilesTimeoutMs,
     terminalApproval: { mode: "always", reason: "Destructive/irreversible commands are confirmed before they run (Phase 3C)." },

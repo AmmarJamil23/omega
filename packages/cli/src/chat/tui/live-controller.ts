@@ -5134,6 +5134,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liveTools: readonly ToolDefinition[] = []; let liveLearnedSkills: LearnedSkillSet | undefined; // SW-TOOLS-11: the learned skills this session loaded, for /skills
   let liveViewImageTool: ToolDefinition | undefined;
   let setLiveTools: ((tools: readonly ToolDefinition[]) => void) | undefined;
+  let rebuildToolsForProvider: ((provider: ModelProvider) => readonly ToolDefinition[]) | undefined;
   const renderLiveProjectPrompt = (text: string | undefined) =>
     chatAgent(activeProviderId, liveTools, text, liveChatEnvironment()).spec.instructions;
   let getLiveProjectInstructionText: () => string | undefined = () => undefined;
@@ -5673,6 +5674,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const applied = applyTuiProviderRebind({
         rebind: effortRebind,
         tools: liveTools,
+        ...(rebuildToolsForProvider !== undefined ? { rebuildToolsForProvider } : {}),
         ...(liveViewImageTool !== undefined ? { viewImageTool: liveViewImageTool } : {}),
         getProjectInstructionText: getLiveProjectInstructionText,
         getEnvironment: () => liveChatEnvironment(effortRebind.providerId),
@@ -6191,6 +6193,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ...tuiSimFixture.tools, ...learnedSkills.registeredTools
           ]
         });
+        rebuildToolsForProvider = toolRuntime.rebuildToolsForProvider;
         if (strictTaskToolCap) {
           toolRuntime.removeSearchableTools(TUI_STRICT_TASK_FORGE_CONTROL_TOOL_NAMES);
         }
