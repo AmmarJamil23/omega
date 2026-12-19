@@ -6695,6 +6695,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ...(request.decisionIdentity !== undefined ? { decisionIdentity: request.decisionIdentity } : {}),
                 ...(request.decisionDisplay !== undefined ? { decisionDisplay: request.decisionDisplay } : {}),
                 ...(request.hasHiddenControlCharacters === true ? { hasHiddenControlCharacters: true } : {}),
+                ...(request.maskedSpanCount !== undefined && request.maskedSpanCount > 0 ? { maskedSpanCount: request.maskedSpanCount } : {}),
                 risk: String(request.risk),
                 ...(request.factor !== undefined ? { factor: request.factor } : {}),
                 // F3/F4 — what the card is about and its reviewable body (an edit's diff).
