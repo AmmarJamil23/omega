@@ -1,3 +1,4 @@
+import { configuredOAuthProviderIds } from "./providers.js";
 import type { ConnectVendor } from "./store.js";
 
 /**
@@ -353,9 +354,10 @@ export function vendorForBackend(backend: string | undefined): ConnectVendor | u
     return undefined;
   }
   const needle = backend.trim().toLowerCase();
-  return CONNECT_VENDORS.find(
+  const builtin = CONNECT_VENDORS.find(
     (vendor) => vendor === needle || (VENDOR_PROFILES[vendor].aliases ?? []).includes(needle)
   );
+  return builtin ?? configuredOAuthProviderIds().find((vendor) => vendor === needle);
 }
 
 /** All API-key env var names accepted for `vendor`, primary first. */
