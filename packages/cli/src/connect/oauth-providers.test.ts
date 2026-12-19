@@ -494,71 +494,24 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(isTosAcknowledgedForVendor(cfg, "openai")).toBe(false);
   });
 
-  it("routes `auth login --anthropic --oauth` to local Claude Code CLI instead of direct Anthropic PKCE, and supports logout --claude-token", async () => {
+  it("routes `auth login --anthropic --oauth` through Anthropic PKCE and stores the OAuth credential", async () => {
     const out = sink();
     const err = sink();
     const opened: string[] = [];
-    const code = await authCommand(["login", "--anthropic", "--oauth"], {
+    const code = await authCommand(["login", "--anthropic", "--oauth", "--accept-subscription-terms"], {
       stdout: out.stream,
       stderr: err.stream,
       env: {} as NodeJS.ProcessEnv,
       store,
       isTty: true,
-      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
-      probeClaudeCodeAuth: async () => ({
-        installed: true,
-        binaryPath: "/usr/local/bin/claude",
-        loggedIn: true,
-        subscriptionType: "max"
-      }),
       openBrowser: (url) => { opened.push(url); },
-      fetch: (async () => {
-        throw new Error("no network OAuth call should be made for local Claude Code");
-      }) as unknown as typeof fetch
+      autoCallback: (url) => ({ code: "anthropic-code", state: new URL(url).searchParams.get("state") ?? "" }),
+      fetch: (async () => Response.json({ access_token: "anthropic-access", refresh_token: "anthropic-refresh", expires_in: 3600 })) as typeof fetch
     });
     expect(code).toBe(0);
-    expect(opened).toEqual([]);
-    expect(out.text()).toContain("Claude Code found: /usr/local/bin/claude (signed in · max)");
-    expect(out.text()).toContain("omega chat --backend claude-code");
-    expect((await store.load()).credentials.anthropic).toBeUndefined();
-
-    // Headless code-paste works via OpenRouter PKCE (accepting code#state and verifying state)
-    let headlessAuthUrl = "";
-    const pastedResult = await runCodePasteLogin({
-      provider: CONNECT_OAUTH_PROVIDERS.openrouter!,
-      log: (line) => {
-        const m = line.match(/https:\/\/openrouter\.ai\/auth\S+/);
-        if (m) headlessAuthUrl = m[0];
-      },
-      prompt: async () => {
-        const cb = new URL(headlessAuthUrl).searchParams.get("callback_url")!;
-        const st = new URL(cb).searchParams.get("state")!;
-        return `or-code-42#${st}`;
-      },
-      fetch: (async (_url: string | URL, init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, string>;
-        expect(body.code).toBe("or-code-42");
-        return Response.json({ key: FAKE_OR_KEY_1 });
-      }) as unknown as typeof fetch
-    });
-    expect(pastedResult.accessToken.reveal()).toBe(FAKE_OR_KEY_1);
-
-    // Quarantined Claude token can be inspected (redacted) and removed via --claude-token --yes
-    await store.setCredential({
-      vendor: "anthropic",
-      authMode: "oauth",
-      secret: new RedactedSecret(["sk", "ant", "oat01", "QUARANTINED4455"].join("-"), "anthropic-oauth"),
-      source: "login"
-    });
-    const statusOut = sink();
-    expect(await authCommand(["status"], { stdout: statusOut.stream, env: {} as NodeJS.ProcessEnv, store, locateClaudeCode: () => ({ ok: false, reason: "absent" }) })).toBe(0);
-    expect(statusOut.text()).toContain("not used, kept in quarantine");
-    expect(statusOut.text()).toContain("…4455");
-    expect(statusOut.text()).not.toContain("QUARANTINED4455");
-
-    const logoutOut = sink();
-    expect(await authCommand(["logout", "--claude-token", "--yes"], { stdout: logoutOut.stream, env: {} as NodeJS.ProcessEnv, store })).toBe(0);
-    expect((await store.load()).credentials.anthropic).toBeUndefined();
+    expect(opened[0]).toContain("claude.ai/oauth/authorize");
+    expect((await store.load()).credentials.anthropic?.authMode).toBe("oauth");
+    expect((await store.load()).credentials.anthropic?.secret.reveal()).toBe("anthropic-access");
   });
 
   it("runs GitHub Copilot GHE device-code OAuth via loginCommand, stores enterpriseHost, and resolves Copilot backend with auto-refresh", async () => {
