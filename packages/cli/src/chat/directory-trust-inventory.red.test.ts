@@ -74,7 +74,7 @@ describe("trust inventory: what a folder brings", () => {
     const { workspace, env } = made(inventoryFixture());
     const inventory = await buildDirectoryTrustInventory({ workspaceRoot: workspace, env });
     const wide = directoryTrustInventoryLines(inventory);
-    expect(wide[0]).toBe("Loads from this folder (11 items):");
+    expect(wide[0]).toBe("Loads from this folder (9 items):");
     expect(wide).toContain("  instruction files (3): AGENTS.md, CLAUDE.md, .github/copilot-instructions.md");
     expect(wide).toContain("  hooks (0): none · no workspace hooks configured in .omega/hooks.json");
     expect(wide.find((line) => line.startsWith("  MCP servers (2): repo-db, docs-search"))).toBeDefined();

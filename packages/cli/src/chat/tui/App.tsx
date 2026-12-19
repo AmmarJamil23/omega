@@ -61,7 +61,7 @@ import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmi
 import { ModelPicker } from "./components/ModelPicker.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
 import { answerLinks } from "./answer-links.js";
-import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
+import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCardStoreDir, trustCommandCard, type TrustCardKeyState, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import { SessionPicker } from "./components/SessionPicker.js";
@@ -827,6 +827,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [launchTrustGate] = useState(() => (launchTrustCeremony !== undefined ? launchTrustAnswerSignal() : undefined));
   const [trustCommand, setTrustCommand] = useState<(TrustCommandCard & { readonly ceremony: TrustCeremonyModel }) | undefined>(undefined);
   const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); // what the open card's folder brings
+  const [trustKeyState, setTrustKeyState] = useState<TrustCardKeyState>({ typed: false, locked: false }); // what typing took off the open card
   // Phase MCP 3b — when set, the masked MCP-secret overlay is open for this env var.
   const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined);
   // W4-02 — the open live-preview configurator (`/theme`, `/skin`, or the busy-spinner picker), or
@@ -4060,6 +4061,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // builder returns undefined for a solo turn (no society / a single agent) → the strip is ZERO height.
   const crewStrip = buildCrewStrip(state.societyTree);
   const streamingBodyLineBudget = Math.max(6, rows - 14);
+  // The footer row under the trust card: its keys, and the rows they wrap to, which the card's own row budget leaves.
+  const trustFooterKeys = trustCardFooterKeysForWidth(cols, { current: trustCommand?.current, compact: cols <= 60, keyState: trustKeyState });
+  const trustFooterRows = wrapAnsi(trustFooterKeys, Math.max(1, cols), { hard: true, trim: false }).split("\n").length;
 
   const effectiveStatus: TuiStatus = useMemo(() => {
     if (state.status.gateway !== undefined) return state.status;
@@ -4324,6 +4328,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <TrustPrompt
           theme={theme}
           ceremony={trustCeremony} rows={rows} inventory={trustInventory} maxInventoryRows={Math.max(2, rows - 17)}
+          maxRows={rows - trustFooterRows - (input.trim().length > 0 ? 1 : 0) - (ctrlCExitHint ? 1 : 0) - (scheduleDaemonArmed ? 1 : 0) - (crewStrip !== undefined ? 1 : 0)}
+          storeDir={trustCardStoreDir(env ?? process.env)} onKeyStateChange={setTrustKeyState}
           columns={cols}
           onDecide={decideDirectoryTrust}
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn })}
@@ -5165,7 +5171,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         columns={cols}
         frames={spinnerFrames}
         motion={motionLevel}
-        society={societyMode || societyAuto} {...((trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined && !approvalShown && termsCard === undefined && !state.showCommandPalette) ? { keys: trustCardFooterKeysForWidth(cols, { current: trustCommand?.current, compact: cols <= 60 }) } : {})}
+        society={societyMode || societyAuto} {...((trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined && !approvalShown && termsCard === undefined && !state.showCommandPalette) ? { keys: trustFooterKeys } : {})}
         {...(sessionCostBudgetUsd !== undefined ? { costBudgetUsd: sessionCostBudgetUsd } : {})}
         {...(state.societyTree !== undefined && state.societyTree.totalAgents > 0
           ? { societyCounts: { agents: state.societyTree.totalAgents, tools: state.societyTree.totalTools } }
@@ -5199,3 +5205,4 @@ function mcpCommandFailureText(error: unknown, code: string, action: string): st
 }
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { useDirectoryTrustInventory } from "./use-directory-trust-inventory.js";
+import wrapAnsi from "wrap-ansi";
