@@ -63,9 +63,6 @@ describe("readSystemClipboard (I6)", () => {
   });
 
   it("reads Linux Wayland image bytes before falling back to text", async () => {
-    const run = runner({
-      "wl-paste": text("image/png\ntext/plain\n"),
-    });
     const calls: string[] = [];
     const imageRun = vi.fn(async (command: string, args: readonly string[]) => {
       calls.push(`${command} ${args.join(" ")}`);
@@ -82,8 +79,7 @@ describe("readSystemClipboard (I6)", () => {
       writeFile: async (_path, data) => { writes.push(data); },
     })).toEqual({ kind: "image", path: "/tmp/linux.png" });
     expect(calls).toEqual(["wl-paste --list-types", "wl-paste --no-newline --type image/png"]);
-    expect(writes[0]).toBeDefined();
-    expect([...writes[0]!]).toEqual([4, 5, 6]);
+    expect(writes).toEqual([Buffer.from([4, 5, 6])]);
   });
 
   it("reads the Linux text clipboard through wl-paste, then xclip, then xsel", async () => {
@@ -113,8 +109,7 @@ describe("readSystemClipboard (I6)", () => {
       imageTargetPath: "C:\\Temp\\shot.png",
       writeFile: async (_path, data) => { writes.push(data); },
     })).toEqual({ kind: "image", path: "C:\\Temp\\shot.png" });
-    expect(writes[0]).toBeDefined();
-    expect([...writes[0]!]).toEqual([7, 8, 9]);
+    expect(writes).toEqual([Buffer.from([7, 8, 9])]);
   });
 
   it("never blocks the event loop: a hung helper resolves through the runner's timeout", async () => {
