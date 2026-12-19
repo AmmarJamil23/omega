@@ -145,7 +145,7 @@ export function createFsGatewayDedupeStore(
 ): GatewayDedupeStore {
   const file = path.join(gatewayHomeDir(env), "gateway-dedupe.json");
   const cap = typeof options.cap === "number" && Number.isFinite(options.cap) && options.cap > 0
-    ? Math.floor(options.cap)
+    ? Math.max(1, Math.floor(options.cap))
     : DEFAULT_GATEWAY_DEDUPE_CAP;
   const now = options.now ?? (() => Date.now());
   const load = (): GatewayDedupeRecord[] => {
