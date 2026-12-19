@@ -666,6 +666,8 @@ describe("omega web — refuses cross-origin and DNS-rebinding requests", () => 
   it("a non-loopback bind (--host 0.0.0.0) keeps the Origin check but cannot pin the Host", () => {
     expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919" })).toBeUndefined();
     expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919", origin: "http://192.168.1.5:8919" })).toBeUndefined();
+    expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919", scheme: "https", origin: "https://192.168.1.5:8919" })).toBeUndefined();
+    expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919", scheme: "https", origin: "http://192.168.1.5:8919" })).toMatch(/cross-origin/);
     expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919", origin: "https://evil.example" })).toMatch(/cross-origin/);
     expect(webRequestForbiddenReason({ bindHost: "127.0.0.1", host: "127.0.0.1@evil.example:8919" })).toMatch(/Host/);
     expect(webRequestForbiddenReason({ bindHost: "127.0.0.1", host: "[::1]:8919", origin: "http://[::1]:8919" })).toBeUndefined();
