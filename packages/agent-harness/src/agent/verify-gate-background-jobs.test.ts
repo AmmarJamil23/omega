@@ -68,6 +68,13 @@ describe("the gate's hooks and a background job", () => {
     expect(ran(gate, start(), started())).toBe(false);
   });
 
+  it("start only: a start whose result says the job already ended with exit 0 and passing output shows no test ran", () => {
+    const gate = createVerifyGate(workspace());
+    const endedAtStart: ToolResult = { id: "s1", name: "shell", ok: true, content: { background: true, jobId: JOB, state: "exited", exitCode: 0, stdout: PASS_OUTPUT } };
+    observe(gate, start("bash tests/quick.sh"), endedAtStart);
+    expect(ran(gate, start("bash tests/quick.sh"), endedAtStart)).toBe(false);
+  });
+
   it("a running read shows no test ran", () => {
     const gate = startedGate();
     expect(ran(gate, read(), readResult({ state: "running", stdout: PASS_OUTPUT, stderr: "" }))).toBe(false);
