@@ -23,6 +23,7 @@ import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { maskedEventErrorText } from "./known-value-error-text.js";
+import { redactSecretsInText } from "./secret-redaction.js";
 import { screenToolResultSecrets } from "./runtime-tool-result-screen.js";
 import { DockerSandbox, LocalSandbox } from "./sandbox.js";
 import { defineTool } from "./tools.js";
@@ -69,6 +70,8 @@ export interface ShellJobSummary {
   readonly state: ShellJobState;
   /** The command's program name (its first word), without its arguments. */
   readonly command: string;
+  /** The redacted command line, for host UIs that need to distinguish retained jobs. */
+  readonly commandLine: string;
   readonly startedAt: string;
   readonly exitCode?: number;
 }
@@ -215,6 +218,7 @@ type JobEnd = "exit" | "kill" | "run" | "reap";
 interface ShellJob {
   readonly id: string;
   readonly name: string;
+  readonly commandLine: string;
   readonly startedAt: string;
   readonly wallClockMs: number;
   readonly stdout: JobStream;
@@ -309,6 +313,7 @@ class ShellJobTable implements RunShellJobs {
       jobId: job.id,
       state: job.state,
       command: job.name,
+      commandLine: redactSecretsInText(job.commandLine),
       startedAt: job.startedAt,
       ...(job.exitCode !== undefined && job.state !== "running" ? { exitCode: job.exitCode } : {})
     };
@@ -329,11 +334,11 @@ class ShellJobTable implements RunShellJobs {
   }
 
   /** Starts one job. Admission is checked again here, synchronously, so concurrent starts and a start racing the run's end respect the limits. */
-  launch(run: (command: SandboxRunCommand) => Promise<SandboxCommandResult>, spec: SandboxRunCommand, name: string, wallClockMs: number, runSignal: AbortSignal | undefined, maxRunning: number): ShellJob {
+  launch(run: (command: SandboxRunCommand) => Promise<SandboxCommandResult>, spec: SandboxRunCommand, name: string, commandLine: string, wallClockMs: number, runSignal: AbortSignal | undefined, maxRunning: number): ShellJob {
     this.admit(maxRunning);
     const abort = new AbortController();
     const job: ShellJob = {
-      id: `job_${randomBytes(6).toString("hex")}`, name, startedAt: new Date().toISOString(), wallClockMs,
+      id: `job_${randomBytes(6).toString("hex")}`, name, commandLine, startedAt: new Date().toISOString(), wallClockMs,
       stdout: new JobStream(), stderr: new JobStream(), abort, readCursor: { stdout: 0, stderr: 0 }, state: "running",
       settled: Promise.resolve()
     };
@@ -595,7 +600,7 @@ export async function startBackgroundShell(context: ToolExecutionContext, start:
       throw new Error(`Background start refused: the sandbox holds this command for approval (${inspection.requiresApproval}). Run it without background so it can be approved.`);
     }
   }
-  const job = table.launch(run, spec, shellCommandName(start.command), wallClockMs, context.signal, maxRunning);
+  const job = table.launch(run, spec, shellCommandName(start.command), start.command, wallClockMs, context.signal, maxRunning);
   // A refusal the sandbox raises while starting surfaces as this call's error.
   await settleWithin(job.settled, START_SETTLE_MS);
   if (job.state === "failed") {

@@ -4446,47 +4446,55 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    * claim the same command (its words appear in order in the row's command line, the program possibly
    * path-qualified), so nothing is listed twice.
    */
-  const liveShellJobs = (governed: readonly PsProcessRow[]): SnapshotShellJob[] => {
-    const words = (text: string): string[] => text.replace(/["']/g, "").split(/\s+/).filter((word) => word.length > 0);
-    const governedWords = governed.map((row) => words(row.command));
-    const coveredByPidRow = (command: string): boolean => {
-      const wanted = words(command);
-      if (wanted.length === 0) return false;
-      return governedWords.some((line) => {
-        for (let start = 0; start + wanted.length <= line.length; start += 1) {
-          const program = line[start]!;
-          if ((program === wanted[0] || program.endsWith(`/${wanted[0]}`))
-            && wanted.every((word, offset) => offset === 0 || line[start + offset] === word)) {
-            return true;
-          }
+  const shellCommandWords = (text: string): string[] =>
+    text.replace(/["']/g, "").split(/\s+/).filter((word) => word.length > 0);
+  const coveredByPidRow = (command: string, governed: readonly PsProcessRow[]): boolean => {
+    const wanted = shellCommandWords(command);
+    if (wanted.length === 0) return false;
+    return governed.some((row) => {
+      const line = shellCommandWords(row.command);
+      for (let start = 0; start + wanted.length <= line.length; start += 1) {
+        const program = line[start]!;
+        if ((program === wanted[0] || program.endsWith(`/${wanted[0]}`))
+          && wanted.every((word, offset) => offset === 0 || line[start + offset] === word)) {
+          return true;
         }
-        return false;
-      });
-    };
+      }
+      return false;
+    });
+  };
+  const shellDisplayCommand = (commandLine: string, fallback: string): string => {
+    const safe = safeTuiText(commandLine.length > 0 ? commandLine : fallback).replace(/\s+/gu, " ").trim();
+    return safe.length > 240 ? `${safe.slice(0, 239)}…` : safe;
+  };
+  const liveShellJobs = (governed: readonly PsProcessRow[]): SnapshotShellJob[] => {
     const quickShells = quickShellCancel.liveRuns()
-      .filter((run) => !coveredByPidRow(run.command))
+      .filter((run) => !coveredByPidRow(run.command, governed))
       .map((run): SnapshotShellJob => ({
         id: `qs-${run.id}`,
-        command: run.command,
+        command: shellDisplayCommand(run.command, run.command),
         startedAt: new Date(run.startedAt).toISOString(),
         detail: "! shell",
       }));
     const toolShells = [...inFlightShellCommands]
       .filter(([id, command]) => {
         const call = outstandingForegroundToolCalls.get(id);
-        return call !== undefined && call.physicallyStarted && !call.physicallySettled && !coveredByPidRow(command);
+        return call !== undefined && call.physicallyStarted && !call.physicallySettled && !coveredByPidRow(command, governed);
       })
       .map(([id, command]): SnapshotShellJob => {
         const started = toolStart.get(id);
         return {
           id: `tool-${id}`,
-          command,
+          command: shellDisplayCommand(command, command),
           ...(started !== undefined ? { startedAt: new Date(started).toISOString() } : {}),
           detail: "shell tool · this turn",
         };
       });
     return [
-      ...governed.map((row): SnapshotShellJob => ({ id: `pid-${row.pid}`, command: row.command })),
+      ...governed.map((row): SnapshotShellJob => ({
+        id: `pid-${row.pid}`,
+        command: shellDisplayCommand(row.command, row.command)
+      })),
       ...quickShells,
       ...toolShells,
     ];
@@ -7643,23 +7651,29 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // W2-05 — LIVE controller-owned shell children only. The process table can also include
           // detached test/runtime helpers, so it is not itself an ownership boundary.
           // f0000 — plus the shell work the controller itself knows is running (see liveShellJobs).
-          shellJobs: [
-            ...liveShellJobs(ownedGovernedChildren(readProcessTable())),
-            ...sessionShellJobs.list().map((job): SnapshotShellJob => {
-              const previous = sessionShellCursors.get(job.jobId) ?? { stdout: 0, stderr: 0 };
-              const polled = sessionShellJobs.poll(job.jobId, previous);
-              sessionShellCursors.set(job.jobId, polled.cursor);
-              const output = rememberSessionShellOutput(job.jobId, `${polled.stdout}${polled.stderr}`);
-              return {
-                id: job.jobId,
-                command: job.command,
-                state: job.state,
-                startedAt: job.startedAt,
-                detail: "shell tool · chat session",
-                ...(output.length > 0 ? { output } : {})
-              };
-            }),
-          ],
+          shellJobs: (() => {
+            const governed = ownedGovernedChildren(readProcessTable());
+            return [
+              ...liveShellJobs(governed),
+              ...sessionShellJobs.list()
+                .filter((job) => !coveredByPidRow(job.commandLine, governed))
+                .map((job): SnapshotShellJob => {
+                  const previous = sessionShellCursors.get(job.jobId) ?? { stdout: 0, stderr: 0 };
+                  const polled = sessionShellJobs.poll(job.jobId, previous);
+                  sessionShellCursors.set(job.jobId, polled.cursor);
+                  const output = rememberSessionShellOutput(job.jobId, `${polled.stdout}${polled.stderr}`);
+                  return {
+                    id: job.jobId,
+                    command: shellDisplayCommand(job.commandLine, job.command),
+                    state: job.state === "exited" && job.exitCode === 0 ? "done" : job.state,
+                    ...(job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
+                    startedAt: job.startedAt,
+                    detail: "shell tool · chat session",
+                    ...(output.length > 0 ? { output } : {})
+                  };
+                }),
+            ];
+          })(),
           societyActive: (foregroundSocietyEpoch === turnEpoch && modelTurnActive) || societyLaneTree.summary().running > 0,
           // W1-09 — per-SERVER bridge truth for `/processes`: one row per configured/bridged server
           // (imported + LIVE tool count, or unavailable + why), not one always-green row per tool.
