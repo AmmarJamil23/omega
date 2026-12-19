@@ -13,7 +13,6 @@ import {
   type ChatStartupFailureContext,
   type ChatStartupRuntimeResolution,
 } from "../chat/startup-runtime.js";
-import { isKeylessFallbackRefusal } from "../chat/backend-resolution.js";
 import {
   chatOutputColumns,
   isChatOutputTty,
@@ -115,15 +114,12 @@ export async function resolveChatCommandStartup(
   });
   startupActivity.start();
 
-  // The keyless headless refusal applies only on this (line-mode/one-shot/--json) path, never in the TUI.
-  const runtimeOptions = { headlessRefusal: { processTty: process.stdin.isTTY === true && process.stdout.isTTY === true } };
+  const runtimeOptions = { headlessRefusal: { processTty: process.stdin.isTTY === true && process.stdout.isTTY === true } }; // never the TUI
   let startup = await resolveChatStartupRuntime(args, io, runtimeOptions);
   let continuation: AsyncIterable<string> | undefined;
   while (!startup.ok) {
     startupActivity.stop();
-    // The implicit echo is useful only as an interactive, clearly labelled offline fallback. Headless launches
-    // must fail before producing fake model output, and keep the exact one-step connection command on stderr so
-    // stdout remains safe for pipes and JSON consumers.
+    // A headless launch with no model fails before any fake echo output; the fix goes to stderr, stdout stays clean.
     const keylessDetail = startup.context.guidance?.detail;
     if (keylessDetail !== undefined && isKeylessFallbackRefusal(keylessDetail)) {
       (io.stderr ?? process.stderr).write(`${keylessDetail}\n`);
@@ -197,3 +193,5 @@ export function oneShotSetupRequiredRecord(
     },
   };
 }
+
+import { isKeylessFallbackRefusal } from "../chat/backend-resolution.js"; // appended so no line above moves

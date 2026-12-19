@@ -89,18 +89,6 @@ export function firstEnvKeyVendor(env: NodeJS.ProcessEnv): ConnectVendor | undef
 export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
   "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
 
-/** True for the implicit-echo refusal used by one-shot and JSON launches. */
-export function isKeylessFallbackRefusal(message: string): boolean {
-  return message.startsWith("No model is connected, so this non-interactive run was not sent.")
-    || message.startsWith("No backend was selected, so this non-interactive run was not sent.");
-}
-
-function keylessFallbackRefusalMessage(vendor: ConnectVendor | undefined): string {
-  return vendor === undefined
-    ? KEYLESS_FALLBACK_SCRIPT_NOTICE
-    : `No backend was selected, so this non-interactive run was not sent. Run \`omega chat --backend ${vendor}\` to use the configured credential.`;
-}
-
 /** The refusal for `--model <id>` when no backend is named or configured, so the model has nowhere to run. */
 export function formatModelWithoutBackendMessage(model: string): string {
   return (
@@ -240,14 +228,7 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
-  options?: {
-    readonly config?: ChatConfig;
-    /**
-     * Set only by the line-mode/one-shot/--json chat entry (`resolveChatCommandStartup`): refuse the implicit echo
-     * for a headless launch. The TUI and other commands never pass it, so they keep the labelled offline echo.
-     */
-    readonly headlessRefusal?: { readonly processTty: boolean };
-  },
+  options?: { readonly config?: ChatConfig; readonly headlessRefusal?: KeylessHeadlessRefusalOption },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
@@ -501,18 +482,8 @@ export async function resolveChatBackend(
       const stored = await firstStoredVendor(io.env ?? process.env);
       const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
       const envKeyVar = envKey !== undefined ? vendorEnvApiKey(envKey, io.env ?? process.env)?.envVar : undefined;
-      const configuredVendor = stored ?? envKey;
-      // A prompt argument and JSON output are machine-facing launches. Never let an implicit echo response become
-      // successful-looking output for a script; explicit `--backend echo` and `--model echo` remain deliberate offline
-      // requests and are handled above. An embedded caller's explicit TTY classification wins over the real process
-      // streams; the latter is only the default for the CLI path.
-      const headlessRefusal = options?.headlessRefusal;
-      if (headlessRefusal !== undefined && requestedModel === undefined) {
-        const processIsHeadless = io.isTty === undefined && io.stdout?.isTTY !== true && !headlessRefusal.processTty;
-        if (io.oneShot === true || io.isTty === false || processIsHeadless || hasFlag(args, "--json")) {
-          return { ok: false, message: keylessFallbackRefusalMessage(configuredVendor) };
-        }
-      }
+      const refusal = keylessHeadlessRefusal(io, args, options?.headlessRefusal, requestedModel, stored ?? envKey);
+      if (refusal !== undefined) return { ok: false, message: refusal };
       const notice =
         stored !== undefined
           ? storedCredentialFallbackNotice(stored)
@@ -636,6 +607,41 @@ function catalogMissMessage(typed: string, checked: string, providerId: string):
   return checked === typed
     ? formatUnknownModelMessage(typed, providerId)
     : `Unknown model "${checked}" for provider "${providerId}" (the shorthand "${typed}" names it). ${UNKNOWN_MODEL_FIX}`;
+}
+
+/**
+ * Set only by the line-mode/one-shot/--json chat entry (`resolveChatCommandStartup`), with whether the process has a
+ * terminal. The TUI and other commands never pass it, so they keep the labelled offline echo.
+ */
+export interface KeylessHeadlessRefusalOption {
+  readonly processTty: boolean;
+}
+
+/**
+ * The refusal for an implicit echo on a headless launch, or `undefined` to keep the echo. A prompt argument, `--json`
+ * and piped input are machine-facing: an echo there must never pass for model output. Explicit `--backend echo` and
+ * `--model echo` stay deliberate offline requests. An embedded caller's explicit TTY classification wins over the
+ * process streams.
+ */
+function keylessHeadlessRefusal(
+  io: ChatCommandIo,
+  args: readonly string[],
+  option: KeylessHeadlessRefusalOption | undefined,
+  requestedModel: string | undefined,
+  configuredVendor: ConnectVendor | undefined,
+): string | undefined {
+  if (option === undefined || requestedModel !== undefined) return undefined;
+  const processIsHeadless = io.isTty === undefined && io.stdout?.isTTY !== true && !option.processTty;
+  if (io.oneShot !== true && io.isTty !== false && !processIsHeadless && !hasFlag(args, "--json")) return undefined;
+  return configuredVendor === undefined
+    ? KEYLESS_FALLBACK_SCRIPT_NOTICE
+    : `No backend was selected, so this non-interactive run was not sent. Run \`omega chat --backend ${configuredVendor}\` to use the configured credential.`;
+}
+
+/** True for the implicit-echo refusal used by one-shot and JSON launches. */
+export function isKeylessFallbackRefusal(message: string): boolean {
+  return message.startsWith("No model is connected, so this non-interactive run was not sent.")
+    || message.startsWith("No backend was selected, so this non-interactive run was not sent.");
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put.

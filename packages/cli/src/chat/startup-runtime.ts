@@ -438,8 +438,7 @@ export function chatWorkspaceRoot(args: readonly string[], io: Pick<ChatCommandI
 
 export async function resolveChatStartupRuntime(
   args: readonly string[],
-  io: ChatCommandIo,
-  options: { readonly headlessRefusal?: { readonly processTty: boolean } } = {}
+  io: ChatCommandIo, options: { readonly headlessRefusal?: KeylessHeadlessRefusalOption } = {} // only chat-command's entry, never the TUI
 ): Promise<ChatStartupRuntimeResolution> {
   const json = hasFlag(args, "--json");
   const workspaceRoot = chatWorkspaceRoot(args, io);
@@ -448,12 +447,7 @@ export async function resolveChatStartupRuntime(
   const cfgArgs = augmentArgsWithConfig(args, config);
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
   const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
-  // Only the line-mode/one-shot/--json entry passes `headlessRefusal`; the TUI live controller never does, so a
-  // keyless TUI start keeps the offline echo session even in a process without a terminal.
-  const backend = await resolveChatBackend(io, cfgArgs, {
-    config,
-    ...(options.headlessRefusal !== undefined ? { headlessRefusal: options.headlessRefusal } : {})
-  });
+  const backend = await resolveChatBackend(io, cfgArgs, { config, ...(options.headlessRefusal !== undefined ? { headlessRefusal: options.headlessRefusal } : {}) });
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.
@@ -768,3 +762,4 @@ export function chatBackendNameForCard(backend: string, shown: (name: string) =>
   return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
 }
 import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
+import type { KeylessHeadlessRefusalOption } from "./backend-resolution.js"; // appended so no line above moves
