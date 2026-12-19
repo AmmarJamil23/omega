@@ -120,6 +120,9 @@ export interface PickFailoverProviderInput {
  */
 export const OMEGA_BENCH_FAILOVER_ENV = "OMEGA_BENCH_FAILOVER" as const;
 
+/** Explicitly permits a headless run to cross from subscription billing to a metered API-key route. */
+export const ALLOW_METERED_FAILOVER_FLAG = "--allow-metered-failover" as const;
+
 /** One ordered failover target: a vendor id plus the exact model to bind there. */
 export interface ProviderFailoverChainEntry {
   readonly vendor: string;
@@ -226,6 +229,31 @@ export function pickFailoverProvider(input: PickFailoverProviderInput): TuiModel
       && option.vendor.trim().toLowerCase() !== currentVendor
       && !tried.has(option.vendor.trim().toLowerCase())
   );
+}
+
+/**
+ * Whether an automatic target crosses the user's billing boundary. Subscription routes are not
+ * priced per token, while env/API-key targets are the metered routes that may spend money.
+ */
+export function crossesPlanToMeteredFailover(input: {
+  readonly sourceBilling: "plan" | undefined;
+  readonly target: TuiModelOption;
+}): boolean {
+  return input.sourceBilling === "plan"
+    && (input.target.via === "env" || input.target.authMode === "apiKey");
+}
+
+export type MeteredFailoverPermission = "allow" | "ask" | "deny";
+
+/** Decide whether an automatic plan-to-metered switch may proceed, without touching the UI. */
+export function meteredFailoverPermission(input: {
+  readonly crossesBillingBoundary: boolean;
+  readonly explicitOptIn: boolean;
+  readonly headless: boolean;
+  readonly canAsk: boolean;
+}): MeteredFailoverPermission {
+  if (!input.crossesBillingBoundary || input.explicitOptIn) return "allow";
+  return input.headless || !input.canAsk ? "deny" : "ask";
 }
 
 /** The recovery action for a failed attempt, decided PURELY from the turn's trace + checkpoint state. */

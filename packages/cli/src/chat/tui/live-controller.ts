@@ -79,6 +79,7 @@ import { isHostedBackendUnavailableToken, renderUnknownSlashCommand } from "../c
 import type { ChatSessionCost, TurnUsageTokens } from "../turn-cost.js";
 import { addChatTurnCost, priceChatTurn } from "../turn-cost.js";
 import { createChatSessionSpend, formatSocietyBudgetStops, mergeTurnUsage, type ChatSessionSpend } from "../turn-cost.js";
+import { routeBilling } from "../../providers/resolve-selection.js";
 import { createChatOmegaRuntime, type ChatRuntimeCapabilityManifest } from "../omega-runtime.js";
 import type { ChatToolSurface } from "../tool-surface.js";
 import { chatOrganAwarenessFromManifest } from "../organ-awareness.js";
@@ -561,11 +562,14 @@ import {
 import { createTransportRetryHud } from "./transport-retry-hud.js";
 // W3-08 — durable turns: vendor-brownout provider failover (live) + resume-from-checkpoint scaffold.
 import {
+  ALLOW_METERED_FAILOVER_FLAG,
+  crossesPlanToMeteredFailover,
   decideTurnRecovery,
   failoverChainEntryKey,
   formatFailoverReceipt,
   formatFailoverRollbackReceipt,
   isVendorBrownout,
+  meteredFailoverPermission,
   OMEGA_BENCH_FAILOVER_ENV,
   parseProviderFailoverChain,
   pickFailoverChainCandidate,
@@ -3226,6 +3230,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     }));
   };
   let agent: OmegaAgent | undefined;
+  let confirmMeteredFailover: ChatCommandIo["confirm"] | undefined;
   // MCP.4 hot-reconnect — assigned inside init() where the live `tools`/app/agent are in scope. Re-bridges a
   // configured-but-not-yet-loaded MCP server's tools INTO the running session (no restart) and re-registers the agent.
   let applyMcpReconnect: ((target: string | undefined) => Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }>) | undefined;
@@ -3292,6 +3297,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     throw new Error(benchFailoverChainParse.reason);
   }
   const benchFailoverChain = benchFailoverChainParse.entries;
+  const allowMeteredFailover = hasFlag(options.args, ALLOW_METERED_FAILOVER_FLAG);
   const toolRepetitionGuardMode = resolveToolRepetitionGuardMode(
     controllerEnv.OMEGA_TOOL_REPETITION_GUARD,
   );
@@ -6734,6 +6740,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             return decision === true;
           }
         };
+        confirmMeteredFailover = captureIo.confirm;
         scheduleMonitorConfirm = captureIo.confirm;
         // The 7th arg (addApprovedCommandPrefix) was missing — so even a "session"-approved terminal command
         // never got registered. Wire it: a session/always approval pushes the exact command as an approved
@@ -10309,6 +10316,44 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     && turnAcc.length === baselineAcc
                     && turnToolCalls === baselineTools
                   ) {
+                    const billingBoundary = crossesPlanToMeteredFailover({
+                      sourceBilling: routeBilling(liveProvider?.route) === "plan" ? "plan" : undefined,
+                      target: decision.provider,
+                    });
+                    const meteredPermission = meteredFailoverPermission({
+                      crossesBillingBoundary: billingBoundary,
+                      explicitOptIn: allowMeteredFailover,
+                      headless: options.headless === true,
+                      canAsk: confirmMeteredFailover !== undefined,
+                    });
+                    if (meteredPermission === "deny") {
+                      h.onMessage({
+                        id: `failover-metered-denied-${turn}-${retry}-${createIdentifierSuffix()}`,
+                        role: "system",
+                        text: "↯ automatic failover stopped — the subscription route reached its limit; no metered API-key route was used (rerun with --allow-metered-failover to opt in)",
+                      });
+                      emitLifecycle("provider.failover.blocked", "subscription-to-metered requires explicit opt-in");
+                      return { retry: false };
+                    }
+                    if (meteredPermission === "ask") {
+                      const approved = await confirmMeteredFailover!({
+                        command: `Allow metered failover to ${decision.provider.label}?`,
+                        detail: "The subscription route reached its usage limit. Continuing will send this turn to a metered API-key route and may incur provider charges.",
+                        risk: "high",
+                        factor: "metered billing",
+                        grants: [],
+                        signal,
+                      });
+                      if (!approved) {
+                        h.onMessage({
+                          id: `failover-metered-declined-${turn}-${retry}-${createIdentifierSuffix()}`,
+                          role: "system",
+                          text: "↯ metered failover declined — the turn stayed on the subscription route",
+                        });
+                        emitLifecycle("provider.failover.blocked", "operator declined subscription-to-metered switch");
+                        return { retry: false };
+                      }
+                    }
                     // Chain entries are keyed vendor+model so a second model on the same vendor
                     // stays reachable; registry picks keep the vendor-level no-ping-pong key.
                     if (chainCandidate !== undefined && decision.provider === chainOption) {

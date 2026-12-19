@@ -67,6 +67,7 @@ export function chatHelpText(): string {
     ...helpOption("--max-turns <n>", "Model and tool rounds per turn; whole number >= 1. Default: no cap."), ...helpOption("--verify-gate on|off", "A one-shot that changed files is reminded to run the tests. Default: on."),
     ...helpOption("--max-retries <n>", "Retries of a turn after a transient provider error (5xx, dropped connection, rate limit, timeout). Default 3; 0 turns retries off."), // packages/core/src/model-retry.ts:40 (DEFAULT_CHAT_MAX_RETRIES)
     ...helpOption("--max-retry-after-ms <n>", "Maximum provider Retry-After wait in milliseconds. Default 60000; use a larger value for quota resets."),
+    ...helpOption("--allow-metered-failover", "Allow a subscription route to fail over to a metered API-key route without asking; required for headless runs."),
     ...helpOption("--preaction-deny", "Deny non-read-only tool calls before they run. Off by default; stricter gate for unattended runs."),
     ...helpOption("--no-record-tool-arguments", "Omit tool args from turn records. Default: kept, masked (OMEGA_RECORD_TOOL_ARGUMENTS=0)."),
     ...helpOption("--brain-dir <p>", "Shared brain dir (default OMEGA_BRAIN_DIR or ~/.omega/brain); --solo wins."),

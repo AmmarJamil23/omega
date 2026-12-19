@@ -3,6 +3,7 @@ import { InMemoryOmegaDurableTaskJournalStore } from "@omega/core";
 import {
   brownoutReason,
   countSucceededCheckpoints,
+  crossesPlanToMeteredFailover,
   decideTurnRecovery,
   durableTurnRunId,
   failoverChainEntryKey,
@@ -10,6 +11,7 @@ import {
   formatFailoverRollbackReceipt,
   formatResumeReceipt,
   isVendorBrownout,
+  meteredFailoverPermission,
   pickFailoverChainCandidate,
   pickFailoverProvider,
   parseProviderFailoverChain,
@@ -206,6 +208,30 @@ describe("pickFailoverChainCandidate", () => {
   it("returns undefined for an empty chain so the caller keeps the registry pick", () => {
     expect(pickFailoverChainCandidate({ chain: [], options: [openrouter], currentVendor: "openai", currentModel: "x", tried: new Set() }))
       .toBeUndefined();
+  });
+});
+
+describe("crossesPlanToMeteredFailover", () => {
+  it("requires consent when a subscription route would switch to an env/API-key route", () => {
+    expect(crossesPlanToMeteredFailover({ sourceBilling: "plan", target: gemini })).toBe(true);
+    expect(crossesPlanToMeteredFailover({ sourceBilling: "plan", target: anthropic })).toBe(true);
+  });
+
+  it("does not gate metered-to-metered or subscription-only failover", () => {
+    expect(crossesPlanToMeteredFailover({ sourceBilling: undefined, target: gemini })).toBe(false);
+    expect(crossesPlanToMeteredFailover({ sourceBilling: "plan", target: anthropicOauth })).toBe(false);
+  });
+});
+
+describe("meteredFailoverPermission", () => {
+  it("asks interactively but denies headless crossings without explicit opt-in", () => {
+    expect(meteredFailoverPermission({ crossesBillingBoundary: true, explicitOptIn: false, headless: false, canAsk: true })).toBe("ask");
+    expect(meteredFailoverPermission({ crossesBillingBoundary: true, explicitOptIn: false, headless: true, canAsk: false })).toBe("deny");
+  });
+
+  it("allows an explicit opt-in and leaves same-billing recovery unchanged", () => {
+    expect(meteredFailoverPermission({ crossesBillingBoundary: true, explicitOptIn: true, headless: true, canAsk: false })).toBe("allow");
+    expect(meteredFailoverPermission({ crossesBillingBoundary: false, explicitOptIn: false, headless: true, canAsk: false })).toBe("allow");
   });
 });
 
