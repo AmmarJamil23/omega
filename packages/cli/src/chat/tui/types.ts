@@ -87,7 +87,8 @@ export interface TuiMessage {
   readonly commandOutput?: true;
 }
 
-export type TuiToolState = "queued" | "running" | "ok" | "failed";
+/** `awaiting-approval`: the call is held on an approval card the operator has not answered yet. */
+export type TuiToolState = "queued" | "awaiting-approval" | "running" | "ok" | "failed";
 
 export interface TuiTool {
   readonly id: string;
