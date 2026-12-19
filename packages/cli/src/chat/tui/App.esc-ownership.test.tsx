@@ -77,7 +77,10 @@ interface TestController extends ChatTuiController {
 }
 
 /** A steering-capable controller whose turn stays busy until interrupted or settled by the test. */
-function createController(turnQueue: TuiTurnQueue, options: { readonly unknownSlash?: boolean } = {}): TestController {
+function createController(
+  turnQueue: TuiTurnQueue,
+  options: { readonly unknownSlash?: boolean; readonly onSubmit?: (text: string) => void } = {}
+): TestController {
   let h: TuiEventHandlers | undefined;
   let busy = false;
   let interrupts = 0;
@@ -96,7 +99,12 @@ function createController(turnQueue: TuiTurnQueue, options: { readonly unknownSl
     dispatched,
     interrupts: () => interrupts,
     start(handlers: TuiEventHandlers) { h = handlers; handlers.onStatus({ statusLabel: "ready", busy: false }); },
-    submit(text: string) { submitted.push(text); busy = true; h?.onStatus({ busy: true, statusLabel: "agent working" }); },
+    submit(text: string) {
+      submitted.push(text);
+      busy = true;
+      h?.onStatus({ busy: true, statusLabel: "agent working" });
+      options.onSubmit?.(text);
+    },
     interrupt() { interrupts += 1; busy = false; h?.onStatus({ busy: false, statusLabel: "interrupted" }); },
     settle() { busy = false; h?.onStatus({ busy: false, statusLabel: "ready", settledTurn: true }); },
     resolveApproval() {},
@@ -251,17 +259,23 @@ describe("busy Esc — the Composer's Esc never also stops the turn", () => {
     await vi.waitFor(() => expect(controller.interrupts()).toBe(1));
   });
 
-  it("flushes Return+Esc from one read before the submit, keeps the next letter, and interrupts the new turn", async () => {
-    const controller = createController(createTuiTurnQueue());
+  it("flushes Return+Esc before a synchronous submit callback can feed the next letter", async () => {
+    let injectFollowUp: (() => void) | undefined;
+    const controller = createController(createTuiTurnQueue(), {
+      // A provider can synchronously write or re-enter the TUI while submit is starting. This
+      // callback makes the timing deterministic: before the fix it arrives while Ink still owns the
+      // trailing ESC, so Ink parses the first `f` as Alt+f and drops it.
+      onSubmit: () => injectFollowUp?.()
+    });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    injectFollowUp = () => stdin.write("follow-up after Esc");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
 
-    // Ink 6.8 keeps a trailing ESC pending so it can join an Alt chord. The submit is deliberately
-    // synchronous in this controller; without yielding it, the pending ESC joins the next `f`.
+    // One read contains a submitted line followed by a lone ESC. Ink defers that ESC so it can
+    // decide whether it is an Alt chord; the submit callback tries to feed the follow-up before that
+    // decision is flushed. App must yield the provider call until Ink has emitted the ESC.
     stdin.write(`first job\r${ESC}`);
     await vi.waitFor(() => expect(controller.interrupts()).toBe(1), { timeout: 2_000 });
-    await settle(1_000);
-    burst(stdin, "follow-up after Esc");
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("follow-up after Esc"));
   });
 });

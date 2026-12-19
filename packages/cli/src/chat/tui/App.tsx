@@ -1625,8 +1625,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (typeof status.busy === "boolean") {
           const wasBusy = controllerBusyRef.current;
           controllerBusyRef.current = status.busy;
-          if (status.busy) {
+          if (pendingTurnSubmitRef.current) {
+            // Any explicit controller status ends the submit-to-status window. A normal busy edge
+            // clears the optimistic paint before the real busy frame; an immediate idle edge means
+            // the controller rejected the submit without starting a turn.
             pendingTurnSubmitRef.current = false;
+            setPendingTurnSubmit(false);
           }
           if (wasBusy && !status.busy) {
             // Once a busy turn interrupted by Ctrl-C settles cleanly, disarm both App-level and
@@ -2497,6 +2501,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // before React re-renders still sees the busy:false a successful interrupt emitted, and stays put.
   const lastBusyCtrlCRef = useRef(0);
   const controllerBusyRef = useRef(initialStatus.busy === true);
+  const [pendingTurnSubmit, setPendingTurnSubmit] = useState(false);
   const busyCtrlCHintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // A model submit can synchronously start setup before its first busy status reaches React. Keep
   // the turn-owned state in refs so an Esc coalesced with that submit still interrupts the new turn.
@@ -2506,6 +2511,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
   const stopTurnAndFlushHeldWork = (queuedAtEsc?: ReadonlySet<number>): void => {
     pendingTurnSubmitRef.current = false;
+    setPendingTurnSubmit(false);
     cancelBridgedCommands();
     // Return only the work that was already held when Esc arrived. A follow-up submitted after Esc
     // belongs to the next turn and must stay queued while the interrupted turn is flushed.
@@ -2980,21 +2986,33 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // course correction is explicit via Ctrl+S or `/steer`, so a side question can never silently
     // replace the active objective.
     const sendAsMessage = (echo: string, payload: string): void => {
-      if (state.status.busy) {
+      if (state.status.busy || pendingTurnSubmitRef.current) {
         const queued = turnQueue.add(payload, echo);
         if (!queued.accepted) {
           dispatch({ type: "system", text: formatTuiTurnQueueAddRefusal(queued) });
         }
         return;
       }
+      // Paint the composer as busy in the same batch as the local echo. Otherwise the deferred
+      // submit briefly renders the idle prompt, and PTY drivers that wait for that prompt can send
+      // the next command while this turn is only queued on the event loop.
+      pendingTurnSubmitRef.current = true;
+      setPendingTurnSubmit(true);
       dispatch({ type: "localEcho", text: echo });
       // Ink holds a trailing ESC for one turn of the event loop so it can join an Alt chord. A
       // synchronous provider submit can keep that flush from running, causing the next letter to
       // arrive as Alt+letter and disappear. Let Ink flush its pending escape before starting work;
       // the pending ref keeps Esc in this submit-to-busy window an interrupt rather than an idle edit.
-      pendingTurnSubmitRef.current = true;
       queueMicrotask(() => {
-        setImmediate(() => controller.submit(payload));
+        setImmediate(() => {
+          try {
+            controller.submit(payload);
+          } catch (error) {
+            pendingTurnSubmitRef.current = false;
+            setPendingTurnSubmit(false);
+            dispatch({ type: "system", text: safeTuiError("TUI-TURN-001", "Starting the turn", error) });
+          }
+        });
       });
     };
     // F2 — the user accepted "send this as a message" on a line the registry did not know: it is a
@@ -4411,6 +4429,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
   };
 
+  // Keep the rendered prompt busy during the one event-loop turn between Enter and the controller's
+  // first status callback. This is a paint-only guard; key ownership still reads the synchronous refs.
+  const composerBusy = state.status.busy || pendingTurnSubmit;
   const activityLineShown = state.status.busy && !overlayActive && state.societyTree?.rootId === undefined && state.status.statusLabel !== "finalizing";
   const workflowReceipt = state.status.workflowReceipt;
   // Post-turn run report: NEVER auto-rendered after an ordinary reply. Default is one plain settled
@@ -5551,7 +5572,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // this user under-uses, from the live registry so nothing advertised is missing.
         <QuickHelp
           theme={theme}
-          mode={state.status.busy ? "busy" : "idle"}
+          mode={composerBusy ? "busy" : "idle"}
           history={history}
           commands={commandEntries.map((e) => ({ name: e.name, summary: e.summary }))}
           columns={cols}
@@ -5611,14 +5632,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(clipboardBinding !== undefined ? { clipboardBinding } : {})}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
-          busy={state.status.busy}
+          busy={composerBusy}
           columns={cols}
           placeholder={
             // OMEGA-QA-011 — an open question owns the composer. Saying "working… Esc to interrupt"
             // while the command is waiting on the user is the exact inversion of what is happening.
             slashQuestion !== undefined
               ? "type your answer · ⏎ submit · esc cancel"
-              : state.status.busy
+              : composerBusy
               ? `working…${queuedCount > 0 ? ` (${queuedCount} queued)` : ""} Esc or Ctrl-C to interrupt`
               : addressee !== undefined
                 ? `talking to ${addressee} · type a message (/talk all to clear)`
