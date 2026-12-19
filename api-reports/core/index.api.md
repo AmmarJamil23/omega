@@ -21032,6 +21032,7 @@ export interface ContractVerificationOutcome {
 // @public (undocumented)
 export interface ContractVerificationRequest {
     readonly allowShellProbes?: boolean;
+    readonly approveShellProbe?: (call: ToolCall) => Promise<ToolApprovalDecision>;
     readonly claimedSummary: string;
     readonly graderPaths?: readonly string[];
     readonly maxOutputTokens?: number;
@@ -37350,6 +37351,9 @@ export interface GatewayModelPricing {
     // (undocumented)
     readonly prompt?: number | string;
 }
+
+// @public
+export function gatewayRouteReadsImages(model: string): boolean;
 
 // @public
 export interface GcsClientOptions {
@@ -73441,6 +73445,7 @@ export type PidAdvisoryKind = "autonomous_execution" | "truncation_break" | "sta
 export class PidBudgetController {
     constructor(options?: PidBudgetControllerOptions);
     consumeFinalVerificationPrompt(_turn: number): string | undefined;
+    hasSufficientDeadlineForFinalVerification(nowMs?: number): boolean;
     hasUnverifiedMutations(): boolean;
     isHeadlessAutonomousMode(): boolean;
     markFinalVerificationCompleted(): void;
@@ -73448,6 +73453,7 @@ export class PidBudgetController {
     observeTurn(observation: PidTurnObservation): void;
     planTurn(turn: number, nowMs?: number): PidTurnDecision;
     recordVerificationCheckpoint(_turn: number, passed: boolean): void;
+    shouldForceGracefulConclude(nowMs?: number): boolean;
     shouldRequestFinalVerification(): boolean;
     // (undocumented)
     snapshot(): PidBudgetTelemetrySnapshot;

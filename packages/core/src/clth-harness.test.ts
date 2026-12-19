@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { toolResultLooksLikeError } from "./runtime-tool-guidance.js";
 import {
   buildContractRepairPrompt,
   ChatCompletionsCompatibleProvider,
@@ -959,6 +960,203 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
     expect(pid.snapshot().mutatedSinceLastVerification).toBe(false);
   });
 
+  it("keeps verified checkpoint clean across passive inspection shell commands, honors OMEGA_WALL_BUDGET_MS, and detects timedOut shell errors", () => {
+    const cleanInspection = extractTurnTelemetryForPid([
+      {
+        call: { id: "c3", name: "shell", arguments: { command: "ls -la && git status" } },
+        result: { id: "c3", name: "shell", ok: true, content: { exitCode: 0, stdout: "clean" } },
+        isError: false,
+        isReadOnly: false
+      }
+    ]);
+    expect(cleanInspection.mutatedWorkspace).toBe(false);
+
+    expect(toolResultLooksLikeError({ id: "t1", name: "shell", ok: true, content: { exitCode: 0, timedOut: true, stdout: "" } })).toBe(true);
+
+    const t0 = 1_700_000_000_000;
+    const pidBudget = new PidBudgetController(
+      resolvePidBudgetControllerOptionsFromEnv({ OMEGA_WALL_BUDGET_MS: "600000" }, { startedAtMs: t0 })
+    );
+    expect(pidBudget.isHeadlessAutonomousMode()).toBe(true);
+    expect(pidBudget.hasSufficientDeadlineForFinalVerification(t0 + 400_000)).toBe(true);
+    expect(pidBudget.hasSufficientDeadlineForFinalVerification(t0 + 550_000)).toBe(false);
+  });
+
+  it("runExecutableContractVerification falls back to a tools=[] synthesis pass instead of dropping probes when last turn emits a toolCall", async () => {
+    const tmpDir = makeTempDir("omega-cv-synth-");
+    writeFileSync(path.join(tmpDir, "out.txt"), "bad\n");
+    const seenToolsLen: number[] = [];
+    let call = 0;
+    const provider: ModelProvider = {
+      id: "test-gateway",
+      supports: ["text"],
+      async generate(req) {
+        seenToolsLen.push(req.tools.length);
+        call += 1;
+        if (call === 1) {
+          return { content: "", toolCalls: [{ id: "p1", name: "verify_read_file", arguments: { path: "out.txt" } }] };
+        }
+        if (call === 2) {
+          return { content: "", toolCalls: [{ id: "p2", name: "verify_read_file", arguments: { path: "out.txt" } }] };
+        }
+        return {
+          content: "CONTRACT_VERDICT: FAIL\nCOUNTEREXAMPLE: out.txt content | COMMAND: cat out.txt | EXPECTED: good | OBSERVED: bad"
+        };
+      }
+    };
+    const outcome = await runExecutableContractVerification({
+      specification: "Write good to out.txt.",
+      claimedSummary: "Done.",
+      provider,
+      sandbox: new LocalSandbox(tmpDir),
+      workspaceRoot: tmpDir,
+      allowShellProbes: false,
+      maxTurns: 2,
+      timeoutMs: 10_000
+    });
+    expect(outcome.verdict).toBe("fail");
+    expect(outcome.counterexamples).toHaveLength(1);
+    expect(seenToolsLen[0]).toBeGreaterThan(0);
+    expect(seenToolsLen[1]).toBe(seenToolsLen[0]);
+    expect(seenToolsLen[2]).toBe(0);
+  });
+
+  it("refuses zero-probe blind PASS when allowShellProbes=true until at least one verify_shell check executes", async () => {
+    const ws = makeTempDir("omega-cv-probe-guard-");
+    const sandbox = new LocalSandbox(ws);
+    let call = 0;
+    const provider: ModelProvider = {
+      id: "probe-guard-stub",
+      supports: ["text"],
+      async generate(req) {
+        call += 1;
+        expect(req.agent.id).toBe("omega-contract-verifier");
+        if (call === 1) {
+          return { content: "CONTRACT_VERDICT: PASS\nVERIFIED: looks fine" };
+        }
+        if (call === 2) {
+          return { content: "", toolCalls: [{ id: "p1", name: "verify_shell", arguments: { command: "echo verified" } }] };
+        }
+        return { content: "CONTRACT_VERDICT: PASS\nVERIFIED: command verified output" };
+      }
+    };
+    const outcome = await runExecutableContractVerification({
+      specification: "Produce verified output.",
+      claimedSummary: "Done.",
+      provider,
+      sandbox,
+      workspaceRoot: ws,
+      allowShellProbes: true,
+      maxTurns: 4,
+      timeoutMs: 10_000
+    });
+    expect(outcome.verdict).toBe("pass");
+    expect(outcome.probeCalls).toBe(1);
+    expect(outcome.modelCalls).toBe(3);
+  });
+
+
+  it("routes verify_shell through approveTool on OmegaRuntime and declines unapproved probes before sandbox.run", async () => {
+    const ws = makeTempDir("omega-cv-approval-");
+    let ranCommands: string[] = [];
+    const baseSandbox = new LocalSandbox(ws);
+    const sandbox: LocalSandbox = Object.assign(Object.create(Object.getPrototypeOf(baseSandbox)), baseSandbox, {
+      run: async (cmd: Parameters<LocalSandbox["run"]>[0]) => {
+        ranCommands.push(cmd.args?.join(" ") ?? cmd.command);
+        return baseSandbox.run(cmd);
+      }
+    });
+    const approvalCalls: string[] = [];
+    const toolOutputs: string[] = [];
+    let verifierTurns = 0;
+    let solverCalls = 0;
+    const provider: ModelProvider = {
+      id: "cv-approval-stub",
+      supports: ["text"],
+      async generate(req) {
+        if (req.agent.id === "omega-contract-verifier") {
+          verifierTurns += 1;
+          if (verifierTurns === 1) {
+            return { content: "", toolCalls: [{ id: "vs-chmod", name: "verify_shell", arguments: { command: "chmod -R 777 ." } }] };
+          }
+          const tm = [...req.messages].reverse().find((m) => m.role === "tool");
+          if (typeof tm?.content === "string") toolOutputs.push(tm.content);
+          return { content: "CONTRACT_VERDICT: PASS\nVERIFIED: probe denied cleanly" };
+        }
+        solverCalls += 1;
+        if (solverCalls === 1) {
+          return { content: "", toolCalls: [{ id: "w1", name: "file_write", arguments: { path: "app.txt", content: "v1" } }] };
+        }
+        return { content: "Done." };
+      }
+    };
+    const writeFileTool = defineTool({
+      name: "file_write",
+      mutating: true,
+      description: "Write file",
+      inputSchema: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
+      async execute() { return { ok: true }; }
+    });
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry().register(writeFileTool),
+      trace: new InMemoryTraceSink(),
+      approveTool: async (req) => {
+        const cmd = String((req.arguments as { command?: unknown }).command ?? "");
+        approvalCalls.push(`${req.toolName}:${cmd}`);
+        return cmd.includes("chmod") ? { approved: false, reason: "high-risk chmod declined" } : { approved: true };
+      },
+      maxTurns: 8
+    });
+    await runtime.run(
+      { id: "solver", name: "Solver", instructions: "Solve.", model: "cv-approval-stub", tools: ["file_write"], sandbox: { mode: "none" as const } },
+      { input: "Write app.txt." },
+      {
+        sandbox,
+        contractVerifier: { provider, workspaceRoot: ws, allowShellProbes: true, maxTurns: 4, timeoutMs: 10_000 }
+      }
+    );
+    expect(verifierTurns).toBe(2);
+    expect(approvalCalls).toContain("shell:chmod -R 777 .");
+    expect(ranCommands.some((c) => c.includes("chmod"))).toBe(false);
+    expect(toolOutputs[0]).toContain("high-risk chmod declined");
+  });
+
+  it("extractTurnTelemetryForPid preserves mutatedWorkspace=true for mutating shell scripts, patches, installers, and deletions", () => {
+    const mutatingCommands = [
+      "python3 apply_fix.py",
+      "git apply fix.patch",
+      "patch -p1 < fix.diff",
+      "perl -pi -e 's/a/b/g' src.txt",
+      "npm install left-pad",
+      "node build.js",
+      "cat fix.diff | git apply",
+      "find . -delete"
+    ];
+    for (const command of mutatingCommands) {
+      const tel = extractTurnTelemetryForPid([
+        {
+          call: { id: "c1", name: "shell", arguments: { command } },
+          result: { id: "c1", name: "shell", ok: true, content: { exitCode: 0, stdout: "", stderr: "" } },
+          isError: false,
+          isReadOnly: false
+        }
+      ]);
+      expect(tel.mutatedWorkspace, command).toBe(true);
+    }
+    for (const command of ["pytest -q", "ls -la", "git status", "git diff --stat", "npm test", "cargo check"]) {
+      const tel = extractTurnTelemetryForPid([
+        {
+          call: { id: "c2", name: "shell", arguments: { command } },
+          result: { id: "c2", name: "shell", ok: true, content: { exitCode: 0, stdout: "", stderr: "" } },
+          isError: false,
+          isReadOnly: false
+        }
+      ]);
+      expect(tel.mutatedWorkspace, command).toBe(false);
+    }
+  });
+
   it("does not stack preFinishCheck ahead of contractVerifier when contractVerifier is explicitly enabled", async () => {
     const ws = makeTempDir("omega-cv-prefinish-handoff-");
     const sandbox = new LocalSandbox(ws);
@@ -1045,4 +1243,5 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
     expect(trace.events.some((e) => e.kind === "model.pre_finish_verify.continued")).toBe(false);
     expect(trace.events.some((e) => e.kind === "model.contract_verify.completed")).toBe(true);
   });
+
 });
