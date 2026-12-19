@@ -403,13 +403,13 @@ function parseOrganizationMembersOperation(
       return { operation };
     case "invite":
       if (positionals.length !== 1) throw new Error("Usage: `omega account org members invite EMAIL [--role owner|admin|member]`.");
-      return { operation, email: positionals[0], role: role ?? "member" };
+      return { operation, email: positionals[0]!, role: role ?? "member" };
     case "role":
       if (positionals.length !== 2 || role !== undefined) throw new Error("Usage: `omega account org members role ACCOUNT_ID ROLE`.");
-      return { operation, accountId: positionals[0], role: parseOrganizationMemberRole(positionals[1]!) };
+      return { operation, accountId: positionals[0]!, role: parseOrganizationMemberRole(positionals[1]!) };
     case "remove":
       if (positionals.length !== 1 || role !== undefined) throw new Error("Usage: `omega account org members remove ACCOUNT_ID`.");
-      return { operation, accountId: positionals[0] };
+      return { operation, accountId: positionals[0]! };
     default:
       throw new Error(`Unknown members operation: ${operation}. Use list, invite, role, or remove.`);
   }
