@@ -757,7 +757,7 @@ describe("Composer history recall (rendered - proves the App-to-Composer history
 });
 
 /** Controlled wrapper carrying the mention props — mirrors how App wires Composer for `@` paths and skills. */
-function MentionHarness(props: { listPathEntries: ChatCompletionListPathEntries; skillMentionNames?: readonly string[] }) {
+function MentionHarness(props: { listPathEntries?: ChatCompletionListPathEntries; skillMentionNames?: readonly string[] }) {
   const [value, setValue] = useState("");
   return (
     <Composer
@@ -765,8 +765,8 @@ function MentionHarness(props: { listPathEntries: ChatCompletionListPathEntries;
       value={value}
       onChange={setValue}
       onSubmit={() => {}}
-      listPathEntries={props.listPathEntries}
-      skillMentionNames={props.skillMentionNames}
+      {...(props.listPathEntries !== undefined ? { listPathEntries: props.listPathEntries } : {})}
+      {...(props.skillMentionNames !== undefined ? { skillMentionNames: props.skillMentionNames } : {})}
       placeholder="type here"
     />
   );

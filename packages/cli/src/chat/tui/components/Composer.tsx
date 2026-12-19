@@ -1171,7 +1171,7 @@ export const Composer = memo(function Composer({
 
   // I4 `@`-mention completion. Detect the active `@…` token at the CURSOR (not end-of-value, so a mid-line
   // mention works after the I8 cursor moves). The directory is the fetch key; the base is filtered in-memory.
-  const mention = listPathEntries !== undefined && value.includes("@")
+  const mention = (listPathEntries !== undefined || skillMentionNames.length > 0) && value.includes("@")
     ? activeMentionToken(value.slice(0, curCursor))
     : undefined;
   const mentionDir = mention !== undefined && mention.completable
