@@ -31,6 +31,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { mkdir, writeFile, readFile, readdir, realpath, rm, chmod, stat, cp } from 'node:fs/promises';
+import { NODE_BIN_SHEBANG } from '../../../scripts/lib/package-bins.mjs';
 import { checkLoadSites } from '../../../scripts/release/load-sites.mjs';
 import { thirdPartyNotices, requireThirdPartyNotices } from '../../../scripts/release/third-party-notices.mjs';
 import { HELD_NAME_WARNING } from '../../../scripts/release/held-text-lint.mjs';
@@ -105,6 +106,45 @@ async function assertLauncherRefusesOldNode(launcherPath, spoofed) {
     throw new Error(
       `the Node engine preflight refused without naming the requirement; stderr was: ${result.stderr.trim()}`,
     );
+  }
+}
+
+/**
+ * Prove the generated npm bin starts with `#!/usr/bin/env node` (required by npm/pnpm/yarn
+ * cmd-shim on native Windows and portable across Alpine/BusyBox) and, when invoked via
+ * `node -- <launcher>` (as Homebrew and POSIX installer wrappers do), refuses a missing
+ * `--env-file` (both `--env-file X` and `--env-file=X`) with exit 1, empty stdout, and
+ * Omega's own message.
+ */
+async function assertLauncherRefusesMissingEnvFile(launcherPath) {
+  const source = await readFile(launcherPath, 'utf8');
+  if (!source.startsWith(NODE_BIN_SHEBANG)) {
+    throw new Error(`omega-launch.cjs must start with ${JSON.stringify(NODE_BIN_SHEBANG.trimEnd())} for Windows cmd-shim compatibility`);
+  }
+  const missingPath = '.env.omega-missing-probe-file';
+  const expected = `omega: --env-file ${missingPath}: file not found`;
+  const invocations = [
+    { label: 'node -- deploy --env-file X', args: ['--', launcherPath, 'deploy', '--env-file', missingPath] },
+    { label: 'node -- deploy --env-file=X', args: ['--', launcherPath, 'deploy', `--env-file=${missingPath}`] },
+    { label: 'node -- top-level --env-file X', args: ['--', launcherPath, '--env-file', missingPath] },
+    { label: 'node -- top-level --env-file=X', args: ['--', launcherPath, `--env-file=${missingPath}`] },
+  ];
+  for (const { label, args } of invocations) {
+    const result = await new Promise((resolve) => {
+      const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (c) => (stdout += c.toString('utf8')));
+      child.stderr.on('data', (c) => (stderr += c.toString('utf8')));
+      child.on('error', (error) => resolve({ code: -1, stdout, stderr: String(error) }));
+      child.on('close', (code) => resolve({ code: code ?? -1, stdout, stderr }));
+    });
+    if (result.code !== 1 || result.stdout !== '' || !result.stderr.includes(expected)) {
+      throw new Error(
+        `omega-launch.cjs failed the missing --env-file probe (${label}): expected exit 1 with ` +
+          `${JSON.stringify(expected)}, got code=${result.code} stdout=${JSON.stringify(result.stdout)} stderr=${JSON.stringify(result.stderr)}`,
+      );
+    }
   }
 }
 
@@ -249,6 +289,93 @@ async function main() {
     },
   };
 
+
+  // Hub runtime entrypoints let `omega hub run --from github:...` resolve `@future-agi/omega-core`,
+  // `@future-agi/omega-core/testing`, `@future-agi/omega-gateway`, and `@future-agi/omega-memory`
+  // from a globally installed CLI in an empty directory with no local node_modules. The CLI bundle
+  // enforces strict static load-site verification (scripts/release/load-sites.mjs), so the Hub
+  // runtime barrels omit the few server-only worker/psql/optional-native re-exports that the CLI
+  // itself already tree-shakes out.
+  const HUB_CORE_OMITTED_EXPORTS = new Set([
+    './quality-gated-evaluator-worker.js',
+    './evolutionary-branch-population.js',
+    './harness-os-managed-agents.js',
+    './harness-os-tenant-lease.js',
+    './harness-os-machine.js',
+    './harness-os-runtime.js',
+    './harness-os-process-queue.js',
+    './harness-os-sdk.js',
+    './harness-os-app.js',
+    './harness-os-promotion-kernel.js',
+    './harness-os-process-kernel.js',
+    './harness-os/work-agent/index.js',
+  ]);
+  const HUB_MEMORY_BACKENDS_OMITTED_EXPORTS = new Set([
+    './memory-kuzu-local.js',
+    './memory-lancedb.js',
+    './memory-faiss.js',
+  ]);
+  const hubRuntimeEntryPlugin = {
+    name: 'hub-runtime-entry',
+    setup(build) {
+      build.onResolve({ filter: /^omega-hub-runtime:(core|memory|memory-backends|memory-machinery)$/ }, (args) => ({
+        path: args.path.slice('omega-hub-runtime:'.length),
+        namespace: 'omega-hub-runtime',
+      }));
+      build.onLoad({ filter: /.*/, namespace: 'omega-hub-runtime' }, async (args) => {
+        if (args.path === 'core') {
+          const coreDist = path.resolve(repoRoot, 'packages', 'core', 'dist');
+          const lines = (await readFile(path.join(coreDist, 'index.js'), 'utf8')).split('\n');
+          const filtered = lines
+            .filter((line) => {
+              const m = line.match(/from\s+["']([^"']+)["']/);
+              return !m || !HUB_CORE_OMITTED_EXPORTS.has(m[1]);
+            })
+            .map((line) => {
+              if (line.includes('from "@omega/memory/backends"') || line.includes("from '@omega/memory/backends'")) {
+                return 'export * from "omega-hub-runtime:memory-backends";';
+              }
+              if (line.includes('from "@omega/memory/machinery"') || line.includes("from '@omega/memory/machinery'")) {
+                return 'export * from "omega-hub-runtime:memory-machinery";';
+              }
+              return line;
+            });
+          return { contents: filtered.join('\n'), loader: 'js', resolveDir: coreDist };
+        }
+        if (args.path === 'memory') {
+          const memDist = path.resolve(repoRoot, 'packages', 'memory', 'dist');
+          const src = await readFile(path.join(memDist, 'index.js'), 'utf8');
+          const contents = src
+            .replace(
+              /export\s+\*\s+from\s+["']\.\/backends\/index\.js["'];?/,
+              'export * from "omega-hub-runtime:memory-backends";',
+            )
+            .replace(
+              /export\s+\*\s+from\s+["']\.\/machinery\.js["'];?/,
+              'export * from "omega-hub-runtime:memory-machinery";',
+            );
+          return { contents, loader: 'js', resolveDir: memDist };
+        }
+        if (args.path === 'memory-backends') {
+          const backendsDist = path.resolve(repoRoot, 'packages', 'memory', 'dist', 'backends');
+          const lines = (await readFile(path.join(backendsDist, 'index.js'), 'utf8')).split('\n');
+          const filtered = lines.filter((line) => {
+            const m = line.match(/from\s+["']([^"']+)["']/);
+            return !m || !HUB_MEMORY_BACKENDS_OMITTED_EXPORTS.has(m[1]);
+          });
+          return { contents: filtered.join('\n'), loader: 'js', resolveDir: backendsDist };
+        }
+        if (args.path === 'memory-machinery') {
+          const memDist = path.resolve(repoRoot, 'packages', 'memory', 'dist');
+          const lines = (await readFile(path.join(memDist, 'machinery.js'), 'utf8')).split('\n');
+          const filtered = lines.filter((line) => !line.includes('./memory-optional-dependency.js'));
+          return { contents: filtered.join('\n'), loader: 'js', resolveDir: memDist };
+        }
+        return null;
+      });
+    },
+  };
+
   const prewarm = prewarmNoopPlugin();
 
   try {
@@ -259,7 +386,14 @@ async function main() {
 
   const result = await esbuild.build({
     absWorkingDir: repoRoot,
-    entryPoints: { omega: entry, 'studio-worker': studioWorkerEntry },
+    entryPoints: {
+      omega: entry,
+      'studio-worker': studioWorkerEntry,
+      'hub-core': 'omega-hub-runtime:core',
+      'hub-core-testing': path.join(here, 'hub-core-testing-entry.mjs'),
+      'hub-gateway': path.resolve(repoRoot, 'packages', 'gateway', 'dist', 'index.js'),
+      'hub-memory': 'omega-hub-runtime:memory',
+    },
     outdir: outDir,
     outExtension: { '.js': '.mjs' },
     entryNames: '[name]',
@@ -273,7 +407,7 @@ async function main() {
       __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify(process.env.OMEGA_POSTHOG_HOST ?? ''),
     },
     external,
-    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, prewarm.plugin],
+    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, hubRuntimeEntryPlugin, prewarm.plugin],
     splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks
     logLevel: 'info',
     metafile: true,
@@ -302,8 +436,14 @@ async function main() {
     ) + '\n',
   );
 
-  // Collect all emitted files (entries + chunks).
-  const chunkFiles = [outFile, studioWorkerFile];
+  // Collect all emitted files (entries + hub-runtime entrypoints + chunks).
+  const hubRuntimeFiles = [
+    path.join(outDir, 'hub-core.mjs'),
+    path.join(outDir, 'hub-core-testing.mjs'),
+    path.join(outDir, 'hub-gateway.mjs'),
+    path.join(outDir, 'hub-memory.mjs'),
+  ];
+  const chunkFiles = [outFile, studioWorkerFile, ...hubRuntimeFiles];
   try {
     const chunkDir = path.join(outDir, 'chunks');
     for (const f of await readdir(chunkDir)) {
@@ -336,6 +476,8 @@ async function main() {
   }
   const guardPath = path.join(outDir, GUARD_NAME);
   await cp(path.join(here, GUARD_NAME), guardPath);
+  const hubResolvePath = path.join(outDir, 'hub-resolve.mjs');
+  await cp(path.join(here, 'hub-resolve.mjs'), hubResolvePath);
   await assertHeldNameGuard(guardPath);
   await assertPackageScope(guardPath);
 
@@ -548,10 +690,15 @@ async function main() {
   // package is `"type": "module"`, and CJS lets the version check run to
   // completion before a dynamic `import()` resolves the real entry.
   const launcherName = 'omega-launch.cjs';
-  const launcher = `#!/usr/bin/env node
-'use strict';
+  //
+  // Keep `#!/usr/bin/env node` as the first line so npm/pnpm/yarn cmd-shim generates a working
+  // `node` shim (`omega.cmd` / `omega.ps1`) on native Windows and BusyBox/Alpine (where `env`
+  // lacks `-S`). POSIX-only launchers (Homebrew, install-remote.sh, install.sh) invoke
+  // `exec node -- <omega-launch.cjs> "$@"` so Node stops parsing `--env-file` before script args.
+  const launcher = `${NODE_BIN_SHEBANG}'use strict';
 // Generated by packages/cli/scripts/bundle.mjs — do not edit by hand.
-// Checks the Node version BEFORE the real ESM entry is resolved (see bundle.mjs).
+// Checks the Node version and --env-file BEFORE the real ESM entry is resolved (see bundle.mjs).
+const fs = require('node:fs');
 const path = require('node:path');
 process.title = 'omega'; // ps and terminal tabs read omega, not node
 const REQUIRED_MAJOR = ${MIN_NODE_MAJOR};
@@ -570,6 +717,24 @@ if (!Number.isInteger(major) || !Number.isInteger(minor) ||
       'Then re-run: omega --version\\n',
   );
   process.exit(1);
+}
+
+// A missing --env-file gets an Omega message and exit 1 (arguments after a bare -- are not flags).
+const rawArgs = process.argv.slice(2);
+for (let i = 0; i < rawArgs.length; i += 1) {
+  const arg = rawArgs[i];
+  if (arg === '--') break;
+  let envFilePath;
+  if (arg === '--env-file' && i + 1 < rawArgs.length) {
+    envFilePath = rawArgs[i + 1];
+    i += 1;
+  } else if (arg.startsWith('--env-file=')) {
+    envFilePath = arg.slice('--env-file='.length);
+  }
+  if (envFilePath !== undefined && envFilePath.length > 0 && !fs.existsSync(envFilePath)) {
+    process.stderr.write('omega: --env-file ' + envFilePath + ': file not found\\n');
+    process.exit(1);
+  }
 }
 
 // The real entry runs main() only when process.argv[1] is itself; \`omega update\`
@@ -595,6 +760,7 @@ import('./omega.mjs').catch((error) => {
   for (const spoofed of [`${MIN_NODE_MAJOR - 1}.0.0`, `${MIN_NODE_MAJOR}.${MIN_NODE_MINOR - 1}.0`]) {
     await assertLauncherRefusesOldNode(launcherPath, spoofed);
   }
+  await assertLauncherRefusesMissingEnvFile(launcherPath);
 
   // Every place the bundle loads a module or starts JavaScript goes through the one resolver
   // (packages/studio/src/module-scope.ts), or names a builtin, a file the bundle ships, or the optional
@@ -605,6 +771,7 @@ import('./omega.mjs').catch((error) => {
   const loadFiles = Object.fromEntries(
     [
       ...Object.entries(chunkSources), [launcherPath, launcher], [guardPath, await readFile(guardPath, 'utf8')],
+      [hubResolvePath, await readFile(hubResolvePath, 'utf8')],
       [swapPath, await readFile(swapPath, 'utf8')], [pythonBridgeLauncherPath, pythonBridgeLauncher],
     ].map(
       ([file, text]) => [path.relative(outDir, file).split(path.sep).join('/'), text],
@@ -627,6 +794,11 @@ import('./omega.mjs').catch((error) => {
       GUARD_NAME,
       'omega.mjs',
       'studio-worker.mjs',
+      'hub-resolve.mjs',
+      'hub-core.mjs',
+      'hub-core-testing.mjs',
+      'hub-gateway.mjs',
+      'hub-memory.mjs',
       'chunks',
       'studio-ui-app',
       'python-bridge',

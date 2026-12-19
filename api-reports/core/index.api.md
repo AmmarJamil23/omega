@@ -1494,6 +1494,9 @@ export function actionLessonMemoryAppend(lesson: TransferableActionLesson): Mana
 // @public (undocumented)
 export function activeOmegaWorktreeLeaseRecords(records: readonly OmegaDelegatedWorkArtifactRecord[]): OmegaDelegatedWorkArtifactRecord[];
 
+// @public
+export function activeSpendBudgetLedger(): OmegaSpendBudgetLedger | undefined;
+
 // @public (undocumented)
 export interface AdaptiveContinuationDecision {
     readonly commandDiversity: number;
@@ -9039,6 +9042,12 @@ export interface AgentWorkflowNode {
 }
 
 // @public (undocumented)
+export interface AgentWorkflowNode {
+    readonly history?: readonly Message[];
+    readonly maxToolCalls?: number;
+}
+
+// @public (undocumented)
 export type AgentWorkflowNodeKind = "input" | "agent" | "tool" | "decision" | "wait" | "approval" | "output" | "workflow" | "map";
 
 // @public
@@ -10081,6 +10090,18 @@ export function applyFileEdits(raw: string, edits: readonly FileEditRequest[]): 
 
 // @public
 export function applyFileEditsForReview(raw: string, edits: readonly FileEditRequest[]): CoreFileEditReview;
+
+// @public
+export interface ApplyLearnedSkillsOptions extends LoadLearnedSkillsOptions {
+    // (undocumented)
+    readonly toolOptions?: LoadSkillToolOptions;
+}
+
+// @public
+export function applyLearnedSkillsToAgentSpec(agent: AgentSpec, tools: ToolRegistry, options: ApplyLearnedSkillsOptions): Promise<{
+    readonly agent: AgentSpec;
+    readonly skillSet: LearnedSkillSet;
+}>;
 
 // @public (undocumented)
 export function applyLearningArtifactReview(review: LearningArtifactReviewRecord, options?: LearningArtifactApplicationOptions): Promise<LearningArtifactApplicationResult>;
@@ -14749,7 +14770,7 @@ export function buildClthFusionSkepticPrompt(input: {
 }): string;
 
 // @public
-export function buildContractRepairPrompt(outcome: ContractVerificationOutcome, checkpointId?: string): string;
+export function buildContractRepairPrompt(outcome: ContractVerificationOutcome, checkpointId?: string, rolledBackCheckpointId?: string): string;
 
 // @public
 export type BuildDecision = UseBuildDecision | ComposeBuildDecision | ForgeBuildDecision | ImproveBuildDecision;
@@ -17716,7 +17737,7 @@ export interface CollectModelStreamOptions {
 }
 
 // @public
-export const COMMAND_OUTPUT_DEFAULT_CHARS = 25000;
+export const COMMAND_OUTPUT_DEFAULT_CHARS = 10000;
 
 // @public
 export const COMMAND_OUTPUT_SANDBOX_KEEP_BYTES: number;
@@ -17734,7 +17755,7 @@ export const COMMAND_OUTPUT_SPILL_MAX_BYTES: number;
 export const COMMAND_OUTPUT_SPILL_MAX_FILES = 100;
 
 // @public
-export const COMMAND_STDERR_DEFAULT_CHARS = 15000;
+export const COMMAND_STDERR_DEFAULT_CHARS = 4000;
 
 // @public
 export type CommandExec = (spec: CommandSpec, opts: {
@@ -21011,6 +21032,7 @@ export interface ContractVerificationOutcome {
 // @public (undocumented)
 export interface ContractVerificationRequest {
     readonly allowShellProbes?: boolean;
+    readonly approveShellProbe?: (call: ToolCall) => Promise<ToolApprovalDecision>;
     readonly claimedSummary: string;
     readonly graderPaths?: readonly string[];
     readonly maxOutputTokens?: number;
@@ -22935,6 +22957,9 @@ export function createLlmChainFilter(options: LlmChainFilterOptions): DocumentCo
 
 // @public
 export function createLlmListwiseReranker(options: LlmListwiseRerankerOptions): DocumentCompressor;
+
+// @public
+export function createLoadSkillTool(entries: readonly LearnedSkillEntry[], options?: LoadSkillToolOptions): ToolDefinition;
 
 // @public
 export function createLocalMergeBackEnvironment(options: LocalMergeBackEnvironmentOptions): MergeBackEnvironment;
@@ -25493,6 +25518,9 @@ export function createSapAiCoreProviderFromModelSpec(modelSpec: string, model: s
     readonly apiKey?: string;
     readonly fetch?: typeof fetch;
 } & ModelCallDeadlineOptions): SapAiCoreChatProvider;
+
+// @public
+export function createScopedSpendBudgetedModelProvider(provider: ModelProvider, options?: ScopedSpendBudgetProviderOptions): ModelProvider;
 
 // @public
 export function createSearxngSearchPort(options: {
@@ -31015,6 +31043,9 @@ export interface DurableRunWorkerResult {
 }
 
 // @public
+export function durableSuppliedDedupeKey(result: ToolResult): string | undefined;
+
+// @public
 export function durableToolEvidenceId(result: ToolResult): string | undefined;
 
 // @public (undocumented)
@@ -31895,6 +31926,9 @@ export const EMPTY_SANDBOX_KERNEL_RULES: SandboxKernelRules;
 
 // @public (undocumented)
 export function emptyAgentBuilderFirstRunEvidencePacket(): AgentBuilderFirstRunEvidencePacket;
+
+// @public
+export function emptyLearnedSkillSet(): LearnedSkillSet;
 
 // @public
 export function emptyManagedSandboxMeter(): ManagedSandboxMeter;
@@ -35115,6 +35149,15 @@ export function filePart(input: string | BinaryContentPartOptions, metadata?: Js
 // @public
 export class FilePermissionStore implements PermissionStore {
     constructor(filePath: string);
+    consumePerCallGrant(input: {
+        readonly toolName: ToolName;
+        readonly agentId: string;
+        readonly arguments: JsonObject;
+        readonly userId?: string;
+        readonly workspaceId?: string;
+        readonly reason?: string;
+        readonly match?: (grant: PermissionGrantRecord, request: PermissionRequestRecord | undefined) => boolean;
+    }): Promise<PermissionGrantRecord | undefined>;
     createGrant(input: PermissionGrantRecord): Promise<PermissionGrantRecord>;
     createRequest(input: PermissionRequestRecord): Promise<PermissionRequestRecord>;
     getRequest(id: string): Promise<PermissionRequestRecord | undefined>;
@@ -37308,6 +37351,9 @@ export interface GatewayModelPricing {
     // (undocumented)
     readonly prompt?: number | string;
 }
+
+// @public
+export function gatewayRouteReadsImages(model: string): boolean;
 
 // @public
 export interface GcsClientOptions {
@@ -41354,6 +41400,15 @@ export class InMemoryParentDocStore implements ParentDocStore {
 
 // @public
 export class InMemoryPermissionStore implements PermissionStore {
+    consumePerCallGrant(input: {
+        readonly toolName: ToolName;
+        readonly agentId: string;
+        readonly arguments: JsonObject;
+        readonly userId?: string;
+        readonly workspaceId?: string;
+        readonly reason?: string;
+        readonly match?: (grant: PermissionGrantRecord, request: PermissionRequestRecord | undefined) => boolean;
+    }): Promise<PermissionGrantRecord | undefined>;
     createGrant(input: PermissionGrantRecord): Promise<PermissionGrantRecord>;
     createRequest(input: PermissionRequestRecord): Promise<PermissionRequestRecord>;
     getRequest(id: string): Promise<PermissionRequestRecord | undefined>;
@@ -42791,6 +42846,9 @@ export function isSocietySchedulerError(value: unknown): value is SocietySchedul
 export function isStreamingModelProvider(provider: ModelProvider): provider is StreamingModelProvider;
 
 // @public
+export function isStreamTransportCutError(error: unknown): boolean;
+
+// @public
 export function isStructurallyEmpty(content: JsonValue): boolean;
 
 // @public
@@ -43736,6 +43794,59 @@ export function layersNeeded(n: number, spanOfControl?: number): number;
 
 // @public
 export function leafChunks(chunks: readonly HierarchicalChunk[]): HierarchicalChunk[];
+
+// @public
+export const LEARNED_SKILL_BODY_MAX_CHARS = 16000;
+
+// @public
+export interface LearnedSkillEntry {
+    // (undocumented)
+    readonly admission?: string;
+    // (undocumented)
+    readonly body: string;
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly ignoredPermissionKeys?: readonly string[];
+    // (undocumented)
+    readonly kind: LearnedSkillKind;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly source: string;
+}
+
+// @public
+export function learnedSkillIndexText(entries: readonly LearnedSkillEntry[]): string;
+
+// @public
+export type LearnedSkillKind = "learned skill" | "runbook" | "skill file";
+
+// @public
+export interface LearnedSkillSet {
+    // (undocumented)
+    readonly entries: readonly LearnedSkillEntry[];
+    // (undocumented)
+    readonly indexText: string;
+    // (undocumented)
+    readonly skipped: readonly LearnedSkillSkip[];
+    // (undocumented)
+    readonly tools: readonly ToolDefinition[];
+}
+
+// @public
+export interface LearnedSkillSkip {
+    // (undocumented)
+    readonly kind: LearnedSkillKind;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly source: string;
+}
 
 // @public (undocumented)
 export type LearningArchitectureLens = "cognitive" | "social" | "management" | "ecological" | "philosophical" | "dharmic" | "systems";
@@ -45628,6 +45739,9 @@ export interface LlmTripletExtractorOptions {
 }
 
 // @public
+export const LOAD_SKILL_TOOL_NAME = "load_skill";
+
+// @public
 export function loadAgentDefinitions(dir: string): AgentDefinitionLoadResult;
 
 // @public
@@ -45709,6 +45823,21 @@ export function loadGoogleDriveFiles(options: GoogleDriveLoaderOptions): Promise
 export function loadHtml(html: string, options?: HtmlDocumentOptions): LoadedDocument[];
 
 // @public
+export function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Promise<LearnedSkillSet>;
+
+// @public
+export interface LoadLearnedSkillsOptions {
+    readonly admitTool?: (toolName: string) => boolean;
+    readonly durable?: boolean;
+    readonly off?: boolean;
+    readonly reviewStorePath?: string;
+    readonly runbookStorePath?: string;
+    readonly skillDirs?: readonly string[];
+    readonly skillStorePath?: string;
+    readonly workspaceRoot: string;
+}
+
+// @public
 export function loadMicrosoft365Files(options: Microsoft365LoaderOptions): Promise<LoadedDocument[]>;
 
 // @public
@@ -45744,6 +45873,14 @@ export function loadSitemap(sitemapUrl: string, options?: SitemapLoaderOptions):
 
 // @public
 export function loadSitemapUrls(sitemapUrl: string, options?: SitemapLoaderOptions): Promise<SitemapEntry[]>;
+
+// @public
+export interface LoadSkillToolOptions {
+    // (undocumented)
+    readonly maxBodyChars?: number;
+    // (undocumented)
+    readonly source?: string;
+}
 
 // @public
 export function loadTextFile(path: string, options?: TextFileOptions): Promise<LoadedDocument[]>;
@@ -45823,6 +45960,7 @@ export type LocalSandboxPolicy = SandboxPolicy & {
     readonly commandApprover?: (approval: OmegaWorkerCommandApproval, context: OmegaWorkerCommandApproverContext) => boolean | Promise<boolean>;
     readonly confineShell?: SandboxShellConfinementMode;
     readonly extraWritablePaths?: readonly string[];
+    readonly extraReadOnlyPaths?: readonly string[];
     readonly kernelReadableProtectedPaths?: readonly string[];
     readonly confinedDeletePrograms?: readonly string[];
     readonly tempDirectory?: SandboxTempDirectoryMode;
@@ -51936,6 +52074,7 @@ export interface ModelRetryOptions {
         request: ModelRequest;
     }) => void;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly resendStreamCutBeforeOutput?: boolean;
     readonly resendStreamCutRunBudget?: number;
     readonly sleep?: (ms: number) => Promise<void>;
@@ -53018,12 +53157,23 @@ export interface ModelStreamForwardSource {
 }
 
 // @public
+export interface ModelStreamInterruptedDetails {
+    readonly bytesReceived?: number;
+    readonly cause?: unknown;
+    readonly eventsReceived?: number;
+    readonly transportCut?: boolean;
+}
+
+// @public
 export class ModelStreamInterruptedError extends Error {
-    constructor(providerId: string, api: string, expected: string, message?: string);
+    constructor(providerId: string, api: string, expected: string, message?: string, details?: ModelStreamInterruptedDetails);
     readonly api: string;
+    readonly bytesReceived?: number;
     readonly code: "MODEL_STREAM_INTERRUPTED";
+    readonly eventsReceived?: number;
     readonly expected: string;
     readonly providerId: string;
+    readonly transportCut?: boolean;
 }
 
 // @public
@@ -70601,6 +70751,8 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     readonly apiMode: OpenAIApiMode;
     // (undocumented)
     readonly billing: "paid";
+    // (undocumented)
+    readonly billingSource: "caller";
     get didFallbackToChat(): boolean;
     // (undocumented)
     generate(request: ModelRequest): Promise<ModelResponse>;
@@ -72854,6 +73006,15 @@ export type PermissionRequestStatus = "pending" | "approved" | "rejected" | "exp
 
 // @public
 export interface PermissionStore {
+    consumePerCallGrant?(input: {
+        readonly toolName: ToolName;
+        readonly agentId: string;
+        readonly arguments: JsonObject;
+        readonly userId?: string;
+        readonly workspaceId?: string;
+        readonly reason?: string;
+        readonly match?: (grant: PermissionGrantRecord, request: PermissionRequestRecord | undefined) => boolean;
+    }): Promise<PermissionGrantRecord | undefined>;
     // (undocumented)
     createGrant(input: PermissionGrantRecord): Promise<PermissionGrantRecord>;
     // (undocumented)
@@ -73284,6 +73445,7 @@ export type PidAdvisoryKind = "autonomous_execution" | "truncation_break" | "sta
 export class PidBudgetController {
     constructor(options?: PidBudgetControllerOptions);
     consumeFinalVerificationPrompt(_turn: number): string | undefined;
+    hasSufficientDeadlineForFinalVerification(nowMs?: number): boolean;
     hasUnverifiedMutations(): boolean;
     isHeadlessAutonomousMode(): boolean;
     markFinalVerificationCompleted(): void;
@@ -73291,6 +73453,8 @@ export class PidBudgetController {
     observeTurn(observation: PidTurnObservation): void;
     planTurn(turn: number, nowMs?: number): PidTurnDecision;
     recordVerificationCheckpoint(_turn: number, passed: boolean): void;
+    remainingDeadlineMs(nowMs?: number): number | undefined;
+    shouldForceGracefulConclude(nowMs?: number): boolean;
     shouldRequestFinalVerification(): boolean;
     // (undocumented)
     snapshot(): PidBudgetTelemetrySnapshot;
@@ -76695,7 +76859,7 @@ export type ReadOnlySqlCheck = {
 export function readPromotionRollbackMarker(decision: PromotionDecision): PromotionRollbackMarker | undefined;
 
 // @public
-export function readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal): AsyncIterable<string>;
+export function readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal, context?: SseStreamContext): AsyncIterable<string>;
 
 // @public
 export function readSocietyLedger(ledgerPath: string): readonly SocietyEvent[];
@@ -80163,6 +80327,7 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly commandApprover: "enforced";
     readonly confineShell: "refuse";
     readonly extraWritablePaths: "refuse";
+    readonly extraReadOnlyPaths: "refuse";
     readonly kernelReadableProtectedPaths: "refuse";
     readonly confinedDeletePrograms: "refuse";
     readonly tempDirectory: "ignore";
@@ -84247,10 +84412,11 @@ export interface RuntimeMiddleware {
         readonly output: RunOutput["content"];
     }>;
     readonly beforeModel?: (request: ModelRequest, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<ModelRequest | RuntimeMiddlewareModelLimit | RuntimeMiddlewareJump>;
-    readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit>;
+    readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit | RuntimeMiddlewareToolCallResult>;
+    readonly externalToolExecution?: boolean;
     readonly name: string;
     readonly wrapModelCall?: (request: ModelRequest, next: (request?: ModelRequest) => Promise<ModelResponse>, context: RuntimeMiddlewareContext) => Promise<ModelResponse>;
-    readonly wrapToolCall?: (call: ToolCall, next: (call?: RuntimeMiddlewareToolCallEdit) => Promise<ToolResult>, context: RuntimeMiddlewareContext) => Promise<ToolResult>;
+    readonly wrapToolCall?: (call: ToolCall, next: (call?: RuntimeMiddlewareToolCallEdit) => Promise<ToolResult>, context: RuntimeMiddlewareToolWrapContext) => Promise<ToolResult>;
     readonly wrapToolExecution?: (call: ToolCall, next: () => Promise<ToolResult>, context: RuntimeMiddlewareToolExecutionContext) => Promise<ToolResult>;
 }
 
@@ -84295,6 +84461,11 @@ export interface RuntimeMiddlewareToolCallEdit {
 }
 
 // @public
+export interface RuntimeMiddlewareToolCallResult {
+    readonly result: ToolResult;
+}
+
+// @public
 export interface RuntimeMiddlewareToolExecutionContext extends RuntimeMiddlewareContext {
     readonly tool?: ToolDefinition;
 }
@@ -84311,6 +84482,11 @@ export interface RuntimeMiddlewareToolResultContext extends RuntimeMiddlewareCon
     readonly call: ToolCall;
     readonly retry?: () => Promise<ToolResult>;
     readonly signal?: AbortSignal;
+}
+
+// @public
+export interface RuntimeMiddlewareToolWrapContext extends RuntimeMiddlewareContext {
+    readonly declareToolExecuted?: () => void;
 }
 
 // @public
@@ -84337,6 +84513,7 @@ export interface RuntimeModelRetryOptions {
     readonly maxDelayMs?: number;
     readonly maxRetries?: number;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly sleep?: (ms: number) => Promise<void>;
 }
 
@@ -86253,6 +86430,12 @@ export interface ScopedSessionStateView {
     flush(): Promise<void>;
     get(key: string): Promise<JsonValue | undefined>;
     set(key: string, value: JsonValue): void;
+}
+
+// @public
+export interface ScopedSpendBudgetProviderOptions {
+    readonly defaultLedger?: OmegaSpendBudgetLedger;
+    readonly signal?: AbortSignal;
 }
 
 // @public
@@ -94109,6 +94292,16 @@ export interface SqlToolsOptions {
 }
 
 // @public
+export interface SseStreamContext {
+    // (undocumented)
+    readonly api: string;
+    // (undocumented)
+    readonly expected?: string;
+    // (undocumented)
+    readonly providerId: string;
+}
+
+// @public
 export function stableKeyHash(input: string): string;
 
 // @public (undocumented)
@@ -98329,6 +98522,9 @@ interface ToolDefinition_2<I = unknown, O = unknown> {
     };
     readonly source?: string;
 }
+
+// @public
+export function toolDidNotRun(result: ToolResult): boolean;
 
 // @public
 export interface ToolEmulationRequest {
@@ -103531,6 +103727,9 @@ export function withSemanticResponseCache(provider: ModelProvider, cache: Semant
 
 // @public
 export function withSpecialistRoles(formation: SocietyFormationRecord, specialistRoles: readonly SocietyRole[] | undefined): SocietyFormationRecord;
+
+// @public
+export function withSpendBudgetLedger<T>(ledger: OmegaSpendBudgetLedger, fn: () => T): T;
 
 // @public
 export function withStepRetry<const D extends readonly AnyDef_2[], S extends object = Record<string, unknown>>(handler: EventWorkflowHandler<D, S>, policy?: StepRetryPolicy): EventWorkflowHandler<D, S>;

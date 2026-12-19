@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1722,
-    "fields": 13787
+    "types": 1723,
+    "fields": 13795
   },
   "types": [
     {
@@ -4076,7 +4076,8 @@
         "port",
         "username",
         "password",
-        "tls"
+        "tls",
+        "secureConnectBundle"
       ]
     },
     {
@@ -9284,6 +9285,11 @@
           "in": "packages/agent-server/src/deploy/control-plane.ts"
         },
         {
+          "name": "size",
+          "from": "ControlPlaneDeployOptions",
+          "in": "packages/agent-server/src/deploy/control-plane.ts"
+        },
+        {
           "name": "refusalMessage",
           "from": "ControlPlaneDeployOptions",
           "in": "packages/agent-server/src/deploy/control-plane.ts"
@@ -9486,6 +9492,16 @@
           "from": "DeploymentChangeOptions",
           "in": "packages/agent-server/src/deploy/client.ts"
         }
+      ]
+    },
+    {
+      "id": "DeploymentSizesOptions",
+      "name": "DeploymentSizesOptions",
+      "module": "@omega/agent-server",
+      "declaredIn": "packages/agent-server/src/deploy/client.ts",
+      "reachedFrom": "new DeploymentClient().sizes(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "includeGpu"
       ]
     },
     {
@@ -9761,6 +9777,11 @@
         },
         {
           "name": "extraWritablePaths",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
+          "name": "extraReadOnlyPaths",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
         },
@@ -15972,6 +15993,7 @@
         "commandApprover",
         "confineShell",
         "extraWritablePaths",
+        "extraReadOnlyPaths",
         "kernelReadableProtectedPaths",
         "confinedDeletePrograms",
         "tempDirectory"
@@ -20275,6 +20297,7 @@
         "isTransient",
         "isAdditionalReplaySafe",
         "resendStreamCutBeforeOutput",
+        "resendStreamCutAfterOutput",
         "resendStreamCutRunBudget",
         "sleep",
         "onRetry",
@@ -35947,6 +35970,7 @@
         "beforeModel",
         "afterModel",
         "wrapModelCall",
+        "externalToolExecution",
         "wrapToolCall",
         "wrapToolExecution",
         "beforeTool",
@@ -35966,7 +35990,8 @@
         "maxDelayMs",
         "jitter",
         "random",
-        "sleep"
+        "sleep",
+        "resendStreamCutAfterOutput"
       ]
     },
     {

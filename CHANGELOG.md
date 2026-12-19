@@ -16,7 +16,47 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
-### v1.4.1 (2026-12-16)
+### v1.6.0 (2026-12-18)
+
+- **npm packaging, self-updating CLI, and runtime hardening.** Omega 1.6.0 adds seven more public packages to the npm release set, lets `omega update` upgrade Homebrew and global npm installs, adds the `omega features` editor and faster chat start-up, and hardens the Postgres harness stores, dream rollback, the command approval gate and the Linux shared-tools sandbox. See the [Omega 1.6.0 release notes](docs/public-docs/releases/1.6.0.md).
+
+### v1.5.0 (2026-12-17)
+
+- **CLI activity status, explicit sandbox enforcement, and scale hardening.** Omega 1.5.0 adds live TUI activity status and fuzzy slash-command picking, `omega deploy` lifecycle subcommands, explicit sandbox configuration requirements, stricter write-guard confirmation parsing, and A2A and mailbox scale hardening. See the [Omega 1.5.0 release notes](docs/public-docs/releases/1.5.0.md).
+
+### v1.5.0 (2026-12-17)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.5.0 release notes](docs/public-docs/releases/1.5.0.md).
+
+### Security
+
+- Write-guard confirmation parsing refuses hedged or questioning replies and requires bound ids and arguments to appear as whole tokens.
+- Untrusted tool-result secret floor scanning uses a frozen copy of its recorded detectors within bounded scan budgets.
+
+### Added
+
+- Full-screen `omega chat` adds a live activity status line with stall notices, background task trays, fuzzy slash-command picking, `/btw` side questions, model-aware effort fitting, and terminal title status.
+- `omega deploy` adds `logs`, `revisions`, `rollback`, and `teardown` support on `--platform`, and `browserToolsReadiness()` reports Playwright and Chromium readiness.
+
+### Changed
+
+- Harness and work-agent constructors require explicit sandbox configuration rather than defaulting to silent local host execution.
+- Remote A2A agents add configurable conversation slot bounds, TTLs, and `remote_a2a.conversation_evicted` trace events, and default model first-byte timeout lowers from 180s to 60s.
+
+### Fixed
+
+- `FileAgentMailboxStore` uses an epoch-tracked write-ahead log and indexed active deliveries under concurrency, and multi-society startup avoids full-directory rescans and event-loop queue fsync overhead.
+- `omega worker --model` serves queued runs matching the model alias, `omega serve` Ready output reflects printed Studio tokens, MCP tool calls reconnect stale pooled sockets, and `/rewind` previews file restores safely.
+
+## v1.4.2 (2026-12-16)
+
+A patch release on the `1.x` line with no breaking changes to stable exports.
+
+### Fixed
+
+- In-TUI `/login` recovers sessions that failed startup in place via `retryStart`, safely clears stale `anthropic` backend defaults after quarantined Claude subscription token cleanup, and surfaces direct `claude-code` recovery actions.
+
+## v1.4.1 (2026-12-16)
 
 - **Hardening and local Claude Code subscription chat.** Omega 1.4.1 adds `omega chat --backend claude-code`, pins `FileMemoryStore` sidecar cleanup to the store root, spawns sandbox commands with prototype-free environments, and closes OAuth loopback sockets on exit. See the [Omega 1.4.1 release notes](docs/public-docs/releases/1.4.1.md).
 
@@ -57,10 +97,75 @@ omega provider catalog --json
 
 ## Unreleased
 
+### Fixed
+
+- Undoing a durable `memory_write` step that uses `consolidation` now removes or puts back only that step's record, as for a direct step. The step used to keep a snapshot of the whole memory store and restore it, which removed every record written after the step, by any tenant, and its receipt returned that snapshot with every tenant's records.
+
 ### Docs
 
 - Added `v1.1.0` through `v1.4.1` changelog sections and removed internal tracker references and pre-publication checklists from repository documentation.
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.6.0 (2026-12-18)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.6.0 release notes](docs/public-docs/releases/1.6.0.md).
+
+### Security
+
+- The command risk classifier and the chat approval gate harden their reading of ripgrep, git, environment wrappers and declarations, `jq`, `ps`, `sort`, `uniq`, `tree`, `xxd` and package runners, and find `npm exec`, `pnpm dlx`, `yarn dlx` and `bun x` behind global options they do not know (such as `npm --otp <code> exec`), so a remote-code subcommand still asks for approval.
+- On Linux, the shared-tools sandbox (`OMEGA_SOCIETY_SHARE_TOOLS`) no longer reports `network: off` or kernel read confinement it does not have, and refuses to run where nothing confines reads.
+
+### Added
+
+- Seven more public packages (`@future-agi/omega-studio`, `@future-agi/omega-agent-server`, `@future-agi/omega-computer-use-provider`, `@future-agi/omega-langchain-adapter`, `@future-agi/omega-hub`, `@future-agi/omega-bridge-runtime-node` and `@future-agi/omega-studio-adapter-bridge`) join the npm release set, every publishable package carries npm search metadata and a README, and staged libraries add a `default` export condition for Node 22+ CommonJS `require()`.
+- `omega features` and the `/features` editor, fast CLI dispatch and chat fast-boot, API key checks in `omega login`, `omega setup` and `omega doctor --online`, and `keepsTurnHints` on Chat Completions routes for prefix-cache reuse.
+- `@future-agi/omega-core` exports `societyFiles`, `readOnlyBinaryWriteTargets`, `listLearnedStandingRules`, `maybeRunMemoryConsolidation` and the learning distillation helpers, and context assembly takes `includeLearnedRules` and `autoConsolidate`.
+- `PostgresWorkflowRunStore` and `SqliteWorkflowRunStore` append each workflow round as one checkpoint row, and `FileOmegaDurableTaskJournalStore` takes opt-in terminal-record pruning options.
+
+### Changed
+
+- The harness's Postgres stores send only what changed, take `queryTimeoutMs` (default 10000) and throw `PostgresQueryTimeoutError`; an earlier version cannot read the process-kernel or society snapshot rows this version writes.
+- Scale and runtime hardening across TrajectDB batching (bounded by `OMEGA_TRAJECTDB_MAX_TRAJECTORIES`), dreaming deduplication, sandbox orphan reaping, elastic society exits, transient `429` retries and remote A2A conversation stores.
+- Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`.
+
+### Fixed
+
+- `omega update` upgrades Homebrew and global npm installs instead of only printing advice, and a global npm install updates itself in the background once a day unless `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0`, `OMEGA_OFFLINE=1` or `"autoUpdate": false` turns it off.
+- Rolling back a dream no longer restores records erased after it, erasing a record scrubs it from saved dream receipts, and the receipt file is sealed when the memory store is encrypted at rest.
+- `omega memory put` reports `already stored` for a deduplicated record, and a plain `omega memory search` reads the folder workspace that a plain `omega memory put` wrote to.
+- Cold-CLI `FileAgentMailboxStore` synchronization archives terminal deliveries, quarantines corrupt WAL records and retries acknowledgement lock timeouts; Gemini and Vertex AI requests no longer send `prompt_cache_key`; `--model github-copilot/<model>` exchanges the GitHub token for a Copilot token; and `omega worker` drains runs queued with `--backend` and `--model`.
+
+## v1.5.0 (2026-12-17)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.5.0 release notes](docs/public-docs/releases/1.5.0.md).
+
+### Security
+
+- Write-guard confirmation parsing refuses hedged or questioning replies and requires bound ids and arguments to appear as whole tokens.
+- Untrusted tool-result secret floor scanning uses a frozen copy of its recorded detectors within bounded scan budgets.
+
+### Added
+
+- Full-screen `omega chat` adds a live activity status line with stall notices, background task trays, fuzzy slash-command picking, `/btw` side questions, model-aware effort fitting, and terminal title status.
+- `omega deploy` adds `logs`, `revisions`, `rollback`, and `teardown` support on `--platform`, and `browserToolsReadiness()` reports Playwright and Chromium readiness.
+
+### Changed
+
+- Harness and work-agent constructors require explicit sandbox configuration rather than defaulting to silent local host execution.
+- Remote A2A agents add configurable conversation slot bounds, TTLs, and `remote_a2a.conversation_evicted` trace events, and default model first-byte timeout lowers from 180s to 60s.
+
+### Fixed
+
+- `FileAgentMailboxStore` uses an epoch-tracked write-ahead log and indexed active deliveries under concurrency, and multi-society startup avoids full-directory rescans and event-loop queue fsync overhead.
+- `omega worker --model` serves queued runs matching the model alias, `omega serve` Ready output reflects printed Studio tokens, MCP tool calls reconnect stale pooled sockets, and `/rewind` previews file restores safely.
+
+## v1.4.2 (2026-12-16)
+
+A patch release on the `1.x` line with no breaking changes to stable exports.
+
+### Fixed
+
+- In-TUI `/login` recovers sessions that failed startup in place via `retryStart`, safely clears stale `anthropic` backend defaults after quarantined Claude subscription token cleanup, and surfaces direct `claude-code` recovery actions.
 
 ## v1.4.1 (2026-12-16)
 
