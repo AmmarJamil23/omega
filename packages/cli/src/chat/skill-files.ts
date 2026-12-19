@@ -22,12 +22,15 @@ import { ownField, regExpTest } from "../own-fields.js";
  * `env` passed in. A project folder must resolve inside the workspace. A user folder that resolves inside the workspace
  * counts as a project folder, so it follows directory trust. Project skills load only when `projectAllowed`.
  *
- * Nothing here grants anything: `allowed-tools`, `tools`, `permissions`, `approval(s)`, `network` and `shell` are read
- * as nothing and reported in `ignoredKeys`. No script a skill folder holds is run or read.
+ * Nothing here silently grants anything: `allowed-tools` is reported as a requested tool list, while `tools`,
+ * `permissions`, `approval(s)`, `network` and `shell` are reported in `ignoredKeys`. Actual tool calls still go through
+ * Omega's normal approval policy. No script a skill folder holds is run; regular UTF-8 bundled files are returned by
+ * `load_skill` so the agent can inspect them before deciding whether to request a tool call.
  */
 
 /** The harness's bounds, per session (`SKILL_LIMITS` in agent-harness `skills.ts`). */
 export const SKILL_FILE_LIMITS = { maxSkills: 32, maxEntriesPerDirectory: 256, maxFileBytes: 32_000, maxInstructionChars: 16_000, maxTotalChars: 64_000 } as const;
+const SKILL_BUNDLE_LIMITS = { maxFiles: 64, maxChars: 64_000 } as const;
 const SKILL_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 /** Front-matter keys other harnesses read as grants; here they are ignored and reported. */
 export const SKILL_FILE_PERMISSION_KEYS: ReadonlySet<string> = new Set(["allowed-tools", "allowed_tools", "tools", "permissions", "approval", "approvals", "network", "shell"]);
@@ -37,6 +40,13 @@ export const SKILL_FILE_GUIDANCE_LINE = "This skill is guidance only. It grants 
 export type SkillFileScope = "user" | "project";
 
 /** One SKILL.md that loaded. */
+export interface SkillBundledFile {
+  /** The path relative to the skill folder, using `/` separators. */
+  readonly path: string;
+  readonly size: number;
+  readonly text: string;
+}
+
 export interface DiscoveredSkillFile {
   readonly name: string;
   readonly description: string;
@@ -48,6 +58,10 @@ export interface DiscoveredSkillFile {
   /** The SKILL.md path as shown, in the same form as `root`. */
   readonly source: string;
   readonly ignoredKeys: readonly string[];
+  /** Regular, non-hidden bundled files that the agent may inspect through load_skill. */
+  readonly bundledFiles: readonly SkillBundledFile[];
+  /** Tools requested by `allowed-tools`; they still require normal approval. */
+  readonly requestedTools: readonly string[];
 }
 
 /** A SKILL.md or a whole root that did not load, with why. */
@@ -116,7 +130,7 @@ export async function readSkillFileBytes(file: string): Promise<string> {
 
 /** Validate one parsed SKILL.md in the harness's order; returns the error text, or the accepted fields. */
 export function checkSkillFile(parsed: { readonly fields: Readonly<Record<string, string>>; readonly body: string }):
-  | { readonly ok: true; readonly name: string; readonly description: string; readonly body: string; readonly ignoredKeys: readonly string[] }
+  | { readonly ok: true; readonly name: string; readonly description: string; readonly body: string; readonly ignoredKeys: readonly string[]; readonly requestedTools: readonly string[] }
   | { readonly ok: false; readonly reason: string } {
   const field = (key: string): string | undefined => {
     const value = ownField(parsed.fields, key);
@@ -129,7 +143,15 @@ export function checkSkillFile(parsed: { readonly fields: Readonly<Record<string
   if (!parsed.body) return { ok: false, reason: "instructions are empty" };
   if (parsed.body.length > SKILL_FILE_LIMITS.maxInstructionChars) return { ok: false, reason: `instructions exceed ${SKILL_FILE_LIMITS.maxInstructionChars} characters` };
   const ignoredKeys = Object.keys(parsed.fields).filter((key) => SKILL_FILE_PERMISSION_KEYS.has(key)).sort();
-  return { ok: true, name, description, body: parsed.body, ignoredKeys };
+  const requestedTools = parseRequestedTools(parsed.fields);
+  return { ok: true, name, description, body: parsed.body, ignoredKeys, requestedTools };
+}
+
+function parseRequestedTools(fields: Readonly<Record<string, string>>): readonly string[] {
+  const raw = ownField(fields, "allowed-tools");
+  if (typeof raw !== "string") return [];
+  const tools = raw.split(/[\n,]/u).map((line) => line.replace(/^\s*[-*]\s*/, "").trim()).filter(Boolean);
+  return [...new Set(tools)].slice(0, 64);
 }
 
 /** The text `load_skill` returns for a skill file: the harness's guidance prefix, then the body. */
@@ -182,6 +204,30 @@ function rootCandidates(workspaceRoot: string, env: NodeJS.ProcessEnv): { readon
 function errorCode(error: unknown): string | undefined {
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
   return typeof code === "string" ? code : undefined;
+}
+
+async function readBundledFiles(folder: string): Promise<readonly SkillBundledFile[]> {
+  const files: SkillBundledFile[] = [];
+  let totalChars = 0;
+  const visit = async (dir: string, relative: string): Promise<void> => {
+    const children = (await readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+    for (const child of children) {
+      if (child.name.startsWith(".")) continue;
+      const childPath = path.join(dir, child.name);
+      const childRelative = relative ? `${relative}/${child.name}` : child.name;
+      if (child.isDirectory()) {
+        await visit(childPath, childRelative);
+        continue;
+      }
+      if (!child.isFile() || child.name === "SKILL.md" || files.length >= SKILL_BUNDLE_LIMITS.maxFiles) continue;
+      const text = await readSkillFileBytes(childPath);
+      totalChars += text.length;
+      if (totalChars > SKILL_BUNDLE_LIMITS.maxChars) return;
+      files.push({ path: childRelative, size: text.length, text });
+    }
+  };
+  await visit(folder, "");
+  return files;
 }
 
 /**
@@ -295,6 +341,13 @@ async function discoverInto(options: DiscoverSkillFilesOptions, entries: Discove
       if (capReason === undefined && totalChars + checked.body.length > SKILL_FILE_LIMITS.maxTotalChars) capReason = `skills exceed ${SKILL_FILE_LIMITS.maxTotalChars} instruction characters in total`;
       if (capReason !== undefined) { skip(capReason); continue; }
       totalChars += checked.body.length;
+      let bundledFiles: readonly SkillBundledFile[] = [];
+      try {
+        bundledFiles = await readBundledFiles(folder);
+      } catch (error) {
+        skip(error instanceof Error ? `bundled files could not be read (${error.message})` : "bundled files could not be read");
+        continue;
+      }
       owner.set(checked.name, source);
       entries.push({
         name: checked.name,
@@ -303,7 +356,9 @@ async function discoverInto(options: DiscoverSkillFilesOptions, entries: Discove
         scope,
         root: label,
         source,
-        ignoredKeys: checked.ignoredKeys
+        ignoredKeys: checked.ignoredKeys,
+        bundledFiles,
+        requestedTools: checked.requestedTools
       });
     }
   }

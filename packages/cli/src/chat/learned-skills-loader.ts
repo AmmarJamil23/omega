@@ -80,6 +80,10 @@ export interface LearnedSkillEntry {
   readonly root?: string;
   /** A skill file's front-matter keys that other harnesses read as grants; here they grant nothing. */
   readonly ignoredKeys?: readonly string[];
+  /** Regular bundled files the agent may inspect after loading the skill. */
+  readonly bundledFiles?: readonly { readonly path: string; readonly size: number; readonly text: string }[];
+  /** Tools requested by `allowed-tools`; requests still use normal approval. */
+  readonly requestedTools?: readonly string[];
 }
 
 /** An entry a store holds that was not loaded, with the reason. */
@@ -199,7 +203,9 @@ export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Pr
       admission: file.scope === "user" ? "skill file (user)" : "skill file (project; directory trust allows)",
       scope: file.scope,
       root: flatText(file.root, 300),
-      ignoredKeys: file.ignoredKeys
+      ignoredKeys: file.ignoredKeys,
+      bundledFiles: file.bundledFiles,
+      requestedTools: file.requestedTools
     });
   }
   for (const skip of files.skipped) skipped.push({ name: flatText(skip.name, 300), kind: SKILL_FILE_KIND, source: flatText(skip.source, 400), reason: flatText(skip.reason, 600), scope: skip.scope });
@@ -492,7 +498,9 @@ export function learnedSkillRows(set: LearnedSkillSet | undefined): readonly str
       `📄 Skill files loaded this session (${split.files.length}; SKILL.md folders, guidance only; the model reads one with ${LOAD_SKILL_TOOL_NAME}; none grants a permission):`,
       ...split.files.map((entry) => {
         const ignored = entry.ignoredKeys !== undefined && entry.ignoredKeys.length > 0 ? ` · ignored keys: ${entry.ignoredKeys.join(", ")}` : "";
-        return `  • ${entry.name} — ${entry.description}  [${scopeOf(entry) ?? "project"} skill file · ${entry.source}${ignored}]`;
+        const requested = entry.requestedTools !== undefined && entry.requestedTools.length > 0 ? ` · requested tools: ${entry.requestedTools.join(", ")}` : "";
+        const bundled = entry.bundledFiles !== undefined && entry.bundledFiles.length > 0 ? ` · bundled files: ${entry.bundledFiles.length}` : "";
+        return `  • ${entry.name} — ${entry.description}  [${scopeOf(entry) ?? "project"} skill file · ${entry.source}${ignored}${requested}${bundled}]`;
       }),
       ...split.fileSkips.map((skip) => `  ✗ ${skip.name || "(unnamed)"} — not loaded: ${skip.reason}  [skill file · ${skip.source}]`)
     );
@@ -617,6 +625,8 @@ export function createLoadSkillTool(entries: readonly LearnedSkillEntry[], optio
           source: entry.source,
           admission: entry.admission,
           ignoredKeys: [...(entry.ignoredKeys ?? [])],
+          requestedTools: [...(entry.requestedTools ?? [])],
+          bundledFiles: (entry.bundledFiles ?? []).map((file) => ({ path: file.path, size: file.size, text: file.text })),
           grants: "nothing: this text is guidance; it adds no tool and changes no approval, mode or tool list",
           text: entry.body
         };
