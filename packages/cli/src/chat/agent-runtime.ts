@@ -41,6 +41,7 @@ import {
   createCooperativeDelegateSocietyTool,
   type ChatDelegateSocietyWiring,
 } from "./delegate-society-wiring.js";
+import { createChatSessionBudgetedProvider, type ChatSessionSpend } from "./turn-cost.js";
 
 export const CHAT_AGENT_ID = "omega-chat";
 export { chatCapabilityOperatingInstructions };
@@ -60,6 +61,8 @@ export interface ChatToolsOptions {
   readonly defaultTimeoutMs?: number;
   /** Recursive file discovery gets a tighter interactive deadline than arbitrary shell work. */
   readonly findFilesTimeoutMs?: number; /** Offer background shell jobs (`shell` with `background`, `shell_output`, `shell_kill`); the chat tool runtime turns it on. */ readonly backgroundJobs?: boolean;
+  /** Reserve model calls made by orchestration tools against the chat session budget. */
+  readonly getSessionSpend?: () => Pick<ChatSessionSpend, "reserve"> | undefined;
   /**
    * Attach-later cooperative wiring for `delegate_to_society`. The live runtime, current agent,
    * session, and UI sinks are bound after the initial tool list has been constructed.
@@ -101,6 +104,9 @@ export function chatTools(
     ?? (options.defaultTimeoutMs === 0
       ? 0
       : Math.min(options.defaultTimeoutMs ?? 60_000, CHAT_FIND_FILES_TIMEOUT_MS));
+  const orchestrationProvider = options.getSessionSpend === undefined
+    ? provider
+    : createChatSessionBudgetedProvider(provider, options.getSessionSpend);
   const coreTools = createCoreAgentToolkit({
     enableViewImage: chatProviderCanViewImages(provider),
     salienceCompression: true,
@@ -120,15 +126,15 @@ export function chatTools(
   return [
     ...coreTools,
     chatSearchTool(),
-    createTaskTreePlannerTool(provider),
+    createTaskTreePlannerTool(orchestrationProvider),
     // Wide research: the governed "do X for each of these N things" primitive. Per-item calls run through
     // the SAME chat provider (and thus whatever spend ledger / budget route it carries — exactly the
     // plan_task_tree and delegate_to_society precedent), with bounds single-sourced from the core
     // fan-out contract. Esc reaches the fan-out through the calling run's own signal, which the core
     // runtime now hands every tool on its execution context — no construction-time signal needed.
-    createWideResearchTool({ provider }),
+    createWideResearchTool({ provider: orchestrationProvider }),
     createCooperativeDelegateSocietyTool({
-      provider,
+      provider: orchestrationProvider,
       ...(options.delegateSociety !== undefined ? { wiring: options.delegateSociety } : {}),
       termination: {
         maxWallClockMs: 5 * 60_000,

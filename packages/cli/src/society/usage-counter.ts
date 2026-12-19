@@ -43,7 +43,8 @@ export type UsageCallObserver = (usage: ModelUsage | undefined, request: ModelRe
 export function createUsageCountingProvider(
   inner: ModelProvider,
   onCall?: UsageCallObserver,
-  beforeCall?: (request: ModelRequest) => void
+  beforeCall?: (request: ModelRequest) => void,
+  onError?: (request: ModelRequest, error: unknown) => void
 ): UsageCountingProvider {
   let inputTokens = 0;
   let outputTokens = 0;
@@ -60,9 +61,14 @@ export function createUsageCountingProvider(
     get toolResultMedia() { return inner.toolResultMedia; },
     async generate(request) {
       beforeCall?.(request);
-      const response = await inner.generate(projectModelRequestForProviderToolResultMedia(inner, request));
-      add(response.usage, request, response);
-      return response;
+      try {
+        const response = await inner.generate(projectModelRequestForProviderToolResultMedia(inner, request));
+        add(response.usage, request, response);
+        return response;
+      } catch (error) {
+        onError?.(request, error);
+        throw error;
+      }
     },
     totals() {
       return { inputTokens, outputTokens };
@@ -74,11 +80,20 @@ export function createUsageCountingProvider(
     (wrapped as { stream?: ModelProvider["stream"] }).stream = async function* (request): AsyncIterable<ModelStreamEvent> {
       beforeCall?.(request);
       const physicalRequest = projectModelRequestForProviderToolResultMedia(inner, request);
-      for await (const event of innerStream(physicalRequest)) {
-        if (event.kind === "model.stream.completed") {
-          add(event.response?.usage, request, event.response);
+      let completed = false;
+      try {
+        for await (const event of innerStream(physicalRequest)) {
+          if (event.kind === "model.stream.completed") {
+            completed = true;
+            add(event.response?.usage, request, event.response);
+          }
+          yield event;
         }
-        yield event;
+      } catch (error) {
+        onError?.(request, error);
+        throw error;
+      } finally {
+        if (!completed) onError?.(request, new Error("model stream ended before completion"));
       }
     };
   }
