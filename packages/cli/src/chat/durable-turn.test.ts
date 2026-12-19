@@ -17,6 +17,8 @@ import {
   pickFailoverChainCandidate,
   pickFailoverProvider,
   parseProviderFailoverChain,
+  remoteChatRouteBlockReason,
+  localOnlyChatEnabled,
   type TurnRecoveryInput
 } from "./durable-turn.js";
 import type { TuiModelOption } from "./tui/types.js";
@@ -26,6 +28,7 @@ const anthropic: TuiModelOption = { vendor: "anthropic", label: "Anthropic (Clau
 const anthropicOauth: TuiModelOption = { ...anthropic, authMode: "oauth" };
 const customEnv: TuiModelOption = { vendor: "custom", label: "Custom", defaultModel: "custom-model", configured: true, via: "env" };
 const openaiOff: TuiModelOption = { vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: false };
+const ollama: TuiModelOption = { vendor: "ollama", label: "Ollama", defaultModel: "llama3.2", configured: true, via: "local" };
 
 function input(over: Partial<TurnRecoveryInput> = {}): TurnRecoveryInput {
   return {
@@ -151,6 +154,37 @@ describe("pickFailoverProvider", () => {
       tried: new Set(),
       currentContextTokens: 250_000,
     })).toBe(openai);
+  });
+});
+
+describe("privacy-gated provider failover", () => {
+  it("does not move a local session to a remote vendor unless explicitly allowed", () => {
+    expect(pickFailoverProvider({
+      options: [ollama, anthropic],
+      currentVendor: "ollama",
+      currentOption: ollama,
+      tried: new Set(),
+      env: {},
+    })).toBeUndefined();
+    expect(pickFailoverProvider({
+      options: [ollama, anthropic],
+      currentVendor: "ollama",
+      currentOption: ollama,
+      tried: new Set(),
+      env: { OMEGA_ALLOW_REMOTE_FAILOVER: "1" },
+    })).toBe(anthropic);
+  });
+  it("makes OMEGA_OFFLINE a local-only chat boundary and preserves managed provider policy", () => {
+    expect(localOnlyChatEnabled({ OMEGA_OFFLINE: "1" })).toBe(true);
+    expect(remoteChatRouteBlockReason({ option: anthropic, env: { OMEGA_OFFLINE: "1" } })).toContain("Remote chat is disabled");
+    expect(pickFailoverProvider({
+      options: [ollama, anthropic],
+      currentVendor: "ollama",
+      currentOption: ollama,
+      tried: new Set(),
+      env: { OMEGA_OFFLINE: "1", OMEGA_ALLOW_REMOTE_FAILOVER: "1" },
+      isProviderAllowed: () => false,
+    })).toBeUndefined();
   });
 });
 

@@ -228,6 +228,11 @@ export interface PickFailoverChainCandidateInput {
   readonly tried: ReadonlySet<string>;
   /** Session-level vendor keys whose credential was deterministically rejected — always excluded. */
   readonly quarantined?: ReadonlySet<string>;
+  /** Privacy and managed-policy gates for automatic chain targets. */
+  readonly env?: NodeJS.ProcessEnv;
+  readonly currentOption?: TuiModelOption;
+  readonly allowRemoteFailover?: boolean;
+  readonly isProviderAllowed?: (vendor: string) => boolean;
 }
 
 /**
@@ -250,26 +255,84 @@ export function pickFailoverChainCandidate(
     if (vendor !== currentVendor && input.tried.has(vendor)) return false;
     const option = input.options.find((candidate) => candidate.vendor.trim().toLowerCase() === vendor);
     return option !== undefined
-      && option.configured
-      && (option.via === "env" || option.authMode === "apiKey")
+      && failoverCandidateAllowed(input, option, true)
       && canHoldCurrentContext(entry.model, vendor, input.currentContextTokens);
   });
 }
 
-/**
- * The next configured, non-interactive API-key provider to fail over to: a vendor other than the
- * current model's and not already tried this turn. Stored OAuth profiles are not proof that a token
- * is still accepted, so automatic failover never sends a live turn to one without validation.
- * Returns undefined when no eligible alternate exists; the caller then uses same-provider retry.
- */
-export function pickFailoverProvider(input: PickFailoverProviderInput): TuiModelOption | undefined {
+/** Environment controls for the chat route's privacy boundary. */
+export const OMEGA_LOCAL_ONLY_ENV = "OMEGA_LOCAL_ONLY" as const;
+export const OMEGA_ALLOW_REMOTE_FAILOVER_ENV = "OMEGA_ALLOW_REMOTE_FAILOVER" as const;
+
+function envFlag(env: NodeJS.ProcessEnv, name: string): boolean {
+  const value = env[name]?.trim().toLowerCase();
+  return value === "1" || value === "true" || value === "yes" || value === "on";
+}
+
+/** `via: local` means no remote credential is involved, except for the local Claude CLI adapter. */
+export function isLocalChatProvider(option: TuiModelOption | undefined): boolean {
+  return option?.via === "local" && option.credential !== "local-cli";
+}
+
+/** OMEGA_OFFLINE is a chat privacy boundary as well as a catalog/TrajectDB opt-out. */
+export function localOnlyChatEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return envFlag(env, "OMEGA_OFFLINE") || envFlag(env, OMEGA_LOCAL_ONLY_ENV);
+}
+
+export function remoteFailoverAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return envFlag(env, OMEGA_ALLOW_REMOTE_FAILOVER_ENV);
+}
+
+export interface FailoverPolicyInput {
+  readonly options: readonly TuiModelOption[];
+  readonly currentVendor: string;
+  readonly env?: NodeJS.ProcessEnv;
+  /** Managed policy callback; a false result excludes the target from automatic failover. */
+  readonly isProviderAllowed?: (vendor: string) => boolean;
+}
+
+/** Explain why this route may not send a turn to a remote provider. */
+export function remoteChatRouteBlockReason(input: {
+  readonly option?: TuiModelOption;
+  readonly env?: NodeJS.ProcessEnv;
+}): string | undefined {
+  const env = input.env ?? process.env;
+  if (!localOnlyChatEnabled(env)) return undefined;
+  if (isLocalChatProvider(input.option)) return undefined;
+  return "Remote chat is disabled by local-only mode (OMEGA_OFFLINE=1 or OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset the local-only setting.";
+}
+
+function failoverCandidateAllowed(
+  input: FailoverPolicyInput & { readonly currentOption?: TuiModelOption; readonly allowRemoteFailover?: boolean },
+  option: TuiModelOption,
+  allowSameVendor = false,
+): boolean {
+  const vendor = option.vendor.trim().toLowerCase();
   const currentVendor = input.currentVendor.trim().toLowerCase();
+  if (
+    !option.configured
+    || (option.via !== "env" && option.authMode !== "apiKey")
+    || (vendor === currentVendor && !allowSameVendor)
+    || input.isProviderAllowed?.(vendor) === false
+  ) return false;
+  const env = input.env ?? {};
+  if (localOnlyChatEnabled(env)) return isLocalChatProvider(option);
+  return !isLocalChatProvider(input.currentOption)
+    || input.allowRemoteFailover === true
+    || remoteFailoverAllowed(env)
+    || isLocalChatProvider(option);
+}
+
+/** The next configured alternate that cannot violate local-only or managed-provider policy. */
+export function pickFailoverProvider(
+  input: PickFailoverProviderInput & FailoverPolicyInput & {
+    readonly currentOption?: TuiModelOption;
+    readonly allowRemoteFailover?: boolean;
+  },
+): TuiModelOption | undefined {
   const tried = new Set([...input.tried].map((vendor) => vendor.trim().toLowerCase()));
   return input.options.find(
-    (option) =>
-      option.configured
-      && (option.via === "env" || option.authMode === "apiKey")
-      && option.vendor.trim().toLowerCase() !== currentVendor
+    (option) => failoverCandidateAllowed(input, option)
       && !tried.has(option.vendor.trim().toLowerCase())
       && canHoldCurrentContext(option.defaultModel, option.vendor, input.currentContextTokens)
   );
