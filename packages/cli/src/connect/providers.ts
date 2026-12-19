@@ -1,4 +1,6 @@
-import type { ConnectVendor } from "./store.js";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { connectHomeDir, type ConnectVendor } from "./store.js";
 
 /**
  * How a provider completes OAuth when no local browser / loopback callback is available
@@ -23,6 +25,10 @@ export interface ConnectOAuthProviderConfig {
   readonly label?: string;
   /** Public OAuth client id (never a client secret). */
   readonly clientId: string;
+  /** Optional OpenAI-compatible inference endpoint declared alongside plugin OAuth metadata. */
+  readonly inferenceBaseUrl?: string;
+  /** Optional model used when a config-declared provider is selected without an explicit model. */
+  readonly defaultModel?: string;
   /** Optional environment variable overriding `clientId`. */
   readonly clientIdEnv?: string;
   /** Browser PKCE S256 authorization endpoint. */
@@ -31,6 +37,8 @@ export interface ConnectOAuthProviderConfig {
   readonly tokenUrl: string;
   /** Optional fallback endpoint for providers with a compatible legacy token service. */
   readonly tokenUrlFallback?: string;
+  /** RFC 8414 issuer used to discover missing OAuth endpoints in a configured provider. */
+  readonly issuer?: string;
   /** RFC 8628 device authorization endpoint (for `headlessMode: "device-code"`). */
   readonly deviceAuthorizationUrl?: string;
   /** Optional fallback verification URL displayed during device-code login. */
@@ -349,6 +357,201 @@ export function normalizeEnterpriseHost(raw: string | undefined): { readonly ori
   return { origin: `${parsed.protocol}//${host}`, host };
 }
 
+interface ConfiguredOAuthProviderEntry {
+  readonly id: string;
+  readonly label?: string;
+  readonly planLabel?: string;
+  readonly baseUrl?: string;
+  readonly defaultModel?: string;
+  readonly kind?: "anthropic" | "openai-compatible";
+  readonly oauth: Record<string, unknown>;
+}
+
+function configuredProvidersFile(env: NodeJS.ProcessEnv): string {
+  const explicit = env.OMEGA_PROVIDERS_FILE?.trim();
+  if (explicit) return path.resolve(explicit);
+  // Keep this reader aligned with connectHomeDir without making provider discovery depend on a
+  // provider store instance. `connectHomeDir` also applies the active Omega profile.
+  return path.join(connectHomeDir(env), "providers.json");
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function recordValue(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+function configuredOAuthEntries(env: NodeJS.ProcessEnv = process.env): readonly ConfiguredOAuthProviderEntry[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(configuredProvidersFile(env), "utf8")) as unknown;
+  } catch {
+    return [];
+  }
+  const root = recordValue(parsed);
+  if (root === undefined) return [];
+  const rawProviders = root.providers;
+  const entries: Array<{ readonly id?: unknown; readonly value: unknown }> = Array.isArray(rawProviders)
+    ? rawProviders.map((value) => ({ value, id: recordValue(value)?.id }))
+    : recordValue(rawProviders) !== undefined
+      ? Object.entries(recordValue(rawProviders)!).map(([id, value]) => ({ id, value }))
+      : [];
+  const result: ConfiguredOAuthProviderEntry[] = [];
+  const seen = new Set<string>();
+  for (const item of entries) {
+    const value = recordValue(item.value);
+    const id = nonEmptyString(item.id ?? value?.id);
+    const oauth = recordValue(value?.oauth);
+    if (id === undefined || oauth === undefined || id.includes("\0") || /\s/u.test(id) || seen.has(id.toLowerCase())) continue;
+    if (CONNECT_OAUTH_PROVIDERS[id as ConnectVendor] !== undefined) continue;
+    const clientId = nonEmptyString(oauth.clientId ?? oauth.client_id);
+    const issuer = nonEmptyString(oauth.issuer);
+    const authorizeUrl = nonEmptyString(oauth.authorizeUrl ?? oauth.authorizationEndpoint ?? oauth.authorization_endpoint);
+    const tokenUrl = nonEmptyString(oauth.tokenUrl ?? oauth.tokenEndpoint ?? oauth.token_endpoint);
+    if (clientId === undefined || (issuer === undefined && (authorizeUrl === undefined || tokenUrl === undefined))) continue;
+    seen.add(id.toLowerCase());
+    const label = nonEmptyString(value?.label);
+    const planLabel = nonEmptyString(value?.planLabel);
+    const baseUrl = nonEmptyString(value?.baseUrl);
+    const defaultModel = nonEmptyString(value?.defaultModel);
+    const kind = value?.kind === "anthropic" || value?.kind === "openai-compatible" ? value.kind : undefined;
+    result.push({
+      id,
+      ...(label !== undefined ? { label } : {}),
+      ...(planLabel !== undefined ? { planLabel } : {}),
+      ...(baseUrl !== undefined ? { baseUrl } : {}),
+      ...(defaultModel !== undefined ? { defaultModel } : {}),
+      ...(kind !== undefined ? { kind } : {}),
+      oauth
+    });
+  }
+  return result;
+}
+
+/** Config-declared OAuth provider ids from `~/.omega/providers.json` (or `OMEGA_PROVIDERS_FILE`). */
+export function configuredOAuthProviderIds(env: NodeJS.ProcessEnv = process.env): readonly ConnectVendor[] {
+  return configuredOAuthEntries(env).map((entry) => entry.id as ConnectVendor);
+}
+
+/** All direct OAuth providers, built-ins first and config declarations after them. */
+export function oauthProviderVendors(env: NodeJS.ProcessEnv = process.env): readonly ConnectVendor[] {
+  return [...CONNECT_OAUTH_VENDORS, ...configuredOAuthProviderIds(env)];
+}
+
+/** Non-secret display metadata for a config-declared OAuth provider. */
+export function configuredOAuthProviderLabel(vendor: ConnectVendor, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const entry = configuredOAuthEntries(env).find((candidate) => candidate.id === vendor);
+  return entry?.planLabel ?? entry?.label;
+}
+
+function configuredOAuthProvider(vendor: ConnectVendor, env: NodeJS.ProcessEnv): ConfiguredOAuthProviderEntry | undefined {
+  return configuredOAuthEntries(env).find((entry) => entry.id === vendor);
+}
+
+function configuredOAuthConfig(
+  entry: ConfiguredOAuthProviderEntry,
+  endpointOverrides?: Readonly<Pick<ConnectOAuthProviderConfig, "authorizeUrl" | "tokenUrl" | "deviceAuthorizationUrl">>,
+  discovered?: Readonly<Record<string, unknown>>
+): ConnectOAuthProviderConfig {
+  const oauth = entry.oauth;
+  const authorizeUrl = endpointOverrides?.authorizeUrl
+    ?? nonEmptyString(oauth.authorizeUrl ?? oauth.authorizationEndpoint ?? oauth.authorization_endpoint)
+    ?? nonEmptyString(discovered?.authorization_endpoint)
+    ?? "";
+  const tokenUrl = endpointOverrides?.tokenUrl
+    ?? nonEmptyString(oauth.tokenUrl ?? oauth.tokenEndpoint ?? oauth.token_endpoint)
+    ?? nonEmptyString(discovered?.token_endpoint)
+    ?? "";
+  const deviceAuthorizationUrl = endpointOverrides?.deviceAuthorizationUrl
+    ?? nonEmptyString(oauth.deviceAuthorizationUrl ?? oauth.device_authorization_endpoint ?? oauth.device_endpoint)
+    ?? nonEmptyString(discovered?.device_authorization_endpoint);
+  const scopesRaw = oauth.scopes ?? oauth.scope ?? discovered?.scopes_supported;
+  const scopes = Array.isArray(scopesRaw)
+    ? scopesRaw.filter((scope): scope is string => typeof scope === "string" && scope.trim().length > 0).map((scope) => scope.trim())
+    : typeof scopesRaw === "string" ? scopesRaw.split(/\s+/u).filter(Boolean) : [];
+  const flow = nonEmptyString(oauth.flow ?? oauth.defaultFlow)?.toLowerCase();
+  const hasDevice = deviceAuthorizationUrl !== undefined;
+  const headlessMode = flow === "browser" ? (hasDevice ? "device-code" : "code-paste") : flow === "device" || hasDevice ? "device-code" : "code-paste";
+  const defaultFlow = flow === "device" ? "device-code" : "browser";
+  const copyString = (key: string): string | undefined => nonEmptyString(oauth[key]);
+  return {
+    vendor: entry.id as ConnectVendor,
+    label: entry.label ?? entry.id,
+    ...(entry.baseUrl !== undefined ? { inferenceBaseUrl: entry.baseUrl } : {}),
+    ...(entry.defaultModel !== undefined ? { defaultModel: entry.defaultModel } : {}),
+    clientId: nonEmptyString(oauth.clientId ?? oauth.client_id)!,
+    ...(nonEmptyString(oauth.issuer) !== undefined ? { issuer: nonEmptyString(oauth.issuer) } : {}),
+    authorizeUrl,
+    tokenUrl,
+    ...(deviceAuthorizationUrl !== undefined ? { deviceAuthorizationUrl } : {}),
+    ...(copyString("verificationUri") !== undefined ? { verificationUri: copyString("verificationUri") } : {}),
+    ...(copyString("redirectUri") !== undefined ? { redirectUri: copyString("redirectUri") } : {}),
+    ...(copyString("redirectHost") === "localhost" || copyString("redirectHost") === "127.0.0.1" ? { redirectHost: copyString("redirectHost") as "localhost" | "127.0.0.1" } : {}),
+    ...(copyString("headlessRedirectUri") !== undefined ? { headlessRedirectUri: copyString("headlessRedirectUri") } : {}),
+    ...(recordValue(oauth.headlessExtraAuthorizeParams) !== undefined ? { headlessExtraAuthorizeParams: recordValue(oauth.headlessExtraAuthorizeParams) as Record<string, string> } : {}),
+    scopes,
+    headlessMode,
+    defaultFlow,
+    supportsBrowserPkce: oauth.supportsBrowserPkce !== false,
+    ...(oauth.redirectParamName === "callback_url" ? { redirectParamName: "callback_url" as const } : {}),
+    ...(oauth.tokenContentType === "json" ? { tokenContentType: "json" as const } : {}),
+    ...(recordValue(oauth.extraHeaders) !== undefined ? { extraHeaders: recordValue(oauth.extraHeaders) as Record<string, string> } : {}),
+    ...(oauth.resultAuthMode === "apiKey" ? { resultAuthMode: "apiKey" as const } : {}),
+    ...(recordValue(oauth.extraAuthorizeParams) !== undefined ? { extraAuthorizeParams: recordValue(oauth.extraAuthorizeParams) as Record<string, string> } : {}),
+    ...(entry.planLabel !== undefined ? { planLabel: entry.planLabel } : {}),
+    ...(nonEmptyString(oauth.termsNotice) !== undefined ? { termsNotice: nonEmptyString(oauth.termsNotice) } : {}),
+    confidence: "medium"
+  } as ConnectOAuthProviderConfig;
+}
+
+/** Resolve a config-declared provider, performing RFC 8414 discovery for issuer-only entries. */
+export async function resolveOAuthProviderConfigAsync(
+  vendor: ConnectVendor,
+  options: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly clientId?: string;
+    readonly enterpriseUrl?: string;
+    readonly fetch?: typeof fetch;
+    readonly oauthEndpoints?: Readonly<Pick<ConnectOAuthProviderConfig, "authorizeUrl" | "tokenUrl" | "deviceAuthorizationUrl">>;
+  } = {}
+): Promise<ConnectOAuthProviderConfig | undefined> {
+  const immediate = resolveOAuthProviderConfig(vendor, options);
+  if (immediate !== undefined) return immediate;
+  const env = options.env ?? process.env;
+  const entry = configuredOAuthProvider(vendor, env);
+  if (entry === undefined || nonEmptyString(entry.oauth.issuer) === undefined) return undefined;
+  const issuer = new URL(nonEmptyString(entry.oauth.issuer)!);
+  const metadataUrls = [
+    new URL(".well-known/oauth-authorization-server", issuer.toString()).toString(),
+    new URL(".well-known/openid-configuration", issuer.toString()).toString()
+  ];
+  const fetchImpl = options.fetch ?? fetch;
+  let metadata: Record<string, unknown> | undefined;
+  let lastStatus = "";
+  for (const metadataUrl of metadataUrls) {
+    const response = await fetchImpl(metadataUrl, { headers: { accept: "application/json" } });
+    lastStatus = String(response.status);
+    if (!response.ok) continue;
+    const value = await response.json() as unknown;
+    metadata = recordValue(value);
+    if (metadata !== undefined) break;
+  }
+  if (metadata === undefined) {
+    throw new Error(`OAuth discovery failed for ${vendor} (${lastStatus || "no response"}).`);
+  }
+  const discovered = configuredOAuthConfig(entry, options.oauthEndpoints, metadata);
+  if (discovered.authorizeUrl.length === 0 || discovered.tokenUrl.length === 0) {
+    throw new Error(`OAuth discovery for ${vendor} did not provide authorization_endpoint and token_endpoint.`);
+  }
+  return options.clientId?.trim() && options.clientId.trim() !== discovered.clientId
+    ? { ...discovered, clientId: options.clientId.trim() }
+    : discovered;
+}
+
 /**
  * Resolve the effective OAuth provider configuration for `vendor`, applying any env/flag
  * public `clientId` override and (for GitHub Copilot) any GitHub Enterprise host override
@@ -360,12 +563,20 @@ export function resolveOAuthProviderConfig(
     readonly env?: NodeJS.ProcessEnv;
     readonly clientId?: string;
     readonly enterpriseUrl?: string;
+    /** Endpoints discovered during login and persisted as non-secret credential metadata. */
+    readonly oauthEndpoints?: Readonly<Pick<ConnectOAuthProviderConfig, "authorizeUrl" | "tokenUrl" | "deviceAuthorizationUrl">>;
   } = {}
 ): ConnectOAuthProviderConfig | undefined {
-  const base = CONNECT_OAUTH_PROVIDERS[vendor];
+  const env = options.env ?? process.env;
+  const builtIn = CONNECT_OAUTH_PROVIDERS[vendor];
+  const configured = builtIn === undefined ? configuredOAuthProvider(vendor, env) : undefined;
+  const base = builtIn ?? (configured === undefined ? undefined : configuredOAuthConfig(configured, options.oauthEndpoints));
   if (base === undefined) return undefined;
 
-  const env = options.env ?? process.env;
+  // An issuer-only declaration is completed by resolveOAuthProviderConfigAsync before a login.
+  // Keeping this synchronous resolver strict prevents an incomplete config from reaching a flow.
+  if (base.authorizeUrl.length === 0 || base.tokenUrl.length === 0) return undefined;
+
   const envClientId = base.clientIdEnv !== undefined ? env[base.clientIdEnv]?.trim() : undefined;
   const clientId =
     options.clientId?.trim() ||
@@ -392,8 +603,9 @@ export function resolveOAuthProviderConfig(
 }
 
 /** Return the vendor-specific OAuth terms notice for `vendor`, or `undefined` if OAuth is unsupported. */
-export function oauthTermsNoticeForVendor(vendor: ConnectVendor): string | undefined {
-  return CONNECT_OAUTH_PROVIDERS[vendor]?.termsNotice;
+export function oauthTermsNoticeForVendor(vendor: ConnectVendor, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const configuredNotice = configuredOAuthProvider(vendor, env)?.oauth.termsNotice;
+  return CONNECT_OAUTH_PROVIDERS[vendor]?.termsNotice ?? (typeof configuredNotice === "string" ? configuredNotice : undefined);
 }
 
 /**
@@ -413,13 +625,14 @@ export function hasUsableOAuthClient(
   vendor: ConnectVendor,
   options: { readonly env?: NodeJS.ProcessEnv; readonly clientId?: string } = {}
 ): boolean {
-  const base = CONNECT_OAUTH_PROVIDERS[vendor];
+  const base = CONNECT_OAUTH_PROVIDERS[vendor] ?? configuredOAuthProvider(vendor, options.env ?? process.env);
   if (base === undefined) return false;
   try {
     const resolved = resolveOAuthProviderConfig(vendor, options);
-    return resolved !== undefined && !isPlaceholderOAuthClientId(resolved);
+    if (resolved !== undefined) return !isPlaceholderOAuthClientId(resolved);
+    return configuredOAuthProvider(vendor, options.env ?? process.env) !== undefined;
   } catch {
-    return !isPlaceholderOAuthClientId(base);
+    return true;
   }
 }
 

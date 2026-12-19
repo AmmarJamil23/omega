@@ -1,10 +1,12 @@
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   CONNECT_OAUTH_PROVIDERS,
   CONNECT_OAUTH_VENDORS,
+  configuredOAuthProviderIds,
+  oauthProviderVendors,
   normalizeEnterpriseHost,
   oauthTermsNoticeForVendor,
   resolveOAuthProviderConfig
@@ -406,6 +408,46 @@ describe("device-code flow, code-paste flow, and token exchange/refresh", () => 
       expect(contentType).toBe("application/json");
       if (vendor === "opencode") expect(userAgent).toBe("opencode/cli");
       expect(rotated.accessToken.reveal()).toBe(`new-${vendor}-access`);
+    }
+  });
+});
+
+describe("config-declared OAuth providers", () => {
+  it("loads explicit endpoints and exposes the provider to auth and the TUI", () => {
+    const file = path.join(tmpdir(), `omega-config-oauth-${process.pid}.json`);
+    writeFileSync(file, JSON.stringify({ providers: [{ id: "team-oauth", label: "Team OAuth", baseUrl: "https://models.example/v1", oauth: {
+      clientId: "public-client", authorizeUrl: "https://issuer.example/authorize", tokenUrl: "https://issuer.example/token", scopes: ["openid"], flow: "browser"
+    } }] }));
+    try {
+      const env = { OMEGA_PROVIDERS_FILE: file } as NodeJS.ProcessEnv;
+      expect(configuredOAuthProviderIds(env)).toEqual(["team-oauth"]);
+      expect(oauthProviderVendors(env)).toContain("team-oauth");
+      const cfg = resolveOAuthProviderConfig("team-oauth" as ConnectVendor, { env });
+      expect(cfg?.authorizeUrl).toBe("https://issuer.example/authorize");
+      expect(cfg?.tokenUrl).toBe("https://issuer.example/token");
+      expect(cfg?.clientId).toBe("public-client");
+    } finally {
+      rmSync(file, { force: true });
+    }
+  });
+
+  it("discovers issuer-only endpoints through RFC 8414", async () => {
+    const file = path.join(tmpdir(), `omega-config-oauth-discovery-${process.pid}.json`);
+    writeFileSync(file, JSON.stringify({ providers: [{ id: "discovered-oauth", oauth: { clientId: "public-client", issuer: "https://issuer.example" } }] }));
+    try {
+      const env = { OMEGA_PROVIDERS_FILE: file } as NodeJS.ProcessEnv;
+      const cfg = await (await import("./providers.js")).resolveOAuthProviderConfigAsync("discovered-oauth" as ConnectVendor, {
+        env,
+        fetch: (async (url: string) => ({
+          ok: true,
+          status: 200,
+          json: async () => ({ authorization_endpoint: `${url.includes("openid") ? "https://issuer.example/oidc-auth" : "https://issuer.example/auth"}`, token_endpoint: "https://issuer.example/token" })
+        }) as Response) as typeof fetch
+      });
+      expect(["https://issuer.example/auth", "https://issuer.example/oidc-auth"]).toContain(cfg?.authorizeUrl);
+      expect(cfg?.tokenUrl).toBe("https://issuer.example/token");
+    } finally {
+      rmSync(file, { force: true });
     }
   });
 });

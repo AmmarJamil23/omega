@@ -81,7 +81,7 @@ import { TodoPanel } from "./components/TodoPanel.js";
 import { annotateTodoChanges, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
 import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
-import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
+import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
@@ -5353,7 +5353,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               });
             } else if (oauthMethodToVendor(method) !== undefined) {
               const vendor = oauthMethodToVendor(method)!;
-              const name = CONNECT_OAUTH_PROVIDERS[vendor]?.label ?? vendor;
+              const name = CONNECT_OAUTH_PROVIDERS[vendor]?.label ?? configuredOAuthProviderLabel(vendor) ?? vendor;
               // The vendor's own subscription/OAuth terms are acknowledged on a card first, and
               // "opening your browser" / device instructions appear only after acceptance. While the
               // browser or device step waits, one status line says so (with its elapsed time), and Esc or

@@ -108,7 +108,7 @@ export function defaultModelForVendor(vendor: ConnectVendor, authMode?: ConnectC
     const oauthModel = resolveOAuthInferenceRoute(vendor)?.defaultModel;
     if (oauthModel !== undefined) return oauthModel;
   }
-  return VENDOR_PROFILES[vendor].defaultModel;
+  return VENDOR_PROFILES[vendor]?.defaultModel ?? "default";
 }
 
 /**
@@ -813,7 +813,8 @@ export async function resolveConnectBackend(
   const vendor = options.vendor;
   // An EXPLICIT choice (a --model / picker value, or the vendor's OMEGA_*_MODEL env) always wins;
   // only in its ABSENCE does the default depend on how the vendor is authenticated (below).
-  const explicitModel = options.model ?? (env[MODEL_ENV[vendor]]?.trim() || undefined);
+  const modelEnv = MODEL_ENV[vendor];
+  const explicitModel = options.model ?? (modelEnv !== undefined ? env[modelEnv]?.trim() || undefined : undefined);
 
   const store = options.store ?? new OmegaConnectStore({ env });
   const config = await store.load();
@@ -829,13 +830,80 @@ export async function resolveConnectBackend(
   // default instead when the caller didn't ask for a specific model. Every other path keeps the
   // vendor's api-key default. Canonicalize a model-NAME shorthand (M7): `/model opus` →
   // `claude-opus-4-8`; canonical ids and unknown strings pass through untouched.
-  const model = canonicalizeModelAlias(vendor, explicitModel ?? defaultModelForVendor(vendor, storedUsable?.authMode));
+  const configuredOAuthForModel = resolveOAuthProviderConfig(vendor, {
+    env,
+    ...(storedUsable?.meta?.oauthClientId !== undefined ? { clientId: storedUsable.meta.oauthClientId } : {}),
+    ...(storedUsable?.meta?.oauthAuthorizeUrl !== undefined && storedUsable.meta.oauthTokenUrl !== undefined
+      ? {
+          oauthEndpoints: {
+            authorizeUrl: storedUsable.meta.oauthAuthorizeUrl,
+            tokenUrl: storedUsable.meta.oauthTokenUrl,
+            ...(storedUsable.meta.oauthDeviceAuthorizationUrl !== undefined
+              ? { deviceAuthorizationUrl: storedUsable.meta.oauthDeviceAuthorizationUrl }
+              : {})
+          }
+        }
+      : {})
+  });
+  const model = canonicalizeModelAlias(
+    vendor,
+    explicitModel ?? configuredOAuthForModel?.defaultModel ?? defaultModelForVendor(vendor, storedUsable?.authMode)
+  );
 
   // Connect is the common construction path for bare `--backend`, `/model`, daemon, auth-probe and
   // web-command providers. Stamp the route HERE, once, so none of those callers inherit a transport
   // class's optimistic media declarations. The catalog loader is disk-only and falls back to the
   // builtin registry; an absent model therefore resolves with unknown media gates and fails closed.
   const routeRegistry = (await catalogBackedRegistry({ env, cacheDir: store.dir })).registry;
+
+  // Config-declared OAuth providers are intentionally not added to the built-in vendor table.
+  // Their OAuth token still needs the same refresh-on-expiry / refresh-on-401 behavior, so the
+  // direct Connect path handles a stored OAuth credential before capability-registry routing.
+  const configuredOAuth = resolveOAuthProviderConfig(vendor, {
+    env,
+    ...(storedUsable?.meta?.oauthClientId !== undefined ? { clientId: storedUsable.meta.oauthClientId } : {}),
+    ...(storedUsable?.meta?.oauthAuthorizeUrl !== undefined && storedUsable.meta.oauthTokenUrl !== undefined
+      ? {
+          oauthEndpoints: {
+            authorizeUrl: storedUsable.meta.oauthAuthorizeUrl,
+            tokenUrl: storedUsable.meta.oauthTokenUrl,
+            ...(storedUsable.meta.oauthDeviceAuthorizationUrl !== undefined
+              ? { deviceAuthorizationUrl: storedUsable.meta.oauthDeviceAuthorizationUrl }
+              : {})
+          }
+        }
+      : {})
+  });
+  if (configuredOAuth !== undefined && !CONNECT_VENDORS.includes(vendor)) {
+    if (storedUsable?.authMode !== "oauth") {
+      return { ok: false, reason: `No ${vendor} OAuth credential found. Run \`omega auth login --provider ${vendor} --oauth\`.` };
+    }
+    const tokenManager = createOAuthTokenManager(vendor, storedUsable, options);
+    const baseFetch = options.fetch ?? fetch;
+    const oauthFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const signal = init?.signal ?? undefined;
+      await tokenManager.ensureFresh(signal);
+      const send = async (token: string): Promise<Response> => {
+        const headers = new Headers(init?.headers);
+        headers.set("authorization", `Bearer ${token}`);
+        return await baseFetch(input, { ...(init ?? {}), headers });
+      };
+      const attempted = tokenManager.getToken();
+      const response = await send(attempted);
+      return response.status === 401 && await tokenManager.refreshOnUnauthorized(attempted, signal)
+        ? await send(tokenManager.getToken())
+        : response;
+    }) as typeof fetch;
+    const provider = new ChatCompletionsCompatibleProvider({
+      id: model,
+      model,
+      baseUrl: configuredOAuth.inferenceBaseUrl ?? "",
+      apiKey: "omega-managed-oauth",
+      ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      fetch: oauthFetch
+    });
+    return { ok: true, provider, authMode: "oauth", source: "store", model };
+  }
 
   const routeAwareProvider = (credential: ConnectCredential):
     | { readonly ok: true; readonly provider: ModelProvider }
@@ -849,10 +917,10 @@ export async function resolveConnectBackend(
     const authMethod = credential.authMode === "oauth" ? "oauth" : "api-key";
     const matchingEndpoints = routeRegistry
       .listEndpoints(providerId)
-      .filter((endpoint) => endpoint.authMethods.includes(authMethod));
+      .filter((endpoint: { readonly authMethods: readonly string[] }) => endpoint.authMethods.includes(authMethod));
     const endpoint = matchingEndpoints.length === 1
       ? matchingEndpoints[0]
-      : matchingEndpoints.find((candidate) => candidate.id === providerDescriptor.defaultEndpointId);
+      : matchingEndpoints.find((candidate: { readonly id: string }) => candidate.id === providerDescriptor.defaultEndpointId);
     if (endpoint === undefined) {
       return {
         ok: false,
@@ -922,7 +990,7 @@ export async function resolveConnectBackend(
   const explicitOpenAiBaseUrlOverride =
     vendor === "openai" &&
     Boolean(env.OPENAI_BASE_URL?.trim()) &&
-    Boolean(env[API_KEY_ENV[vendor]]?.trim());
+    Boolean(API_KEY_ENV[vendor] !== undefined && env[API_KEY_ENV[vendor]]?.trim());
   if (storedUsable !== undefined && storedUsable.authMode === "oauth" && !explicitOpenAiBaseUrlOverride) {
     return credentialResolution(storedUsable, "store");
   }
@@ -943,7 +1011,7 @@ export async function resolveConnectBackend(
 
   // Tier 3: the zero-setup key file (`<store dir>/<vendor>.key`). Read from the store's own dir so
   // OMEGA_HOME / OMEGA_PROFILE scoping — and test isolation — match connect.json exactly.
-  const fileKey = await readProviderKeyFile(store.dir, vendor, VENDOR_PROFILES[vendor].aliases ?? []);
+  const fileKey = await readProviderKeyFile(store.dir, vendor, VENDOR_PROFILES[vendor]?.aliases ?? []);
   if (fileKey !== undefined) {
     const credential: ConnectCredential = {
       vendor,
@@ -1019,7 +1087,7 @@ export async function resolveConnectBackend(
   // Tier 5 — LOCAL keyless server (Ollama / LM Studio): no key is required. Resolve with a placeholder token
   // (the local server ignores it) so a running local model works with zero setup. A non-running
   // server surfaces at request time as a connection error, not here — resolution is credential-only.
-  if (VENDOR_PROFILES[vendor].keyless === true) {
+  if (VENDOR_PROFILES[vendor]?.keyless === true) {
     const credential: ConnectCredential = {
       vendor,
       authMode: "apiKey",
@@ -1122,8 +1190,19 @@ function createOAuthTokenManager(
   const env = options.env ?? process.env;
   const oauthCfg = resolveOAuthProviderConfig(vendor, {
     env,
-    // Refresh with the client ID the login used (`--client-id` or its env variable); the token belongs to that client.
+    // Refresh with the client ID and discovered endpoints the login used; the token belongs to that client.
     ...(credential.meta?.oauthClientId !== undefined ? { clientId: credential.meta.oauthClientId } : {}),
+    ...(credential.meta?.oauthAuthorizeUrl !== undefined && credential.meta.oauthTokenUrl !== undefined
+      ? {
+          oauthEndpoints: {
+            authorizeUrl: credential.meta.oauthAuthorizeUrl,
+            tokenUrl: credential.meta.oauthTokenUrl,
+            ...(credential.meta.oauthDeviceAuthorizationUrl !== undefined
+              ? { deviceAuthorizationUrl: credential.meta.oauthDeviceAuthorizationUrl }
+              : {})
+          }
+        }
+      : {}),
     ...(credential.meta?.enterpriseHost !== undefined ? { enterpriseUrl: credential.meta.enterpriseHost } : {})
   });
   const fetchImpl = options.fetch ?? fetch;
@@ -1212,7 +1291,14 @@ function buildProvider(
   // The provider id IS the agent's routing key: the runtime resolves `agent.spec.model` against the
   // registered provider id. The managed Anthropic Sonnet 5 route is vendor-qualified; existing
   // Connect backend/model pairs retain their bare-model identities.
-  const profile = VENDOR_PROFILES[vendor];
+  const profile = VENDOR_PROFILES[vendor] ?? {
+    label: vendor,
+    defaultModel: "default",
+    apiKeyEnv: "",
+    modelEnv: "",
+    kind: "openai-compatible" as const,
+    baseUrl: ""
+  };
   if (profile.kind === "anthropic") {
     // Honor ANTHROPIC_BASE_URL (for proxies, LiteLLM, CLIProxy, local relays) so private proxy keys
     // never leak upstream to public https://api.anthropic.com.
@@ -1239,9 +1325,21 @@ function buildProvider(
       let accessToken = credential.secret.reveal();
       let refreshToken = credential.refreshToken;
       let accountId = credential.meta?.chatgptAccountId?.trim();
-      const oauthCfg = credential.meta?.oauthClientId !== undefined
-        ? resolveOAuthProviderConfig(vendor, { env: options.env ?? process.env, clientId: credential.meta.oauthClientId })
-        : CONNECT_OAUTH_PROVIDERS[vendor];
+      const oauthCfg = resolveOAuthProviderConfig(vendor, {
+        env: options.env ?? process.env,
+        ...(credential.meta?.oauthClientId !== undefined ? { clientId: credential.meta.oauthClientId } : {}),
+        ...(credential.meta?.oauthAuthorizeUrl !== undefined && credential.meta.oauthTokenUrl !== undefined
+          ? {
+              oauthEndpoints: {
+                authorizeUrl: credential.meta.oauthAuthorizeUrl,
+                tokenUrl: credential.meta.oauthTokenUrl,
+                ...(credential.meta.oauthDeviceAuthorizationUrl !== undefined
+                  ? { deviceAuthorizationUrl: credential.meta.oauthDeviceAuthorizationUrl }
+                  : {})
+              }
+            }
+          : {})
+      }) ?? CONNECT_OAUTH_PROVIDERS[vendor];
       const fetchImpl = options.fetch ?? fetch;
       const store = options.store ?? new OmegaConnectStore({ env: options.env ?? process.env });
       let refreshInFlight: {
@@ -1485,7 +1583,22 @@ function buildProvider(
   const oauthRoute = credential.authMode === "oauth"
     ? resolveOAuthInferenceRoute(vendor, effectiveEnv, credential.meta)
     : undefined;
-  const compatBaseUrl = oauthRoute?.baseUrl ?? vendorBaseUrl(vendor, profile, effectiveEnv, credential);
+  const configuredOAuth = credential.authMode === "oauth" ? resolveOAuthProviderConfig(vendor, {
+    env: effectiveEnv,
+    ...(credential.meta?.oauthClientId !== undefined ? { clientId: credential.meta.oauthClientId } : {}),
+    ...(credential.meta?.oauthAuthorizeUrl !== undefined && credential.meta.oauthTokenUrl !== undefined
+      ? {
+          oauthEndpoints: {
+            authorizeUrl: credential.meta.oauthAuthorizeUrl,
+            tokenUrl: credential.meta.oauthTokenUrl,
+            ...(credential.meta.oauthDeviceAuthorizationUrl !== undefined
+              ? { deviceAuthorizationUrl: credential.meta.oauthDeviceAuthorizationUrl }
+              : {})
+          }
+        }
+      : {})
+  }) : undefined;
+  const compatBaseUrl = oauthRoute?.baseUrl ?? configuredOAuth?.inferenceBaseUrl ?? vendorBaseUrl(vendor, profile, effectiveEnv, credential);
   if (credential.authMode === "oauth") {
     const tokenManager = createOAuthTokenManager(vendor, credential, options);
     const baseFetch = options.fetch ?? fetch;

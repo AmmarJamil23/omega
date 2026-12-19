@@ -1,4 +1,4 @@
-import { CONNECT_OAUTH_PROVIDERS, CONNECT_OAUTH_VENDORS } from "../../connect/providers.js";
+import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderIds, configuredOAuthProviderLabel, oauthProviderVendors } from "../../connect/providers.js";
 import type { ConnectVendor } from "../../connect/store.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import type { ReusableLoginVendor } from "../reusable-login.js";
@@ -14,7 +14,8 @@ export type OAuthProviderMethod =
   | "oauth-huggingface"
   | "oauth-moonshot"
   | "oauth-openrouter"
-  | "oauth-google";
+  | "oauth-google"
+  | `oauth-config:${string}`;
 
 /** Known actions in the `/login` overlay, including retained handlers. */
 export type AuthMethod =
@@ -43,11 +44,12 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
   if (method === "oauth-moonshot") return "moonshot";
   if (method === "oauth-google") return "google";
   if (method === "oauth-openrouter") return "openrouter";
+  if (method.startsWith("oauth-config:")) return method.slice("oauth-config:".length) as ConnectVendor;
   return undefined;
 }
 
 /** Map an OAuth-capable Connect vendor id to its TUI `OAuthProviderMethod`. */
-export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod | undefined {
+export function vendorToOAuthMethod(vendor: ConnectVendor, env: NodeJS.ProcessEnv = process.env): OAuthProviderMethod | undefined {
   switch (vendor) {
     case "anthropic": return "oauth-anthropic";
     case "openai": return "oauth-openai";
@@ -58,7 +60,7 @@ export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod 
     case "moonshot": return "oauth-moonshot";
     case "google": return "oauth-google";
     case "openrouter": return "oauth-openrouter";
-    default: return undefined;
+    default: return configuredOAuthProviderIds(env).includes(vendor) ? `oauth-config:${vendor}` : undefined;
   }
 }
 
@@ -78,16 +80,17 @@ export interface ProviderSignInMethod {
 export function providerSignInMethods(vendor: ConnectVendor): readonly ProviderSignInMethod[] {
   const methods: ProviderSignInMethod[] = [];
   const oauth = CONNECT_OAUTH_PROVIDERS[vendor];
-  if (oauth !== undefined) {
+  const configuredLabel = configuredOAuthProviderLabel(vendor);
+  if (oauth !== undefined || configuredLabel !== undefined) {
     methods.push({
       kind: "oauth",
-      label: oauth.planLabel ?? oauth.label ?? vendor,
-      command: `omega auth login --${vendor} --oauth`,
-      ...(oauth.termsNotice !== undefined ? { termsNotice: oauth.termsNotice } : {})
+      label: oauth?.planLabel ?? oauth?.label ?? configuredLabel ?? vendor,
+      command: `omega auth login ${oauth !== undefined ? `--${vendor}` : `--provider ${vendor}`} --oauth`,
+      ...(oauth?.termsNotice !== undefined ? { termsNotice: oauth.termsNotice } : {})
     });
   }
   const profile = VENDOR_PROFILES[vendor];
-  if (profile.keyless !== true) {
+  if (profile !== undefined && profile.keyless !== true) {
     methods.push({
       kind: "api-key",
       label: `${profile.label} API key`,
@@ -133,30 +136,37 @@ const CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
   termsNotice: ""
 };
 
-export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
-  CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY,
-  ...CONNECT_OAUTH_VENDORS.flatMap((vendor) => {
+export function oauthProviderMenuEntries(env: NodeJS.ProcessEnv = process.env): readonly OAuthProviderMenuEntry[] {
+  return [
+    CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY,
+    ...oauthProviderVendors(env).flatMap((vendor) => {
     const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
-    const method = vendorToOAuthMethod(vendor);
-    if (cfg === undefined || method === undefined) return [];
-    const flowSummary =
-      cfg.headlessMode === "device-code"
+    const method = vendorToOAuthMethod(vendor, env);
+    if (cfg === undefined && configuredOAuthProviderLabel(vendor, env) === undefined) return [];
+    const flowSummary = cfg === undefined
+      ? "Browser PKCE / Device code"
+      : cfg.headlessMode === "device-code"
         ? cfg.defaultFlow === "device-code"
           ? "Device OAuth / Browser PKCE"
           : "Browser PKCE / Device code"
         : "Browser PKCE / Code paste";
+    const label = cfg?.label ?? configuredOAuthProviderLabel(vendor, env) ?? vendor;
+    const planLabel = cfg?.planLabel ?? label;
     return [
       {
         vendor,
-        method,
-        label: cfg.label ?? vendor,
-        planLabel: cfg.planLabel ?? cfg.label ?? vendor,
-        hint: `${cfg.planLabel ?? cfg.label ?? vendor} · ${flowSummary} · or API key / Future AGI AI Gateway`,
-        termsNotice: cfg.termsNotice ?? ""
+        method: method!,
+        label,
+        planLabel,
+        hint: `${planLabel} · ${flowSummary} · or API key / Future AGI AI Gateway`,
+        termsNotice: cfg?.termsNotice ?? ""
       }
     ];
-  })
-];
+    })
+  ];
+}
+
+export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = oauthProviderMenuEntries();
 
 /**
  * Shared menu-offering rule for the full-screen `/login` menu and `/import agents` guidance.

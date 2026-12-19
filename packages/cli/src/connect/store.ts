@@ -527,7 +527,7 @@ function parseConfig(raw: string): ConnectConfig {
 }
 
 export function isConnectVendor(value: string): value is ConnectVendor {
-  return (CONNECT_VENDOR_IDS as readonly string[]).includes(value);
+  return (CONNECT_VENDOR_IDS as readonly string[]).includes(value) || /^[a-z0-9][a-z0-9._-]{1,63}$/u.test(value);
 }
 
 /**
