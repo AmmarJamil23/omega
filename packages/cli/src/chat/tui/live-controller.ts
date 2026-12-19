@@ -404,7 +404,9 @@ import {
   TURN_INTERRUPTED_CUT_OFF_MARKER,
   TURN_INTERRUPTED_NO_REPLY_MARKER,
 } from "../turn-history-markers.js";
-import { createProvisionalStreamDraft, streamRetractionReason } from "./live-controller-stream-draft.js";
+import { createProvisionalStreamDraft, streamRetractionReason, streamWithdrawalNotice } from "./live-controller-stream-draft.js";
+import { ownTransportRetryLayer } from "./transport-retry-layer.js";
+import { turnDeclineNotice } from "./turn-decline-notice.js";
 import { BENCHMARK_ROUTE_CHANGED_FAILURE, hostOriginatedTurnFailureCard } from "./live-controller-host-failure.js";
 import {
   formatQuickShellSilentReceipt,
@@ -4768,7 +4770,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     h.onMessage({
       id: `stream-withdrawn-${createIdentifierSuffix()}`,
       role: "system",
-      text: `Provisional reply withdrawn (${reason ?? "unspecified"}).`,
+      text: streamWithdrawalNotice(reason),
       // Discard is a stream-control effect, not an optional verbose receipt.
       liveStream: "discard",
     });
@@ -5479,9 +5481,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (cached !== undefined) {
       return cached;
     }
+    // A factory's own retry wrapper would sit under the reasoning layer and retry silently (7 sends, HUD blank):
+    // decorate the provider under it, so the HUD-wired wrapper below is the one retry layer.
+    const factoryRetry = ownTransportRetryLayer(provider);
+    const physicalProvider = factoryRetry?.inner ?? provider;
     const observedProvider = releaseRuntimeObservation === undefined
-      ? provider
-      : instrumentTuiReleaseProviderOperations(provider, releaseRuntimeObservation);
+      ? physicalProvider
+      : instrumentTuiReleaseProviderOperations(physicalProvider, releaseRuntimeObservation);
     // Gate each physical attempt, inside transport retries, and every provider-bound organ.
     // Modify only the fresh reasoning wrapper; its existing metadata/capability projection is unchanged.
     const reasoningProvider = decorateReasoningProvider(observedProvider);
@@ -5503,6 +5509,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         : createRetryingModelProvider(
             reasoningProvider,
             {
+              ...(factoryRetry?.isAdditionalReplaySafe !== undefined ? { isAdditionalReplaySafe: factoryRetry.isAdditionalReplaySafe } : {}),
               ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {},
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
               // the same shimmer for the whole backoff. It is named ("↻ reconnecting …", never the
@@ -11488,6 +11495,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               text: `Handed off to ${handoffAgent}.`,
               liveStream: "discard",
             });
+          }
+          const declineNotice = turnDeclineNotice(out?.decline, finalText.length > 0);
+          if (declineNotice !== undefined) {
+            h.onMessage({ id: `decline-${turn}-${createIdentifierSuffix()}`, role: "system", text: declineNotice });
           }
           if (
             candidateResolutionAuthorityOpened
