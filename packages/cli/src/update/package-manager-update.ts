@@ -358,17 +358,35 @@ export function otherInstallProcesses(
   );
 }
 
+/** Pids recorded by standalone bundle launchers; process.title can hide their paths from the process table. */
+function bundleSessionMarkers(installDir: string, self: number): readonly number[] | undefined {
+  const markerDir = path.join(installDir, ".omega-sessions");
+  let entries: string[];
+  try {
+    entries = readdirSync(markerDir);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? [] : undefined;
+  }
+  return entries
+    .map((entry) => /^\d+$/u.test(entry) ? Number(entry) : undefined)
+    .filter((pid): pid is number => pid !== undefined && pid !== self && isPidAlive(pid));
+}
+
 /** Pids of other processes running a standalone bundle from `installDir`. */
 export function otherBundleProcesses(
   installDir: string,
   platform: NodeJS.Platform = process.platform,
   self: number = process.pid,
 ): readonly number[] | undefined {
-  return otherProcessesForMarkers(
+  const markers = bundleSessionMarkers(installDir, self);
+  if (markers === undefined) return undefined;
+  const listed = otherProcessesForMarkers(
     [path.join(installDir, "omega.mjs"), path.join(installDir, "omega-launch.cjs")],
     platform,
     self,
   );
+  if (listed === undefined) return markers.length > 0 ? markers : undefined;
+  return [...new Set([...markers, ...listed])];
 }
 
 function processTable(platform: NodeJS.Platform): Array<[number, string]> | undefined {
