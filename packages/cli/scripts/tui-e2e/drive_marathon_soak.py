@@ -139,13 +139,15 @@ class ProcessTreeMetricsSampler:
         return tuple(rows)
 
     @staticmethod
-    def tree_metrics(root_pid: int, rows: Iterable[MetricRow]) -> TreeMetrics:
+    def tree_metrics(root_pid: int, rows: Iterable[MetricRow]) -> TreeMetrics | None:
         rows = tuple(rows)
         by_parent: dict[int, list[MetricRow]] = {}
         by_pid: dict[int, MetricRow] = {}
         for row in rows:
             by_parent.setdefault(row.ppid, []).append(row)
             by_pid[row.pid] = row
+        if root_pid not in by_pid:
+            return None
         rss_kb = 0
         cpu_percent = 0.0
         pending = [root_pid]
@@ -173,6 +175,8 @@ class ProcessTreeMetricsSampler:
             )
             metrics = self.tree_metrics(pid, self.parse_ps(result.stdout))
         except (OSError, ValueError, UnicodeError):
+            return None
+        if metrics is None:
             return None
         latencies = self.latency.snapshot()
         elapsed = max(0.0, time.monotonic() - self.started_monotonic)
@@ -206,7 +210,6 @@ class ProcessTreeMetricsSampler:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=max(2.0, self.interval_seconds + 1.0))
-        self.sample_once()
 
 
 def percentile(values: Iterable[int | float], quantile: float) -> int | None:
@@ -313,16 +316,16 @@ def _long_paste_turn(turn: int, *, backend: str, interval_seconds: float, timeou
     actions.append(InputAction(0.0, "write", value.encode("utf-8")))
     actions.append(InputAction(0.0, "write", BRACKETED_PASTE_END))
     actions.append(submit())
-    return actions + _settle("done in", backend=backend, timeout=timeout, metric="turnLatency")
+    return actions + _settle("done in", backend=backend, timeout=timeout, metric="maintenanceLatency")
 
 
 def _compact_actions(interval_seconds: float, *, backend: str, timeout: float) -> list[InputAction]:
     actions = [InputAction(interval_seconds, "write", b"/compact"), submit()]
     if backend == "echo":
         actions.append(wait_for("/compact:", timeout=timeout))
-        actions.append(wait_for("type a task", timeout=30.0, metric="turnLatency"))
+        actions.append(wait_for("type a task", timeout=30.0, metric="maintenanceLatency"))
     else:
-        actions.append(wait_for("type a task", timeout=timeout, metric="turnLatency"))
+        actions.append(wait_for("type a task", timeout=timeout, metric="maintenanceLatency"))
     return actions
 
 
@@ -429,6 +432,7 @@ def run_session(
                     rows=24,
                     columns=80,
                     timing=latency,
+                    before_exit=sampler.sample_once,
                 )
             except PtyMilestoneTimeout as exc:
                 error = str(exc)

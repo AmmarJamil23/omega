@@ -49,6 +49,10 @@ class DriveMarathonSoakTests(unittest.TestCase):
         self.assertEqual((tree.rss_kb, tree.cpu_percent), (130, 4.0))
         self.assertEqual(rows[1], MetricRow(101, 100, 60, 2.25))
 
+    def test_tree_metrics_returns_none_for_dead_root(self) -> None:
+        rows = ProcessTreeMetricsSampler.parse_ps("101 100 60 2.25\n")
+        self.assertIsNone(ProcessTreeMetricsSampler.tree_metrics(100, rows))
+
     def test_rss_slope_ignores_warmup_and_reports_kib_per_hour(self) -> None:
         samples = [
             {"elapsedSeconds": 0, "rssKb": 100},
@@ -69,6 +73,8 @@ class DriveMarathonSoakTests(unittest.TestCase):
         self.assertTrue(any(b"long-input-marathon-100" in value for value in writes))
         self.assertTrue(any(b"long-input-marathon-200" in value for value in writes))
         self.assertEqual(sum(action.data == b"\r" for action in actions), 204)
+        self.assertEqual(sum(action.metric == "turnLatency" for action in actions), 200)
+        self.assertEqual(sum(action.metric == "maintenanceLatency" for action in actions), 3)
         self.assertTrue(all(action.delay >= 0 for action in actions))
 
     def test_schedule_has_a_minute_delay_before_each_turn(self) -> None:
@@ -94,6 +100,27 @@ class DriveMarathonSoakTests(unittest.TestCase):
         recorder["turnLatency"] = 20
         recorder["turnLatency"] = 40
         self.assertEqual(recorder.snapshot(), [20, 40])
+
+    def test_sampler_skips_dead_root_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            pid_file = root / "tui.pid"
+            pid_file.write_text("999\n", encoding="ascii")
+            metrics = root / "metrics.jsonl"
+            sampler = ProcessTreeMetricsSampler(
+                pid_file=pid_file,
+                writer=JsonlWriter(metrics),
+                session_id="marathon-01",
+                latency=LatencyRecorder(),
+                interval_seconds=60,
+                started_monotonic=0,
+            )
+            with patch(
+                "drive_marathon_soak.subprocess.run",
+                return_value=type("Result", (), {"stdout": "100 1 40 1.5\n"})(),
+            ):
+                self.assertIsNone(sampler.sample_once())
+            self.assertFalse(metrics.exists())
 
     def test_sampler_records_latency_and_rss_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
