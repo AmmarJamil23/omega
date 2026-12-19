@@ -61,12 +61,13 @@ interface WorkerRuntimeModule {
 let generationId: string = "unbound";
 let phaseNow: Phase = "bootstrap";
 
-function refusal(code: BoundaryCode, message: string): Error {
-  return Object.assign(new Error(message), { name: "StudioBoundaryRefusal", kind: "StudioBoundaryRefusal" as const, code, generationId, phase: phaseNow });
+function refusal(code: BoundaryCode, message: string, details?: Readonly<Record<string, string>>): Error {
+  return Object.assign(new Error(message), { name: "StudioBoundaryRefusal", kind: "StudioBoundaryRefusal" as const, code, generationId, phase: phaseNow },
+    details === undefined ? {} : { details });
 }
 
-function fail(code: BoundaryCode, message: string): never {
-  throw refusal(code, message);
+function fail(code: BoundaryCode, message: string, details?: Readonly<Record<string, string>>): never {
+  throw refusal(code, message, details);
 }
 
 function describeFailure(error: unknown): { readonly code: string; readonly message: string } {
@@ -215,12 +216,13 @@ function canonicalDirectory(directory: string): string {
   return real;
 }
 
-/** Names the refused file and the directories that are admitted, so the refusal can be acted on. */
-function outsideRootsMessage(finalPath: string, runtimeRoot: string, projectRoot: string | undefined): string {
-  const admitted: string = projectRoot === undefined ?
-    `the installed Omega runtime directory (${runtimeRoot}); no project root is admitted before the project loads` :
-    `the admitted project root (${projectRoot}) and the installed Omega runtime directory (${runtimeRoot})`;
-  return `The module file ${finalPath} is outside ${admitted}.`;
+/**
+ * The refused file and the admitted directories, so the refusal can be acted on. They travel as the refusal's details,
+ * never in its message: the message reaches crash telemetry, which carries no local paths.
+ */
+function outsideRootsDetails(finalPath: string, runtimeRoot: string, projectRoot: string | undefined): Readonly<Record<string, string>> {
+  return projectRoot === undefined ? { refusedFile: finalPath, installedRuntimeDir: runtimeRoot } :
+    { refusedFile: finalPath, projectRoot, installedRuntimeDir: runtimeRoot };
 }
 
 function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefined): AdmittedLocation {
@@ -247,7 +249,8 @@ function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefi
   const rootKind: "project" | "installed-runtime" | undefined = projectRoot !== undefined && insideRoot(projectRoot, finalPath) ? "project" :
     insideRoot(runtimeRoot, finalPath) ? "installed-runtime" : undefined;
   if (rootKind === undefined) {
-    fail("POLICY_DENIED", outsideRootsMessage(finalPath, runtimeRoot, projectRoot));
+    fail("POLICY_DENIED", "The module file is outside the admitted project root and the installed Omega runtime directory.",
+      outsideRootsDetails(finalPath, runtimeRoot, projectRoot));
   }
   const file: AdmittedLocation = { kind: "file", canonicalFinalPath: finalPath, canonicalFileUrl: pathToFileURL(finalPath).href, rootKind };
   return Object.freeze(file);
