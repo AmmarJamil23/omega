@@ -93,6 +93,10 @@ omega provider catalog --json
 
 ## Unreleased
 
+### Fixed
+
+- Undoing a durable `memory_write` step that uses `consolidation` now removes or puts back only that step's record, as for a direct step. The step used to keep a snapshot of the whole memory store and restore it, which removed every record written after the step, by any tenant, and its receipt returned that snapshot with every tenant's records.
+
 ### Docs
 
 - Added `v1.1.0` through `v1.4.1` changelog sections and removed internal tracker references and pre-publication checklists from repository documentation.
