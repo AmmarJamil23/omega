@@ -1365,7 +1365,7 @@ function authHelp(): string {
     "          --reuse                          --openai / --opencode / --anthropic: import the local CLI login, READ-ONLY;",
     "                                           --anthropic reads Claude Code's existing OAuth credential file (or macOS Keychain)",
     "                                           into ~/.omega/connect.json; the source is never modified",
-    "                                           use the interactive Claude Code choice for `omega chat --backend claude-code`"
+    "                                           use the interactive Claude Code choice for `omega chat --backend claude-code`",
     "  status  [--json]                         show configured backends without printing secrets",
     "  logout  [--<vendor> | <vendor>] [--yes]  remove a stored credential",
     "  logout  --claude-token [--yes]           remove only a stored Anthropic OAuth token; asks first (type y), or --yes",
