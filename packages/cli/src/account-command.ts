@@ -40,7 +40,7 @@ import { BILL_SETTLES_SENTENCE, INTERNAL_RATE_LABEL } from "./spend-labels.js";
  * run lands in the org's memory layer, on the org's ledger, at the org's model rates, under the same
  * server-side authorization as every other surface.
  *
- * WHAT THIS COMMAND WILL NOT DO. It will not print a token. It will not display a scope it computed
+ * WHAT THIS COMMAND WILL NOT DO. It will not print a session token. It will not display a scope it computed
  * locally — every subcommand re-asks the server, so a stale file shows as a failed attach rather than a
  * confident wrong answer. It will not compute a price: every number it prints was produced by the
  * server that charged it. And it renders the server's `notices` verbatim, because those are the places
@@ -337,6 +337,7 @@ async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<nu
   }
 
   const fetchImpl = io.fetch ?? (globalThis.fetch as FetchLike);
+  let managed: typeof import("@omega/managed-client") | undefined;
   try {
     // The attachment is the server's current org decision. The CLI never trusts the stored org hint or
     // lets the caller nominate an arbitrary org id, and authorization remains entirely server-owned.
@@ -348,7 +349,7 @@ async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<nu
 
     // Keep the existing governance routes in one typed client. The bearer is only handed to the client;
     // no operation below prints it, and invite responses are scrubbed before rendering.
-    const managed = await import("@omega/managed-client");
+    managed = await import("@omega/managed-client");
     const client = new managed.OmegaClient({
       baseUrl: session.serverUrl,
       bearer: session.token.reveal(),
@@ -360,8 +361,16 @@ async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<nu
         result = await client.organizations.listMembers(attachment.org.id);
         break;
       case "invite":
-        result = await client.organizations.createInvite(attachment.org.id, { email: parsed.email!, role: parsed.role! });
-        write(io, "Invitation created. The one-time invite token is intentionally not printed.\n");
+        result = await client.organizations.createInvite(attachment.org.id, {
+          email: parsed.email!,
+          role: parsed.role!,
+          manualDelivery: true
+        });
+        if (!isIssuedInvite(result)) {
+          throw new Error("The server created an invitation without returning its one-time token; nothing was printed.");
+        }
+        write(io, "Invitation created. Share this one-time invite token privately; it is shown once:\n");
+        write(io, `Invite token: ${result.token}\n`);
         break;
       case "role":
         result = await client.organizations.updateMemberRole(attachment.org.id, parsed.accountId!, { role: parsed.role! });
@@ -375,8 +384,14 @@ async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<nu
   } catch (error) {
     const message = governanceErrorMessage(error);
     writeErr(io, `${maskCaughtErrorText(error, message)}\n`);
-    return (error as { readonly status?: unknown }).status === 401 ? 1 : 2;
+    return managed !== undefined && managed.isOmegaApiError(error) && error.status === 401 ? 1 : 2;
   }
+}
+
+function isIssuedInvite(value: unknown): value is { readonly token: string } {
+  return value !== null && typeof value === "object" && Object.hasOwn(value, "token") &&
+    typeof (value as { readonly token?: unknown }).token === "string" &&
+    (value as { readonly token: string }).token.length > 0;
 }
 
 function governanceErrorMessage(error: unknown): string {

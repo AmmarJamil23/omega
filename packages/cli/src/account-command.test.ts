@@ -319,8 +319,14 @@ function governanceServer(options: { readonly denyMutations?: boolean } = {}) {
         });
       }
       if (method === "POST") {
+        if ((body as { manualDelivery?: unknown } | undefined)?.manualDelivery !== true) {
+          return new Response(JSON.stringify({ error: { code: "ACC_INVITE_DELIVERY_REQUIRED", message: "Invite delivery is unavailable in this Alpha build. Set manualDelivery to true to receive a one-time token." } }), {
+            status: 400,
+            headers: { "content-type": "application/json" }
+          });
+        }
         return new Response(JSON.stringify({ token: "one-time-invite-secret", invite: { id: "inv-bob", email: (body as { email: string }).email, role: (body as { role: string }).role, status: "pending" } }), {
-          status: 200,
+          status: 201,
           headers: { "content-type": "application/json" }
         });
       }
@@ -368,7 +374,7 @@ function governanceServer(options: { readonly denyMutations?: boolean } = {}) {
 }
 
 describe("omega account org members", () => {
-  it("lists, invites, changes roles, and removes through the live governance routes without printing invite tokens", async () => {
+  it("lists, invites, changes roles, and removes through the live governance routes", async () => {
     const server = governanceServer();
     const store = await (async () => {
       const value = tempStore();
@@ -392,13 +398,14 @@ describe("omega account org members", () => {
     const governanceCalls = server.seen.filter((request) => request.url.includes("/auth/orgs/org-team/"));
     expect(governanceCalls.map((request) => [request.method, request.url, request.body])).toEqual([
       ["GET", "http://omega.test/auth/orgs/org-team/members", undefined],
-      ["POST", "http://omega.test/auth/orgs/org-team/invites", { email: "bob@example.test", role: "admin" }],
+      ["POST", "http://omega.test/auth/orgs/org-team/invites", { email: "bob@example.test", role: "admin", manualDelivery: true }],
       ["PATCH", "http://omega.test/auth/orgs/org-team/members/acct-bob", { role: "member" }],
       ["DELETE", "http://omega.test/auth/orgs/org-team/members/acct-bob", undefined]
     ]);
     expect(out.text()).toContain("acct-bob");
     expect(out.text()).toContain("Invitation created");
-    expect(out.text()).not.toContain("one-time-invite-secret");
+    expect(out.text()).toContain("Invite token: one-time-invite-secret");
+    expect(out.text()).toContain("shown once");
   });
 
   it("lets the server deny a non-admin instead of guessing authorization locally", async () => {
