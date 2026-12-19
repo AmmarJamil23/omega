@@ -40,7 +40,7 @@ import {
   type DevicePromptInfo
 } from "./connect/oauth-flow.js";
 import { readAzureCliCredential } from "./connect/azure-cli.js";
-import { readClaudeCodeCredential, readCodexCredential, readCopilotAppsCredential, readGeminiCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
+import { readClaudeCodeCredential, readCodexCredential, readCopilotAppsCredential, readGeminiCredential, readOpenCodeCredential, readQwenCredential } from "./connect/foreign-readers.js";
 import {
   ANTIGRAVITY_BACKEND,
   ANTIGRAVITY_DEFAULT_MODEL,
@@ -113,6 +113,8 @@ export interface AuthCommandIo {
   readonly readCopilot?: typeof readCopilotAppsCredential;
   /** Azure CLI credential reader override (tests inject a fixture instead of invoking `az`). */
   readonly readAzureCli?: typeof readAzureCliCredential;
+  /** Qwen Code credential reader override (tests inject fixtures instead of the real file). */
+  readonly readQwen?: typeof readQwenCredential;
   /** False when `prompt` only handles terms cards (TUI) and cannot read a pasted OAuth code. */
   readonly supportsCodePastePrompt?: boolean;
   /**
@@ -706,7 +708,7 @@ function loginHelp(): string {
     "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker",
     "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)",
     "  3) OpenAI API key",
-    "  4) Sign in with OAuth / subscription — Claude Pro/Max, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google, Antigravity, Vertex AI, GitLab Duo, Snowflake Cortex, Poe",
+    "  4) Sign in with OAuth / subscription — Claude Pro/Max, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, Antigravity, Vertex AI, GitLab Duo, Snowflake Cortex, Poe",
     "  5) Other vendor API key — any supported model provider",
     "",
     "  omega login [--device | --api-key <key>] [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json; default: device-code)\n  omega login --provider <id> [--api-key <k> | --oauth | --device] [--base-url <url>]  multi-provider keyring login",
@@ -1574,7 +1576,7 @@ async function reuseForeignCredential(
     writeOut(io, `Imported azure oauth credential from ${result.origin ?? "Azure CLI"} (${result.credential.secret.preview()}; read-only, the source was not modified).\n`);
     return 0;
   }
-  if (provider === undefined || (vendor !== "openai" && vendor !== "opencode" && vendor !== "anthropic" && vendor !== "google" && vendor !== "github-copilot")) {
+  if (provider === undefined || (vendor !== "openai" && vendor !== "opencode" && vendor !== "anthropic" && vendor !== "google" && vendor !== "github-copilot" && vendor !== "qwen")) {
     writeErr(io, unsupportedOAuthVendorMessage(vendor));
     return 2;
   }
@@ -1599,6 +1601,8 @@ async function reuseForeignCredential(
           env,
           ...(options.enterpriseHost !== undefined ? { enterpriseHost: options.enterpriseHost } : {})
         })
+    : vendor === "qwen"
+      ? await (io.readQwen ?? readQwenCredential)({ env })
       : await (io.readCodex ?? readCodexCredential)({});
   if (!result.ok || result.credential === undefined) {
     if (options.silentIfMissing === true) return -1;
@@ -1711,7 +1715,7 @@ async function runInteractiveLoginPicker(
   writeOut(io, "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker\n");
   writeOut(io, "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)\n");
   writeOut(io, "  3) OpenAI API key\n");
-  writeOut(io, "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google, GitLab Duo, Snowflake Cortex, Poe\n");
+  writeOut(io, "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, GitLab Duo, Snowflake Cortex, Poe\n");
   writeOut(io, "  5) Other vendor API key — any supported model provider\n");
   const choice = (await prompt("Choose [1-5] or type a vendor name: ")).trim();
   if (choice === "1" || /^(?:claude-code|claude-sub|claude-subscription|claude\s+(?:--)?oauth|anthropic\s+(?:--)?oauth)$/iu.test(choice)) {

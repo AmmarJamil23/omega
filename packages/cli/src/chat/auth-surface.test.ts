@@ -246,6 +246,7 @@ describe("the /login --json catalogue names the Anthropic commands for what they
       "omega auth login --xai --oauth",
       "omega auth login --opencode --oauth",
       "omega auth login --huggingface --oauth",
+      "omega auth login --qwen --oauth",
       "omega auth login --moonshot --oauth",
       "omega auth login --openrouter --oauth",
       "omega auth login --google --oauth",

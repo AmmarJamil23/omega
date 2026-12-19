@@ -97,6 +97,8 @@ export interface ConnectOAuthProviderConfig {
    * - `"apiKey"`: OAuth PKCE exchanges the code for a user-owned API key (e.g. OpenRouter).
    */
   readonly resultAuthMode?: "oauth" | "apiKey";
+  /** Device-code providers that bind the device grant to a PKCE S256 verifier. */
+  readonly devicePkce?: boolean;
   /** Additional static query parameters appended to `authorizeUrl`. */
   readonly extraAuthorizeParams?: Readonly<Record<string, string>>;
   /** Additional static parameters sent to the token endpoint on authorization-code and refresh grants. */
@@ -314,6 +316,28 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
       "terms. You can also use a token via `omega login huggingface --api-key` or `HF_TOKEN`.",
     confidence: "high"
   },
+  qwen: {
+    vendor: "qwen",
+    label: "Qwen Code",
+    clientId: "f0304373b74a44d2b584a3fb70ca9e56",
+    clientIdEnv: "OMEGA_OAUTH_QWEN_CLIENT_ID",
+    authorizeUrl: "https://chat.qwen.ai/authorize",
+    tokenUrl: "https://chat.qwen.ai/api/v1/oauth2/token",
+    deviceAuthorizationUrl: "https://chat.qwen.ai/api/v1/oauth2/device/code",
+    verificationUri: "https://chat.qwen.ai/authorize",
+    scopes: ["openid", "profile", "email", "model.completion"],
+    headlessMode: "device-code",
+    devicePkce: true,
+    defaultFlow: "device-code",
+    supportsBrowserPkce: false,
+    resultAuthMode: "oauth",
+    planLabel: "Qwen Code subscription (Device OAuth)",
+    termsNotice:
+      "Qwen OAuth signs in with your Qwen account via the official device-code flow and routes " +
+      "inference through Qwen's subscription endpoint under Qwen's terms. You can also use " +
+      "`omega login qwen --api-key` for a Qwen API key.",
+    confidence: "high"
+  },
   moonshot: {
     vendor: "moonshot",
     label: "Moonshot (Kimi)",
@@ -494,6 +518,7 @@ export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "xai",
   "opencode",
   "huggingface",
+  "qwen",
   "moonshot",
   "openrouter",
   "google",
@@ -949,6 +974,12 @@ export function resolveOAuthInferenceRoute(
         "x-msh-version": "1.0.0",
         "user-agent": "KimiCLI/1.0.0"
       }
+    };
+  }
+  if (vendor === "qwen") {
+    return {
+      baseUrl: "https://api.qwen.ai/compatible-mode/v1",
+      defaultModel: "qwen3.8-max"
     };
   }
   return undefined;

@@ -32,6 +32,9 @@ export const CODEX_LAST_REFRESH_META = "codexLastRefresh";
  * Copilot imports are similarly read-only: Omega reads the GitHub Copilot editor app file but never
  * writes or refreshes it. A Copilot credential is copied into Omega's own Connect store and exchanged
  * for a short-lived Copilot API token only when a request is made.
+ *
+ * Qwen Code credentials are imported only from its documented local file, without refresh or mutation
+ * of the foreign store.
  */
 
 /** Read Gemini CLI's legacy file credential without touching or refreshing it. */
@@ -324,6 +327,50 @@ function copilotHost(raw: string | undefined): string | undefined {
   } catch {
     return trimmed.toLowerCase().replace(/\/+$/u, "");
   }
+}
+
+/** Read Qwen Code's `~/.qwen/oauth_creds.json`, read-only. */
+export async function readQwenCredential(options: {
+  readonly home?: string;
+  readonly authPath?: string;
+  readonly env?: NodeJS.ProcessEnv;
+} = {}): Promise<ForeignCredentialResult> {
+  const env = options.env;
+  const home = options.home ?? (env?.HOME?.trim() || homedir());
+  const qwenHome = options.home === undefined ? env?.QWEN_HOME?.trim() : undefined;
+  const file = options.authPath ?? path.join(qwenHome || path.join(home, ".qwen"), "oauth_creds.json");
+  let rawJson: string;
+  try {
+    rawJson = await readFile(file, "utf8");
+  } catch {
+    return { ok: false, reason: `No Qwen Code credentials at ${file}. Run \`omega login qwen --oauth\`.` };
+  }
+  let parsed: Record<string, unknown>;
+  try {
+    const value: unknown = JSON.parse(rawJson);
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return { ok: false, reason: "Qwen oauth_creds.json has an unexpected format." };
+    }
+    parsed = value as Record<string, unknown>;
+  } catch {
+    return { ok: false, reason: "Qwen oauth_creds.json is not valid JSON." };
+  }
+  const accessToken = nonEmptyString(parsed.access_token);
+  if (accessToken === undefined) return { ok: false, reason: "Qwen oauth_creds.json has no usable access token." };
+  const refreshToken = nonEmptyString(parsed.refresh_token);
+  const expiresAt = typeof parsed.expiry_date === "number" && Number.isFinite(parsed.expiry_date) ? parsed.expiry_date : undefined;
+  return {
+    ok: true,
+    origin: file,
+    credential: {
+      vendor: "qwen",
+      authMode: "oauth",
+      secret: new RedactedSecret(accessToken, "qwen-oauth"),
+      ...(refreshToken !== undefined ? { refreshToken: new RedactedSecret(refreshToken, "qwen-refresh") } : {}),
+      ...(expiresAt !== undefined ? { expiresAt } : {}),
+      source: "reuse"
+    }
+  };
 }
 
 /** Read OpenCode's `~/.local/share/opencode/auth.json`, read-only. */

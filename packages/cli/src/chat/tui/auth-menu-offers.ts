@@ -14,6 +14,7 @@ export type OAuthProviderMethod =
   | "oauth-xai"
   | "oauth-opencode"
   | "oauth-huggingface"
+  | "oauth-qwen"
   | "oauth-moonshot"
   | "oauth-openrouter"
   | "oauth-google"
@@ -51,6 +52,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
   if (method === "oauth-xai") return "xai";
   if (method === "oauth-opencode") return "opencode";
   if (method === "oauth-huggingface") return "huggingface";
+  if (method === "oauth-qwen") return "qwen";
   if (method === "oauth-moonshot") return "moonshot";
   if (method === "oauth-google") return "google";
   if (method === "oauth-vertex") return "vertex";
@@ -75,6 +77,7 @@ export function vendorToOAuthMethod(vendor: ConnectVendor, env: NodeJS.ProcessEn
     case "xai": return "oauth-xai";
     case "opencode": return "oauth-opencode";
     case "huggingface": return "oauth-huggingface";
+    case "qwen": return "oauth-qwen";
     case "moonshot": return "oauth-moonshot";
     case "google": return "oauth-google";
     case "vertex": return "oauth-vertex";

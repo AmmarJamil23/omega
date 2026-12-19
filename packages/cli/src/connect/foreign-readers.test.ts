@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CODEX_LAST_REFRESH_META, readClaudeCodeCredential, readCodexCredential, readCopilotAppsCredential, readGeminiCredential, readOpenCodeCredential } from "./foreign-readers.js";
+import { CODEX_LAST_REFRESH_META, readClaudeCodeCredential, readCodexCredential, readCopilotAppsCredential, readGeminiCredential, readOpenCodeCredential, readQwenCredential } from "./foreign-readers.js";
 
 describe("readCodexCredential (read-only reuse)", () => {
   let dir: string;
@@ -336,5 +336,40 @@ describe("readCopilotAppsCredential (read-only reuse)", () => {
     const result = await readCopilotAppsCredential({ appsPath: file });
     expect(result.ok).toBe(false);
     expect(result.reason).toContain("no usable github.com editor login");
+  });
+});
+
+describe("readQwenCredential (read-only reuse)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "omega-qwen-"));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("imports the Qwen Code oauth_creds.json fixture without modifying it or exposing tokens", async () => {
+    const file = path.join(dir, "oauth_creds.json");
+    const before = JSON.stringify({
+      access_token: "qwen-access-fixture",
+      refresh_token: "qwen-refresh-fixture",
+      expiry_date: 1_900_000_000_000,
+      token_type: "Bearer"
+    });
+    writeFileSync(file, before, "utf8");
+    const result = await readQwenCredential({ authPath: file });
+    expect(result.ok).toBe(true);
+    expect(result.origin).toBe(file);
+    expect(result.credential?.vendor).toBe("qwen");
+    expect(result.credential?.authMode).toBe("oauth");
+    expect(result.credential?.source).toBe("reuse");
+    expect(result.credential?.secret.reveal()).toBe("qwen-access-fixture");
+    expect(result.credential?.refreshToken?.reveal()).toBe("qwen-refresh-fixture");
+    expect(result.credential?.expiresAt).toBe(1_900_000_000_000);
+    const diagnostics = `${JSON.stringify(result)}\n${inspect(result)}`;
+    expect(diagnostics).not.toContain("qwen-access-fixture");
+    expect(diagnostics).not.toContain("qwen-refresh-fixture");
+    expect(readFileSync(file, "utf8")).toBe(before);
   });
 });

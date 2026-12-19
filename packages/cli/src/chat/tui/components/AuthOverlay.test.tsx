@@ -112,6 +112,7 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("xAI (Grok)");
     expect(frame).toContain("OpenCode");
     expect(frame).toContain("Hugging Face");
+    expect(frame).toContain("Qwen Code");
     expect(frame).toContain("Moonshot (Kimi)");
     expect(frame).toContain("OpenRouter");
     expect(frame).toContain("Google Gemini / AI Ultra");

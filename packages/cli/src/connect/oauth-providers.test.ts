@@ -52,8 +52,8 @@ function sink(): { readonly stream: AuthCommandIo["stdout"]; readonly text: () =
   };
 }
 
-describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
-  it("registers all 9 direct OAuth providers with PKCE/Device configs, vendor-specific notices, and zero client secrets", () => {
+describe("CONNECT_OAUTH_PROVIDERS catalog (direct OAuth providers)", () => {
+  it("registers all direct OAuth providers with PKCE/Device configs, vendor-specific notices, and zero client secrets", () => {
     expect([...CONNECT_OAUTH_VENDORS]).toEqual([
       "anthropic",
       "openai",
@@ -62,6 +62,7 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
       "xai",
       "opencode",
       "huggingface",
+      "qwen",
       "moonshot",
       "openrouter",
       "google",
@@ -144,6 +145,10 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
     expect(CONNECT_OAUTH_PROVIDERS.xai!.verificationUri).toBe("https://accounts.x.ai/oauth2/device");
     expect(CONNECT_OAUTH_PROVIDERS.opencode!.deviceAuthorizationUrl).toBe("https://opencode.ai/console/auth/device/code");
     expect(CONNECT_OAUTH_PROVIDERS.huggingface!.deviceAuthorizationUrl).toBe("https://huggingface.co/oauth/device");
+    expect(CONNECT_OAUTH_PROVIDERS.qwen!.clientId).toBe("f0304373b74a44d2b584a3fb70ca9e56");
+    expect(CONNECT_OAUTH_PROVIDERS.qwen!.deviceAuthorizationUrl).toBe("https://chat.qwen.ai/api/v1/oauth2/device/code");
+    expect(CONNECT_OAUTH_PROVIDERS.qwen!.tokenUrl).toBe("https://chat.qwen.ai/api/v1/oauth2/token");
+    expect(CONNECT_OAUTH_PROVIDERS.qwen!.scopes).toEqual(["openid", "profile", "email", "model.completion"]);
     expect(CONNECT_OAUTH_PROVIDERS.moonshot!.deviceAuthorizationUrl).toBe("https://auth.kimi.com/api/oauth/device_authorization");
     expect(CONNECT_OAUTH_PROVIDERS.poe!.clientId).toBe("client_728290227fc048cc9262091a1ea197ea");
     expect(CONNECT_OAUTH_PROVIDERS.poe!.authorizeUrl).toBe("https://poe.com/oauth/authorize");
@@ -535,7 +540,7 @@ describe("device-code flow, code-paste flow, and token exchange/refresh", () => 
   });
 
   it("refreshTokens sends form-urlencoded or JSON matching each provider config", async () => {
-    for (const vendor of ["openai", "openai-chatgpt", "github-copilot", "xai", "huggingface", "moonshot", "google"] as const) {
+    for (const vendor of ["openai", "openai-chatgpt", "github-copilot", "xai", "huggingface", "qwen", "moonshot", "google"] as const) {
       let contentType = "";
       const rotated = await refreshTokens({
         provider: CONNECT_OAUTH_PROVIDERS[vendor]!,
@@ -1216,6 +1221,77 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(reuseCode).toBe(0);
     expect((await store.load()).credentials.opencode?.authMode).toBe("apiKey");
     expect((await store.load()).credentials.opencode?.secret.reveal()).toBe("oc-reused-api-key");
+  });
+
+  it("runs Qwen Code device OAuth, persists refreshable credentials, and routes the subscription endpoint", async () => {
+    const out = sink();
+    const requestBodies: string[] = [];
+    const code = await loginCommand(["qwen", "--oauth", "--accept-subscription-terms"], {
+      stdout: out.stream,
+      stderr: sink().stream,
+      env: {} as NodeJS.ProcessEnv,
+      store,
+      isTty: false,
+      pollIntervalMs: 5,
+      sleep: async () => undefined,
+      fetch: (async (url: string | URL, init?: RequestInit) => {
+        const target = String(url);
+        requestBodies.push(String(init?.body ?? ""));
+        if (target === "https://chat.qwen.ai/api/v1/oauth2/device/code") {
+          return Response.json({
+            device_code: "qwen-device-code",
+            user_code: "QWEN-4242",
+            verification_uri: "https://chat.qwen.ai/authorize",
+            expires_in: 600,
+            interval: 1
+          });
+        }
+        expect(target).toBe("https://chat.qwen.ai/api/v1/oauth2/token");
+        return Response.json({ access_token: "qwen-access-token", refresh_token: "qwen-refresh-token", expires_in: 3600 });
+      }) as unknown as typeof fetch
+    });
+    expect(code).toBe(0);
+    expect(new URLSearchParams(requestBodies[0]).get("client_id")).toBe("f0304373b74a44d2b584a3fb70ca9e56");
+    expect(new URLSearchParams(requestBodies[0]).get("scope")).toBe("openid profile email model.completion");
+    expect(new URLSearchParams(requestBodies[0]).get("code_challenge_method")).toBe("S256");
+    expect(new URLSearchParams(requestBodies[0]).get("code_challenge")).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(new URLSearchParams(requestBodies[1]).get("grant_type")).toBe("urn:ietf:params:oauth:grant-type:device_code");
+    expect(new URLSearchParams(requestBodies[1]).get("device_code")).toBe("qwen-device-code");
+    expect(new URLSearchParams(requestBodies[1]).get("client_id")).toBe("f0304373b74a44d2b584a3fb70ca9e56");
+    expect(new URLSearchParams(requestBodies[1]).get("code_verifier")).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(out.text()).toContain("QWEN-4242");
+
+    const saved = (await store.load()).credentials.qwen;
+    expect(saved?.authMode).toBe("oauth");
+    expect(saved?.refreshToken?.reveal()).toBe("qwen-refresh-token");
+    const refreshed = await refreshTokens({
+      provider: CONNECT_OAUTH_PROVIDERS.qwen!,
+      refreshToken: "qwen-refresh-token",
+      fetch: (async (url: string | URL, init?: RequestInit) => {
+        expect(String(url)).toBe("https://chat.qwen.ai/api/v1/oauth2/token");
+        const body = new URLSearchParams(String(init?.body ?? ""));
+        expect(body.get("grant_type")).toBe("refresh_token");
+        expect(body.get("client_id")).toBe("f0304373b74a44d2b584a3fb70ca9e56");
+        expect(body.get("refresh_token")).toBe("qwen-refresh-token");
+        return Response.json({ access_token: "qwen-refreshed-access", refresh_token: "qwen-refreshed-refresh", expires_in: 3600 });
+      }) as unknown as typeof fetch,
+      now: () => 10_000
+    });
+    expect(refreshed.accessToken.reveal()).toBe("qwen-refreshed-access");
+
+    const resolved = await resolveConnectBackend({
+      vendor: "qwen",
+      store,
+      env: {} as NodeJS.ProcessEnv,
+      fetch: (async (url: string | URL, init?: RequestInit) => {
+        expect(String(url)).toBe("https://api.qwen.ai/compatible-mode/v1/chat/completions");
+        expect(new Headers(init?.headers).get("authorization")).toBe("Bearer qwen-access-token");
+        return Response.json({ id: "chatcmpl-qwen", choices: [{ index: 0, message: { role: "assistant", content: "qwen-ok" }, finish_reason: "stop" }] });
+      }) as unknown as typeof fetch
+    });
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    expect(resolved.model).toBe("qwen3.8-max");
   });
 
   it("runs Hugging Face and Moonshot (Kimi) device-code OAuth and routes inference with vendor-specific endpoints/models", async () => {
