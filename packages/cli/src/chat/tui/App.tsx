@@ -4531,7 +4531,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const activeConfigurator = configurator !== undefined ? buildConfigurator(configurator) : undefined;
 
   return (
-    <TuiCrashBoundary recoverOnce onCrash={onRenderCrash}>
+    <TuiCrashBoundary
+      recoverOnce
+      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}
+    >
       {/* R3 — full-screen app mode: a fixed-height root with a bounded auto-scroll transcript (justifyContent
           flex-end + overflow hidden clips the OLDEST and pins the newest at the bottom — the live region + composer
           + status stay pinned below). Default (scrollback) keeps the proven Ink <Static> native-scrollback transcript. */}
