@@ -55,6 +55,20 @@ describe("shell background start", () => {
     expect(Object.hasOwn(result, "exitCode")).toBe(false);
   });
 
+  it("1b: a persistent table keeps a job alive after its model run signal aborts and polls it from the next turn", async () => {
+    const tools = toolsOf(), jobs = table({ persistent: true });
+    const runSignal = new AbortController();
+    const firstTurn = contextOf(local(), jobs, { signal: runSignal.signal });
+    const { jobId } = await call(tools, "shell", { command: "printf first; sleep 0.5; printf second", background: true }, firstTurn);
+    runSignal.abort();
+    const nextTurn = contextOf(local(), jobs);
+    expect(jobs.poll(String(jobId))).toMatchObject({ state: "running", stdout: "first" });
+    expect(await eventuallyAsync(async () => jobs.poll(String(jobId)).state === "exited")).toBe(true);
+    expect(jobs.poll(String(jobId))).toMatchObject({ state: "exited", exitCode: 0, stdout: "firstsecond" });
+    expect(await call(tools, "shell_output", { jobId }, nextTurn)).toMatchObject({ state: "exited", stdout: "firstsecond" });
+    expect((await jobs.stop(String(jobId))).state).toBe("exited");
+  });
+
   it("2: a cursor returns only output written after it, and the final read is exited 0", async () => {
     const tools = toolsOf(), context = contextOf(local());
     const gate = join(root, "go-cursor");

@@ -38,6 +38,8 @@ export interface RunningProcess {
   readonly startedAt?: string;
   /** A short one-line detail (e.g. the agent target, the command, the server transport). */
   readonly detail?: string;
+  /** Redacted incremental output from a shell job, shown in the process panel/tray. */
+  readonly output?: string;
 }
 
 /** A background task as it appears in a snapshot (decoupled from the runtime's `ChatBackgroundTask`). */
@@ -59,6 +61,8 @@ export interface SnapshotShellJob {
   readonly startedAt?: string;
   /** Seam-supplied origin (e.g. "! shell", "shell tool · this turn"); shown as the row's detail. */
   readonly detail?: string;
+  /** Redacted output collected since the previous process snapshot. */
+  readonly output?: string;
 }
 
 /** A scheduled / recurring job in a snapshot. */
@@ -244,7 +248,8 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
       label: job.command,
       status: normalizeStatus(job.state),
       ...(job.startedAt !== undefined ? { startedAt: job.startedAt } : {}),
-      ...(job.detail !== undefined ? { detail: job.detail } : {})
+      ...(job.detail !== undefined ? { detail: job.detail } : {}),
+      ...(job.output !== undefined ? { output: job.output } : {})
     });
   }
 
