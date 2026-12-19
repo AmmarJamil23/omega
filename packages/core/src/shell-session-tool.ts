@@ -13,7 +13,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import { createBaselineBashTools, type BaselineBashToolOptions } from "./baseline-bash-tools.js";
-import { resolveShellForTarget, shellExecutableForSandbox, type ResolvedShell } from "./shell-resolution.js";
+import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import { declaredField } from "./declared-field.js";
 import { ownOptions } from "./own-options.js";
 import type { RuntimeMiddleware } from "./runtime-middleware.js";
@@ -248,7 +248,7 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
       if (command === undefined || command.length === 0) return { restarted: true };
     }
     const sandbox = context.sandbox;
-    const target = sandbox.mode === "local" ? "local" : "sandbox";
+    const target = shellResolutionTarget(sandbox);
     const shellExecutable = shellExecutableForSandbox(resolveConfiguredShell(target), target);
     const explicitCwd = declaredField(input, "cwd");
     const callCwd = typeof explicitCwd === "string" && explicitCwd.length > 0 ? explicitCwd : session.cwd;

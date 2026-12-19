@@ -22,6 +22,10 @@ export interface ShellResolutionOptions {
 /** The execution target matters because a host login shell path is not a path inside a container. */
 export type ShellExecutionTarget = "local" | "sandbox";
 
+export function shellResolutionTarget(sandbox: { readonly mode: string; readonly shellExecutionTarget?: unknown }): ShellExecutionTarget {
+  return sandbox.mode === "local" && sandbox.shellExecutionTarget !== "sandbox" ? "local" : "sandbox";
+}
+
 export class ShellResolutionError extends Error {
   readonly code: "unsupported" | "missing";
   readonly source: Exclude<ShellResolutionSource, "default"> | "default";

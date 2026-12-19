@@ -28,7 +28,7 @@ import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
-import { resolveShellForTarget, shellExecutableForSandbox, type ResolvedShell } from "./shell-resolution.js";
+import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
 import type { PermissionController, ToolPermissionEnforcementOptions } from "./permissions.js";
@@ -254,7 +254,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
       }),
       async execute(input, context): Promise<JsonValue> {
         const command = reqString(input, "command");
-        const target = context.sandbox.mode === "local" ? "local" : "sandbox";
+        const target = shellResolutionTarget(context.sandbox);
         const selectedShell = resolveConfiguredShell(target);
         const shellExecutable = shellExecutableForSandbox(selectedShell, target);
         if (options.backgroundJobs === true && optBool(input, "background") === true) return startBackgroundShell(context, { command, cwd: optString(input, "cwd") ?? baseCwd, shellCommand: shellExecutable, bashCommandFlag, ...(optString(input, "stdin") !== undefined ? { stdin: optString(input, "stdin") as string } : {}), wallClockMs: declaredField(input, "wallClockMs"), ...(options.maxBackgroundJobs !== undefined ? { maxRunning: options.maxBackgroundJobs } : {}) });

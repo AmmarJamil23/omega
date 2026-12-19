@@ -993,6 +993,8 @@ export function filterBenchmarkIsolationTools(
 }
 
 class BenchmarkIsolationSandbox extends LocalSandbox {
+  /** Shell commands are resolved inside the benchmark image, not against the host running the TUI. */
+  readonly shellExecutionTarget = "sandbox" as const;
   private readonly executionSandbox: DockerSandbox | TerminalBenchDockerExecSandbox;
   /**
    * Terminal-Bench agent commands must remain attached to the harness-owned

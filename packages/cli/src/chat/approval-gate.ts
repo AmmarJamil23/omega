@@ -3,6 +3,7 @@ import {
   planTerminalExecCommand,
   resolveShellForTarget,
   shellExecutableForSandbox,
+  shellResolutionTarget,
   shellCommandWritesFiles,
   stripQuotedDataHeredocBodies,
   terminalExecArgumentsNeedShell,
@@ -851,8 +852,8 @@ function makeChatApproveToolBase(
         const shellLine = builtIn !== "terminal_exec" || terminalExecArgumentsNeedShell(request.arguments);
         const inspection = await sandbox.inspectCommand?.(
           shellLine ? { command: shellExecutableForSandbox(
-            resolveShellForTarget({}, sandbox.mode === "local" ? "local" : "sandbox"),
-            sandbox.mode === "local" ? "local" : "sandbox"
+            resolveShellForTarget({}, shellResolutionTarget(sandbox)),
+            shellResolutionTarget(sandbox)
           ), args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
         );
         if (inspection?.refusal !== undefined) {
@@ -946,7 +947,7 @@ function sandboxSpawnForRequest(request: ToolApprovalRequest, sandbox?: LocalSan
   const command = stringField(request.arguments, "command");
   const stdin = stringField(request.arguments, "stdin");
   const shellExecutable = (): string => {
-    const target = sandbox?.mode === "local" ? "local" : "sandbox";
+    const target = sandbox === undefined ? "sandbox" : shellResolutionTarget(sandbox);
     return shellExecutableForSandbox(resolveShellForTarget({}, target), target);
   };
   if (builtIn === undefined && command !== undefined && line.trim().length > 0) {

@@ -3,6 +3,7 @@ import {
   planTerminalExecCommand,
   resolveShellForTarget,
   shellExecutableForSandbox,
+  shellResolutionTarget,
   terminalExecSpawnArgv,
   type LocalSandbox,
   type OmegaCommandRiskLevel
@@ -468,8 +469,8 @@ function quickShellSpawn(line: string, sandbox: LocalSandbox): { readonly argv: 
   const plan = planTerminalExecCommand(line);
   const shell = plan.kind === "shell"
     ? shellExecutableForSandbox(
-      resolveShellForTarget({}, sandbox.mode === "local" ? "local" : "sandbox"),
-      sandbox.mode === "local" ? "local" : "sandbox"
+      resolveShellForTarget({}, shellResolutionTarget(sandbox)),
+      shellResolutionTarget(sandbox)
     )
     : undefined;
   return {

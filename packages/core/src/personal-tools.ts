@@ -18,7 +18,7 @@ import { readBeforeWrite, replacedFields } from "./file-write-replaced.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
-import { resolveShellForTarget, shellExecutableForSandbox, type ResolvedShell } from "./shell-resolution.js";
+import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import {
   extractXlsxSpreadsheet,
   XLSX_DEFAULT_ROW_LIMIT,
@@ -1244,7 +1244,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         // F7: never hand a whole command line to spawn as ONE argv entry — under seatbelt that is
         // `sandbox-exec: execvp() of 'npm test' failed`. Split words run directly; a shell line runs
         // the way the `shell` tool runs it.
-        const target = context.sandbox.mode === "local" ? "local" : "sandbox";
+        const target = shellResolutionTarget(context.sandbox);
         const shellExecutable = plan.kind === "shell"
           ? shellExecutableForSandbox(resolveConfiguredShell(target), target)
           : undefined;
