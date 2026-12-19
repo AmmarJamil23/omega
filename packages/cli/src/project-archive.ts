@@ -36,7 +36,7 @@ const CONFIG_KEYS = new Set([
 const DROPPED_KEYS =
   /^(?:mcpServers|connectors?|skills?|memory(?:Store|Path)?|(?:external)?RunHistory)$/iu;
 const SECRET_KEY =
-  /(?:api[-_]?key|secret|password|passwd|credential|authorization|cookie|private[-_]?key|access[-_]?token|refresh[-_]?token)/iu;
+  /(?:api[-_]?key|secret|password|passwd|credential|authorization|cookie|private[-_]?key|access[-_]?token|refresh[-_]?token|token)/iu;
 const SECRET_VALUE =
   /(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[0-9A-Za-z-]{16,}|Bearer\s+\S+|-----BEGIN [A-Z ]*PRIVATE KEY-----)/u;
 interface ProjectArchive {
@@ -434,23 +434,21 @@ export async function projectArchiveCommand(
     return 0;
   }
   const parsed = parseProjectArgs(args);
-  const result =
-    parsed.action === "export"
-      ? await exportProjectArchive(parsed.archive, io.cwd)
-      : await importProjectArchive(parsed.archive, io.cwd);
-  const payload =
-    parsed.action === "export"
-      ? { action: parsed.action, archive: result.archive, sessions: result.sessions }
-      : {
-          action: parsed.action,
-          archive: result.archive,
-          sessions: result.sessions,
-          staleTasks: result.staleTasks,
-        };
-  (io.print ?? ((line) => process.stdout.write(`${line}\n`)))(
-    parsed.json
-      ? JSON.stringify(payload)
-      : `${parsed.action === "export" ? "Exported" : "Imported"} project snapshot ${result.archive} (${result.sessions} session${result.sessions === 1 ? "" : "s"}).`,
-  );
+  const print = io.print ?? ((line) => process.stdout.write(`${line}\n`));
+  if (parsed.action === "export") {
+    const result = await exportProjectArchive(parsed.archive, io.cwd);
+    print(
+      parsed.json
+        ? JSON.stringify({ action: parsed.action, archive: result.archive, sessions: result.sessions })
+        : `Exported project snapshot ${result.archive} (${result.sessions} session${result.sessions === 1 ? "" : "s"}).`,
+    );
+  } else {
+    const result = await importProjectArchive(parsed.archive, io.cwd);
+    print(
+      parsed.json
+        ? JSON.stringify({ action: parsed.action, archive: result.archive, sessions: result.sessions, staleTasks: result.staleTasks })
+        : `Imported project snapshot ${result.archive} (${result.sessions} session${result.sessions === 1 ? "" : "s"}).`,
+    );
+  }
   return 0;
 }
