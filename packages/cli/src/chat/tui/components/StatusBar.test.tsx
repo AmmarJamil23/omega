@@ -207,10 +207,11 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
 
 describe("StatusBar — workspace identity", () => {
   it("keeps the short path and branch visible after launch", () => {
+    const home = process.env.HOME ?? "/Users/alice";
     const frame = plain(render(
       <StatusBar
         theme={defaultTuiTheme}
-        status={baseStatus({ workspacePath: "/Users/alice/projects/omega", branch: "feature/login" })}
+        status={baseStatus({ workspacePath: `${home}/projects/omega`, branch: "feature/login" })}
         columns={120}
       />
     ).lastFrame() ?? "");
@@ -229,7 +230,8 @@ describe("StatusBar — workspace identity", () => {
   });
 
   it("names a managed worktree without leaking the absolute home directory", () => {
-    expect(workspaceStatusLabel({ workspacePath: "/Users/alice/.omega/worktrees/fix-auth", branch: "omega/worktree/fix-auth" }))
+    const home = process.env.HOME ?? "/Users/alice";
+    expect(workspaceStatusLabel({ workspacePath: `${home}/.omega/worktrees/fix-auth`, branch: "omega/worktree/fix-auth" }))
       .toBe("⌂ ~/.omega/worktrees/fix-auth ⑂ omega/worktree/fix-auth wt:fix-auth");
     expect(shortWorkspacePath("/Users/alice/a-very-long-project-name-that-needs-clipping", "/Users/alice")).toBe("…ct-name-that-needs-clipping");
   });
