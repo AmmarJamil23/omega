@@ -837,6 +837,14 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
    * `false` to send an explicit non-strict flag.
    */
   readonly strictTools?: boolean | null;
+  /** Whether the endpoint accepts `temperature`; false omits it from requests. */
+  readonly supportsTemperature?: boolean;
+  /** The output-token field for strict Chat Completions-compatible endpoints. Defaults to `max_tokens`. */
+  readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
+  /** Whether `tool_choice: "none"` is accepted; false omits it while retaining declared tools. */
+  readonly supportsToolChoiceNone?: boolean;
+  /** The reasoning field accepted by a strict endpoint; `none` omits the effort field. */
+  readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
   /**
    * The reasoning effort for reasoning-capable models, sent as the `reasoning_effort` body field (for
    * example `"low"`, `"medium"` or `"high"`). When absent, the field is not sent and the model uses its
@@ -1549,7 +1557,9 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const namedTool = namedToolChoiceName(request, this.id);
     const toolChoice = namedTool !== undefined
       ? { type: "function", function: { name: toolNameForward?.get(namedTool) ?? sanitizeChatToolName(namedTool) } }
-      : hasTools ? request.toolChoice : undefined;
+      : hasTools && !(request.toolChoice === "none" && this.options.supportsToolChoiceNone === false)
+        ? request.toolChoice
+        : undefined;
     const webSearchOptions = chatCompletionsWebSearchOptionsField(this.id, ownField(this.options, "webSearchOptions"));
     const { reasoningEffort: requestEffort } = readRequestReasoning(request);
     const reasoningEffort = requestEffort === "" && this.options.emptyReasoningEffort !== undefined ? this.options.emptyReasoningEffort : requestEffort ?? this.options.reasoningEffort;
@@ -1606,16 +1616,22 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...(request.parallelToolCalls !== undefined && hasTools
         ? { parallel_tool_calls: request.parallelToolCalls }
         : {}),
-      ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
+      ...(request.temperature !== undefined && this.options.supportsTemperature !== false ? { temperature: request.temperature } : {}),
       ...chatCompletionsSampling(request),
       ...chatCompletionsLogprobOptions(request),
-      ...(reasoningEffort && openRouter.reasoning === undefined ? { reasoning_effort: reasoningEffort } : {}),
+      ...(reasoningEffort && openRouter.reasoning === undefined && this.options.reasoningField !== "none"
+        ? this.options.reasoningField === "reasoning"
+          ? { reasoning: { effort: reasoningEffort } }
+          : { reasoning_effort: reasoningEffort }
+        : {}),
       ...(extraBody !== undefined ? { extra_body: extraBody } : {}),
       ...openRouter,
       ...chatCompletionsPromptCacheKeyField(postUrl, request, this.promptCacheKeyRefused),
       ...(() => {
         const cap = request.maxOutputTokens ?? this.options.defaultMaxOutputTokens;
-        return cap !== undefined ? { max_tokens: positiveOutputTokenCap(cap, this.id) } : {};
+        if (cap === undefined) return {};
+        const field = this.options.outputTokenParameter ?? "max_tokens";
+        return { [field]: positiveOutputTokenCap(cap, this.id) };
       })(),
       ...(stream
         ? {
@@ -1709,6 +1725,10 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
    * @default true
    */
   readonly supportsTemperature?: boolean;
+  /** The output-token field for a strict Responses-compatible endpoint. Defaults to `max_output_tokens`. */
+  readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
+  /** The reasoning field accepted by a strict endpoint; `none` omits the effort field. */
+  readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
   /**
    * Whether the resolved model route accepts `detail: "original"` for image inputs. Unknown is
    * conservative: requested original detail is serialized as `auto`, which every Responses image
@@ -3271,11 +3291,13 @@ export class StructuredResponsesProvider implements ModelProvider {
       ...(request.temperature !== undefined && this.options.supportsTemperature !== false
         ? { temperature: request.temperature }
         : {}),
-      ...(reasoningEffort || reasoningSummary !== undefined
+      ...(this.options.reasoningField !== "none" && (reasoningEffort || reasoningSummary !== undefined)
         ? { reasoning: { ...(reasoningEffort ? { effort: reasoningEffort } : {}), ...(reasoningSummary !== undefined ? { summary: reasoningSummary } : {}) } }
         : {}),
       ...responsesTextField(request, this.options, isResponsesTextVerbosity(this.options.verbosity) ? this.options.verbosity : undefined),
-      ...(maxOutputTokens !== undefined ? { max_output_tokens: maxOutputTokens } : {}),
+      ...(maxOutputTokens !== undefined
+        ? { [this.options.outputTokenParameter ?? "max_output_tokens"]: maxOutputTokens }
+        : {}),
       ...serviceTierField(this.requestTier(request)),
       ...(this.bodyOptions.background ? { background: true, store: true } : this.options.store !== undefined ? { store: this.options.store } : {}),
       ...(retention !== undefined ? { prompt_cache_retention: retention } : {}),

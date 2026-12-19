@@ -153,7 +153,9 @@ export interface OpenAIAdaptiveProviderOptions {
   readonly replayReasoningRecentTurns?: number;
   readonly thoughtSignatureFallback?: boolean;
   readonly supportsTemperature?: boolean;
+  readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
   readonly supportsToolChoiceNone?: boolean;
+  readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
   readonly parallelToolCalls?: boolean;
   readonly strictTools?: boolean | null;
   readonly metadata?: JsonObject;
@@ -221,7 +223,9 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       ...(outputCap !== undefined ? { maxOutputTokens: outputCap } : {}),
       ...(options.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {}),
       ...(options.supportsTemperature !== undefined ? { supportsTemperature: options.supportsTemperature } : {}),
+      ...(options.outputTokenParameter !== undefined ? { outputTokenParameter: options.outputTokenParameter } : {}),
       ...(options.supportsToolChoiceNone !== undefined ? { supportsToolChoiceNone: options.supportsToolChoiceNone } : {}),
+      ...(options.reasoningField !== undefined ? { reasoningField: options.reasoningField } : {}),
       ...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),
       ...(options.strictTools !== undefined ? { strictTools: options.strictTools } : {}),
       ...(options.metadata !== undefined ? { metadata: options.metadata } : {}),
@@ -248,7 +252,10 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       ...(options.replayReasoningRecentTurns !== undefined ? { replayReasoningRecentTurns: options.replayReasoningRecentTurns } : {}),
       ...(options.thoughtSignatureFallback !== undefined ? { thoughtSignatureFallback: options.thoughtSignatureFallback } : {}),
       ...(options.supportsTemperature !== undefined ? { supportsTemperature: options.supportsTemperature } : {}),
+      ...(options.outputTokenParameter !== undefined ? { outputTokenParameter: options.outputTokenParameter } : {}),
       ...(options.supportsToolChoiceNone !== undefined ? { supportsToolChoiceNone: options.supportsToolChoiceNone } : {}),
+      ...(options.reasoningField !== undefined ? { reasoningField: options.reasoningField } : {}),
+      ...(options.strictTools !== undefined ? { strictTools: options.strictTools } : {}),
       ...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),
       ...(options.keepsTurnHints !== undefined ? { keepsTurnHints: options.keepsTurnHints } : {})
     };
