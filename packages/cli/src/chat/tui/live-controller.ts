@@ -27,6 +27,7 @@ import {
   createProvenanceStampingMemoryStore,
   createRetryingModelProvider,
   resolveModelTransportRetryPolicy,
+  withRefusedRetry,
   failureMemoryFromToolResult,
   persistAutomaticConversationMemoryRecord,
   recordOperationalLesson,
@@ -5562,14 +5563,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         ? reasoningProvider
         : createRetryingModelProvider(
             reasoningProvider,
-            {
+            withRefusedRetry({
               ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {},
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
               // the same shimmer for the whole backoff. It is named ("↻ reconnecting …", never the
               // whole-turn "↻ retrying") and taken down when the backoff ends — foreground turn only.
               onRetry: transportRetryHud.onRetry,
               onRetryResume: transportRetryHud.onRetryResume,
-            },
+            }),
           );
     const prepared = providerDeadlinePolicy.providerOperationDeadlineMs === undefined
       ? retrying
