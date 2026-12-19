@@ -4684,6 +4684,8 @@ export class OmegaRuntime {
       const workspaceTransactions = ownField(options, "workspaceTransactions");
       const contractVerifier = ownField(options, "contractVerifier");
       let contractVerifyCycles = 0;
+      let bestContractCounterexampleCount: number | undefined;
+      let lastContractPreRepairCheckpointId: string | undefined;
       let initialWorkspaceSnapshotSaved = false;
       let lastPassSnapshotEpoch = -1;
       let lastTurnOutputTokens = 0;
@@ -5654,12 +5656,14 @@ export class OmegaRuntime {
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
           tools.length > 0 &&
           (this.unboundedTurns || turn + 1 < this.maxTurns);
+        const contractRemainingWallMs = pidBudgetController?.remainingDeadlineMs();
         const contractVerifyMaySendBack =
           contractVerifier !== undefined &&
           contractVerifyCycles < (contractVerifier.maxRepairCycles ?? 2) &&
+          (contractRemainingWallMs === undefined || contractRemainingWallMs >= 25_000) &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          (verifyGate === undefined || !verifyGateNeeded) &&
+          !verifyGateMaySendBack &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
           (!thinkingOnlyReaskThisTurn || thinkingOnlyReaskWasTruncatedThisTurn) &&
@@ -6752,6 +6756,11 @@ export class OmegaRuntime {
               ? response.content
               : response.content == null ? "" : JSON.stringify(response.content);
             const inWrapup = pidDecision?.phase === "wrapup";
+            const rawTimeoutMs = inWrapup ? Math.min(45_000, contractVerifier.timeoutMs ?? 45_000) : (contractVerifier.timeoutMs ?? 45_000);
+            const liveContractRemainingWallMs = pidBudgetController?.remainingDeadlineMs() ?? contractRemainingWallMs;
+            const effectiveVerifyTimeoutMs = liveContractRemainingWallMs !== undefined
+              ? Math.min(rawTimeoutMs, Math.max(10_000, Math.floor(liveContractRemainingWallMs * 0.45)))
+              : rawTimeoutMs;
             const contractOutcome = await runExecutableContractVerification({
               specification: conversationAnchorGoal(messages) ?? semanticGoal,
               claimedSummary,
@@ -6762,11 +6771,24 @@ export class OmegaRuntime {
               ...(contractVerifier.graderPaths !== undefined ? { graderPaths: contractVerifier.graderPaths } : {}),
               ...(contractVerifier.allowShellProbes !== undefined ? { allowShellProbes: contractVerifier.allowShellProbes } : {}),
               ...((this.approveTool !== undefined || this.approvalRequired !== undefined || this.preActionAuthorizer !== undefined || (this.syscallTable !== undefined && this.syscallPrincipal !== undefined)) ? { approveShellProbe: (probeCall: ToolCall) => approveVerifierShellProbe({ call: probeCall, context, sessionId, agentId: agent.id, traceId, runId, signal: runSignal, trace: this.trace, resolveApproval: (this.approveTool !== undefined || this.approvalRequired !== undefined) ? () => this.resolveToolApproval(VERIFIER_SHELL_APPROVAL_TOOL, probeCall, context, runSignal) : undefined, preActionAuthorizer: this.preActionAuthorizer, preActionContext: preActionRunContext(messages, toolResults, input), syscallTable: this.syscallTable, syscallPrincipal: this.syscallPrincipal }) } : {}),
-              maxTurns: inWrapup ? Math.min(3, contractVerifier.maxTurns ?? 4) : (contractVerifier.maxTurns ?? 4),
+              maxTurns: inWrapup ? Math.min(4, contractVerifier.maxTurns ?? 4) : (contractVerifier.maxTurns ?? 4),
               ...(contractVerifier.maxOutputTokens !== undefined ? { maxOutputTokens: contractVerifier.maxOutputTokens } : {}),
-              timeoutMs: inWrapup ? Math.min(30_000, contractVerifier.timeoutMs ?? 45_000) : (contractVerifier.timeoutMs ?? 45_000),
+              timeoutMs: effectiveVerifyTimeoutMs,
               ...(runSignal !== undefined ? { signal: runSignal } : {})
             });
+            let rolledBackCheckpointId: string | undefined;
+            if (contractOutcome.verdict === "fail" && contractOutcome.counterexamples.length > 0) {
+              const count = contractOutcome.counterexamples.length;
+              const regressed = bestContractCounterexampleCount !== undefined && count > bestContractCounterexampleCount;
+              if (regressed && lastContractPreRepairCheckpointId !== undefined && workspaceTransactions !== undefined) {
+                try {
+                  const rb = workspaceTransactions.rollback(lastContractPreRepairCheckpointId);
+                  if (rb.ok) rolledBackCheckpointId = rb.checkpointId;
+                } catch {
+                  rolledBackCheckpointId = undefined;
+                }
+              }
+            }
             await this.trace.record(traceEvent(traceId, runId, "model.contract_verify.completed", {
               turn,
               cycle: contractVerifyCycles + 1,
@@ -6774,16 +6796,31 @@ export class OmegaRuntime {
               modelCalls: contractOutcome.modelCalls,
               probeCalls: contractOutcome.probeCalls,
               counterexamplesCount: contractOutcome.counterexamples.length,
+              ...(rolledBackCheckpointId !== undefined ? { rolledBackCheckpointId } : {}),
               ...(contractOutcome.abstainReason !== undefined ? { abstainReason: contractOutcome.abstainReason } : {})
             }));
             if (contractOutcome.verdict === "fail" && contractOutcome.counterexamples.length > 0) {
               contractVerifyCycles += 1;
-              let preRepairCheckpointId: string | undefined;
-              if (workspaceTransactions !== undefined) {
-                try {
-                  preRepairCheckpointId = workspaceTransactions.save(`pre-repair-${contractVerifyCycles}`).id;
-                } catch {
-                  preRepairCheckpointId = undefined;
+              let preRepairCheckpointId = lastContractPreRepairCheckpointId;
+              if (rolledBackCheckpointId === undefined) {
+                const count = contractOutcome.counterexamples.length;
+                bestContractCounterexampleCount = bestContractCounterexampleCount === undefined
+                  ? count
+                  : Math.min(bestContractCounterexampleCount, count);
+                if (workspaceTransactions !== undefined) {
+                  try {
+                    const summary = workspaceTransactions.save(`pre-repair-${contractVerifyCycles}`);
+                    if (!summary.truncated) {
+                      preRepairCheckpointId = summary.id;
+                      lastContractPreRepairCheckpointId = summary.id;
+                    } else {
+                      preRepairCheckpointId = undefined;
+                      lastContractPreRepairCheckpointId = undefined;
+                    }
+                  } catch {
+                    preRepairCheckpointId = undefined;
+                    lastContractPreRepairCheckpointId = undefined;
+                  }
                 }
               }
               await retractProvisionalStream("contract_verify", "failed");
@@ -6791,7 +6828,7 @@ export class OmegaRuntime {
               messages.push({
                 role: "user",
                 metadata: { runtimeContinuation: "contract_verify" },
-                content: buildContractRepairPrompt(contractOutcome, preRepairCheckpointId)
+                content: buildContractRepairPrompt(contractOutcome, preRepairCheckpointId, rolledBackCheckpointId)
               });
               await onTurnCommitted?.(
                 { index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() },

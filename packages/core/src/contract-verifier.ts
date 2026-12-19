@@ -264,7 +264,8 @@ export function parseContractVerificationVerdict(rawText: string): {
 /** Build the compact suffix repair instruction delivered back to the solver upon `CONTRACT_VERDICT: FAIL`. */
 export function buildContractRepairPrompt(
   outcome: ContractVerificationOutcome,
-  checkpointId?: string
+  checkpointId?: string,
+  rolledBackCheckpointId?: string
 ): string {
   const lines = [
     "[CONTRACT VERIFICATION FAILED — EXECUTABLE COUNTEREXAMPLES]",
@@ -272,7 +273,11 @@ export function buildContractRepairPrompt(
     ...outcome.counterexamples.map((c, idx) => `${idx + 1}. ${c}`),
     "Fix each concrete defect above directly, re-run verification proving every failing counterexample now passes, and ensure no regressions or stray temporary files remain."
   ];
-  if (checkpointId !== undefined) {
+  if (rolledBackCheckpointId !== undefined) {
+    lines.push(
+      `Monotone rollback notice: the previous repair regressed (more failing checks), so the workspace was restored to cleaner checkpoint '${rolledBackCheckpointId}'. Apply a cleaner targeted fix from this restored baseline.`
+    );
+  } else if (checkpointId !== undefined) {
     lines.push(
       `Note: pre-repair workspace state was saved at checkpoint '${checkpointId}' (available via workspace_snapshot rollback if needed).`
     );

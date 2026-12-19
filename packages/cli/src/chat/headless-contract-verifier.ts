@@ -2,12 +2,14 @@
  * headless-contract-verifier.ts — Headless `omega chat "<prompt>"` wiring for the clean-context
  * Design-by-Contract + QuickCheck executable verifier (`Contract-Verify-Refine`, CLTH).
  *
- * Defaults OFF for one-shot headless runs; opt in via `--contract-verifier on` or
- * `OMEGA_CONTRACT_VERIFIER=on`, and stays off when `--verify-gate off` or an interactive TTY
- * session is active.
+ * Defaults OFF for one-shot headless runs; opt in via `--contract-verifier on`,
+ * `OMEGA_CONTRACT_VERIFIER=on`, or deep verify mode (`--verify-tree deep` / `OMEGA_DEEP_VERIFY=1`),
+ * and stays off when `--verify-gate off`, explicitly disabled via `--contract-verifier off` / env,
+ * or an interactive TTY session is active.
  */
 
 import type { ModelProvider } from "@omega/core";
+import type { ChatVerifyMode } from "./config.js";
 import { OFFLINE_ECHO_PROVIDER_ID } from "./omega-runtime.js";
 
 export const CHAT_CONTRACT_VERIFIER_FLAG = "--contract-verifier";
@@ -39,10 +41,33 @@ export function resolveChatContractVerifierSetting(
   return "off";
 }
 
+export function isChatContractVerifierExplicitlyOff(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv
+): boolean {
+  let explicitFlag: "on" | "off" | undefined;
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i]!;
+    if (token === CHAT_CONTRACT_VERIFIER_FLAG) {
+      const next = args[i + 1]?.trim().toLowerCase();
+      if (next === "off" || next === "on") explicitFlag = next;
+    } else if (token.startsWith(`${CHAT_CONTRACT_VERIFIER_FLAG}=`)) {
+      const val = token.slice(CHAT_CONTRACT_VERIFIER_FLAG.length + 1).trim().toLowerCase();
+      if (val === "off" || val === "on") explicitFlag = val;
+    }
+  }
+  if (explicitFlag !== undefined) return explicitFlag === "off";
+  const fromEnv = env[CHAT_CONTRACT_VERIFIER_ENV]?.trim().toLowerCase();
+  return fromEnv === "off" || fromEnv === "0" || fromEnv === "false";
+}
+
 export function chatHeadlessContractVerifierOption(input: {
   readonly oneShot: boolean;
   readonly setting: ChatContractVerifierSetting;
+  readonly verifyMode?: ChatVerifyMode;
+  readonly explicitlyOff?: boolean;
   readonly verifyGateSetting?: "on" | "off";
+  readonly env?: NodeJS.ProcessEnv;
   readonly provider: ModelProvider;
   readonly workspaceRoot: string;
 }): {
@@ -56,17 +81,21 @@ export function chatHeadlessContractVerifierOption(input: {
     readonly timeoutMs: number;
   };
 } {
-  if (!input.oneShot || input.setting === "off" || input.verifyGateSetting === "off") return {};
+  if (!input.oneShot || input.explicitlyOff === true || input.verifyGateSetting === "off") return {};
+  const deepMode = input.verifyMode === "deep";
+  if (input.setting === "off" && !deepMode) return {};
   if (input.provider.id === OFFLINE_ECHO_PROVIDER_ID) return {};
+  const execEnv = input.env?.["OMEGA_CONTRACT_VERIFIER_EXEC"]?.trim().toLowerCase();
+  const allowShellProbes = execEnv === "0" || execEnv === "false" || execEnv === "off" ? false : true;
   return {
     contractVerifier: {
       provider: input.provider,
       workspaceRoot: input.workspaceRoot,
-      allowShellProbes: true,
-      maxRepairCycles: 1,
-      maxTurns: 6,
+      allowShellProbes,
+      maxRepairCycles: deepMode ? 2 : 1,
+      maxTurns: deepMode ? 8 : 6,
       maxOutputTokens: 16_384,
-      timeoutMs: 90_000
+      timeoutMs: deepMode ? 240_000 : 90_000
     }
   };
 }
