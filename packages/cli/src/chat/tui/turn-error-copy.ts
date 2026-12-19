@@ -269,11 +269,11 @@ const TUI_TOOL_TRUST_WITHHELD_CODE = "TUI-TOOL-008";
 const TUI_TOOL_NOT_IN_SESSION_CODE = "TUI-TOOL-009";
 
 /**
- * The choice that allows a declined tool the next time its card shows. An orchestration-script card offers once or
- * deny only (one approval per script), so it names once alone; other cards offer once or session.
+ * The choice that allows a declined tool the next time its card shows. Every card offers once; session only
+ * where the gate can honour it (not in a reduced folder, not for a destructive tool), so the copy names once.
  */
 function declinedAllowChoice(toolName: string): string {
-  return toolName === ORCHESTRATION_OUTCOME_TOOL_NAME ? "choose once (the script card offers once or deny)" : "choose once or session";
+  return toolName === ORCHESTRATION_OUTCOME_TOOL_NAME ? "choose once (the script card offers once or deny)" : "choose once";
 }
 
 /**
@@ -299,7 +299,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   // chosen /mode auto-approves that kind of action. So the card says exactly that, and says how.
   if (error.startsWith(DECLINED_WRITE_REFUSAL_PREFIX)) {
     return [
-      `Tool ${toolName} was refused — you declined a write to this path earlier in this turn. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
+      `Tool ${toolName} was refused — you declined a write earlier in this turn, and Omega can't prove this call avoids that path. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
       detail,
       "Nothing was written. Send a new message asking for it and the write goes back through the approval gate (it asks you, unless your /mode auto-approves it); /mode full-access lifts every gate."
     ].join("\n");

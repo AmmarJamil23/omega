@@ -5,7 +5,7 @@ import { Terminal } from "@xterm/headless";
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { makeChatApproveTool } from "./approval-gate.js";
-import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
+import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, WARNING } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
@@ -320,6 +320,8 @@ for (const card of ["NEW", "COMMAND", "MCP"] as const) {
   for (const route of routes) {
     const id = `AS4-D-${card}-${route}`;
     it(id, async () => {
+      // A command card offers session and always only in a trusted folder (a reduced one honours neither).
+      if (card === "COMMAND") recordDirectoryTrustDecision({ workspaceRoot: directory, decision: "trusted", sessionId: id, env: { OMEGA_HOME: directory } });
       const request = card === "NEW" ? await newFile(id, bodyLines("a"))
         : await produce(id, producerInput(card === "COMMAND" ? "TERMEXEC" : "MCPARGS", "fixture"));
       const view = mount(request, 120, 80);

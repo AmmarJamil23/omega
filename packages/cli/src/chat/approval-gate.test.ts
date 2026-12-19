@@ -339,7 +339,8 @@ describe("chat approval gate", () => {
 
     const decision = await approve(approval("terminal_exec", { command: "chmod", args: ["777", "perm.txt"] }));
 
-    expect(prompts).toEqual([{ command: "chmod 777 perm.txt", risk: "high", factor: "world_writable_chmod" }]);
+    // No trust getter reads as reduced, where no remembered grant applies: the card is once-or-deny.
+    expect(prompts).toEqual([{ command: "chmod 777 perm.txt", risk: "high", factor: "world_writable_chmod", grants: [] }]);
     expect(decision).toEqual({
       approved: false,
       reason: "Declined: high-risk command not confirmed (world_writable_chmod).",
@@ -361,7 +362,7 @@ describe("chat approval gate", () => {
 
     expect(looksUnclassifiedDestructive("find . -delete")).toBe(true);
     expect(looksUnclassifiedDestructive("find . -name note.txt")).toBe(false);
-    expect(prompts).toEqual([{ command: "find . -delete", risk: "high", factor: "find_delete" }]);
+    expect(prompts).toEqual([{ command: "find . -delete", risk: "high", factor: "find_delete", grants: [] }]);
     expect(decision.approved).toBe(false);
     expect(decision.reason).toBe("Declined: high-risk command not confirmed (find_delete).");
   });
@@ -438,6 +439,38 @@ describe("chat approval gate", () => {
     expect((await withRule(cmd)).approved).toBe(true);
     expect(confirmCalls).toBe(0); // never prompted under trust
   });
+
+  // A card never offers a grant its gate would not honour: in a reduced directory `2 session` and `3 always`
+  // would re-prompt anyway, so the terminal card is once-or-deny; a trusted directory keeps both.
+  it("REDUCED directory: a terminal card offers once or deny only; TRUSTED keeps session and always", async () => {
+    const cards: ChatConfirmRequest[] = [];
+    const cmd = approval("terminal_exec", { command: "curl", args: ["--version"] });
+    const gateFor = (trust: () => boolean) => makeChatApproveTool(
+      { confirm: async (request) => { cards.push(request); return false; } },
+      false, fakeSandbox(), true, () => [], undefined, () => {}, undefined, undefined, trust
+    );
+    await gateFor(() => false)(cmd);
+    await gateFor(trustedDirectory)(cmd);
+    expect(cards.map((card) => card.grants)).toEqual([[], undefined]);
+  });
+
+  // A session grant never applies to a tool rated destructive (it is asked on every call), so its card must not
+  // offer one, in any trust state; only a saved rule (matched by the TUI overlay in a trusted folder) may.
+  it.each([["reduced", false], ["trusted", true]] as const)(
+    "a destructive MCP tool card offers no session grant (%s directory)",
+    async (_label: string, trusted: boolean) => {
+      const trust = (): boolean => trusted;
+      const cards: ChatConfirmRequest[] = [];
+      const approve = makeChatApproveTool(
+        { confirm: async (request) => { cards.push(request); return false; } },
+        false, fakeSandbox(), true, () => [], undefined, undefined, undefined, undefined, trust
+      );
+      await approve(approval("adder_add", { a: 1, b: 2 }, { annotations: { destructive: true } }));
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toMatchObject({ factor: "destructive_tool", grants: ["always"] });
+      expect(cards[0]!.onApprovalScope).toBeUndefined();
+    }
+  );
 
   /**
    * GATE-CMP-003 — THIS FIXTURE WAS RETIRED, NOT LOOSENED. It used to read:
