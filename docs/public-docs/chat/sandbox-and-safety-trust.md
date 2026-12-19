@@ -21,7 +21,7 @@ Typing at the card does not answer it: it moves the highlight to **run reduced**
 
 Once you have typed, Enter does not answer the card (it says why). Press an arrow key or Tab to hand the keys back without moving the highlight. Enter then answers with remember off.
 
-Your text shows under the card and waits in the composer.
+Your text shows under the card and waits in the composer. Backspace removes its last character. A paste counts as typing, so a pasted line break does not answer the card, and an Alt chord is not typed as text.
 
 Choosing **reduced** withholds nine things in that directory, and a directory with no decision withholds the same nine: only **trust** gives them back. Risky shell commands and deletes ask in every directory either way.
 

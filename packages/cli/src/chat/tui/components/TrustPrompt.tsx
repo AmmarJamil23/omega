@@ -12,6 +12,7 @@ import {
   safeDefaultIndex
 } from "../consent-gesture.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { graphemeBefore } from "./Composer.js";
 
 /**
  * W3-05 — the directory trust card: shown the first time the full-screen chat opens in a directory, and again on
@@ -60,8 +61,8 @@ import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.j
  *     under the cursor is the safe one and only a deliberate ↑ reaches "trust".
  *   - Once anything was typed or pasted here, Space is text for the card's lifetime, so prose can never save a choice.
  *
- * Keys: Enter confirm (on the preview row: show or hide the preview) · ↑/↓ or Tab select · Space remember · Esc decide
- * later. While mounted this overlay owns the
+ * Keys: Enter confirm (on the preview row: show or hide the preview) · ↑/↓ or Tab/Shift-Tab select · Space remember ·
+ * Backspace edits the kept text · Esc decide later. While mounted this overlay owns the
  * keyboard (App stands its global handler down), exactly like every other overlay.
  */
 export interface TrustPromptProps extends WithTheme {
@@ -75,6 +76,8 @@ export interface TrustPromptProps extends WithTheme {
    * sentence they were writing is destroyed by the prompt that interrupted them. Absent ⇒ stray typing is inert.
    */
   readonly onStrayInput?: (text: string) => void;
+  /** Backspace at the card: remove the last character of the kept draft ({@link trustCardEraseDraft}). */
+  readonly onStrayErase?: () => void;
   /**
    * `/trust` mid-session: one line saying what applies now. Present ⇒ the card was opened on purpose, its title says
    * so, and Esc keeps what applies. Absent ⇒ the launch card, where Esc is "decide later".
@@ -139,6 +142,8 @@ export type TrustPromptAction =
   | { readonly kind: "preview" }
   /** Esc / Ctrl-C: nothing decided ("decide later" at launch, "no change" on `/trust`). */
   | { readonly kind: "later" }
+  /** Backspace / Delete: erase from the kept draft. Decides nothing and leaves the Enter barrier as it is. */
+  | { readonly kind: "erase" }
   /** Space while the card is armed: flip "remember". Decides nothing. */
   | { readonly kind: "toggleRemember" }
   | { readonly kind: "move"; readonly delta: -1 | 1 }
@@ -187,6 +192,22 @@ export function trustCommandCard(resolution: DirectoryTrustResolution, saved: Di
   return { current: describeDirectoryTrustNow(resolution, saved), opensOn: trustCardOpensOn({ card: "command", saved, now: resolution }), saved };
 }
 
+/** The card's keys: the consent keys plus the two that erase. */
+export interface TrustKey extends ConsentKey {
+  readonly backspace?: boolean;
+  readonly delete?: boolean;
+}
+
+/** The draft after text typed at the card: whitespace alone never starts a draft (it would be invisible). */
+export function trustCardKeptDraft(draft: string, text: string): string {
+  return draft.length === 0 && text.trim().length === 0 ? draft : draft + text;
+}
+
+/** The draft after Backspace at the card: its last character removed. */
+export function trustCardEraseDraft(draft: string): string {
+  return draft.slice(0, graphemeBefore(draft, draft.length));
+}
+
 /** Index typing moves the highlight to: `reduced`. */
 export function trustSafeIndex(): number {
   return safeDefaultIndex(TRUST_OPTIONS, SAFE_TRUST_DECISION);
@@ -202,11 +223,14 @@ export function trustSafeIndex(): number {
  */
 export function trustPromptAction(
   ch: string,
-  key: ConsentKey,
+  key: TrustKey,
   sel: number,
   typed = false,
   rememberArmed = false
 ): TrustPromptAction {
+  if (key.backspace === true || key.delete === true) {
+    return { kind: "erase" };
+  }
   if (ch === " " && key.escape !== true && key.return !== true && key.meta !== true && !typed && rememberArmed) {
     return { kind: "toggleRemember" };
   }
@@ -221,7 +245,8 @@ export function trustPromptAction(
     case "disarm":
       return { kind: "disarm" };
     case "text":
-      return { kind: "text", text: gesture.text };
+      // An Alt chord is a chord, never text (Esc, which Ink also flags as meta, was handled above).
+      return key.meta === true ? { kind: "noop" } : { kind: "text", text: gesture.text };
     case "refuse":
       return { kind: "refuse", reason: gesture.reason };
     default:
@@ -247,7 +272,7 @@ export function trustRememberLine(state: { readonly remember: boolean; readonly 
     : `[ ] remember (space) — off: this session only; ${nextLaunch}`;
 }
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, maxRows, storeDir = DEFAULT_TRUST_STORE_DIR, onKeyStateChange }: TrustPromptProps) {
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, maxRows, storeDir = DEFAULT_TRUST_STORE_DIR, onKeyStateChange }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -293,6 +318,16 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     rememberRef.current = false;
     setRemember(false);
   };
+  /** The user is talking: Enter cannot decide until a navigation key, and the highlight goes to "run reduced". */
+  const markTyped = (): void => {
+    typedRef.current = true;
+    setTypedHint(true);
+    setRefusal(undefined);
+    markStray();
+    // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
+    selRef.current = trustSafeIndex();
+    setSel(trustSafeIndex());
+  };
 
   useInput((input, key) => {
     if (decisionPending.current) {
@@ -310,13 +345,14 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       }
       return;
     }
-    // A paste is never a keystroke: its marker alone locks the remember toggle (a pasted space must not save).
+    // A paste is never a keystroke: its marker counts as typing, so a pasted space cannot save and a pasted
+    // line break (which Ink delivers as its own Return) is refused like Enter after typing.
     if (carriesPasteMarker(input)) {
-      markStray();
+      markTyped();
     }
     // Consent rule 9's arming, shared with the approval card's digit shortcuts: a cue that saves needs the same.
     const armed = consentShortcutsArmed({ shownMs: now() - (shownAtRef.current ?? 0), strayText: strayRef.current, arrivalBarrier: false });
-    const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current, armed);
+    const action = trustPromptAction(input, key as TrustKey, selRef.current, typedRef.current, armed);
     if (action.kind === "decide") {
       decide({ kind: "decide", decision: action.decision, remember: rememberRef.current });
     } else if (action.kind === "preview") {
@@ -347,14 +383,10 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       if (spoken === undefined) {
         return;
       }
-      typedRef.current = true;
-      setTypedHint(true);
-      setRefusal(undefined);
-      markStray();
-      // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
-      selRef.current = trustSafeIndex();
-      setSel(trustSafeIndex());
+      markTyped();
       onStrayInput?.(spoken);
+    } else if (action.kind === "erase") {
+      onStrayErase?.();
     } else if (action.kind === "refuse") {
       setRefusal(action.reason);
     }

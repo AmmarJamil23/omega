@@ -106,6 +106,8 @@ export interface ConsentKey {
   readonly return?: boolean;
   readonly escape?: boolean;
   readonly tab?: boolean;
+  /** Shift held: with Tab, Shift-Tab moves back. */
+  readonly shift?: boolean;
   /** Alt/Meta held (Ink strips the ESC of `ESC 1` and reports `1` + meta): never a shortcut. */
   readonly meta?: boolean;
 }
@@ -281,8 +283,9 @@ export function consentGesture<T>(
       return { kind: "disarm" };
     }
     // Rule 7 — clamp, never wrap. Tab moves FORWARD like ↓/→ and stops at the end of the menu; the old
-    // `sel < last ? +1 : -1` bounce is exactly how one Tab reached the most permissive option.
-    if (key.tab === true || key.downArrow === true || key.rightArrow === true) {
+    // `sel < last ? +1 : -1` bounce is exactly how one Tab reached the most permissive option. Shift-Tab
+    // moves back like ↑/←, toward the less permissive options, and clamps the same way.
+    if ((key.tab === true && key.shift !== true) || key.downArrow === true || key.rightArrow === true) {
       return sel < opts.length - 1 ? { kind: "move", delta: 1 } : { kind: "noop" };
     }
     return sel > 0 ? { kind: "move", delta: -1 } : { kind: "noop" };

@@ -61,7 +61,7 @@ import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmi
 import { ModelPicker } from "./components/ModelPicker.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
 import { answerLinks } from "./answer-links.js";
-import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCardStoreDir, trustCommandCard, type TrustCardKeyState, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
+import { TrustPrompt, trustCardEraseDraft, trustCardFooterKeysForWidth, trustCardKeptDraft, trustCardOpensOn, trustCardStoreDir, trustCommandCard, type TrustCardKeyState, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import { SessionPicker } from "./components/SessionPicker.js";
@@ -4336,7 +4336,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // T4b — the card REPLACES the composer, exactly like the approval overlay, so without this the
           // sentence the user is typing is destroyed by the prompt that interrupted them. The prompt's own
           // hint promises "your typing is kept for your next message"; this is the wiring that keeps it.
-          onStrayInput={(text) => setInput((draft) => draft + text)}
+          onStrayInput={(text) => setInput((draft) => trustCardKeptDraft(draft, text))}
+          onStrayErase={() => setInput(trustCardEraseDraft)}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
         <OnboardingWizard

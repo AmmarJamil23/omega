@@ -260,3 +260,14 @@ describe("printableRun", () => {
     expect(printableRun("a\u0001bc")).toBe("abc");
   });
 });
+
+describe("consentGesture · Shift-Tab moves back", () => {
+  it("Shift-Tab moves the highlight back and clamps at the start", () => {
+    expect(consentGesture("", { tab: true, shift: true }, 2, OPTS, false)).toEqual({ kind: "move", delta: -1 });
+    expect(consentGesture("", { tab: true, shift: true }, 0, OPTS, false)).toEqual({ kind: "noop" });
+  });
+
+  it("after typing, Shift-Tab only disarms (rule 6)", () => {
+    expect(consentGesture("", { tab: true, shift: true }, 2, OPTS, true)).toEqual({ kind: "disarm" });
+  });
+});
