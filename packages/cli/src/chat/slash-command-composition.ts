@@ -1851,6 +1851,7 @@ export function createChatSlashComposition(
           provider: liveRouteProvider(),
           projectId: input.projectId,
           workspaceRoot: input.workspaceRoot,
+          ...(io.profile !== undefined ? { profile: io.profile } : {}),
           turns: countTurns(input.history), // a `/compact` summary row stands for the turns it folded, a steering row is not a turn
           cost: input.sessionCost,
           operator: operatorSnapshot(input.operatorState),

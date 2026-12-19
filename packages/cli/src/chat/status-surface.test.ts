@@ -135,6 +135,13 @@ function workflowReceipt(overrides: Partial<ChatWorkflowTurnReceipt> = {}): Chat
 }
 
 describe("status chat surface", () => {
+  it("reports the bound profile and its source in both status forms", () => {
+    const status = statusFixture({ profile: { name: "work", source: "project" } });
+    const json = JSON.parse(formatStatusSurface(status, true)) as { status: { profile: { name: string; source: string } } };
+    expect(json.status.profile).toEqual({ name: "work", source: "project" });
+    expect(formatStatusSurface(status, false)).toContain("profile: work · source: project");
+  });
+
   it("adds a command-only cockpit receipt to /status --json without dropping the base status", () => {
     const out = capture();
     const command = createStatusSlashCommand<void>({

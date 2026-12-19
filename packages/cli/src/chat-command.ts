@@ -100,9 +100,11 @@ import {
   isHomeControlCenterCommand
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
+import { chatWorkspaceRoot } from "./chat/startup-runtime.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
+import { resolveChatProfileEnvironment } from "./chat/config.js";
 import {
   CHAT_HARD_BUDGET_EXIT_CODE,
   checkHardBudgetRoutePricing,
@@ -495,6 +497,13 @@ async function runChatCommand(
     writeOut(io, chatHelpText());
     return 0;
   }
+  // Resolve the project binding before any provider/config work. Keep the resolved environment on
+  // the session IO object so lanes, scheduled work, and `/cd` relaunches inherit this snapshot.
+  const profileResolution = resolveChatProfileEnvironment(
+    chatWorkspaceRoot(args, io),
+    io.env ?? process.env
+  );
+  io = { ...io, env: profileResolution.env, profile: profileResolution.profile };
   // Only the bin, which passes no io, makes chat own SIGINT and SIGTERM. A prompt argument replaces
   // stdin below, so this is read first. An in-process caller keeps its signals and its exit: one that
   // injects stdin or stdout, and an in-process main() that passes no io.

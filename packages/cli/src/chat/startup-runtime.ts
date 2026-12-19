@@ -16,6 +16,7 @@ import {
 import {
   augmentArgsWithConfig,
   loadChatConfigWithDiagnostics,
+  resolveChatProfileEnvironment,
   type ChatConfig
 } from "./config.js";
 import { customProviderDefaultModel } from "./custom-providers.js";
@@ -442,19 +443,23 @@ export async function resolveChatStartupRuntime(
 ): Promise<ChatStartupRuntimeResolution> {
   const json = hasFlag(args, "--json");
   const workspaceRoot = chatWorkspaceRoot(args, io);
-  const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, io.env);
+  const profileResolution = resolveChatProfileEnvironment(workspaceRoot, io.env ?? process.env);
+  const sessionIo = io.profile === undefined
+    ? { ...io, env: profileResolution.env, profile: profileResolution.profile }
+    : { ...io, env: profileResolution.env };
+  const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, profileResolution.env);
   const config = configLoad.config;
   const cfgArgs = augmentArgsWithConfig(args, config);
-  const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
-  const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
-  const backend = await resolveChatBackend(io, cfgArgs, { config });
+  const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(sessionIo, json);
+  const usingReadline = sessionIo.stdin === undefined && Boolean(process.stdin.isTTY);
+  const backend = await resolveChatBackend(sessionIo, cfgArgs, { config });
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.
     const setupBackend = chatProviderBackendId(isGatewayEndpointMissing(backend.message) ? "gateway" : requestedChatBackend(cfgArgs));
     const setupModel = valueAfter(cfgArgs, "--model")
       ?? config.model
-      ?? customProviderDefaultModel(setupBackend, io.env)
+      ?? customProviderDefaultModel(setupBackend, profileResolution.env)
       ?? chatProviderDefaultModel(setupBackend);
     const projectId = resolveProjectId(cfgArgs, workspaceRoot);
     const startupFailureKind = UNKNOWN_BACKEND_DETAIL.test(backend.message)

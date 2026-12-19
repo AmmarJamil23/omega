@@ -10,6 +10,7 @@ import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./societ
 import type { CognitionClassification } from "../chat-cognition-header.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
+import type { ChatProfileSelection } from "./types.js";
 import { mcpServerToolPrefix, type ChatMcpBridgeDiagnostic, type ChatMcpToolOutage } from "./mcp-bridge.js";
 import { computeMcpSmartRoutingPlan, type McpSmartRoutingPlan } from "./mcp-tool-selection.js";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
@@ -1951,6 +1952,7 @@ export interface ChatSessionStatus {
   readonly provider: string;
   readonly projectId: string;
   readonly workspaceRoot: string;
+  readonly profile?: ChatProfileSelection;
   readonly turns: number;
   readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
   readonly operator: ChatOperatorSnapshot;
@@ -2068,6 +2070,7 @@ export function formatSessionStatus(
         provider: status.provider,
         project: status.projectId,
         workspace: status.workspaceRoot,
+        ...(status.profile !== undefined ? { profile: status.profile } : {}),
         turns: status.cost.outcomes?.submitted ?? status.turns,
         ...(status.cost.outcomes ? { outcomes: status.cost.outcomes } : {}),
         cost: {
@@ -2092,6 +2095,7 @@ export function formatSessionStatus(
     `  session: ${status.sessionId}   (resume later with --session ${status.sessionId})`,
     `  agent: ${status.agentId} · model: ${formatChatModelLabel(status.model, requestedModel)} · provider: ${status.provider}`,
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
+    ...(status.profile !== undefined ? [`  profile: ${status.profile.name} · source: ${status.profile.source}`] : []),
     status.cost.outcomes ? `  ${outcomeLine(status.cost.outcomes)}\n  ${costLine}` : `  turns this session: ${status.turns} · ${costLine}`,
     `  operator: ${formatOperatorOneLine(status.operator)}`,
     ...(status.verifyTree !== undefined
