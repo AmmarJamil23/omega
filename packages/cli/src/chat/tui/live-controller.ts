@@ -564,6 +564,7 @@ import {
   failoverChainEntryKey,
   formatFailoverReceipt,
   formatFailoverRollbackReceipt,
+  isModelFamilyFailure,
   isVendorBrownout,
   OMEGA_BENCH_FAILOVER_ENV,
   parseProviderFailoverChain,
@@ -10258,7 +10259,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     // A vendor brownout (incl. quota/usage-limit exhaustion) is failover-eligible
                     // even when the transport classifier would not call it transient — switching
                     // vendor is precisely the recovery a same-vendor retry cannot provide.
-                    isTransient: (candidate) => isTransientChatError(candidate) || isVendorBrownout(candidate),
+                    isTransient: (candidate) => isTransientChatError(candidate)
+                      || isVendorBrownout(candidate)
+                      || isModelFamilyFailure(candidate),
                     aborted: signal.aborted,
                     budgetExhausted: false,
                     visibleTrace: turnAcc.length > baselineAcc,

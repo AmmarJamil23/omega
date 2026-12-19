@@ -71,10 +71,29 @@ const BROWNOUT_PATTERNS: readonly RegExp[] = [
   /web server is returning/i
 ];
 
+const MODEL_FAMILY_PATTERN = /\b(?:model|engine|deployment)\b.{0,80}\b(?:not found|not supported|unsupported|unknown|retired|deprecated)\b|\b(?:not found|not supported|unsupported|unknown|retired|deprecated)\b.{0,80}\b(?:model|engine|deployment)\b/i;
+const TOOL_SCHEMA_PATTERN = /\b(?:tool|function)s?\b.{0,100}\bschema\b|\bschema\b.{0,100}\b(?:tool|function)s?\b/i;
+const REQUEST_FIELD_PATTERN = /\b(?:request|body|payload)\s+(?:field|parameter)\b.{0,100}\b(?:tool|function|schema|tools?|functions?|tool_choice|response_format|json_schema)\b|\b(?:tool|function|schema|tools?|functions?|tool_choice|response_format|json_schema)\b.{0,100}\b(?:request|body|payload)\s+(?:field|parameter)\b|\b(?:invalid|unknown|unrecognized|unexpected|unsupported)\s+(?:request\s+)?(?:field|parameter)\b.{0,80}\b(?:tool|function|schema|tools?|functions?|tool_choice|response_format|json_schema)\b/i;
+
 function errorText(error: unknown): string {
-  const status = error instanceof Error ? (error as { status?: unknown }).status : undefined;
-  const statusText = typeof status === "number" || typeof status === "string" ? String(status) : "";
+  const details = error instanceof Error
+    ? error as { status?: unknown; statusCode?: unknown; httpStatus?: unknown }
+    : undefined;
+  const statusText = [details?.status, details?.statusCode, details?.httpStatus]
+    .map((value) => typeof value === "number" || typeof value === "string" ? String(value) : "")
+    .join(" ");
   return `${error instanceof Error ? error.message : String(error)} ${statusText}`;
+}
+
+/**
+ * True when a provider rejected the selected model family rather than the user's request: a model
+ * is unavailable/unsupported, or a 400 names the provider's tool schema/request field. These are
+ * deterministic for this route, so retrying the same provider cannot repair them.
+ */
+export function isModelFamilyFailure(error: unknown): boolean {
+  const text = errorText(error);
+  return MODEL_FAMILY_PATTERN.test(text)
+    || (/\b400\b/.test(text) && (TOOL_SCHEMA_PATTERN.test(text) || REQUEST_FIELD_PATTERN.test(text)));
 }
 
 /** True when the failure looks like THIS vendor is down/throttling — i.e. failover to another may help. */
@@ -82,9 +101,14 @@ export function isVendorBrownout(error: unknown): boolean {
   return BROWNOUT_PATTERNS.some((re) => re.test(errorText(error)));
 }
 
-/** Plain-words brownout cause for the failover receipt (presentational — never forks the decision). */
+/** Plain-words cause for the failover receipt (presentational — never forks the decision). */
 export function brownoutReason(error: unknown): string {
   const text = errorText(error);
+  if (isModelFamilyFailure(error)) {
+    if (TOOL_SCHEMA_PATTERN.test(text)) return "tool schema rejected";
+    if (REQUEST_FIELD_PATTERN.test(text)) return "request field rejected";
+    return "model unavailable";
+  }
   if (/\b429\b|rate.?limit|too many requests/i.test(text)) {
     return "rate limiting us";
   }
@@ -272,7 +296,8 @@ export interface TurnRecoveryInput {
  *   rerequest — clean W1-02 window, anything else transient → plain same-provider re-run (W1-02).
  */
 export function decideTurnRecovery(input: TurnRecoveryInput): TurnRecovery {
-  const transient = (input.isTransient ?? isTransientChatError)(input.error);
+  const transient = isModelFamilyFailure(input.error)
+    || (input.isTransient ?? isTransientChatError)(input.error);
   if (input.aborted || input.budgetExhausted || !transient) {
     return { kind: "fail" };
   }
@@ -285,7 +310,7 @@ export function decideTurnRecovery(input: TurnRecoveryInput): TurnRecovery {
   if (input.toolsStarted > 0) {
     return { kind: "fail" };
   }
-  if (input.failoverProvider !== undefined && isVendorBrownout(input.error)) {
+  if (input.failoverProvider !== undefined && (isVendorBrownout(input.error) || isModelFamilyFailure(input.error))) {
     return { kind: "failover", provider: input.failoverProvider, reason: brownoutReason(input.error) };
   }
   return { kind: "rerequest" };
