@@ -1252,7 +1252,7 @@ function editProvider(args: readonly string[], io: ModelRegistryCommandIo, out: 
   }
   const provider: OverlayProvider = {
     ...existing,
-    ...(baseUrl !== undefined && baseUrl !== "" ? { baseUrl: baseUrl.replace(/\\/+$/, "") } : {}),
+    ...(baseUrl !== undefined && baseUrl !== "" ? { baseUrl: baseUrl.replace(/\/+$/, "") } : {}),
     ...(label !== undefined ? { label: label.trim() || undefined } : {}),
     ...(headers !== undefined ? { headers } : {}),
     ...(defaultModel !== undefined ? { defaultModel: defaultModel.trim() || undefined } : {}),
