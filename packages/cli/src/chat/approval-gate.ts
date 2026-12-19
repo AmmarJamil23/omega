@@ -802,14 +802,23 @@ function makeChatApproveToolBase(
     // F4 — `edit_file` is a file edit like `file_write`: auto-edit mode runs it (the posture promises
     // "file edits auto-approved; delete & shell still ask"), otherwise the card shows the diff.
     if (ownFileTool && builtIn === "edit_file") {
-      if (mode === "auto-edit" && !forcedAskByPolicy) {
-        return { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER };
-      }
       let shown: string | null | undefined;
-      const decision = await approveFileEdit(request, io, isTty, sandbox, (content) => { shown = content; });
+      const decision = mode === "auto-edit" && !forcedAskByPolicy
+        ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
+        : await approveFileEdit(request, io, isTty, sandbox, (content) => { shown = content; });
       const pathArg = stringField(request.arguments, "path") ?? "";
-      if (decision.approved && shown !== undefined) {
-        holdApprovedFileEdit(request.callId, { path: pathArg, read: (target) => sandbox.readFile(target), shown });
+      // The /undo entry is recorded here too: a /plan step runs outside the turn that collects edit diffs.
+      if (decision.approved && (shown !== undefined || onEditApplied !== undefined)) {
+        const read = (target: string) => sandbox.readFile(target);
+        const before = onEditApplied === undefined || shown !== undefined
+          ? shown ?? null
+          : await read(pathArg).catch(() => null);
+        holdApprovedFileEdit(request.callId, {
+          path: pathArg,
+          read,
+          ...(shown !== undefined ? { shown } : {}),
+          ...(onEditApplied !== undefined ? { undo: { before, record: onEditApplied } } : {})
+        });
       }
       return decision;
     }

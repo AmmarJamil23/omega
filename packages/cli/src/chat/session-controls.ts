@@ -1,4 +1,5 @@
 import path from "node:path"; import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER } from "./auto-compaction.js"; import { fencedJsonString } from "@omega/memory";
+import { isTurnHistoryMarker } from "./turn-history-markers.js";
 import { parseBackgroundExecutionReceipt, type BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import type {
   AgentSpec,
@@ -285,8 +286,21 @@ export function findChatSessionRecord(
   return candidates[0];
 }
 
-/** Reconstruct the ordered user/assistant `Message[]` history from a durable record's transcript. */
+/** Reconstruct the ordered user/assistant `Message[]` conversation from a durable record's transcript. */
 export function restoreTranscript(record: DurableRunRecord): Message[] {
+  return restoreTranscriptRows(record, false);
+}
+
+/**
+ * The model history a resume continues from: the conversation plus the chat's fixed turn markers
+ * (turn-history-markers.ts), so the model sees the same cut-off and no-reply notes it saw before.
+ * Search, summaries, counts and repaints read {@link restoreTranscript}, which leaves them out.
+ */
+export function restoreModelHistory(record: DurableRunRecord): Message[] {
+  return restoreTranscriptRows(record, true);
+}
+
+function restoreTranscriptRows(record: DurableRunRecord, withTurnMarkers: boolean): Message[] {
   const raw = record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
   if (!Array.isArray(raw)) {
     return [];
@@ -299,6 +313,11 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
     const entryObj = entry as Record<string, unknown>;
     const role = entryObj.role;
     const content = entryObj.content;
+    if (role === "system" && typeof content === "string") {
+      // Only the chat's own fixed turn markers come back; any other system text in a record is dropped.
+      if (withTurnMarkers && isTurnHistoryMarker({ role, content })) messages.push({ role, content });
+      continue;
+    }
     if ((role === "user" || role === "assistant") && typeof content === "string") {
       const message: Message = { role, content: role === "user" ? fenceRestoredCompactSummary(content) : content };
       const compactedTurns = validCompactedTurns(ownField(entryObj, "compactedTurns"));
@@ -1024,7 +1043,7 @@ function sanitizeChatSessionId(value: string): string | undefined {
 function transcriptMessages(history: readonly Message[]): PersistedTranscriptMessage[] {
   return history
     .filter((message): message is Message & { content: string } => typeof message.content === "string")
-    .filter((message) => message.role === "user" || message.role === "assistant")
+    .filter((message) => message.role === "user" || message.role === "assistant" || isTurnHistoryMarker(message))
     .map((message) => {
       const compactedTurns = compactedTurnsOf(message);
       return persistedTranscriptMessage(
@@ -1616,7 +1635,7 @@ export async function loadSessionTranscript(
   const title = restoreSessionTitle(record);
   return {
     ok: true,
-    history: restoreTranscript(record),
+    history: restoreModelHistory(record),
     recordId: record.id,
     taskTreeReceipts: restoreTaskTreeReceipts(record),
     ...(title !== undefined ? { title } : {})

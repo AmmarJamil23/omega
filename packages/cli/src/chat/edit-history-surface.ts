@@ -1,5 +1,5 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import { CHAT_EMPTY_STATE_RECEIPTS } from "./empty-state-next-steps.js";
+import { CHAT_EMPTY_STATE_RECEIPTS, CHAT_UNDO_AFTER_RESUME_RECEIPT } from "./empty-state-next-steps.js";
 import { editHistoryConflict, readEditHistoryFile } from "./edit-history-check.js";
 import type { ChatCommandIo, ChatEditDelta } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -23,6 +23,8 @@ export interface EditHistorySlashCommandsInput {
   readonly undoStack: ChatEditDelta[];
   readonly redoStack: ChatEditDelta[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** True while the live session was restored from disk: its earlier edits are not on these stacks. */
+  readonly resumedSession?: () => boolean;
   /**
    * Re-applies the workspace state a `/rewind --files|--both` restore overwrote or deleted.
    * Used by `/redo` when the edit redo stack is empty (OME-2316).
@@ -52,7 +54,7 @@ function createUndoSlashCommand<Ctx>(input: EditHistorySlashCommandsInput): Chat
       const workflow = editHistoryWorkflow(input);
       const entry = input.undoStack.pop();
       if (entry === undefined) {
-        writeOut(input.io, formatEditHistoryNothingReceipt("undo", parsed.json, workflow));
+        writeOut(input.io, formatEditHistoryNothingReceipt("undo", parsed.json, workflow, input.resumedSession?.() === true));
         return;
       }
       try {
@@ -148,9 +150,17 @@ function editHistoryWorkflow(input: EditHistorySlashCommandsInput): ChatWorkflow
 function formatEditHistoryNothingReceipt(
   command: EditHistoryCommandName,
   json: boolean,
-  workflow?: ChatWorkflowCockpitSummary
+  workflow?: ChatWorkflowCockpitSummary,
+  resumedSession = false
 ): string {
-  const next = `  next: ${CHAT_EMPTY_STATE_RECEIPTS[command].next.join(" -> ")}`;
+  const afterResume = command === "undo" && resumedSession;
+  const receipt = afterResume ? CHAT_UNDO_AFTER_RESUME_RECEIPT : CHAT_EMPTY_STATE_RECEIPTS[command];
+  const next = `  next: ${receipt.next.join(" -> ")}`;
+  const nothing = command === "redo"
+    ? "  Nothing to redo."
+    : afterResume
+      ? "  Nothing to undo (edits made before this session was resumed are not tracked by /undo)."
+      : "  Nothing to undo (no edits applied this session).";
   if (workflow === undefined) {
     return json
       ? `${JSON.stringify({
@@ -160,18 +170,14 @@ function formatEditHistoryNothingReceipt(
           [command]: "nothing", // retained for back-compat with the pre-protocol receipt shape
           next: { help: `/help ${command}` }
         })}\n`
-      : command === "undo"
-        ? `\n  Nothing to undo (no edits applied this session).\n${next}\n`
-        : `\n  Nothing to redo.\n${next}\n`;
+      : `\n${nothing}\n${next}\n`;
   }
   if (json) {
     return `${JSON.stringify({ [command]: { status: "nothing", workflow } })}\n`;
   }
   return [
     "",
-    command === "undo"
-      ? "  Nothing to undo (no edits applied this session)."
-      : "  Nothing to redo.",
+    nothing,
     `  Workflow: ${formatWorkflowCockpitSummary(workflow)}`,
     next,
     ""

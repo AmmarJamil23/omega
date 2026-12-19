@@ -1,0 +1,244 @@
+/**
+ * Model history must match the screen when a turn ends without an accepted reply: a failed turn,
+ * an interrupt before any text, a draft shown before the turn failed. Each leaves a fixed marker
+ * after the request. Sending the same request again (/retry, /continue) appends a new attempt and
+ * leaves the unanswered copy and its marker in place, as /retry promises. The withheld-draft rows
+ * are covered in turn-failure-disposition.test.ts.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  InMemoryDurableRunStore,
+  InMemoryMemoryStore,
+  type Message,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
+  type ModelStreamEvent,
+} from "@omega/core";
+import { createLiveTuiController } from "./live-controller.js";
+import { collector, settledCount } from "./settle-fixture.test-helper.js";
+import type { ChatTuiController } from "./types.js";
+import {
+  TURN_FAILED_NO_REPLY_MARKER,
+  TURN_INTERRUPTED_NO_REPLY_MARKER,
+  TURN_FAILED_CUT_OFF_MARKER,
+} from "../turn-history-markers.js";
+
+const SKEPTIC_RESPONSE: ModelResponse = {
+  content:
+    'VERDICT: CORRECT\n{"deliverables":[],"statedCheck":null,"properties":[],"examples":[],"requiredMechanisms":[],"mechanismGroundings":[],"sizeLimits":[]}',
+};
+
+/** A finished paragraph, so the controller settles it on screen before the tool card. */
+const DRAFT = "DRAFT_CANARY the answer is 42.\n\n";
+
+const isSideCall = (request: ModelRequest): boolean =>
+  request.agent.id === "harness-skeptic" ||
+  request.agent.id === "omega-executed-spec-verifier" ||
+  request.agent.id === "chat-model-skeptic-verifier" ||
+  request.agent.id === "chat-metacognition-monitor";
+
+const text = (message: Message): string =>
+  typeof message.content === "string" ? message.content : JSON.stringify(message.content);
+
+/** The user/assistant/system rows a main-agent request carried, after its own system prompt. */
+function conversationRows(request: ModelRequest): string[] {
+  return request.messages
+    .slice(request.messages.findIndex((message) => message.role !== "system"))
+    .filter(
+      (message) =>
+        message.role === "user" || message.role === "assistant" || message.role === "system",
+    )
+    .map((message) => `${message.role}: ${text(message)}`);
+}
+
+/**
+ * Per request (by the user text):
+ *  - "hold …" the first time: no text, wait for the abort; later times: answer.
+ *  - "fail …" the first time: throw; later times: answer.
+ *  - "draft …": stream a draft, call a tool, then reply with nothing (the runtime fails the turn).
+ *  - anything else: answer.
+ */
+class ScriptedProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  readonly requests: ModelRequest[] = [];
+  private readonly seen = new Map<string, number>();
+  /** How many requests are holding (or held) until their abort. */
+  holds = 0;
+
+  async generate(request: ModelRequest): Promise<ModelResponse> {
+    return isSideCall(request) ? SKEPTIC_RESPONSE : { content: "unused" };
+  }
+
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    if (isSideCall(request)) {
+      yield { kind: "model.stream.completed", response: SKEPTIC_RESPONSE };
+      return;
+    }
+    this.requests.push(request);
+    // The runtime's own "your previous reply was empty" nudge is not the operator's request.
+    const users = request.messages.filter(
+      (message) =>
+        message.role === "user" && !text(message).startsWith("Your previous reply was empty"),
+    );
+    const user = text(users.at(-1)!);
+    const count = (this.seen.get(user) ?? 0) + 1;
+    const lastUser = request.messages.lastIndexOf(users.at(-1)!);
+    const afterTool = request.messages
+      .slice(lastUser + 1)
+      .some((message) => message.role === "tool" || message.role === "user");
+    if (!afterTool) this.seen.set(user, count);
+    if (user.startsWith("hold") && count === 1) {
+      this.holds += 1;
+      await new Promise<void>((resolve) => {
+        const signal = request.signal;
+        if (signal === undefined || signal.aborted) return resolve();
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+      return;
+    }
+    if (user.startsWith("fail") && count === 1) {
+      throw Object.assign(new Error("upstream rejected the request"), { status: 400 });
+    }
+    if (user.startsWith("draft")) {
+      if (!afterTool) {
+        yield { kind: "model.stream.delta", content: DRAFT };
+        const toolCall = {
+          id: "read-1",
+          name: "file_read",
+          arguments: { path: "missing-file.txt" },
+        };
+        yield { kind: "model.stream.tool_call", toolCall };
+        yield {
+          kind: "model.stream.completed",
+          response: { content: DRAFT, toolCalls: [toolCall] },
+        };
+        return;
+      }
+      yield { kind: "model.stream.completed", response: { content: "" } };
+      return;
+    }
+    const reply = `answered: ${user}`;
+    yield { kind: "model.stream.delta", content: reply };
+    yield { kind: "model.stream.completed", response: { content: reply } };
+  }
+}
+
+describe("model history after a turn with no accepted reply", () => {
+  let controller: ChatTuiController | undefined;
+  afterEach(async () => {
+    await controller?.shutdown?.();
+    controller = undefined;
+  });
+
+  async function start(provider: ModelProvider) {
+    const c = collector();
+    const live = createLiveTuiController({
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: new InMemoryDurableRunStore(),
+        workspace: process.cwd(),
+      },
+      args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot: process.cwd(),
+    });
+    controller = live;
+    await live.start(c.handlers);
+    live.setWorkflowMode?.("direct");
+    return { live, c };
+  }
+
+  it("an interrupt before any text leaves a no-reply marker, and /continue appends a new attempt after it", async () => {
+    const provider = new ScriptedProvider();
+    const { live, c } = await start(provider);
+    live.submit("hold alpha");
+    await vi.waitFor(() => expect(provider.holds).toBe(1), { timeout: 20_000 });
+    await live.interrupt();
+    expect(live.resumeInterrupted?.()).toBe(true);
+    await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(1), {
+      timeout: 20_000,
+    });
+    const rows = conversationRows(provider.requests.at(-1)!);
+    expect(rows.filter((row) => !row.startsWith("system: [MEMORY CONTEXT")).slice(-3)).toEqual([
+      "user: hold alpha",
+      `system: ${TURN_INTERRUPTED_NO_REPLY_MARKER}`,
+      "user: hold alpha",
+    ]);
+
+    live.submit("hold bravo");
+    await vi.waitFor(() => expect(provider.holds).toBe(2), { timeout: 20_000 });
+    await live.interrupt();
+    live.submit("charlie");
+    await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(2), {
+      timeout: 20_000,
+    });
+    const next = conversationRows(provider.requests.at(-1)!);
+    const bravo = next.indexOf("user: hold bravo");
+    expect(bravo).toBeGreaterThanOrEqual(0);
+    expect(next[bravo + 1]).toBe(`system: ${TURN_INTERRUPTED_NO_REPLY_MARKER}`);
+    expect(next.filter((row) => row.startsWith("user: ")).at(-1)).toBe("user: charlie");
+  }, 45_000);
+
+  it("a failed turn leaves a no-reply marker, and /retry appends a new attempt after it", async () => {
+    const provider = new ScriptedProvider();
+    const { live, c } = await start(provider);
+    live.submit("fail delta");
+    await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(1), {
+      timeout: 20_000,
+    });
+    live.submit("echo");
+    await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(2), {
+      timeout: 20_000,
+    });
+    const afterFailure = conversationRows(provider.requests.at(-1)!);
+    const failed = afterFailure.indexOf("user: fail delta");
+    expect(afterFailure[failed + 1]).toBe(`system: ${TURN_FAILED_NO_REPLY_MARKER}`);
+
+    live.submit("fail foxtrot");
+    await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(3), {
+      timeout: 20_000,
+    });
+    live.dispatchSlash?.("/retry");
+    await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(4), {
+      timeout: 20_000,
+    });
+    const retried = conversationRows(provider.requests.at(-1)!);
+    expect(retried.filter((row) => !row.startsWith("system: [MEMORY CONTEXT")).slice(-3)).toEqual([
+      "user: fail foxtrot",
+      `system: ${TURN_FAILED_NO_REPLY_MARKER}`,
+      "user: fail foxtrot",
+    ]);
+  }, 45_000);
+
+  it("a turn that fails after a draft was shown keeps that draft in history with a cut-off marker", async () => {
+    const provider = new ScriptedProvider();
+    const { live, c } = await start(provider);
+    live.submit("draft golf");
+    await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(1), {
+      timeout: 20_000,
+    });
+    const shown = JSON.stringify(
+      c.messages.map((message) => [message.id, message.role, message.text.slice(0, 160)]),
+    );
+    expect(
+      c.messages.some(
+        (message) => message.role === "assistant" && message.text.includes("DRAFT_CANARY"),
+      ),
+      shown,
+    ).toBe(true);
+    expect(
+      c.messages.some((message) => message.text.startsWith("Message failed")),
+      shown,
+    ).toBe(true);
+    live.submit("hotel");
+    await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(2), {
+      timeout: 20_000,
+    });
+    const rows = conversationRows(provider.requests.at(-1)!);
+    const draft = rows.indexOf("user: draft golf");
+    expect(rows[draft + 1]).toBe(`assistant: ${DRAFT}`);
+    expect(rows[draft + 2], shown).toBe(`system: ${TURN_FAILED_CUT_OFF_MARKER}`);
+  }, 45_000);
+});

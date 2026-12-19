@@ -397,9 +397,13 @@ import { readWorkspaceBaseRevision, readWorkspaceDiff, workspaceDiffReviewable }
 import {
   exactAnswerWithheldError, formatTuiTurnFailure,
   HostRejectedAnswerError, noteScriptDeclined,
-  TURN_FAILED_CUT_OFF_MARKER,
-  turnFailureDisposition,
+  turnFailureDisposition, turnFailureHistoryRows,
 } from "./turn-failure-disposition.js";
+import {
+  TURN_EXIT_CUT_OFF_MARKER,
+  TURN_INTERRUPTED_CUT_OFF_MARKER,
+  TURN_INTERRUPTED_NO_REPLY_MARKER,
+} from "../turn-history-markers.js";
 import { createProvisionalStreamDraft, streamRetractionReason } from "./live-controller-stream-draft.js";
 import { BENCHMARK_ROUTE_CHANGED_FAILURE, hostOriginatedTurnFailureCard } from "./live-controller-host-failure.js";
 import {
@@ -682,8 +686,6 @@ import type {
 } from "./types.js";
 import { safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText, slashOutputIsOmegaAuthored } from "./error-safety.js";
 
-/** Marker after a partial reply the session ended on (`/exit` while the turn was still running). */
-const EXIT_CUT_OFF_MARKER = "[the assistant reply above was cut off — the chat session ended before it finished]";
 import { applyTuiDisplayPreferences } from "./display-preferences.js";
 import { evidenceDiff, previewToolResult } from "./tool-output-preview.js";
 import { approvalFromLocalGate } from "./components/approval-default-tier.js";
@@ -4784,6 +4786,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // on /undo (forward-apply on /redo). No tool-layer threading — purely controller-side, git-backed (codex-style).
   let turnDiffs: string[] = [];
   const undoStack: Array<{ readonly turn: number; readonly diffs: string[]; readonly seq: number }> = [];
+  // Whether the live session was restored from disk (startup resume or /resume), so its earlier edits
+  // are on no undo stack here. The slash composition owns it; bound once the session is built.
+  let resumedSessionIsLive: () => boolean = () => false;
   const redoStack: Array<{ readonly turn: number; readonly diffs: string[]; readonly seq: number }> = [];
   const structuredEditUndoStack: ChatEditDelta[] = [];
   const structuredEditRedoStack: ChatEditDelta[] = [];
@@ -7686,6 +7691,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         });
 
         resolveSlashResultChannel = (line: string) => composition.registry.resolve(line)?.command.resultChannel;
+        resumedSessionIsLive = composition.resumedSessionIsLive;
         liveRegisteredSlashCommandsFn = () => [
           ...new Set([
             ...TUI_NATIVE_COMMANDS.map((command) => command.name),
@@ -11763,23 +11769,30 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // settles ABOVE the error card, and — findings 21/30, as interrupt() does — the same text
             // joins model history with a cut-off marker, so UI and model context agree (the finally
             // below persists `history`). A draft the HOST refused is `discard`ed: it never settles as
-            // an answer anywhere. See turn-failure-disposition.ts.
+            // an answer; text already shown before a tool call joins history marked withheld, and a
+            // turn with no reply gets a no-reply marker. See turn-failure-disposition.ts.
             const disposition = turnFailureDisposition({
               error: err,
               streamedText: turnAcc,
               answerCommitted: turnAnswerCommitted,
               streamHidden: candidateResolutionStreamBoundaryActive,
             });
+            // History says what the screen shows: the partial, the draft settled before a tool call, or no reply.
+            history.push(...turnFailureHistoryRows({
+              error: err,
+              disposition,
+              answerCommitted: turnAnswerCommitted,
+              shownBeforeTool: turnAcc.slice(0, uiSettledLen),
+            }));
             if (disposition.salvagedReply.length > 0) {
-              history.push({ role: "assistant", content: disposition.salvagedReply });
-              history.push({ role: "system", content: TURN_FAILED_CUT_OFF_MARKER });
               lastAssistantMessage = disposition.salvagedReply;
             } else if (disposition.liveStream === "discard") {
               turnAcc = "";
               candidateResolutionStreamTail = "";
               candidateResolutionStreamHidden = false;
             }
-            h.onMessage({ id: `sys-${history.length}`, role: "system", text: controllerHeldAdmissionRefusal()?.message ?? hostOriginatedTurnFailureCard(err) ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }), liveStream: disposition.liveStream });
+            // Unique per failure card, whatever the history length.
+            h.onMessage({ id: `sys-${history.length}-${createIdentifierSuffix()}`, role: "system", text: controllerHeldAdmissionRefusal()?.message ?? hostOriginatedTurnFailureCard(err) ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }), liveStream: disposition.liveStream });
           }
         } finally {
           // Turn ownership (finding 3): a stale finally — the turn was interrupted, or a successor
@@ -12562,12 +12575,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // streamed reply into the visible transcript, so the same text joins model history (with an
       // interrupted marker the model can see) and the persisted transcript. Without this, "your next
       // message steers from here" is false for anything referencing the visible half-reply.
-      const interruptSafeAssistantText = candidateResolutionStreamBoundaryActive ? "" : turnAcc;
+      const interruptSafeAssistantText = candidateResolutionStreamBoundaryActive || activeTurnAnswerCommitted ? "" : turnAcc;
       if (interruptSafeAssistantText.length > 0) {
         history.push({ role: "assistant", content: interruptSafeAssistantText });
-        history.push({ role: "system", content: "[the assistant reply above was cut off — the user interrupted the turn before it finished]" });
+        history.push({ role: "system", content: TURN_INTERRUPTED_CUT_OFF_MARKER });
         lastAssistantMessage = interruptSafeAssistantText;
-      } else if (candidateResolutionStreamBoundaryActive) {
+      } else if (!activeTurnAnswerCommitted) {
+        // Interrupted before any text (or during a tool call): the request got no reply.
+        history.push({ role: "system", content: TURN_INTERRUPTED_NO_REPLY_MARKER });
+      }
+      if (interruptSafeAssistantText.length === 0 && candidateResolutionStreamBoundaryActive) {
         // The UI never displayed this provisional high-risk buffer, so neither history nor durable
         // transcript may recover it behind the host's typed validation boundary.
         turnAcc = "";
@@ -12636,8 +12653,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     // RESUME-AFTER-CANCEL (owner request): re-run the most-recently-cancelled turn. Returns true when
     // there was cancelled work to resume (and starts it), false otherwise so the caller can fall back
-    // to the session picker. The salvaged partial is already in history, so re-submitting the original
-    // input continues from that context rather than restarting blind. Cleared on consume + on any fresh
+    // to the session picker. A salvaged partial (or a no-reply marker) is already in history, so
+    // re-submitting the original input appends a new attempt after it. Cleared on consume + on any fresh
     // submit, so `/continue` never re-fires a stale or already-resumed turn.
     resumeInterrupted(): boolean {
       // Guard readiness BEFORE consuming, so a not-yet-ready controller keeps the resumable for a retry.
@@ -13047,7 +13064,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const structuredTop = structuredEditUndoStack.at(-1);
       const order = editHistoryStackOrder("undo", structuredTop === undefined ? undefined : editOrder.get(structuredTop) ?? 0, undoStack.at(-1)?.seq);
       // GATE-RW-205 — an empty stack still owes a next step (empty-state-next-steps.ts).
-      if (order.length === 0) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
+      if (order.length === 0) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo", "", { resumedSession: resumedSessionIsLive() }) }); return; }
       // The newest edit first; when it cannot be undone, the other history's newest (its own content check keeps that safe).
       for (const stack of order) {
         if (stack === "structured" ? undoStructuredEdit(id) : undoTurnEdit(id)) return;
@@ -13587,7 +13604,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const exitSafeAssistantText = candidateResolutionStreamBoundaryActive || activeTurnAnswerCommitted ? "" : turnAcc;
         if (exitSafeAssistantText.length > 0) {
           history.push({ role: "assistant", content: exitSafeAssistantText });
-          history.push({ role: "system", content: EXIT_CUT_OFF_MARKER });
+          history.push({ role: "system", content: TURN_EXIT_CUT_OFF_MARKER });
           lastAssistantMessage = exitSafeAssistantText;
         }
         if (sessionStore !== undefined && sessionRecordId !== undefined) {

@@ -11,7 +11,10 @@
  *    message steers from here" false.
  *  - The HOST refused the draft (a final gate found it unfit: no executor evidence for an exact
  *    answer, computed labels not preserved, no accepted final answer). That draft must never settle
- *    as an answer, so the live text is discarded and history is left alone.
+ *    as an answer, so the live text is discarded. Text already settled on screen before a tool call
+ *    joins history marked withheld, so the model knows it was shown but not accepted.
+ *
+ * Either way, a turn that leaves no reply adds a no-reply marker (turnFailureHistoryRows).
  */
 import { modelStreamStalledEnvelopeOf } from "@omega/core";
 import { isStreamStallError, CLASSIFIED_TURN_FAILURE_HEADLINES } from "../auth-error-hint.js";
@@ -19,6 +22,13 @@ import { APPROVAL_CHOSE_DENY_MARK } from "../approval-decline-copy.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME } from "../orchestration-script-outcome.js";
 import { formatTuiTurnError } from "./turn-error-copy.js";
 import { safeTuiDetailText } from "./error-safety.js";
+import {
+  TURN_FAILED_CUT_OFF_MARKER,
+  TURN_FAILED_NO_REPLY_MARKER,
+  TURN_WITHHELD_DRAFT_MARKER,
+  TURN_WITHHELD_NO_REPLY_MARKER,
+} from "../turn-history-markers.js";
+import type { Message } from "@omega/core";
 
 export const HOST_REJECTED_ANSWER_HEADLINE =
   "Message failed: omega did not accept the draft answer, so it was withheld.";
@@ -32,8 +42,7 @@ const EXACT_ANSWER_WITHHELD_REASON = "An exact deterministic answer cannot settl
 const TUI_TURN_CODE = "TUI-TURN-001";
 
 /** Marker the model sees after a partial reply the failed turn left on screen. */
-export const TURN_FAILED_CUT_OFF_MARKER =
-  "[the assistant reply above was cut off — the turn failed before it finished]";
+export { TURN_FAILED_CUT_OFF_MARKER } from "../turn-history-markers.js";
 
 /** The host refused to settle this turn's draft answer. The message is the refusal reason. */
 export class HostRejectedAnswerError extends Error {
@@ -91,6 +100,33 @@ export function turnFailureDisposition(input: {
     return { liveStream: "fold", salvagedReply: "" };
   }
   return { liveStream: "fold", salvagedReply: input.streamedText };
+}
+
+/**
+ * The rows a failed turn adds to model history, so it says what the screen shows:
+ * a salvaged partial with its cut-off marker; for a refused draft, only the text already settled on
+ * screen before a tool call (`shownBeforeTool`), marked withheld; otherwise a no-reply marker. An
+ * answer already committed adds nothing.
+ */
+export function turnFailureHistoryRows(input: {
+  readonly error: unknown;
+  readonly disposition: TurnFailureDisposition;
+  readonly answerCommitted: boolean;
+  readonly shownBeforeTool: string;
+}): Message[] {
+  if (input.disposition.salvagedReply.length > 0) {
+    return [
+      { role: "assistant", content: input.disposition.salvagedReply },
+      { role: "system", content: TURN_FAILED_CUT_OFF_MARKER },
+    ];
+  }
+  if (input.answerCommitted) return [];
+  if (!(input.error instanceof HostRejectedAnswerError)) {
+    return [{ role: "system", content: TURN_FAILED_NO_REPLY_MARKER }];
+  }
+  return input.shownBeforeTool.trim().length > 0
+    ? [{ role: "assistant", content: input.shownBeforeTool }, { role: "system", content: TURN_WITHHELD_DRAFT_MARKER }]
+    : [{ role: "system", content: TURN_WITHHELD_NO_REPLY_MARKER }];
 }
 
 /**

@@ -6,7 +6,14 @@ import {
   noteScriptDeclined,
   SCRIPT_DECLINED_ANSWER_HEADLINE,
   turnFailureDisposition,
+  turnFailureHistoryRows,
 } from "./turn-failure-disposition.js";
+import {
+  TURN_FAILED_CUT_OFF_MARKER,
+  TURN_FAILED_NO_REPLY_MARKER,
+  TURN_WITHHELD_DRAFT_MARKER,
+  TURN_WITHHELD_NO_REPLY_MARKER,
+} from "../turn-history-markers.js";
 import { approvalDeclineReason } from "../approval-decline-copy.js";
 import { turnFailureHeadline } from "./notify-policy.js";
 
@@ -87,5 +94,44 @@ describe("formatTuiTurnFailure", () => {
     const card = formatTuiTurnFailure(new Error("401 Unauthorized: invalid api key"));
     expect(card).toContain("rejected the current credential");
     expect(card).toContain("[TUI-TURN-001]");
+  });
+});
+
+describe("turnFailureHistoryRows — model history says what the screen shows", () => {
+  const rows = (error: unknown, streamedText: string, shownBeforeTool: string, answerCommitted = false) =>
+    turnFailureHistoryRows({
+      error,
+      disposition: turnFailureDisposition({ error, streamedText, answerCommitted, streamHidden: false }),
+      answerCommitted,
+      shownBeforeTool,
+    });
+
+  it("a provider failure keeps the partial with a cut-off marker", () => {
+    expect(rows(new Error("socket hang up"), "half a reply", "")).toEqual([
+      { role: "assistant", content: "half a reply" },
+      { role: "system", content: TURN_FAILED_CUT_OFF_MARKER },
+    ]);
+  });
+
+  it("a failure before any text leaves a no-reply marker", () => {
+    expect(rows(new Error("503"), "", "")).toEqual([{ role: "system", content: TURN_FAILED_NO_REPLY_MARKER }]);
+  });
+
+  it("a refused draft keeps only the text settled on screen before a tool call, marked withheld", () => {
+    const refused = new HostRejectedAnswerError("Omega runtime completed without an accepted final answer.");
+    expect(rows(refused, "I received 400 lines.\n\nmore draft never shown", "I received 400 lines.\n\n")).toEqual([
+      { role: "assistant", content: "I received 400 lines.\n\n" },
+      { role: "system", content: TURN_WITHHELD_DRAFT_MARKER },
+    ]);
+  });
+
+  it("a refused draft with nothing shown leaves a withheld no-reply marker", () => {
+    const refused = new HostRejectedAnswerError("no accepted final answer");
+    expect(rows(refused, "never shown", "")).toEqual([{ role: "system", content: TURN_WITHHELD_NO_REPLY_MARKER }]);
+  });
+
+  it("an answer already committed adds nothing", () => {
+    expect(rows(new Error("late failure"), "answer", "", true)).toEqual([]);
+    expect(rows(new HostRejectedAnswerError("x"), "answer", "answer", true)).toEqual([]);
   });
 });

@@ -346,6 +346,13 @@ export function createChatSlashComposition(
   // names — and resumes — the conversation the user just forked away from. `input.sessionId` itself stays the startup
   // id: `/new`'s reset target and the lifecycle surface's initial bind depend on exactly that.
   const liveSessionId = (): string => liveChatSessionRef(input.sessionStore)?.sessionId ?? input.sessionId;
+  // The record of a session restored from disk (at startup, or by `/resume`): its earlier edits are on
+  // disk but on no undo stack of this process. `/undo` says so only while that record is still the live one,
+  // so `/new` and `/fork` (which switch to another record) end it.
+  let resumedSessionRecordId: string | undefined = input.history.length > 0 ? input.sessionRecord.id : undefined;
+  const resumedSessionIsLive = (): boolean =>
+    resumedSessionRecordId !== undefined
+    && (liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id) === resumedSessionRecordId;
   // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
   // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
   const liveRouteBackend = (): string | undefined => {
@@ -964,6 +971,7 @@ export function createChatSlashComposition(
       input.setTurn(0);
     },
     afterResume: async (turns) => {
+      resumedSessionRecordId = input.history.length > 0 ? liveChatSessionRef(input.sessionStore)?.recordId : undefined;
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
       input.setLastTraceSink(undefined);
@@ -996,6 +1004,7 @@ export function createChatSlashComposition(
     undoStack: input.editUndoStack,
     redoStack: input.editRedoStack,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    resumedSession: resumedSessionIsLive,
     ...(rewindCheckpoints !== undefined
       ? { redoRewindRestore: createRewindRedoHandler(rewindCheckpoints) }
       : {})
@@ -1896,6 +1905,7 @@ export function createChatSlashComposition(
   });
   return {
     ...runtime,
+    resumedSessionIsLive,
     emptyLineWizardCommand: () =>
       onboardingWizardActiveStep(onboardingWizardInput) !== undefined ? "/getstarted next" : undefined
   };
@@ -1905,6 +1915,8 @@ export function createChatSlashComposition(
 export interface ChatSlashCompositionRuntime extends ChatSlashRuntime<ChatSlashContext> {
   /** The command a bare Enter should dispatch (a /getstarted wizard is mid-flight), or undefined to ignore it. */
   readonly emptyLineWizardCommand: () => string | undefined;
+  /** True while the live session is one restored from disk, whose earlier edits `/undo` cannot reach. */
+  readonly resumedSessionIsLive: () => boolean;
 }
 
 export type ChatSlashComposition = ReturnType<typeof createChatSlashComposition>;
