@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { liveHistoryTrimStart, MAX_LIVE_HISTORY_MESSAGES } from "./history-window.js";
+import { COMPACT_SUMMARY_HEADER } from "../auto-compaction.js";
+import { liveHistoryContext, liveHistoryTrimStart, MAX_LIVE_HISTORY_MESSAGES } from "./history-window.js";
 import type { Message } from "@omega/core";
 
 const turn = (index: number): Message[] => [
@@ -39,8 +40,37 @@ describe("live history window", () => {
           role: "user",
           content: "x",
         })),
-        MAX_LIVE_HISTORY_MESSAGES,
       ),
     ).toBe(1);
+  });
+
+  it("returns a bounded model view without mutating the complete transcript", () => {
+    const history = Array.from({ length: 40 }, (_, index) => turn(index)).flat();
+    const view = liveHistoryContext(history, 10);
+    expect(history).toHaveLength(80);
+    expect(view).toEqual(history.slice(-10));
+  });
+
+  it("keeps an earlier compaction summary in the bounded model view", () => {
+    const history: Message[] = [
+      { role: "user", content: `${COMPACT_SUMMARY_HEADER}\nolder context` },
+      ...Array.from({ length: 40 }, (_, index) => turn(index)).flat(),
+    ];
+    const view = liveHistoryContext(history, 10);
+    expect(view[0]?.content).toContain(COMPACT_SUMMARY_HEADER);
+    expect(view.slice(1)).toEqual(history.slice(-10));
+    expect(history).toHaveLength(81);
+  });
+
+  it("does not treat a steer row as the start of a conversational turn", () => {
+    const history: Message[] = [
+      { role: "user", content: "original question" },
+      { role: "assistant", content: "original answer" },
+      { role: "user", content: "[tool convergence guard] keep going", metadata: { omegaSyntheticTurn: "steering" } },
+      { role: "assistant", content: "continued answer" },
+      ...turn(1),
+    ];
+    expect(liveHistoryTrimStart(history, 4)).toBe(4);
+    expect(liveHistoryContext(history, 4)).toEqual(history.slice(4));
   });
 });
