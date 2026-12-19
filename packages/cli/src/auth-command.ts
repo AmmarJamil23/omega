@@ -591,7 +591,7 @@ async function anthropicConsoleLogin(
  * that happens to spell a vendor alias must never select that vendor.
  */
 function vendorMaybe(args: readonly string[]): ConnectVendor | undefined {
-  const resolved = resolveVendorArgument(args, undefined, io.env ?? process.env);
+  const resolved = resolveVendorArgument(args);
   return resolved.kind === "vendor" ? resolved.vendor : undefined;
 }
 

@@ -812,7 +812,8 @@ export async function resolveConnectBackend(
   const vendor = options.vendor;
   // An EXPLICIT choice (a --model / picker value, or the vendor's OMEGA_*_MODEL env) always wins;
   // only in its ABSENCE does the default depend on how the vendor is authenticated (below).
-  const explicitModel = options.model ?? (env[MODEL_ENV[vendor]]?.trim() || undefined);
+  const modelEnv = MODEL_ENV[vendor];
+  const explicitModel = options.model ?? (modelEnv !== undefined ? env[modelEnv]?.trim() || undefined : undefined);
 
   const store = options.store ?? new OmegaConnectStore({ env });
   const config = await store.load();
@@ -881,7 +882,7 @@ export async function resolveConnectBackend(
     const tokenManager = createOAuthTokenManager(vendor, storedUsable, options);
     const baseFetch = options.fetch ?? fetch;
     const oauthFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-      const signal = init?.signal;
+      const signal = init?.signal ?? undefined;
       await tokenManager.ensureFresh(signal);
       const send = async (token: string): Promise<Response> => {
         const headers = new Headers(init?.headers);
@@ -990,7 +991,7 @@ export async function resolveConnectBackend(
   const explicitOpenAiBaseUrlOverride =
     vendor === "openai" &&
     Boolean(env.OPENAI_BASE_URL?.trim()) &&
-    Boolean(env[API_KEY_ENV[vendor]]?.trim());
+    Boolean(API_KEY_ENV[vendor] !== undefined && env[API_KEY_ENV[vendor]]?.trim());
   if (storedUsable !== undefined && storedUsable.authMode === "oauth" && !explicitOpenAiBaseUrlOverride) {
     return credentialResolution(storedUsable, "store");
   }

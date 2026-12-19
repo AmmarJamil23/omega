@@ -388,13 +388,18 @@ function configuredOAuthEntries(env: NodeJS.ProcessEnv = process.env): readonly 
     const tokenUrl = nonEmptyString(oauth.tokenUrl ?? oauth.tokenEndpoint ?? oauth.token_endpoint);
     if (clientId === undefined || (issuer === undefined && (authorizeUrl === undefined || tokenUrl === undefined))) continue;
     seen.add(id.toLowerCase());
+    const label = nonEmptyString(value?.label);
+    const planLabel = nonEmptyString(value?.planLabel);
+    const baseUrl = nonEmptyString(value?.baseUrl);
+    const defaultModel = nonEmptyString(value?.defaultModel);
+    const kind = value?.kind === "anthropic" || value?.kind === "openai-compatible" ? value.kind : undefined;
     result.push({
       id,
-      ...(nonEmptyString(value?.label) !== undefined ? { label: nonEmptyString(value?.label) } : {}),
-      ...(nonEmptyString(value?.planLabel) !== undefined ? { planLabel: nonEmptyString(value?.planLabel) } : {}),
-      ...(nonEmptyString(value?.baseUrl) !== undefined ? { baseUrl: nonEmptyString(value?.baseUrl) } : {}),
-      ...(nonEmptyString(value?.defaultModel) !== undefined ? { defaultModel: nonEmptyString(value?.defaultModel) } : {}),
-      ...(value?.kind === "anthropic" || value?.kind === "openai-compatible" ? { kind: value.kind } : {}),
+      ...(label !== undefined ? { label } : {}),
+      ...(planLabel !== undefined ? { planLabel } : {}),
+      ...(baseUrl !== undefined ? { baseUrl } : {}),
+      ...(defaultModel !== undefined ? { defaultModel } : {}),
+      ...(kind !== undefined ? { kind } : {}),
       oauth
     });
   }
@@ -474,7 +479,7 @@ function configuredOAuthConfig(
     ...(entry.planLabel !== undefined ? { planLabel: entry.planLabel } : {}),
     ...(nonEmptyString(oauth.termsNotice) !== undefined ? { termsNotice: nonEmptyString(oauth.termsNotice) } : {}),
     confidence: "medium"
-  };
+  } as ConnectOAuthProviderConfig;
 }
 
 /** Resolve a config-declared provider, performing RFC 8414 discovery for issuer-only entries. */
