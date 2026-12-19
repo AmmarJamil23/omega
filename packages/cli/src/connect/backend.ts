@@ -92,7 +92,7 @@ export const CODEX_SUPPORTED_MODELS: readonly string[] = [
 
 /** True when this vendor+auth combination is the ChatGPT-account Codex backend (openai + oauth). */
 export function isCodexBackend(vendor: ConnectVendor, authMode: ConnectCredential["authMode"] | undefined): boolean {
-  return vendor === "openai" && authMode === "oauth";
+  return (vendor === "openai" || vendor === "openai-chatgpt") && authMode === "oauth";
 }
 
 /**
@@ -841,7 +841,8 @@ export async function resolveConnectBackend(
   const routeAwareProvider = (credential: ConnectCredential):
     | { readonly ok: true; readonly provider: ModelProvider }
     | { readonly ok: false; readonly reason: string } => {
-    const providerId = routeRegistry.providerId(vendor);
+    const registryVendor = vendor === "openai-chatgpt" ? "openai" : vendor;
+    const providerId = routeRegistry.providerId(registryVendor);
     const providerDescriptor = providerId === undefined ? undefined : routeRegistry.provider(providerId);
     if (providerId === undefined || providerDescriptor === undefined) {
       return { ok: false, reason: `No capability registry entry exists for Connect vendor "${vendor}".` };
@@ -893,7 +894,7 @@ export async function resolveConnectBackend(
   ): ConnectBackendResolution => {
     if (
       options.requireChatGptAccountBinding === true &&
-      vendor === "openai" &&
+      (vendor === "openai" || vendor === "openai-chatgpt") &&
       credential.authMode === "oauth" &&
       !credential.meta?.chatgptAccountId?.trim()
     ) {
@@ -921,7 +922,7 @@ export async function resolveConnectBackend(
   // When an explicit OPENAI_BASE_URL + OPENAI_API_KEY override is active, honor it instead of
   // routing traffic to chatgpt.com/backend-api/codex via stored OAuth.
   const explicitOpenAiBaseUrlOverride =
-    vendor === "openai" &&
+    (vendor === "openai" || vendor === "openai-chatgpt") &&
     Boolean(env.OPENAI_BASE_URL?.trim()) &&
     Boolean(env[API_KEY_ENV[vendor]]?.trim());
   if (storedUsable !== undefined && storedUsable.authMode === "oauth" && !explicitOpenAiBaseUrlOverride) {
@@ -1059,7 +1060,7 @@ function credentialPrincipal(
   vendor: ConnectVendor,
   credential: ConnectCredential
 ): ConnectCredentialPrincipal | undefined {
-  if (vendor !== "openai" || credential.authMode !== "oauth") {
+  if ((vendor !== "openai" && vendor !== "openai-chatgpt") || credential.authMode !== "oauth") {
     return undefined;
   }
   const id = credential.meta?.chatgptAccountId;
@@ -1344,7 +1345,7 @@ function buildProvider(
       const withCurrentAuthorization = (init?: RequestInit, token = accessToken): RequestInit => {
         const headers = new Headers(init?.headers);
         headers.set("authorization", `Bearer ${token}`);
-        if (accountId !== undefined) {
+        if (accountId !== undefined && vendor !== "openai-chatgpt") {
           headers.set("chatgpt-account-id", accountId);
         }
         return { ...(init ?? {}), headers };
@@ -1437,7 +1438,7 @@ function buildProvider(
       return new StructuredResponsesProvider({
         id: model,
         model,
-        baseUrl: "https://chatgpt.com/backend-api/codex",
+        baseUrl: vendor === "openai-chatgpt" ? "https://api.openai.com/v1" : "https://chatgpt.com/backend-api/codex",
         // fetchWithRefresh injects the live token at egress. Keep raw OAuth material out of the
         // provider's enumerable options so backend diagnostics/inspection cannot disclose it.
         apiKey: "omega-managed-oauth",
@@ -1453,10 +1454,12 @@ function buildProvider(
         // See `codexResponsesTransportFlags` and `connect/codex-capability-parity.test.ts`.
         ...codexResponsesTransportFlags(model),
         ...(verbosity !== undefined ? { verbosity } : {}),
-        defaultHeaders: {
-          originator: "codex_cli_rs",
-          "OpenAI-Beta": "responses=experimental"
-        },
+        defaultHeaders: vendor === "openai-chatgpt"
+          ? {}
+          : {
+              originator: "codex_cli_rs",
+              "OpenAI-Beta": "responses=experimental"
+            },
         ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), fetch: fetchWithRefresh
       });
     }

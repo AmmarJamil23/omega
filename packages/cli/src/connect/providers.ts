@@ -73,6 +73,12 @@ export interface ConnectOAuthProviderConfig {
   readonly resultAuthMode?: "oauth" | "apiKey";
   /** Additional static query parameters appended to `authorizeUrl`. */
   readonly extraAuthorizeParams?: Readonly<Record<string, string>>;
+  /** Additional static parameters sent to the token endpoint on authorization-code and refresh grants. */
+  readonly extraTokenParams?: Readonly<Record<string, string>>;
+  /** Dynamic-client registration endpoint. Some providers issue the client id on the OAuth callback. */
+  readonly registrationUrl?: string;
+  /** Callback path when the provider uses an ephemeral loopback redirect. */
+  readonly callbackPath?: string;
   /** True when the provider supports an enterprise host override (`--enterprise-url` / `GH_HOST`). */
   readonly supportsEnterpriseHost?: boolean;
   /** Short plan / program badge displayed in `/login` and docs. */
@@ -117,6 +123,30 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     caveat:
       "Sign in with ChatGPT routes through your ChatGPT plan limits and may be region-gated; " +
       "prefer an OpenAI API key (`omega login openai --api-key`) for metered API billing."
+  },
+  "openai-chatgpt": {
+    vendor: "openai-chatgpt",
+    label: "ChatGPT subscription (token sharing)",
+    clientId: "dynamic_agent_client",
+    authorizeUrl: "https://auth.openai.com/api/accounts/authorize",
+    tokenUrl: "https://auth.openai.com/api/accounts/oauth/token",
+    registrationUrl: "https://auth.openai.com/api/accounts/authorize",
+    callbackPath: "/auth/callback",
+    headlessRedirectUri: "http://127.0.0.1:1455/auth/callback",
+    redirectHost: "127.0.0.1",
+    scopes: ["openid", "profile", "email", "offline_access", "resource.invoke", "chatgpt.tokens.use.direct"],
+    extraTokenParams: { resource: "https://api.openai.com/v1" },
+    headlessMode: "code-paste",
+    defaultFlow: "browser",
+    resultAuthMode: "oauth",
+    planLabel: "Sign in with ChatGPT (token sharing)",
+    termsNotice:
+      "Sign in with ChatGPT lets this user-registered Omega client use your ChatGPT subscription through OpenAI's OAuth flow. " +
+      "Usage is subject to OpenAI's ChatGPT subscription terms and plan rate limits.",
+    confidence: "high",
+    caveat:
+      "This sign-in shares a ChatGPT subscription token with Omega's user-registered client and follows OpenAI's plan limits; " +
+      "use `omega login openai --api-key` for metered API billing."
   },
   "github-copilot": {
     vendor: "github-copilot",
@@ -289,6 +319,7 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
 /** Ordered list of Connect vendors that support OAuth / subscription sign-in. */
 export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "openai",
+  "openai-chatgpt",
   "github-copilot",
   "xai",
   "opencode",

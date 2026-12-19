@@ -7,6 +7,7 @@ import type { ReusableLoginVendor } from "../reusable-login.js";
 export type OAuthProviderMethod =
   | "claude-code"
   | "oauth-openai"
+  | "oauth-openai-chatgpt"
   | "oauth-github-copilot"
   | "oauth-xai"
   | "oauth-opencode"
@@ -34,6 +35,7 @@ const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex"];
  */
 export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefined {
   if (method === "browser-openai" || method === "oauth-openai") return "openai";
+  if (method === "oauth-openai-chatgpt") return "openai-chatgpt";
   if (method === "oauth-github-copilot") return "github-copilot";
   if (method === "oauth-xai") return "xai";
   if (method === "oauth-opencode") return "opencode";
@@ -48,6 +50,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
 export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod | undefined {
   switch (vendor) {
     case "openai": return "oauth-openai";
+    case "openai-chatgpt": return "oauth-openai-chatgpt";
     case "github-copilot": return "oauth-github-copilot";
     case "xai": return "oauth-xai";
     case "opencode": return "oauth-opencode";

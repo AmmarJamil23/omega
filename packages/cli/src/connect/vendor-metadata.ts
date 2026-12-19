@@ -40,6 +40,14 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     kind: "openai-responses",
     aliases: ["codex", "gpt"]
   },
+  "openai-chatgpt": {
+    label: "ChatGPT subscription (token sharing)",
+    defaultModel: "gpt-5.6-terra",
+    apiKeyEnv: "OPENAI_API_KEY",
+    modelEnv: "OMEGA_OPENAI_MODEL",
+    kind: "openai-responses",
+    aliases: ["chatgpt-subscription"]
+  },
   google: {
     label: "Google (Gemini)",
     defaultModel: "gemini-3.5-flash-lite",

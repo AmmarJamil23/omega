@@ -29,6 +29,8 @@ export interface OAuthTokenResult {
    * account identifier); undefined for providers that don't issue it.
    */
   readonly accountId?: string;
+  /** Client id issued by a dynamic registration flow and returned on the callback. */
+  readonly clientId?: string;
   /** Resulting authMode to persist (`"apiKey"` for OpenRouter PKCE, else `"oauth"`). */
   readonly authMode?: "oauth" | "apiKey";
 }
@@ -174,7 +176,7 @@ export interface RunOAuthLoginOptions {
   /** Milliseconds to wait for the browser callback before giving up. */
   readonly timeoutMs?: number;
   /** Test seam: instead of opening a browser + waiting, drive the callback directly with this code/state. */
-  readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
+  readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string; clientId?: string };
   /**
    * Stops a waiting login: the loopback callback listener closes, nothing is exchanged, and the login
    * rejects with {@link OAuthLoginCancelledError}. The chat TUI's Esc and `/login cancel` use this.
@@ -284,7 +286,7 @@ export function safeStateEqual(a: string, b: string): boolean {
  *  - Anthropic's `code#state` paste format
  *  - a bare authorization code
  */
-export function parsePastedOAuthCode(raw: string): { readonly code: string; readonly state?: string } {
+export function parsePastedOAuthCode(raw: string): { readonly code: string; readonly state?: string; readonly clientId?: string } {
   const trimmed = raw.trim();
   if (trimmed.length === 0) {
     return { code: "" };
@@ -294,7 +296,8 @@ export function parsePastedOAuthCode(raw: string): { readonly code: string; read
       const parsed = new URL(trimmed);
       const code = parsed.searchParams.get("code")?.trim() ?? "";
       const state = parsed.searchParams.get("state")?.trim() || undefined;
-      return { code, ...(state !== undefined ? { state } : {}) };
+      const clientId = parsed.searchParams.get("client_id")?.trim() || undefined;
+      return { code, ...(state !== undefined ? { state } : {}), ...(clientId !== undefined ? { clientId } : {}) };
     } catch {
       // Fall through to delimiter / bare code parsing.
     }
@@ -315,6 +318,8 @@ export async function exchangeCodeForTokens(options: {
   readonly verifier: string;
   readonly redirectUri: string;
   readonly state?: string;
+  readonly clientId?: string;
+  readonly expectedNonce?: string;
   readonly fetch: typeof fetch;
   readonly now: () => number;
 }): Promise<OAuthTokenResult> {
@@ -335,19 +340,21 @@ export async function exchangeCodeForTokens(options: {
     body = JSON.stringify({
       grant_type: "authorization_code",
       code: options.code,
-      client_id: options.provider.clientId,
+      client_id: options.clientId ?? options.provider.clientId,
       redirect_uri: options.redirectUri,
       code_verifier: options.verifier,
-      ...(options.state !== undefined ? { state: options.state } : {})
+      ...(options.state !== undefined ? { state: options.state } : {}),
+      ...(options.provider.extraTokenParams ?? {})
     });
   } else {
     headers = { ...extraHeaders, "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
     body = new URLSearchParams({
       grant_type: "authorization_code",
       code: options.code,
-      client_id: options.provider.clientId,
+      client_id: options.clientId ?? options.provider.clientId,
       redirect_uri: options.redirectUri,
-      code_verifier: options.verifier
+      code_verifier: options.verifier,
+      ...(options.provider.extraTokenParams ?? {})
     }).toString();
   }
 
@@ -368,7 +375,13 @@ export async function exchangeCodeForTokens(options: {
     const desc = typeof json.error_description === "string" ? ` (${json.error_description})` : "";
     throw new OAuthError(`token exchange failed: ${json.error}${desc}`, response.status);
   }
-  return tokenResultFromResponse(json, options.now, options.provider.resultAuthMode);
+  return tokenResultFromResponse(
+    json,
+    options.now,
+    options.provider.resultAuthMode,
+    options.clientId,
+    options.expectedNonce
+  );
 }
 
 /** Refresh an OAuth token (rotating refresh tokens are persisted by the caller, atomically). */
@@ -389,12 +402,14 @@ export async function refreshTokens(options: {
     ? JSON.stringify({
         grant_type: "refresh_token",
         refresh_token: options.refreshToken,
-        client_id: options.provider.clientId
+        client_id: options.provider.clientId,
+        ...(options.provider.extraTokenParams ?? {})
       })
     : new URLSearchParams({
         grant_type: "refresh_token",
         refresh_token: options.refreshToken,
-        client_id: options.provider.clientId
+        client_id: options.provider.clientId,
+        ...(options.provider.extraTokenParams ?? {})
       }).toString();
 
   const response = await options.fetch(options.provider.tokenUrl, {
@@ -440,11 +455,12 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
   // only the bind target is forced to 127.0.0.1, which "localhost" resolves to in browsers.
   const bindHost = host;
   const bindPort = fixed !== undefined ? Number(fixed.port) : 0;
-  const callbackPath = fixed?.pathname ?? "/callback";
+  const callbackPath = fixed?.pathname ?? options.provider.callbackPath ?? "/callback";
   const { server, port } = await startLoopbackServer(bindHost, bindPort);
   const redirectHost = options.provider.redirectHost ?? host;
-  const redirectUri = fixed?.toString() ?? `http://${redirectHost}:${port}/callback`;
-  const authorizeUrl = buildAuthorizeUrl(options.provider, redirectUri, pkce);
+  const redirectUri = fixed?.toString() ?? `http://${redirectHost}:${port}${callbackPath}`;
+  const dynamic = dynamicOpenAiChatGptParams(options.provider);
+  const authorizeUrl = buildAuthorizeUrl(options.provider, redirectUri, pkce, dynamic.params);
 
   try {
     // Attach the loopback callback listener BEFORE calling openBrowser so fast redirects arriving
@@ -459,9 +475,13 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
     log(`Opening your browser to authorize. If it doesn't open, paste this URL:\n  ${authorizeUrl}\n`);
     await options.openBrowser?.(authorizeUrl);
 
-    const { code, state } = options.autoCallback
+    const callback = options.autoCallback
       ? options.autoCallback(authorizeUrl, redirectUri)
       : await callbackPromise!;
+    const { code, state } = callback;
+    if (options.provider.vendor === "openai-chatgpt" && callback.clientId === undefined) {
+      throw new OAuthError("OpenAI ChatGPT sign-in did not return the issued client ID.");
+    }
     if (!code) {
       throw new OAuthError("authorization was not completed (no code).");
     }
@@ -474,6 +494,8 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
       verifier: pkce.verifier,
       redirectUri,
       state,
+      ...(callback.clientId !== undefined ? { clientId: callback.clientId } : {}),
+      ...(dynamic.nonce !== undefined ? { expectedNonce: dynamic.nonce } : {}),
       fetch: fetchImpl,
       now
     });
@@ -665,11 +687,12 @@ export async function runCodePasteLogin(options: RunCodePasteLoginOptions): Prom
     options.provider.headlessRedirectUri ??
     options.provider.redirectUri ??
     "http://127.0.0.1:1455/callback";
+  const dynamic = dynamicOpenAiChatGptParams(options.provider);
   const authorizeUrl = buildAuthorizeUrl(
     options.provider,
     redirectUri,
     pkce,
-    options.provider.headlessExtraAuthorizeParams
+    { ...dynamic.params, ...(options.provider.headlessExtraAuthorizeParams ?? {}) }
   );
 
   log(
@@ -679,12 +702,15 @@ export async function runCodePasteLogin(options: RunCodePasteLoginOptions): Prom
   );
 
   const pasted = await options.prompt("Paste the authorization code (or redirect URL): ");
-  const { code, state } = parsePastedOAuthCode(pasted);
+  const { code, state, clientId } = parsePastedOAuthCode(pasted);
   if (!code) {
     throw new OAuthError("authorization was not completed (no code pasted).");
   }
   if (state !== undefined && !safeStateEqual(state, pkce.state)) {
     throw new OAuthError("state mismatch — possible CSRF; aborting.");
+  }
+  if (options.provider.vendor === "openai-chatgpt" && clientId === undefined) {
+    throw new OAuthError("OpenAI ChatGPT sign-in did not return the issued client ID.");
   }
   return await exchangeCodeForTokens({
     provider: options.provider,
@@ -692,6 +718,8 @@ export async function runCodePasteLogin(options: RunCodePasteLoginOptions): Prom
     verifier: pkce.verifier,
     redirectUri,
     ...(state !== undefined ? { state } : { state: pkce.state }),
+    ...(clientId !== undefined ? { clientId } : {}),
+    ...(dynamic.nonce !== undefined ? { expectedNonce: dynamic.nonce } : {}),
     fetch: fetchImpl,
     now
   });
@@ -741,7 +769,9 @@ function cancellation(signal: AbortSignal | undefined): Promise<never> | undefin
 function tokenResultFromResponse(
   json: Record<string, unknown>,
   now: () => number,
-  resultAuthMode?: "oauth" | "apiKey"
+  resultAuthMode?: "oauth" | "apiKey",
+  clientId?: string,
+  expectedNonce?: string
 ): OAuthTokenResult {
   const accessToken =
     typeof json.access_token === "string" && json.access_token.trim().length > 0
@@ -758,7 +788,14 @@ function tokenResultFromResponse(
       : undefined;
   const expiresIn = typeof json.expires_in === "number" && Number.isFinite(json.expires_in) ? json.expires_in : undefined;
   const scope = typeof json.scope === "string" ? json.scope.split(/\s+/).filter(Boolean) : undefined;
-  const accountId = parseChatGptAccountId(typeof json.id_token === "string" ? json.id_token : undefined);
+  const idToken = typeof json.id_token === "string" ? json.id_token : undefined;
+  if (expectedNonce !== undefined) {
+    validateOpenAiChatGptIdToken(idToken, expectedNonce, clientId);
+    if (scope === undefined || !scope.includes("chatgpt.tokens.use.direct")) {
+      throw new OAuthError("OpenAI ChatGPT sign-in finished without token sharing permission.");
+    }
+  }
+  const accountId = parseChatGptAccountId(idToken);
   const effectiveAuthMode = resultAuthMode ?? (typeof json.key === "string" && typeof json.access_token !== "string" ? "apiKey" : "oauth");
   return {
     accessToken: new RedactedSecret(accessToken, effectiveAuthMode === "apiKey" ? "oauth-apiKey" : "oauth-access"),
@@ -766,6 +803,7 @@ function tokenResultFromResponse(
     ...(expiresIn !== undefined ? { expiresAt: now() + expiresIn * 1000 } : {}),
     ...(scope !== undefined ? { scopes: scope } : {}),
     ...(accountId !== undefined ? { accountId } : {}),
+    ...(clientId !== undefined ? { clientId } : {}),
     authMode: effectiveAuthMode
   };
 }
@@ -794,7 +832,7 @@ async function startLoopbackServer(host: string, port = 0): Promise<{ server: Se
  * Resolve when the browser hits the callback path; reject on timeout, or with {@link OAuthLoginCancelledError} when
  * `signal` aborts (the caller's `finally` then closes the listener). Writes a "close this tab" page.
  */
-function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/callback", signal?: AbortSignal): Promise<{ code: string; state: string }> {
+function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/callback", signal?: AbortSignal): Promise<{ code: string; state: string; clientId?: string }> {
   return new Promise((resolve, reject) => {
     let settled = false;
     const timer = setTimeout(() => {
@@ -854,6 +892,7 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/cal
       }
       const code = url.searchParams.get("code") ?? "";
       const state = url.searchParams.get("state") ?? "";
+      const clientId = url.searchParams.get("client_id")?.trim() || undefined;
       res.writeHead(200, { "content-type": "text/html", connection: "close" });
       const body = "<html><body><h3>Omega is connected.</h3><p>You can close this tab and return to your terminal.</p></body></html>";
       if (settled) {
@@ -867,7 +906,7 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/cal
           reject(new OAuthError("callback had no authorization code."));
           return;
         }
-        resolve({ code, state });
+        resolve({ code, state, ...(clientId !== undefined ? { clientId } : {}) });
       });
     });
   });
@@ -895,6 +934,47 @@ function resolveVerificationUri(raw: string, baseUrl: string): string {
 /** Epoch ms without Date.now in a way that's still injectable in tests (real path uses Date). */
 function epochNow(): number {
   return new Date().getTime();
+}
+
+function dynamicOpenAiChatGptParams(provider: ConnectOAuthProviderConfig): {
+  readonly params: Readonly<Record<string, string>>;
+  readonly nonce?: string;
+} {
+  if (provider.vendor !== "openai-chatgpt") return { params: {} };
+  const nonce = randomBytes(32).toString("base64url");
+  const hostId = `urn:uuid:${randomBytes(16).toString("hex")}`;
+  return {
+    nonce,
+    params: {
+      agent_name_hint: "Omega",
+      ext_agent_host_id: hostId,
+      resource: "https://api.openai.com/v1",
+      nonce
+    }
+  };
+}
+
+function validateOpenAiChatGptIdToken(idToken: string | undefined, expectedNonce: string, clientId?: string): void {
+  if (idToken === undefined) throw new OAuthError("OpenAI ChatGPT sign-in did not return an ID token.");
+  const parts = idToken.split(".");
+  if (parts.length < 2) throw new OAuthError("OpenAI ChatGPT sign-in returned an invalid ID token.");
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1]!, "base64url").toString("utf8")) as Record<string, unknown>;
+    if (payload.nonce !== expectedNonce) throw new OAuthError("OpenAI ChatGPT ID token nonce did not match this sign-in attempt.");
+    if (clientId !== undefined) {
+      const audience = payload.aud;
+      const validAudience = typeof audience === "string"
+        ? audience === clientId
+        : Array.isArray(audience) && audience.includes(clientId);
+      if (!validAudience) throw new OAuthError("OpenAI ChatGPT ID token audience did not match the issued client.");
+    }
+    if (typeof payload.sub !== "string" || payload.sub.trim().length === 0) {
+      throw new OAuthError("OpenAI ChatGPT ID token has no subject.");
+    }
+  } catch (error) {
+    if (error instanceof OAuthError) throw error;
+    throw new OAuthError("OpenAI ChatGPT sign-in returned an invalid ID token.");
+  }
 }
 
 // Token endpoint error bodies are screened, then cut for display. Imported last (hoisted) so the lines above keep their numbers.
