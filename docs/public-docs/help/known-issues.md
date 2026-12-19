@@ -637,20 +637,6 @@ After a restart, `main` is not run again, and no boot-time recovery runs for you
 
 </details>
 
-<a id="a-memory_write-steps-undo-restores-the-whole-memory-store"></a>
-
-### A memory_write step with consolidation is undone by restoring the whole memory store
-
-`createOmegaDurableTaskMemoryWriteCompensator` undoes a direct `memory_write` step record by record: it puts back the record the step replaced, or deletes the step's own record, and leaves every other record as it is. A step given `consolidation` keeps a snapshot of the whole store instead, and its undo works by restoring the memory store as it was before that step. So on a memory store that tenants share, one tenant's compensation of its own epoch removes another tenant's record written after such a step, and the other tenant's journal entry still reads as succeeded.
-
-Give each tenant its own memory store (and rollback store) when it compensates `memory_write` steps that use `consolidation`, or leave `consolidation` off for a step you may undo on a shared store. Naming `tenancy` on the epoch and on its compensation keeps the journal entries of the tenants apart, not their memory: see [Durable run options](../orchestration/durable-runs-options.md#runomegadurabletaskepochinput) and [Undo: rollbackStore](../orchestration/durable-runs-options.md#undo-rollbackstore).
-
-<details><summary>Source</summary>
-
-A direct step's rollback bundle holds only the record it replaces (`packages/core/src/durable-task.ts:1795-1819`), and its undo puts that record back or deletes the step's own record (`packages/core/src/durable-task.ts:2141-2181`). A step with `consolidation` saves a snapshot of the whole store (`packages/core/src/durable-task.ts:1922-1931`), and its undo restores it (`packages/core/src/durable-task.ts:2192-2195`). `examples/docs/help/known-issues/durable-runs.test.ts:231` compensates one tenant's epoch of direct steps on a store two tenants share and shows the other tenant's record kept, and `examples/docs/help/known-issues/durable-runs.test.ts:403` does the same with `consolidation` and shows it removed.
-
-</details>
-
 ### The durable-task tenancy check reads only the ids each side names
 
 A step of `runOmegaDurableTaskEpoch` refuses an entry of another tenancy under its key, and replay, recovery planning and compensation given `tenancy` keep an entry only when every tenancy it names matches it. Both compare the organization, owner and workspace ids that each side names, and three cases follow from that:
@@ -663,7 +649,7 @@ Give each tenant its own journal. An `epochId` that names the tenant keeps repla
 
 <details><summary>Source</summary>
 
-The step's check is `assertOmegaDurableTaskEntryOfTenancy` (`packages/core/src/durable-task-epoch-tenancy.ts:288-323`): with no stamp on either side and no record of the step's own, it returns the entry (`packages/core/src/durable-task-epoch-tenancy.ts:313`), and with one stamp it compares the stamp with the other side's records by organization and by the ids both name (`packages/core/src/durable-task-epoch-tenancy.ts:316-319`). A direct call journals the `metadata` it is given (`packages/core/src/durable-task.ts:1668-1673`). The filter of replay, plan and compensation is `omegaDurableTaskTenancyFilter` (`packages/core/src/durable-task-epoch-tenancy.ts:330-360`), called at `packages/core/src/durable-task.ts:1083`, `:1360` and `:2121`. `examples/docs/help/known-issues/durable-runs.test.ts:283`, `examples/docs/help/known-issues/durable-runs.test.ts:307` and `examples/docs/help/known-issues/durable-runs.test.ts:337` pin the three cases. A step looks its key up in the whole journal (`packages/core/src/durable-task.ts:884`), and `examples/docs/help/known-issues/durable-runs.test.ts:385` shows an explicit key replaying another epoch's entry.
+The step's check is `assertOmegaDurableTaskEntryOfTenancy` (`packages/core/src/durable-task-epoch-tenancy.ts:288-323`): with no stamp on either side and no record of the step's own, it returns the entry (`packages/core/src/durable-task-epoch-tenancy.ts:313`), and with one stamp it compares the stamp with the other side's records by organization and by the ids both name (`packages/core/src/durable-task-epoch-tenancy.ts:316-319`). A direct call journals the `metadata` it is given (`packages/core/src/durable-task.ts:1668-1673`). The filter of replay, plan and compensation is `omegaDurableTaskTenancyFilter` (`packages/core/src/durable-task-epoch-tenancy.ts:330-360`), called at `packages/core/src/durable-task.ts:1083`, `:1360` and `:2121`. `examples/docs/help/known-issues/durable-runs.test.ts:275`, `examples/docs/help/known-issues/durable-runs.test.ts:299` and `examples/docs/help/known-issues/durable-runs.test.ts:329` pin the three cases. A step looks its key up in the whole journal (`packages/core/src/durable-task.ts:884`), and `examples/docs/help/known-issues/durable-runs.test.ts:377` shows an explicit key replaying another epoch's entry.
 
 </details>
 
