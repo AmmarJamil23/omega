@@ -113,7 +113,7 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("Hugging Face");
     expect(frame).toContain("Moonshot (Kimi)");
     expect(frame).toContain("OpenRouter");
-    expect(frame).toContain("Google Gemini (AI Ultra — pilot)");
+    expect(frame).toContain("Google Gemini / AI Ultra");
     expect(frame).toContain("available for anthropic:");
     await new Promise((r) => setTimeout(r, 25));
     stdin.write("1");
@@ -268,7 +268,7 @@ describe("SubscriptionTermsCard (X03: the terms are asked inside the TUI)", () =
   it("shows the vendor-specific notice, where the answer is kept, and the keys", () => {
     const { lastFrame } = render(<SubscriptionTermsCard theme={defaultTuiTheme} vendor="google" notice={NOTICE} onAccept={() => {}} onDecline={() => {}} />);
     const frame = (lastFrame() ?? "").replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
-    expect(frame).toContain("subscription login terms · Google Gemini (AI Ultra — pilot)");
+    expect(frame).toContain("subscription login terms · Google Gemini / AI Ultra");
     expect(frame).toContain(`⚠ ${NOTICE}`);
     expect(frame).toContain("your acknowledgment is saved in ~/.omega/connect.json (or $OMEGA_HOME); later logins for this vendor do not ask again");
     expect(frame).toContain("y acknowledge and continue · n or esc go back");

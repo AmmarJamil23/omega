@@ -359,6 +359,7 @@ export async function exchangeCodeForTokens(options: {
       client_id: options.clientId ?? options.provider.clientId,
       redirect_uri: options.redirectUri,
       code_verifier: options.verifier,
+      ...(options.provider.clientSecret !== undefined ? { client_secret: options.provider.clientSecret } : {}),
       ...(options.state !== undefined ? { state: options.state } : {}),
       ...(options.provider.extraTokenParams ?? {})
     });
@@ -370,6 +371,7 @@ export async function exchangeCodeForTokens(options: {
       client_id: options.clientId ?? options.provider.clientId,
       redirect_uri: options.redirectUri,
       code_verifier: options.verifier,
+      ...(options.provider.clientSecret !== undefined ? { client_secret: options.provider.clientSecret } : {}),
       ...(options.provider.extraTokenParams ?? {})
     }).toString();
   }
@@ -419,12 +421,14 @@ export async function refreshTokens(options: {
         grant_type: "refresh_token",
         refresh_token: options.refreshToken,
         client_id: options.provider.clientId,
+        ...(options.provider.clientSecret !== undefined ? { client_secret: options.provider.clientSecret } : {}),
         ...(options.provider.extraTokenParams ?? {})
       })
     : new URLSearchParams({
         grant_type: "refresh_token",
         refresh_token: options.refreshToken,
         client_id: options.provider.clientId,
+        ...(options.provider.clientSecret !== undefined ? { client_secret: options.provider.clientSecret } : {}),
         ...(options.provider.extraTokenParams ?? {})
       }).toString();
 

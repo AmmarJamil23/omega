@@ -133,6 +133,28 @@ describe("token exchange + refresh", () => {
     expect(result.accessToken.reveal()).toBe("fallback-access");
   });
 
+  it("sends an installed-app client secret on exchange and refresh", async () => {
+    const provider = { ...TEST_PROVIDER, clientSecret: "installed-app-secret" };
+    let exchange: URLSearchParams | undefined;
+    await exchangeCodeForTokens({
+      provider,
+      code: "code",
+      verifier: "verifier",
+      redirectUri: "http://127.0.0.1:1/callback",
+      fetch: tokenFetchStub((p) => { exchange = p; }, { access_token: "access", expires_in: 60 }),
+      now: () => 0
+    });
+    expect(exchange?.get("client_secret")).toBe("installed-app-secret");
+    let refresh: URLSearchParams | undefined;
+    await refreshTokens({
+      provider,
+      refreshToken: "refresh",
+      fetch: tokenFetchStub((p) => { refresh = p; }, { access_token: "access", expires_in: 60 }),
+      now: () => 0
+    });
+    expect(refresh?.get("client_secret")).toBe("installed-app-secret");
+  });
+
   it("refresh uses grant_type=refresh_token; a non-OK response throws (session dead, no silent retry)", async () => {
     const ok = tokenFetchStub((p) => expect(p.get("grant_type")).toBe("refresh_token"), {
       access_token: "rotated-access",

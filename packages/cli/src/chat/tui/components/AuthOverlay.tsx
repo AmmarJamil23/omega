@@ -59,8 +59,8 @@ export type AuthOverlayAction =
 
 /**
  * The order: API key first and highlighted (works for every supported provider, no browser or
- * terms prompt), then Subscription / OAuth sign-in (Anthropic Claude Code import, ChatGPT, GitHub
- * Copilot, xAI, Google Gemini AI Ultra, OpenRouter PKCE), Anthropic Console, and Future AGI AI Gateway.
+ * terms prompt), then Subscription / OAuth sign-in (Anthropic Claude Pro/Max, Claude Code import, ChatGPT, GitHub
+ * Copilot, xAI, Google Gemini / AI Ultra, OpenRouter PKCE), Anthropic Console, and Future AGI AI Gateway.
  */
 export interface AuthMethodEntry {
   readonly method: AuthMethod;

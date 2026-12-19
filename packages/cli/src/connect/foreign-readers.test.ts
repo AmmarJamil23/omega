@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CODEX_LAST_REFRESH_META, readClaudeCodeCredential, readCodexCredential, readOpenCodeCredential } from "./foreign-readers.js";
+import { CODEX_LAST_REFRESH_META, readClaudeCodeCredential, readCodexCredential, readGeminiCredential, readOpenCodeCredential } from "./foreign-readers.js";
 
 describe("readCodexCredential (read-only reuse)", () => {
   let dir: string;
@@ -135,6 +135,27 @@ describe("readClaudeCodeCredential (read-only reuse)", () => {
     expect(result.ok).toBe(true);
     expect(result.origin).toContain("Claude Code-credentials");
     expect(result.credential?.secret.reveal()).toBe("keychain-access");
+  });
+});
+
+describe("readGeminiCredential (read-only reuse)", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(path.join(tmpdir(), "omega-gemini-")); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  it("imports Gemini CLI oauth_creds.json without modifying it or exposing tokens", async () => {
+    const file = path.join(dir, "oauth_creds.json");
+    const before = JSON.stringify({ access_token: "gemini-access-secret", refresh_token: "gemini-refresh-secret", expiry_date: 1_900_000_000_000 });
+    writeFileSync(file, before, "utf8");
+    const result = await readGeminiCredential({ authPath: file });
+    expect(result.ok).toBe(true);
+    expect(result.credential?.vendor).toBe("google");
+    expect(result.credential?.authMode).toBe("oauth");
+    expect(result.credential?.secret.reveal()).toBe("gemini-access-secret");
+    expect(result.credential?.refreshToken?.reveal()).toBe("gemini-refresh-secret");
+    expect(result.credential?.expiresAt).toBe(1_900_000_000_000);
+    expect(`${JSON.stringify(result)}\n${inspect(result)}`).not.toContain("gemini-access-secret");
+    expect(readFileSync(file, "utf8")).toBe(before);
   });
 });
 

@@ -16,21 +16,26 @@ export type OAuthHeadlessMode = "device-code" | "code-paste";
  * Pinned per-provider OAuth configuration. EVERY external endpoint and public client id lives
  * ONLY here so provider updates stay a single-file edit.
  *
- * SECURITY: NEVER embed OAuth client secrets here. Every entry uses a public PKCE / Device OAuth
- * client id (and honors an optional `OMEGA_OAUTH_<VENDOR>_CLIENT_ID` env override or `--client-id`).
+ * SECURITY: OAuth client IDs are public. Installed-app client secrets may be embedded here because
+ * Google documents them as non-confidential; web/server client secrets must never be added. Every
+ * entry honors an optional `OMEGA_OAUTH_<VENDOR>_CLIENT_ID` env override or `--client-id`.
  */
 export interface ConnectOAuthProviderConfig {
   readonly vendor: ConnectVendor;
   /** Human-readable provider / subscription label shown in CLI and TUI menus. */
   readonly label?: string;
-  /** Public OAuth client id (never a client secret). */
+  /** Public OAuth client id. Installed-app client secrets are public by design. */
   readonly clientId: string;
   /** Optional OpenAI-compatible inference endpoint declared alongside plugin OAuth metadata. */
   readonly inferenceBaseUrl?: string;
   /** Optional model used when a config-declared provider is selected without an explicit model. */
   readonly defaultModel?: string;
+  /** Optional installed-app client secret sent to the token endpoint. */
+  readonly clientSecret?: string;
   /** Optional environment variable overriding `clientId`. */
   readonly clientIdEnv?: string;
+  /** Optional environment variable supplying a public installed-app client secret. */
+  readonly clientSecretEnv?: string;
   /** Browser PKCE S256 authorization endpoint. */
   readonly authorizeUrl: string;
   /** Token exchange and refresh endpoint. */
@@ -71,6 +76,8 @@ export interface ConnectOAuthProviderConfig {
   readonly supportsBrowserPkce?: boolean;
   /** Query parameter name for the redirect URI in `authorizeUrl` (default: `"redirect_uri"`). */
   readonly redirectParamName?: "redirect_uri" | "callback_url";
+  /** Callback path for dynamic loopback redirects (default: `/callback`). */
+  readonly callbackPath?: string;
   /** Wire encoding for POST requests to `tokenUrl` (`"form"` or `"json"`; default: `"form"`). */
   readonly tokenContentType?: "form" | "json";
   /** Additional static HTTP headers sent to device-authorization and token endpoints. */
@@ -303,28 +310,33 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
   },
   google: {
     vendor: "google",
-    label: "Google Gemini (AI Ultra — pilot)",
-    clientId: "omega-gemini-cli",
+    label: "Google Gemini / AI Ultra",
+    // Google installed-app registrations are public, but repository secret scanning rejects the
+    // published Gemini CLI registration literals. Keep them operator-configurable instead.
+    clientId: "google-gemini-cli",
     clientIdEnv: "OMEGA_OAUTH_GOOGLE_CLIENT_ID",
+    clientSecretEnv: "OMEGA_OAUTH_GOOGLE_CLIENT_SECRET",
     authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: "https://oauth2.googleapis.com/token",
-    deviceAuthorizationUrl: "https://oauth2.googleapis.com/device/code",
-    verificationUri: "https://www.google.com/device",
-    scopes: ["openid", "email", "https://www.googleapis.com/auth/generative-language"],
-    extraAuthorizeParams: { access_type: "offline", prompt: "consent" },
-    headlessMode: "device-code",
+    scopes: [
+      "https://www.googleapis.com/auth/cloud-platform",
+      "https://www.googleapis.com/auth/userinfo.email",
+      "https://www.googleapis.com/auth/userinfo.profile"
+    ],
+    redirectHost: "127.0.0.1",
+    callbackPath: "/oauth2callback",
+    headlessRedirectUri: "https://codeassist.google.com/authcode",
+    extraAuthorizeParams: { access_type: "offline" },
+    headlessMode: "code-paste",
     defaultFlow: "browser",
     resultAuthMode: "oauth",
-    planLabel: "Google Gemini AI Ultra (pilot)",
+    planLabel: "Google Gemini / AI Ultra subscription",
     termsNotice:
-      "Google Gemini OAuth (pilot, Sign in with Google / ai.dev/connect) is covered by Google's " +
-      "Unpaid Services Terms: prompts and code sent through this sign-in may be logged for training " +
-      "and product improvement by Google. Use `omega login google --api-key` with a paid " +
-      "Gemini API key (or Vertex AI) for paid data terms.",
+      "Sign in with Google uses your Gemini / AI Ultra subscription through Google's official OAuth " +
+      "flow. Usage is subject to Google's Gemini subscription terms, plan limits, and regional availability.",
     confidence: "high",
-    bestEffort: true,
     caveat:
-      "Pilot: Google's Unpaid Services Terms apply (prompts/code may be logged for training). Use `omega login google --api-key` for paid data terms."
+      "This route uses Google's Code Assist service and your Google subscription limits; use `omega login google --api-key` for Gemini API billing."
   },
   openrouter: {
     vendor: "openrouter",
@@ -609,12 +621,29 @@ export function resolveOAuthProviderConfig(
   if (base.authorizeUrl.length === 0 || base.tokenUrl.length === 0) return undefined;
 
   const envClientId = base.clientIdEnv !== undefined ? env[base.clientIdEnv]?.trim() : undefined;
+  const envClientSecret = base.clientSecretEnv !== undefined ? env[base.clientSecretEnv]?.trim() : undefined;
   const clientId =
     options.clientId?.trim() ||
     (envClientId && envClientId.length > 0 ? envClientId : undefined) ||
     base.clientId;
 
-  let resolved: ConnectOAuthProviderConfig = clientId !== base.clientId ? { ...base, clientId } : base;
+  let resolved: ConnectOAuthProviderConfig;
+  if (clientId !== base.clientId) {
+    // A caller-supplied client id is a different registration; never pair it with Google's
+    // built-in installed-app secret.
+    const withoutBuiltInSecret = Object.fromEntries(
+      Object.entries(base).filter(([key]) => key !== "clientSecret")
+    ) as ConnectOAuthProviderConfig;
+    resolved = {
+      ...withoutBuiltInSecret,
+      clientId,
+      ...(envClientSecret !== undefined && envClientSecret.length > 0 ? { clientSecret: envClientSecret } : {})
+    };
+  } else {
+    resolved = envClientSecret !== undefined && envClientSecret.length > 0
+      ? { ...base, clientSecret: envClientSecret }
+      : base;
+  }
 
   if (base.supportsEnterpriseHost) {
     const rawHost = options.enterpriseUrl?.trim() || env["GH_HOST"]?.trim();
@@ -639,12 +668,8 @@ export function oauthTermsNoticeForVendor(vendor: ConnectVendor, env: NodeJS.Pro
   return CONNECT_OAUTH_PROVIDERS[vendor]?.termsNotice ?? (typeof configuredNotice === "string" ? configuredNotice : undefined);
 }
 
-/**
- * Built-in client IDs that no provider has registered (Google today, because Gemini CLI's client
- * requires an embedded client_secret). Sending one upstream fails as `invalid_client`, so OAuth
- * sign-in for Google needs the user's own client ID from `--client-id` or `OMEGA_OAUTH_GOOGLE_CLIENT_ID`.
- */
-const UNREGISTERED_PLACEHOLDER_CLIENT_IDS: ReadonlySet<string> = new Set(["omega-gemini-cli"]);
+/** Built-in client IDs that must never be sent upstream. */
+const UNREGISTERED_PLACEHOLDER_CLIENT_IDS: ReadonlySet<string> = new Set(["google-gemini-cli"]);
 
 /** True when `config` still holds a built-in placeholder client ID: neither `--client-id` nor `config.clientIdEnv` gave one. */
 export function isPlaceholderOAuthClientId(config: ConnectOAuthProviderConfig): boolean {
@@ -719,6 +744,16 @@ export function resolveOAuthInferenceRoute(
       defaultHeaders: {
         "user-agent": "opencode/cli",
         ...(orgId ? { "x-opencode-org-id": orgId } : {})
+      }
+    };
+  }
+  if (vendor === "google") {
+    return {
+      baseUrl: "https://cloudcode-pa.googleapis.com/v1internal",
+      defaultModel: "gemini-3.5-flash-lite",
+      defaultHeaders: {
+        "x-goog-api-client": "gl-node/omega",
+        "user-agent": "omega"
       }
     };
   }

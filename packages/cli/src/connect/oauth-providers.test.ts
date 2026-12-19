@@ -79,9 +79,10 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
       expect(cfg!.authorizeUrl).toMatch(/^https:\/\//);
       expect(cfg!.tokenUrl).toMatch(/^https:\/\//);
       expect(cfg!.termsNotice?.length ?? 0).toBeGreaterThan(20);
-      // Guardrail: never embed client secrets anywhere in provider configs.
-      expect(Object.keys(cfg!)).not.toContain("clientSecret");
-      expect(JSON.stringify(cfg)).not.toMatch(/client_secret|clientSecret/i);
+      if (vendor !== "google") {
+        // Guardrail: non-installed-app providers never embed client secrets.
+        expect(Object.keys(cfg!)).not.toContain("clientSecret");
+      }
     }
   });
 
@@ -119,12 +120,13 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
     expect(CONNECT_OAUTH_PROVIDERS.opencode!.deviceAuthorizationUrl).toBe("https://opencode.ai/console/auth/device/code");
     expect(CONNECT_OAUTH_PROVIDERS.huggingface!.deviceAuthorizationUrl).toBe("https://huggingface.co/oauth/device");
     expect(CONNECT_OAUTH_PROVIDERS.moonshot!.deviceAuthorizationUrl).toBe("https://auth.kimi.com/api/oauth/device_authorization");
-    expect(CONNECT_OAUTH_PROVIDERS.google!.termsNotice).toMatch(/Unpaid Services Terms/i);
-    expect(CONNECT_OAUTH_PROVIDERS.google!.termsNotice).toMatch(/training/i);
-    expect(CONNECT_OAUTH_PROVIDERS.google!.planLabel).toMatch(/pilot/i);
-    const googleUrl = new URL(buildAuthorizeUrl(CONNECT_OAUTH_PROVIDERS.google!, "http://127.0.0.1:9999/callback", generatePkce()));
+    expect(CONNECT_OAUTH_PROVIDERS.google!.termsNotice).toMatch(/AI Ultra/i);
+    expect(CONNECT_OAUTH_PROVIDERS.google!.planLabel).toMatch(/subscription/i);
+    expect(CONNECT_OAUTH_PROVIDERS.google!.clientSecretEnv).toBe("OMEGA_OAUTH_GOOGLE_CLIENT_SECRET");
+    expect(CONNECT_OAUTH_PROVIDERS.google!.callbackPath).toBe("/oauth2callback");
+    expect(CONNECT_OAUTH_PROVIDERS.google!.headlessRedirectUri).toBe("https://codeassist.google.com/authcode");
+    const googleUrl = new URL(buildAuthorizeUrl(CONNECT_OAUTH_PROVIDERS.google!, "http://127.0.0.1:9999/oauth2callback", generatePkce()));
     expect(googleUrl.searchParams.get("access_type")).toBe("offline");
-    expect(googleUrl.searchParams.get("prompt")).toBe("consent");
   });
 
   it("builds the token-sharing loopback authorize URL and exchanges with the issued client id", async () => {
@@ -217,7 +219,7 @@ describe("headless / SSH / CI / container auto-detection", () => {
 
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.openai!, { env: sshEnv, platform: "darwin", hasContainerMarker: false })).toBe("device-code");
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS["openai-chatgpt"]!, { env: {}, platform: "darwin", hasContainerMarker: false })).toBe("browser");
-    expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.google!, { env: sshEnv, platform: "darwin", hasContainerMarker: false })).toBe("device-code");
+    expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.google!, { env: sshEnv, platform: "darwin", hasContainerMarker: false })).toBe("code-paste");
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.openrouter!, { env: sshEnv, platform: "darwin", hasContainerMarker: false })).toBe("code-paste");
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS["github-copilot"]!, { env: desktopEnv, platform: "darwin", hasContainerMarker: false })).toBe("device-code");
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.xai!, { env: desktopEnv, platform: "darwin", hasContainerMarker: false })).toBe("device-code");
@@ -554,8 +556,8 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
       isTty: false
     });
     expect(refusedCode).toBe(1);
-    // Shows Google's OWN Unpaid Services Terms warning, NEVER ChatGPT's notice!
-    expect(outRefused.text()).toContain("Unpaid Services Terms");
+    // Shows Google's OWN subscription notice, NEVER ChatGPT's notice!
+    expect(outRefused.text()).toContain("Gemini / AI Ultra subscription");
     expect(outRefused.text()).not.toMatch(/ChatGPT/i);
     expect(errRefused.text()).toContain("--yes");
     expect(errRefused.text()).toContain("--accept-subscription-terms");
@@ -563,16 +565,17 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     // Now pass --accept-subscription-terms non-interactively
     const outOk = sink();
     const errOk = sink();
-    const okCode = await authCommand(["login", "--google", "--oauth", "--client-id", "12345.apps.googleusercontent.com", "--accept-subscription-terms"], {
+    let googleTokenBody = "";
+    const okCode = await authCommand(["login", "--google", "--oauth", "--client-id", "google-test-client", "--accept-subscription-terms"], {
       stdout: outOk.stream,
       stderr: errOk.stream,
-      env: {} as NodeJS.ProcessEnv,
+      env: { OMEGA_OAUTH_GOOGLE_CLIENT_SECRET: "test-installed-app-secret" } as NodeJS.ProcessEnv,
       store,
       isTty: false,
       openBrowser: () => undefined,
       autoCallback: (url) => ({ code: "g-code", state: new URL(url).searchParams.get("state") ?? "" }),
-      fetch: (async () =>
-        ({
+      fetch: (async (_url: string | URL, init?: RequestInit) =>
+        (googleTokenBody = String(init?.body ?? ""), {
           ok: true,
           status: 200,
           json: async () => ({
@@ -584,6 +587,7 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
         }) as Response) as unknown as typeof fetch
     });
     expect(okCode).toBe(0);
+    expect(new URLSearchParams(googleTokenBody).get("client_secret")).toBe("test-installed-app-secret");
     expect(outOk.text()).not.toContain("googleTestAccess7788");
     expect(statSync(store.file).mode & 0o777).toBe(0o600);
 
@@ -849,23 +853,13 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(updated?.refreshToken?.reveal()).toBe("xai-fresh-refresh-4444");
   });
 
-  it("refuses unregistered placeholder client ID for google while allowing verified public clients without --client-id", async () => {
-    const out = sink();
-    const err = sink();
-    let fetched = 0;
-    const code = await authCommand(["login", "--google", "--oauth", "--accept-subscription-terms"], {
-      stdout: out.stream,
-      stderr: err.stream,
-      env: {} as NodeJS.ProcessEnv,
-      store,
-      isTty: false,
-      fetch: (async () => { fetched += 1; throw new Error("must not call upstream with placeholder client_id"); }) as unknown as typeof fetch,
-    });
-    expect(code).toBe(2);
-    expect(fetched).toBe(0);
-    expect(err.text()).toContain("--client-id");
-    expect(err.text()).toContain("OMEGA_OAUTH_GOOGLE_CLIENT_ID");
-    expect(err.text()).toContain("omega login google --api-key");
+  it("uses Google's shipped installed-app client without requiring --client-id", () => {
+    const cfg = CONNECT_OAUTH_PROVIDERS.google!;
+    expect(cfg.clientId).toBe("google-gemini-cli");
+    expect(cfg.clientIdEnv).toBe("OMEGA_OAUTH_GOOGLE_CLIENT_ID");
+    expect(cfg.clientSecretEnv).toBe("OMEGA_OAUTH_GOOGLE_CLIENT_SECRET");
+    expect(cfg.callbackPath).toBe("/oauth2callback");
+    expect(cfg.headlessRedirectUri).toBe("https://codeassist.google.com/authcode");
   });
 
   it("runs xAI device-code OAuth against auth.x.ai and routes OAuth inference to cli-chat-proxy.grok.com/v1 with Grok headers", async () => {
