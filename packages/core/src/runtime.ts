@@ -1449,6 +1449,8 @@ export interface OmegaRuntimeRunOptions {
   readonly receiptCarry?: SocietyReceiptCarry;
   /** Aborts the run, like `RunInput.signal`; the input's signal wins when both are set. */
   readonly signal?: AbortSignal;
+  /** Reuse a host-owned background shell table instead of making one that ends with this run. */
+  readonly shellJobs?: RunShellJobs;
   /**
    * The provider-enforced tool choice (`"auto"`, `"none"` or `"required"`) for the first model request
    * of this invocation only. Later turns, and the first one when it is absent, use the ordinary
@@ -3183,7 +3185,7 @@ export class OmegaRuntime {
       );
       throw error;
     }
-    let sandboxForCleanup: Sandbox | undefined; const runShellJobs = createRunShellJobs({ onEvent: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind as string as TraceEvent["kind"], data)) }); // this run's background shell jobs, reaped in `finally`; their two event kinds are plain strings outside `TraceEventKind`
+    let sandboxForCleanup: Sandbox | undefined; const runShellJobs = options.shellJobs ?? createRunShellJobs({ onEvent: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind as string as TraceEvent["kind"], data)) }); const reapRunShellJobs = options.shellJobs === undefined; // run-owned jobs are reaped in `finally`; a host-owned table outlives this invocation
     let unsubscribeSpendLedger: (() => void) | undefined;
     let executedVerifierSandbox: Sandbox | undefined;
     let primaryFailed = false;
@@ -10204,7 +10206,7 @@ export class OmegaRuntime {
       this.responsesChains.delete(runId);
       discardInputTrace();
       pendingInputPublications.length = 0;
-      if (parallelInputState.pending) parallelInputAbort?.abort(primaryFailureError ?? new Error("Runtime run ended.")); await runShellJobs.reap(); // every background job and left-behind process group ends with the run, before the sandbox is disposed
+      if (parallelInputState.pending) parallelInputAbort?.abort(primaryFailureError ?? new Error("Runtime run ended.")); if (reapRunShellJobs) await runShellJobs.reap(); // run-owned jobs and left-behind process groups end before the sandbox is disposed
       try { unsubscribeSpendLedger?.();
       let cleanupFailureKind: "executed_verifier" | "primary" | undefined;
       // A remote machine the runtime built itself from the spec (no sandboxFactory) is the runtime's to delete.
@@ -13396,7 +13398,7 @@ import { takeSandboxReapedOrphans } from "./sandbox-orphan-reap.js";
 import type { TraceEventKind } from "./types.js";
 
 // Background shell jobs (shell-background-jobs.ts). Imported last so the line numbers above stay put.
-import { RUN_SHELL_JOBS, createRunShellJobs } from "./shell-background-jobs.js";
+import { RUN_SHELL_JOBS, createRunShellJobs, type RunShellJobs } from "./shell-background-jobs.js";
 /** A `shell_output` read that saw its job end by its own exit with code 0. */
 function shellJobReadSucceeded(result: ToolResult): boolean {
   const content = result.content;

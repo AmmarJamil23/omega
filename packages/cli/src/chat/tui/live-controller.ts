@@ -59,6 +59,8 @@ import {
   type RunInput,
   type RunOutput,
   type RuntimeToolCallBudget,
+  createRunShellJobs,
+  type RunShellJobs,
   type ToolDefinition,
   type ToolCall,
   type ToolResult,
@@ -5335,6 +5337,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let lastRecallSig = ""; let turnRecalledFactCount = 0; // active route chat S6: facts this turn's recall put in front of the model, for the turn-end recall line
   // Builds a live process snapshot (Phase U) from background tasks + society + MCP — set at startup.
   let buildProcessSnapshot: (() => ProcessSnapshot) | undefined;
+  // Background shell jobs belong to this chat session, not one model invocation. Their output cursor is a
+  // separate UI cursor so the model can still read its own shell_output stream independently.
+  const sessionShellJobs: RunShellJobs = createRunShellJobs({ persistent: true });
+  const sessionShellCursors = new Map<string, { stdout: number; stderr: number }>();
+  const sessionShellOutput = new Map<string, string>();
+  const rememberSessionShellOutput = (jobId: string, chunk: string): string => {
+    if (chunk.length > 0) {
+      const next = `${sessionShellOutput.get(jobId) ?? ""}${chunk}`;
+      sessionShellOutput.set(jobId, next.slice(-4_000));
+    }
+    return sessionShellOutput.get(jobId) ?? "";
+  };
   // R23 — per-process kill: set during start (the background runtime is start-scoped), so `/processes` can cancel a
   // specific background task by id (not just interrupt the active turn).
   let cancelBackgroundTaskImpl: ((id: string) => void) | undefined;
@@ -7629,7 +7643,23 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // W2-05 — LIVE controller-owned shell children only. The process table can also include
           // detached test/runtime helpers, so it is not itself an ownership boundary.
           // f0000 — plus the shell work the controller itself knows is running (see liveShellJobs).
-          shellJobs: liveShellJobs(ownedGovernedChildren(readProcessTable())),
+          shellJobs: [
+            ...liveShellJobs(ownedGovernedChildren(readProcessTable())),
+            ...sessionShellJobs.list().map((job): SnapshotShellJob => {
+              const previous = sessionShellCursors.get(job.jobId) ?? { stdout: 0, stderr: 0 };
+              const polled = sessionShellJobs.poll(job.jobId, previous);
+              sessionShellCursors.set(job.jobId, polled.cursor);
+              const output = rememberSessionShellOutput(job.jobId, `${polled.stdout}${polled.stderr}`);
+              return {
+                id: job.jobId,
+                command: job.command,
+                state: job.state,
+                startedAt: job.startedAt,
+                detail: "shell tool · chat session",
+                ...(output.length > 0 ? { output } : {})
+              };
+            }),
+          ],
           societyActive: (foregroundSocietyEpoch === turnEpoch && modelTurnActive) || societyLaneTree.summary().running > 0,
           // W1-09 — per-SERVER bridge truth for `/processes`: one row per configured/bridged server
           // (imported + LIVE tool count, or unavailable + why), not one always-green row per tool.
@@ -8242,6 +8272,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             input,
             {
             signal,
+            shellJobs: sessionShellJobs,
             ...(priorToolOffers.length > 0 ? { priorToolOffers } : {}),
             // Own field (core reads it with ownField): this host honors `provisional` deltas and
             // `model.stream.retracted` below, so read-only verifier turns stream live instead of being held
@@ -14134,6 +14165,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // If stop won a race with start(), start sees `stopped` and either returns before runtime
           // creation or closes the runtime it just made. Await it before taking the final teardown pass.
           await startup;
+          await sessionShellJobs.reap({ timeoutMs: 5_000 });
           // Admission closed in stop(). Resolve pending approvals, cancel every sandbox command, and
           // wait only a bounded period for every admitted shell operation before the final ownership snapshot.
           // A timed-out operation remains in the lifecycle map so the caller can retry cleanup later.
@@ -14205,6 +14237,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // a governed shell child of this session (direct child + own process group) qualifies — this
     // can never signal an arbitrary pid the operator didn't see as a row.
     async killProcess(id: string) {
+      const sessionJob = sessionShellJobs.list().find((job) => job.jobId === id);
+      if (sessionJob !== undefined) {
+        if (sessionJob.state !== "running") {
+          return { ok: false, note: `background shell ${id} already ${sessionJob.state} — nothing to stop.` };
+        }
+        const stopped = await sessionShellJobs.stop(id);
+        return stopped.state === "running"
+          ? { ok: false, note: `background shell ${id} did not stop yet — use /ps to poll it again.` }
+          : { ok: true, note: `✓ stopped background shell ${id} — ${stopped.command.slice(0, 60)}` };
+      }
       // f0000 — a `!` quick shell row: abort THAT run through its own signal (the path Esc uses; the
       // sandbox turns it into a process-group kill). The run then settles normally and its own output
       // says how it ended. Never a signal to a guessed pid.
