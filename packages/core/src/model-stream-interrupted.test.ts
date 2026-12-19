@@ -897,6 +897,35 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     expect(calls).toBe(4);
   });
 
+  it("keeps pre-output transient retries available before provider activity is observed", async () => {
+    let calls = 0;
+    const provider: ModelProvider = {
+      id: "pre-output-provider-activity",
+      supports: ["text"],
+      async generate() {
+        return { content: "unused" };
+      },
+      async *stream() {
+        calls += 1;
+        if (calls === 1) throw Object.assign(new Error("upstream unavailable"), { status: 503 });
+        yield { kind: "model.stream.delta", content: "recovered" };
+        yield { kind: "model.stream.completed", response: { content: "recovered" } };
+      },
+    };
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      streaming: "required",
+      modelRetry: { enabled: true, maxRetries: 1, baseDelayMs: 0, sleep: async () => {} },
+    });
+
+    const out = await runtime.run(
+      { id: "a", name: "A", model: provider.id, instructions: "Go", tools: [], sandbox: { mode: "none" } },
+      { input: "hi", metadata: { web_search: false } },
+    );
+    expect(out.content).toBe("recovered");
+    expect(calls).toBe(2);
+  });
+
   it("OmegaRuntime canRetryRuntimeStreamError vetoes mcpServers, :online models, idempotent: false, and unreadable bodies", async () => {
     const cutErr = () =>
       new TypeError("terminated", {
