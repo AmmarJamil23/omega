@@ -17,12 +17,12 @@ import {
 } from "./framework-command.js";
 import { isExpectedCliUserError } from "./telemetry/schema.js";
 
-// OME-2847: `omega init` wrote `omega framework check .omega/framework/*/omega.framework.json --json` as the
+// Windows: `omega init` wrote `omega framework check .omega/framework/*/omega.framework.json --json` as the
 // scaffold's `framework` script, and cmd.exe never expands the `*`. PATTERN is that argument as cmd.exe passes it:
 // no shell expands it here either.
 const PATTERN = ".omega/framework/*/omega.framework.json";
 
-describe("framework check with a literal * or ? in the manifest path (OME-2847)", () => {
+describe("framework check with a literal * or ? in the manifest path (Windows)", () => {
   it("checks the one manifest a literal * or ? matches", async () => {
     await inProject(async () => {
       await writeBundle("solo");
