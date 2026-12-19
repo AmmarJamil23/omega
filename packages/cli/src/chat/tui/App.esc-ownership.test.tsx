@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ChatApp } from "./App.js";
+import { ChatApp, deferControllerSubmitUntilInkFlush } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createTuiTurnQueue, type TuiTurnQueue } from "./turn-queue.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
@@ -153,6 +153,22 @@ describe("F2 — the measured sweep case, end to end", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(controller.submitted).toEqual(["fix the bug"]));
   });
+});
+
+it("schedules controller submit after Ink's pending ESC flush", async () => {
+  const events: string[] = [];
+  const inkFlush = new Promise<void>((resolve) => {
+    setImmediate(() => {
+      events.push("esc flushed");
+      resolve();
+    });
+  });
+
+  deferControllerSubmitUntilInkFlush(() => events.push("submit"));
+  await inkFlush;
+  await new Promise<void>((resolve) => { setImmediate(resolve); });
+
+  expect(events).toEqual(["esc flushed", "submit"]);
 });
 
 describe("busy Esc — the Composer's Esc never also stops the turn", () => {

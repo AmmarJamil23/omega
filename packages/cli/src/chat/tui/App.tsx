@@ -108,6 +108,7 @@ const SOCIETY_ROLES: readonly string[] = ["manager", "researcher", "implementer"
 import { describePermissionMode } from "../operator-state.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
 import { resolveTuiPermissionModeTarget, tuiHiddenFullAccessRefusal } from "./permission-mode-target.js";
+
 import { TUI_MEMORY_JSON_UNSUPPORTED } from "../memory-operator.js";
 import { sessionCostBudgetFromEnv, stepChatEffort } from "../operator-effort.js";
 import { isChatNativeEffortLevel } from "../model-effort-profile.js";
@@ -259,6 +260,11 @@ import {
   type CopyDelivery,
   type TranscriptSource,
 } from "./transcript-source.js";
+
+/** Ink flushes a lone trailing ESC in its own immediate; submit only after that immediate runs. */
+export function deferControllerSubmitUntilInkFlush(submit: () => void): void {
+  queueMicrotask(() => { setImmediate(submit); });
+}
 
 const BRACKETED_PASTE_ENABLE = "\x1b[?2004h";
 const BRACKETED_PASTE_DISABLE = "\x1b[?2004l";
@@ -3003,16 +3009,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // synchronous provider submit can keep that flush from running, causing the next letter to
       // arrive as Alt+letter and disappear. Let Ink flush its pending escape before starting work;
       // the pending ref keeps Esc in this submit-to-busy window an interrupt rather than an idle edit.
-      queueMicrotask(() => {
-        setImmediate(() => {
-          try {
-            controller.submit(payload);
-          } catch (error) {
-            pendingTurnSubmitRef.current = false;
-            setPendingTurnSubmit(false);
-            dispatch({ type: "system", text: safeTuiError("TUI-TURN-001", "Starting the turn", error) });
-          }
-        });
+      deferControllerSubmitUntilInkFlush(() => {
+        try {
+          controller.submit(payload);
+        } catch (error) {
+          pendingTurnSubmitRef.current = false;
+          setPendingTurnSubmit(false);
+          dispatch({ type: "system", text: safeTuiError("TUI-TURN-001", "Starting the turn", error) });
+        }
       });
     };
     // F2 — the user accepted "send this as a message" on a line the registry did not know: it is a
