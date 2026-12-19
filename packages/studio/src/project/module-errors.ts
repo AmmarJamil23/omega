@@ -2,6 +2,7 @@
 // becomes one `missing_dependency` error that names the package and says how to install it, rather than a
 // resolver stack trace.
 
+import { existsSync } from "node:fs";
 import path from "node:path";
 import type { StudioEntryLoadError } from "@omega/studio-protocol";
 
@@ -25,6 +26,17 @@ export function importLoadError(error: unknown, entry: { readonly id: string; re
     const file = message.match(/Cannot find module '([^']+)'/)?.[1];
     if (file !== undefined) {
       const shown = path.isAbsolute(file) ? `./${path.relative(entry.root, file).split(path.sep).join("/")}` : file;
+      const source = path.isAbsolute(file) ? typeScriptSourceOf(file) : undefined;
+      if (source !== undefined) {
+        // tsc's NodeNext style (`./tools.js` for tools.ts) works under tsx, not under Node's type stripping, which
+        // omega dev runs TypeScript with: the file the import names really is missing, its source is not.
+        const sourceShown = `${shown.slice(0, shown.length - path.extname(file).length)}${path.extname(source)}`;
+        return {
+          code: "module_failed",
+          message: `Entry "${entry.id}": ${entry.module} imports ${shown}, which does not exist; its TypeScript source ${sourceShown} does. omega dev runs TypeScript with Node's type stripping, which does not map a .js import to the .ts file.`,
+          hint: `Import ${sourceShown} instead of ${shown} (TypeScript allows it with "allowImportingTsExtensions"), then restart omega dev.`
+        };
+      }
       return {
         code: "module_failed",
         message: `Entry "${entry.id}": ${entry.module} imports ${shown}, which does not exist.`,
@@ -38,4 +50,13 @@ export function importLoadError(error: unknown, entry: { readonly id: string; re
     message: `Entry "${entry.id}": importing ${entry.module} failed: ${error instanceof Error ? `${error.name}: ` : ""}${firstLine}`,
     hint: null
   };
+}
+
+/** The TypeScript file a missing `.js`/`.mjs`/`.cjs` import stands for, when exactly that source exists beside it. */
+const TYPESCRIPT_SOURCES: Readonly<Record<string, readonly string[]>> = { ".js": [".ts", ".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] };
+
+function typeScriptSourceOf(missing: string): string | undefined {
+  const extension = path.extname(missing);
+  const stem = missing.slice(0, missing.length - extension.length);
+  return (TYPESCRIPT_SOURCES[extension] ?? []).map((candidate) => `${stem}${candidate}`).find((candidate) => existsSync(candidate));
 }
