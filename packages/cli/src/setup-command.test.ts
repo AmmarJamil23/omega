@@ -67,7 +67,7 @@ describe("omega setup project sandbox readiness", () => {
       expect(out.text()).toContain("Not ready to chat");
       expect(out.text()).toContain("Docker");
       expect(out.text()).toContain("sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0");
-      expect(out.text()).toContain('network: "full"');
+      expect(out.text()).toContain('network": "full"');
       expect(out.text()).toContain("omega doctor sandbox");
       expect(out.text()).not.toContain("Ready to chat");
     } finally {
@@ -91,7 +91,8 @@ describe("omega setup project sandbox readiness", () => {
         sandboxNetworkHost: CONFINED_SETUP_HOST
       });
       expect(code).toBe(0);
-      expect(out.text()).toContain("✓ Ready to chat with: openrouter");
+      expect(out.text()).toContain("✓ Credentials ready for: openrouter");
+      expect(out.text()).toContain("Ready. Model:");
       expect(out.text()).toContain("Next: omega chat");
     } finally {
       rmSync(home, { recursive: true, force: true });
