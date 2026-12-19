@@ -106,6 +106,17 @@ class MessagesCapturingProvider implements ModelProvider {
   }
 }
 
+class RequestCapturingProvider implements ModelProvider {
+  readonly id = "request-capture-model";
+  readonly supports = ["text"] as const;
+  readonly requests: ModelRequest[] = [];
+
+  async generate(request: ModelRequest): Promise<ModelResponse> {
+    this.requests.push(request);
+    return { content: "continued" };
+  }
+}
+
 // Emits a call to the reserved handoff tool (the way a real model would request a handoff).
 class HandoffToolCallingProvider implements ModelProvider {
   readonly id = "handoff-tool-model";
@@ -1381,6 +1392,37 @@ describe("OmegaRuntime", () => {
     await runtime.run(plainAgent, { input: "hello", sessionId: "no-history-session" });
     expect(provider.capturedRoles).toEqual(["system", "user"]);
     expect(provider.capturedContents[1]).toBe("hello");
+  });
+
+  it("repairs malformed imported history before the next model turn without dropping valid history", async () => {
+    const provider = new RequestCapturingProvider();
+    const runtime = new OmegaRuntime({ providers: new ProviderRegistry().register(provider) });
+    const historyAgent: AgentSpec = { ...agent, model: "request-capture-model", tools: [] };
+    const output = await runtime.run(historyAgent, {
+      input: "Continue from the saved transcript.",
+      history: [
+        { role: "user", content: "Earlier question." },
+        { role: "assistant", content: "Earlier answer." },
+        { role: "tool", name: "lookup", toolCallId: "stale-call", content: "stale result" },
+        { role: "assistant", content: "", toolCalls: [{ id: "stale-call", name: "lookup", arguments: {} }] }
+      ],
+      sessionId: "malformed-history-session"
+    });
+
+    const requestMessages = provider.requests[0]?.messages ?? [];
+    expect(requestMessages.some((message) => message.role === "tool" && message.toolCallId === "stale-call")).toBe(false);
+    expect(requestMessages.some((message) => message.role === "assistant" && message.toolCalls?.some((call) => call.id === "stale-call"))).toBe(false);
+    expect(requestMessages.map((message) => message.content)).toEqual(expect.arrayContaining([
+      "Earlier question.",
+      "Earlier answer.",
+      "Continue from the saved transcript."
+    ]));
+    expect(output.content).toBe("continued");
+    expect(output.messages).toEqual(expect.arrayContaining([
+      { role: "user", content: "Earlier question." },
+      { role: "assistant", content: "Earlier answer." },
+      { role: "user", content: "Continue from the saved transcript." }
+    ]));
   });
 
   it("passes agent.temperature through to the model request (and omits it when unset)", async () => {
