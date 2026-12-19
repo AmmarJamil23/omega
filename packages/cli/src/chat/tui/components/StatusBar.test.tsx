@@ -215,6 +215,7 @@ describe("StatusBar — workspace identity", () => {
         columns={120}
       />
     ).lastFrame() ?? "");
+    expect(shortWorkspacePath(`${home}/projects/omega`, home)).toBe("~/projects/omega");
     expect(frame).toContain("⌂ ~/projects/omega");
     expect(frame).toContain("⑂ feature/login");
     expect(frame).toContain("opus-4-8");
