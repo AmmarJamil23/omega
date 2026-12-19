@@ -3,6 +3,7 @@ import { InMemoryMemoryStore, createProvenanceStampingMemoryStore, type ModelPro
 import * as core from "@omega/core";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest, Server as HttpServer } from "node:http";
+import * as https from "node:https";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildTurnInput, createWebChatServer, webCommand, webRequestForbiddenReason, type WebChatServerHandle } from "./web-command.js";
@@ -64,6 +65,10 @@ describe("omega web — dependency-free web chat GUI", () => {
     const html = await resp.text();
     expect(html).toContain("<title>Omega Chat</title>");
     expect(html).toContain("/api/chat"); // the client posts here
+    expect(html).toContain('rel="manifest"'); // installable app metadata
+    expect(html).toContain("navigator.clipboard"); // copy responses on mobile
+    expect(html).toContain("Notification"); // completion notifications
+    expect(html).toContain("serviceWorker.register"); // offline shell registration
     expect(html).toContain("Omega Chat"); // header
     expect(html).toContain('id="tab-memory"'); // the Memory tab (native-memory differentiator)
     expect(html).toContain('id="tab-tools"'); // the Tools tab (governed-capability surface)
@@ -80,6 +85,33 @@ describe("omega web — dependency-free web chat GUI", () => {
     expect(html).not.toContain('id="tab-build"'); // agent creation belongs to managed Workforce
     // It is dependency-free: no script src / CDN / framework import.
     expect(html).not.toMatch(/<script\s+src=/i);
+  });
+
+  it("uses direct HTTPS and keeps the one-time launch URL on HTTPS when certificate paths are supplied", async () => {
+    const cert = path.join(tmpdir(), `omega-web-cert-${Date.now()}.pem`);
+    const key = path.join(tmpdir(), `omega-web-key-${Date.now()}.pem`);
+    writeFileSync(cert, "fixture certificate");
+    writeFileSync(key, "fixture key");
+    const secureServer = vi.spyOn(https, "createServer").mockImplementation(((options: unknown, listener: unknown) => {
+      expect(options).toMatchObject({ cert: expect.any(Buffer), key: expect.any(Buffer) });
+      return new HttpServer(listener as never) as never;
+    }) as never);
+    try {
+      handle = await createWebChatServer({ backend: "echo", tlsCert: cert, tlsKey: key });
+      expect(handle.url).toMatch(/^https:\/\//);
+      expect(handle.launchUrl).toMatch(/^https:\/\//);
+      expect(secureServer).toHaveBeenCalledTimes(1);
+    } finally {
+      await handle?.close();
+      handle = undefined;
+      secureServer.mockRestore();
+      rmSync(cert, { force: true });
+      rmSync(key, { force: true });
+    }
+  });
+
+  it("rejects a partial direct HTTPS configuration before binding", async () => {
+    await expect(createWebChatServer({ backend: "echo", tlsCert: "/tmp/omega-web-cert.pem" })).rejects.toThrow("must be provided together");
   });
 
   it("serves a browser <script> that actually PARSES (regression: template-literal escaping)", async () => {
