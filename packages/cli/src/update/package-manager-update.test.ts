@@ -23,6 +23,7 @@ import {
   backgroundUpdateRefusal,
   defaultRunStep,
   homebrewKegOf,
+  otherBundleProcesses,
   otherInstallProcesses,
   runPackageManagerUpdate,
   type PackageManagerInstall,
@@ -518,6 +519,24 @@ describe("the launch refresh on a global npm install", () => {
       expect(otherInstallProcesses({ ...method, prefix: path.join(prefix, "elsewhere") })).toEqual(
         [],
       );
+    } finally {
+      other.kill();
+    }
+  });
+
+  it("finds another process running the standalone bundle by its launcher or entry path", async () => {
+    if (process.platform !== "linux" && process.platform !== "darwin") return;
+    const { root } = npmInstall();
+    const installDir = path.join(root, "bundle");
+    const launcher = path.join(installDir, "omega-launch.cjs");
+    mkdirSync(installDir, { recursive: true });
+    const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 10000)", launcher, "chat"], {
+      stdio: "ignore",
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(otherBundleProcesses(installDir)).toEqual([other.pid]);
+      expect(otherBundleProcesses(installDir, process.platform, other.pid!)).toEqual([]);
     } finally {
       other.kill();
     }
