@@ -1,6 +1,7 @@
 import {
   DEFAULT_MODEL_TRANSPORT_RETRY_POLICY,
   isModelTransportFinal,
+  isModelTransportRetriesExhausted,
   isTransientModelError,
   modelRetryDelayMs
 } from "@omega/core";
@@ -47,10 +48,20 @@ export function retryDelayMs(attempt: number): number {
 }
 
 export function isTransientChatError(error: unknown): boolean {
-  // The model retry wrapper already retried (or refused to resend) this request; re-running the whole
-  // turn would stack a second policy on top of it.
-  if (isModelTransportFinal(error)) return false;
   const chain = errorCauseChain(error);
+  // A transport wrapper marks its final error after spending its own retries. It is safe to admit
+  // that exhausted outage to the outer trace-free turn retry window, but never an unsafe replay or
+  // a final error that was rejected before any retry was spent.
+  if (isModelTransportFinal(error)) {
+    if (chain.some((entry) => {
+      if (typeof entry !== "object" || entry === null) return false;
+      const metadata = entry as TransportErrorMetadata;
+      return metadata.replaySafe === false || metadata.phase === "stream";
+    })) {
+      return false;
+    }
+    return isModelTransportRetriesExhausted(error) && isTransientModelError(error);
+  }
   if (chain.some((entry) => {
     if (typeof entry !== "object" || entry === null) return false;
     const metadata = entry as TransportErrorMetadata;

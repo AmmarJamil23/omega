@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { markModelTransportFinal } from "@omega/core";
 import {
   CHAT_RETRY_DELAY_CAP_MS,
   DEFAULT_CHAT_MAX_RETRIES,
@@ -38,6 +39,12 @@ describe("chat retry policy", () => {
     expect(isTransientChatError({ status: 408 })).toBe(true);
     expect(isTransientChatError({ status: 409 })).toBe(true);
     expect(isTransientChatError({ status: 599 })).toBe(true);
+  });
+
+  it("admits an exhausted transient transport wrapper to the outer retry window", () => {
+    const exhausted = markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503 }), true);
+    expect(isTransientChatError(exhausted)).toBe(true);
+    expect(isTransientChatError(markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503 })))).toBe(false);
   });
 
   it("uses typed transport metadata through runtime wrappers", () => {

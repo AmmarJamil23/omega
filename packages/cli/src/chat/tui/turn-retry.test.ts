@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ModelProviderOperationDeadlineError } from "@omega/core";
+import { createRetryingModelProvider, ModelProviderOperationDeadlineError, type ModelProvider } from "@omega/core";
 import {
   abortableSleep,
   canContinueFromSettledToolCheckpoint,
@@ -113,6 +113,38 @@ describe("runTurnWithRetry", () => {
     await expect(runTurnWithRetry({ run, maxRetries: 0, signal: new AbortController().signal, sleep: instantSleep }))
       .rejects.toThrow("429");
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the window for an exhausted default transport wrapper", async () => {
+    let calls = 0;
+    let clock = 0;
+    const physical: ModelProvider = {
+      id: "fixture",
+      supports: ["text"],
+      generate: async () => {
+        calls += 1;
+        throw Object.assign(new Error("503 Service Unavailable"), { status: 503 });
+      },
+    };
+    const provider = createRetryingModelProvider(physical, {
+      maxRetries: 1,
+      baseDelayMs: 0,
+      maxDelayMs: 0,
+      jitter: "none",
+      sleep: async () => undefined,
+    });
+    const run = vi.fn(async () => provider.generate({ messages: [{ role: "user", content: "hi" }] } as never));
+    await expect(runTurnWithRetry({
+      run,
+      maxRetries: 1,
+      retryWindowMs: 1000,
+      signal: new AbortController().signal,
+      planRecovery: () => ({ retry: false, retryWindow: true }),
+      delayFor: () => 500,
+      now: () => clock,
+      sleep: async (ms) => { clock += ms; },
+    })).rejects.toMatchObject({ name: "TurnRetryWindowExpiredError", elapsedMs: 1000 });
+    expect(calls).toBe(4);
   });
 
   it("keeps a trace-free turn pending through recovery and reports elapsed wait at the deadline", async () => {
