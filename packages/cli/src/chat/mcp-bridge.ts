@@ -9,6 +9,7 @@ import {
   McpStdioClient,
   type JsonValue,
   type McpClient,
+  type McpElicitationOptions,
   type ToolDefinition
 } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
@@ -297,6 +298,8 @@ export interface ChatMcpBridgeOptions {
    * the child's pipes holding the event loop open.
    */
   readonly onClient?: (client: McpClient) => void;
+  /** Form answers for interactive MCP elicitation; omitted by line/headless surfaces, which fail closed. */
+  readonly elicitation?: McpElicitationOptions;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
 }
@@ -414,7 +417,7 @@ export async function loadChatMcpTools(
     }
     try {
       options.supervisor?.observeAttempt(server.name);
-      const client: McpClient = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
+      const client: McpClient = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env, options.elicitation);
       openedClients.push(client);
       options.onClient?.(client);
       const imported = await importMcpTools(client, {
@@ -543,7 +546,11 @@ function registerMcpEnvironmentValues(env: Readonly<Record<string, string>>): vo
   }
 }
 
-export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.ProcessEnv): McpClient {
+export function createChatMcpClient(
+  server: ChatMcpServerConfig,
+  env: NodeJS.ProcessEnv,
+  elicitation?: McpElicitationOptions
+): McpClient {
   if (!isValidMcpQueryAuth(server)) throw new TypeError("MCP HTTP query authentication is invalid.");
   if (!isValidMcpRemoteTransport(server)) throw new TypeError(`MCP query authentication needs the Streamable HTTP transport, not "sse" or "auto".`);
   if (!isValidMcpNonSecretHeaders(server)) throw new TypeError("MCP HTTP non-secret header declarations are invalid.");
@@ -565,7 +572,8 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
       const queryUrl = Object.hasOwn(server, "url") ? server.url : undefined;
       if (!queryUrl) throw new TypeError("MCP HTTP query authentication needs a URL.");
       return new McpHttpClient({ url: queryUrl, headers, ...ordinaryHeaders, authQueryParam: server.authQueryParam,
-        ...(authToken ? { authToken, redact: [authToken, encoded!] } : {}) });
+        ...(authToken ? { authToken, redact: [authToken, encoded!] } : {}),
+        ...(elicitation !== undefined ? { elicitation } : {}) });
     }
     let auth: { headers?: Record<string, string>; authToken?: string; authTokenProvider?: McpHttpAuthTokenProvider; redact?: string[] };
     if (server.authHeader !== undefined) {
@@ -581,7 +589,9 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
       auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static
     }
     const transport = Object.hasOwn(server, "transport") ? server.transport : undefined;
-    return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders, ...(transport === "sse" || transport === "auto" ? { transport } : {}) });
+    return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders,
+      ...(transport === "sse" || transport === "auto" ? { transport } : {}),
+      ...(elicitation !== undefined ? { elicitation } : {}) });
   }
   // Phase MCP slice 3a — make the "set the env var" auth path work for stdio servers. The spawn gives the server only
   // a minimal host env (PATH, HOME, TMPDIR, LANG, …) plus `server.env` (core mcp.ts `buildMcpStdioEnvironment`), so a
@@ -591,7 +601,8 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
   return new McpStdioClient({
     command: server.command ?? "",
     ...(server.args ? { args: server.args } : {}),
-    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {})
+    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
+    ...(elicitation !== undefined ? { elicitation } : {})
   });
 }
 
