@@ -338,6 +338,7 @@ export async function exchangeCodeForTokens(options: {
       client_id: options.provider.clientId,
       redirect_uri: options.redirectUri,
       code_verifier: options.verifier,
+      ...(options.provider.clientSecret !== undefined ? { client_secret: options.provider.clientSecret } : {}),
       ...(options.state !== undefined ? { state: options.state } : {})
     });
   } else {
@@ -347,7 +348,8 @@ export async function exchangeCodeForTokens(options: {
       code: options.code,
       client_id: options.provider.clientId,
       redirect_uri: options.redirectUri,
-      code_verifier: options.verifier
+      code_verifier: options.verifier,
+      ...(options.provider.clientSecret !== undefined ? { client_secret: options.provider.clientSecret } : {})
     }).toString();
   }
 
@@ -389,12 +391,14 @@ export async function refreshTokens(options: {
     ? JSON.stringify({
         grant_type: "refresh_token",
         refresh_token: options.refreshToken,
-        client_id: options.provider.clientId
+        client_id: options.provider.clientId,
+        ...(options.provider.clientSecret !== undefined ? { client_secret: options.provider.clientSecret } : {})
       })
     : new URLSearchParams({
         grant_type: "refresh_token",
         refresh_token: options.refreshToken,
-        client_id: options.provider.clientId
+        client_id: options.provider.clientId,
+        ...(options.provider.clientSecret !== undefined ? { client_secret: options.provider.clientSecret } : {})
       }).toString();
 
   const response = await options.fetch(options.provider.tokenUrl, {
@@ -440,10 +444,10 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
   // only the bind target is forced to 127.0.0.1, which "localhost" resolves to in browsers.
   const bindHost = host;
   const bindPort = fixed !== undefined ? Number(fixed.port) : 0;
-  const callbackPath = fixed?.pathname ?? "/callback";
+  const callbackPath = fixed?.pathname ?? options.provider.callbackPath ?? "/callback";
   const { server, port } = await startLoopbackServer(bindHost, bindPort);
   const redirectHost = options.provider.redirectHost ?? host;
-  const redirectUri = fixed?.toString() ?? `http://${redirectHost}:${port}/callback`;
+  const redirectUri = fixed?.toString() ?? `http://${redirectHost}:${port}${callbackPath}`;
   const authorizeUrl = buildAuthorizeUrl(options.provider, redirectUri, pkce);
 
   try {

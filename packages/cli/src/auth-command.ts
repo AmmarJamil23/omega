@@ -37,7 +37,7 @@ import {
   runOAuthLogin,
   type DevicePromptInfo
 } from "./connect/oauth-flow.js";
-import { readCodexCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
+import { readCodexCredential, readGeminiCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
 import type { ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
 import {
   CLAUDE_CODE_BACKEND,
@@ -92,6 +92,8 @@ export interface AuthCommandIo {
   readonly readCodex?: typeof readCodexCredential;
   /** OpenCode credential reader override (tests inject fixtures instead of the real file). */
   readonly readOpenCode?: typeof readOpenCodeCredential;
+  /** Gemini CLI credential reader override (tests inject fixtures instead of the real file). */
+  readonly readGemini?: typeof readGeminiCredential;
   /** False when `prompt` only handles terms cards (TUI) and cannot read a pasted OAuth code. */
   readonly supportsCodePastePrompt?: boolean;
   /**
@@ -1262,6 +1264,9 @@ async function oauthLogin(
     if (vendor === "openrouter") {
       meta.oauthFlow = "openrouter-pkce";
     }
+    if (vendor === "google") {
+      meta.oauthFlow = "google-code-assist-pkce";
+    }
     // The token was issued to this client: a refresh must send the same client ID, not the built-in one.
     if (provider.clientId !== CONNECT_OAUTH_PROVIDERS[vendor]?.clientId) {
       meta.oauthClientId = provider.clientId;
@@ -1331,7 +1336,7 @@ async function reuseForeignCredential(
   options: { readonly acceptSubscriptionTerms?: boolean; readonly yesPassed?: boolean } = {}
 ): Promise<number> {
   const provider = CONNECT_OAUTH_PROVIDERS[vendor];
-  if (provider === undefined || (vendor !== "openai" && vendor !== "opencode")) {
+  if (provider === undefined || (vendor !== "openai" && vendor !== "opencode" && vendor !== "google")) {
     writeErr(io, unsupportedOAuthVendorMessage(vendor));
     return 2;
   }
@@ -1347,7 +1352,9 @@ async function reuseForeignCredential(
   }
   const result = vendor === "opencode"
     ? await (io.readOpenCode ?? readOpenCodeCredential)({ env })
-    : await (io.readCodex ?? readCodexCredential)({});
+    : vendor === "google"
+      ? await (io.readGemini ?? readGeminiCredential)({ env })
+      : await (io.readCodex ?? readCodexCredential)({});
   if (!result.ok || result.credential === undefined) {
     writeErr(io, `Could not reuse ${maskEchoedSpan(vendor)} credentials: ${maskEchoedValue(result.reason ?? "unknown reason")}\n`);
     return 1;

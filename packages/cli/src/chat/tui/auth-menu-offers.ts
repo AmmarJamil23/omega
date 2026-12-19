@@ -142,14 +142,13 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
           ? "Device OAuth / Browser PKCE"
           : "Browser PKCE / Device code"
         : "Browser PKCE / Code paste";
-    const pilotTag = cfg.vendor === "google" ? " · Unpaid Services Terms (training)" : "";
     return [
       {
         vendor,
         method,
         label: cfg.label ?? vendor,
         planLabel: cfg.planLabel ?? cfg.label ?? vendor,
-        hint: `${cfg.planLabel ?? cfg.label ?? vendor} · ${flowSummary}${pilotTag} · or API key / Future AGI AI Gateway`,
+        hint: `${cfg.planLabel ?? cfg.label ?? vendor} · ${flowSummary} · or API key / Future AGI AI Gateway`,
         termsNotice: cfg.termsNotice ?? ""
       }
     ];

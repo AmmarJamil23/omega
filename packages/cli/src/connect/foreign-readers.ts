@@ -28,6 +28,50 @@ export const CODEX_LAST_REFRESH_META = "codexLastRefresh";
  * Code itself (`omega code-worker chat --provider claude-code`).
  */
 
+/** Read Gemini CLI's legacy file credential without touching or refreshing it. */
+export async function readGeminiCredential(options: {
+  readonly home?: string;
+  readonly authPath?: string;
+  readonly env?: NodeJS.ProcessEnv;
+} = {}): Promise<ForeignCredentialResult> {
+  const env = options.env;
+  const home = options.home ?? (env?.HOME?.trim() || homedir());
+  const file = options.authPath ?? path.join(env?.GEMINI_CONFIG_DIR?.trim() || path.join(home, ".gemini"), "oauth_creds.json");
+  let rawJson: string;
+  try {
+    rawJson = await readFile(file, "utf8");
+  } catch {
+    return { ok: false, reason: `No Gemini CLI credentials at ${file}. Run Gemini CLI to sign in, or use \`omega login google --oauth\`.` };
+  }
+  let parsed: Record<string, unknown>;
+  try {
+    const value: unknown = JSON.parse(rawJson);
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return { ok: false, reason: "Gemini CLI oauth_creds.json has an unexpected format." };
+    }
+    parsed = value as Record<string, unknown>;
+  } catch {
+    return { ok: false, reason: "Gemini CLI oauth_creds.json is not valid JSON." };
+  }
+  const accessToken = nonEmptyString(parsed.access_token);
+  const refreshToken = nonEmptyString(parsed.refresh_token);
+  if (accessToken === undefined) {
+    return { ok: false, reason: "Gemini CLI oauth_creds.json has no usable access token." };
+  }
+  return {
+    ok: true,
+    origin: file,
+    credential: {
+      vendor: "google",
+      authMode: "oauth",
+      secret: new RedactedSecret(accessToken ?? refreshToken!, "google-oauth"),
+      ...(refreshToken !== undefined ? { refreshToken: new RedactedSecret(refreshToken, "google-refresh") } : {}),
+      ...(typeof parsed.expiry_date === "number" && Number.isFinite(parsed.expiry_date) ? { expiresAt: parsed.expiry_date } : {}),
+      source: "reuse"
+    }
+  };
+}
+
 export interface ForeignCredentialResult {
   readonly ok: boolean;
   /** The imported credential (ok=true). */
