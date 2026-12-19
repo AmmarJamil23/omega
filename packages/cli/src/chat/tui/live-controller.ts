@@ -209,7 +209,10 @@ import { persistOnboardingProviderChoice } from "../onboarding-persistence.js";
 import { importAgentsScanText, importedProviderKeysNote, reuseExistingLogin, storeProviderApiKey } from "../auth-actions.js";
 import { emptyTurnOutcomes } from "../turn-outcomes.js";
 import { isAuthError } from "../auth-error-hint.js";
-import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor } from "../../connect/store.js";
+import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor, type ConnectCredential } from "../../connect/store.js";
+import { RedactedSecret } from "../../connect/redacted-secret.js";
+import { awsProfileCredentialProvider } from "../../connect/aws-profile-credentials.js";
+import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import { hasOnlyQuarantinedAnthropicCredential } from "../../auth-claude-routes.js";
 import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } from "../../auth-command.js";
 import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo } from "./oauth-login-relay.js";
@@ -13191,6 +13194,27 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // The address is shown in the transcript as the fallback.
       }
       return { url: ANTHROPIC_CONSOLE_API_KEYS_URL };
+    },
+
+    async loginAwsProfile(profile: string) {
+      const env = options.io.env ?? process.env;
+      const store = new OmegaConnectStore({ env });
+      try {
+        await awsProfileCredentialProvider(profile, { env })();
+        const credential: ConnectCredential = {
+          vendor: "bedrock",
+          authMode: "apiKey",
+          secret: new RedactedSecret("aws-profile", "bedrock-profile"),
+          source: "login",
+          meta: { awsProfile: profile.trim() }
+        };
+        await store.setCredential(credential);
+        persistDefaultUserChatBackend(store.dir, "bedrock", VENDOR_PROFILES.bedrock.defaultModel, { onlyIfUnset: true });
+        handlers?.onModelOptions(modelOptions());
+        return { ok: true, vendor: "bedrock" };
+      } catch (error) {
+        return { ok: false, reason: error instanceof Error ? error.message : "AWS profile login failed." };
+      }
     },
 
     async loginApiKey(vendor: string, key: string) {

@@ -12,6 +12,7 @@ import {
   type ConnectVendor
 } from "./connect/store.js";
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
+import { VENDOR_PROFILES } from "./connect/vendor-metadata.js";
 import {
   persistDefaultUserChatBackend,
   pickChatConfig,
@@ -38,6 +39,7 @@ import {
   type DevicePromptInfo
 } from "./connect/oauth-flow.js";
 import { readCodexCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
+import { awsProfileCredentialProvider } from "./connect/aws-profile-credentials.js";
 import type { ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
 import {
   CLAUDE_CODE_BACKEND,
@@ -103,9 +105,11 @@ export interface AuthCommandIo {
   readonly probeClaudeCodeAuth?: () => Promise<ClaudeCodeAuthStatus>;
   /** Launches `claude auth login --claudeai` (tests inject a fixed answer). */
   readonly runClaudeCodeLogin?: () => Promise<RunClaudeCodeLoginResult>;
+  /** AWS CLI export seam for Bedrock profile login tests. */
+  readonly exportAwsProfileCredentials?: (profile: string, env: NodeJS.ProcessEnv) => Promise<string>;
 }
 
-const VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS;
+const VENDORS: readonly ConnectVendor[] = [...CONNECT_VENDORS, "bedrock"];
 
 function writeOut(io: AuthCommandIo, text: string): void {
   io.stdout.write(text);
@@ -293,7 +297,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   }
 }
 
-const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--org"]);
+const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--org", "--profile"]);
 const LOGIN_BOOL_FLAGS = new Set([
   "--api-key",
   "--reuse",
@@ -429,7 +433,9 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     hasFlag(args, "--browser") ||
     hasFlag(args, "--accept-subscription-terms") ||
     valueAfter(args, "--enterprise-url") !== undefined;
-  const explicitMethod = hasFlag(args, "--api-key")
+  const explicitMethod = hasFlag(args, "--profile")
+    ? "--profile"
+    : hasFlag(args, "--api-key")
     ? "--api-key"
     : hasFlag(args, "--reuse")
       ? "--reuse"
@@ -459,6 +465,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
         vendorFlag,
         method,
         ...(keyValue !== undefined ? ["--key", keyValue] : []),
+        ...(valueAfter(args, "--profile") !== undefined ? ["--profile", valueAfter(args, "--profile")!] : []),
         ...(enterpriseUrl !== undefined ? ["--enterprise-url", enterpriseUrl] : []),
         ...(clientId !== undefined ? ["--client-id", clientId] : []),
         ...(hasFlag(args, "--yes") ? ["--yes"] : []),
@@ -595,7 +602,7 @@ function vendorMaybe(args: readonly string[]): ConnectVendor | undefined {
 
 function loginHelp(): string {
   return [
-    "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key <value>] [--device | --headless | --browser] [--enterprise-url <url>] [--accept-subscription-terms] [--yes]",
+    "omega login [<vendor>] [--api-key | --oauth | --reuse | --profile <aws-profile>] [--key <value>] [--device | --headless | --browser] [--enterprise-url <url>] [--accept-subscription-terms] [--yes]",
     "",
     "The quick way to connect a model. With no arguments it offers a choice:",
     "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker",
@@ -614,6 +621,7 @@ function loginHelp(): string {
     `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")}`,
     "                            (auto-defaults to device-code / code-paste over SSH, CI, and containers;",
     "                            GitHub Copilot supports --enterprise-url <url> or GH_HOST)",
+    "  omega login bedrock --profile <name>              use an AWS profile (SSO, role, or credential_process via the AWS CLI)",
     "  omega login <vendor> --api-key [--key <value>]   store an API key (else a hidden paste prompt)",
     "  omega login --pair        pair a headless box (SSH/CI): approve from another Omega install that shares this $OMEGA_HOME",
     "",
@@ -833,7 +841,9 @@ async function authLogin(
     writeErr(io, `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`);
     return 2;
   }
-  const attemptMethod: ManagedLoginMethod = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
+  const attemptMethod: ManagedLoginMethod = hasFlag(rest, "--profile")
+    ? "oauth-browser"
+    : hasFlag(rest, "--device") || hasFlag(rest, "--headless")
     ? "oauth-device"
     : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse") || valueAfter(rest, "--enterprise-url") !== undefined
       ? "oauth-browser"
@@ -852,6 +862,7 @@ async function authLogin(
 
   // --- Claude subscription routes (`--anthropic --reuse` or `--anthropic --oauth`): use local unmodified `claude` CLI. ---
   const wantsOAuth =
+    hasFlag(rest, "--profile") ||
     hasFlag(rest, "--oauth") ||
     hasFlag(rest, "--device") ||
     hasFlag(rest, "--headless") ||
@@ -869,6 +880,9 @@ async function authLogin(
 
   // --- Subscription / OAuth paths: vendor support is validated BEFORE any terms gate! ---
   if (wantsOAuth || hasFlag(rest, "--reuse")) {
+    if (vendor === "bedrock" && hasFlag(rest, "--profile")) {
+      return await awsProfileLogin(io, store, env, valueAfter(rest, "--profile")!, hasFlag(rest, "--default") || hasFlag(rest, "--set-default"));
+    }
     if (hasFlag(rest, "--reuse")) {
       return await reuseForeignCredential(io, store, env, vendor, {
         acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
@@ -898,6 +912,42 @@ async function authLogin(
     key = await prompt(`Paste your ${vendor} API key (input hidden): `, { masked: true });
   }
   return await storeApiKey(io, store, env, vendor, key, hasFlag(rest, "--yes"), hasFlag(rest, "--default") || hasFlag(rest, "--set-default"));
+}
+
+async function awsProfileLogin(
+  io: AuthCommandIo,
+  store: OmegaConnectStore,
+  env: NodeJS.ProcessEnv,
+  profile: string,
+  setDefault: boolean
+): Promise<number> {
+  const name = profile.trim();
+  if (name.length === 0) {
+    writeErr(io, "AWS profile must be a non-empty name. Nothing was stored.\n");
+    return 1;
+  }
+  try {
+    const provider = awsProfileCredentialProvider(name, {
+      env,
+      ...(io.exportAwsProfileCredentials !== undefined ? { run: io.exportAwsProfileCredentials } : {})
+    });
+    const credentials = await provider();
+    const credential: ConnectCredential = {
+      vendor: "bedrock",
+      authMode: "apiKey",
+      // The profile name is the only persisted selector. Exported keys are held only by the provider.
+      secret: new RedactedSecret("aws-profile", "bedrock-profile"),
+      source: "login",
+      meta: { awsProfile: name, ...(credentials.sessionToken !== undefined ? { awsSession: "true" } : {}) }
+    };
+    await store.setCredential(credential);
+    if (setDefault) persistDefaultUserChatBackend(store.dir, "bedrock", VENDOR_PROFILES.bedrock.defaultModel, { onlyIfUnset: false });
+    writeOut(io, `Stored Amazon Bedrock AWS profile "${name}" in ${store.file}. AWS CLI refresh remains active.\n`);
+    return 0;
+  } catch (error) {
+    writeErr(io, `Could not use AWS profile "${name}": ${error instanceof Error ? error.message : "AWS CLI export failed"}\n`);
+    return 1;
+  }
 }
 
 /**
@@ -1119,6 +1169,9 @@ export async function loginViaOAuth(
 
 /** Format the exact refusal line when a vendor does not support direct Connect OAuth sign-in. */
 export function unsupportedOAuthVendorMessage(vendor: string): string {
+  if (vendor.trim().toLowerCase() === "bedrock") {
+    return "Amazon Bedrock sign-in uses an AWS profile: run `omega login bedrock --profile <name>`.\n";
+  }
   if (vendor.trim().toLowerCase() === "anthropic") {
     return NO_CLAUDE_BROWSER_LOGIN;
   }
@@ -1369,7 +1422,7 @@ async function reuseForeignCredential(
 
 function authHelp(): string {
   return [
-    "omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]",
+    "omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse|--profile <aws-profile>] [--key <value>]",
     "",
     "  login   --<vendor> --api-key             store a vendor API key",
     "          --key <value>                    provide the key inline (else a hidden paste prompt)",

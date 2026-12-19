@@ -27,12 +27,12 @@ export type VendorArgument =
  * that happens to spell a vendor alias (`--key claude-…`) would select the vendor it spells.
  * Keep in sync with the flags `auth-command.ts` reads via `valueAfter`.
  */
-export const VENDOR_ARGUMENT_VALUE_FLAGS: readonly string[] = ["--key", "--vendor", "--model", "--enterprise-url", "--client-id"];
+export const VENDOR_ARGUMENT_VALUE_FLAGS: readonly string[] = ["--key", "--vendor", "--model", "--enterprise-url", "--client-id", "--profile"];
 
 /** Every token a user may legitimately type to name a vendor: ids first, then aliases. */
 export function knownVendorTokens(): readonly string[] {
   const tokens: string[] = [];
-  for (const vendor of CONNECT_VENDORS) {
+  for (const vendor of [...CONNECT_VENDORS, "bedrock" as const]) {
     tokens.push(vendor);
     for (const alias of VENDOR_PROFILES[vendor].aliases ?? []) {
       tokens.push(alias);
@@ -90,11 +90,12 @@ export function resolveVendorArgument(
  * `--provider` or `vendor`), the closest vendors when one is within a typo, and every vendor the build supports.
  */
 export function unknownVendorMessage(token: string, command: string, flag = "vendor"): string {
-  const ids = CONNECT_VENDORS.map((vendor) => {
+  const supported = [...CONNECT_VENDORS, "bedrock" as const];
+  const ids = supported.map((vendor) => {
     const aliases = VENDOR_PROFILES[vendor].aliases ?? [];
     return aliases.length > 0 ? `${vendor} (${aliases.join(", ")})` : vendor;
   });
-  const known = CONNECT_VENDORS.map((vendor) => ({ name: vendor, aliases: VENDOR_PROFILES[vendor].aliases ?? [] }));
+  const known = supported.map((vendor) => ({ name: vendor, aliases: VENDOR_PROFILES[vendor].aliases ?? [] }));
   const closest = closestProviderNames(token, known);
   const shown = shownProviderName(token, known);
   return (

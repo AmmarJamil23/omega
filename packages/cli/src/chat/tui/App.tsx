@@ -85,6 +85,7 @@ import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
+import { AwsProfileOverlay } from "./components/AwsProfileOverlay.js";
 import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
 import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
 import { ElicitationForm } from "./components/ElicitationForm.js";
@@ -940,6 +941,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // X03 — the subscription terms card the ChatGPT browser login waits on (its answer resolves the login's prompt).
   const [termsCard, setTermsCard] = useState<{ readonly request: SubscriptionTermsRequest; readonly answer: (acknowledged: boolean) => void } | undefined>(undefined);
   const [apiKeyOverlayOpen, setApiKeyOverlayOpen] = useState(false);
+  const [awsProfileOverlayOpen, setAwsProfileOverlayOpen] = useState(false);
   // TUI-B06 (FR-03): a /model pick of a provider with no key opens the key field for THAT provider; once
   // the key is saved, the switch goes on to the model already chosen.
   const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string; readonly source?: "login" | "model" } | undefined>(undefined);
@@ -2033,7 +2035,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || awsProfileOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -2117,7 +2119,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // turn; the wizard keeps its step state only while mounted. Those three keep the keyboard and show
   // the waiting approval as a banner above them instead (see {@link ApprovalWaitingBanner}).
   const approvalHeldBehind = activeApproval !== undefined
-    && (apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || (state.onboarding && !authOverlayOpen));
+    && (apiKeyOverlayOpen || awsProfileOverlayOpen || mcpSecretEnvVar !== undefined || (state.onboarding && !authOverlayOpen));
   const approvalShown = activeApproval !== undefined && !approvalHeldBehind;
   // Something else owned the keyboard when the card took over: the keys in flight were aimed at THAT
   // (↓↓⏎ in a picker would otherwise walk the card to a grant), so the card opens behind an arrival
@@ -4729,7 +4731,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           }}
           onCancel={() => dispatch({ type: "showCommandPalette", show: false })}
         />
-      ) : trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
+      ) : trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && !awsProfileOverlayOpen && mcpSecretEnvVar === undefined ? (
         // W3-05 — the directory trust card. TUI-B08 (X16): asked FIRST, ahead of the setup wizard (it used to
         // wait behind it, so a new user met two stacked cards and answered setup before trust). It still yields
         // to an open secret prompt (auth, API key, MCP secret): preempting one would route a half-typed key into
@@ -4745,7 +4747,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // hint promises "your typing is kept for your next message"; this is the wiring that keeps it.
           onStrayInput={(text) => setInput((draft) => draft + text)}
         />
-      ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
+      ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && !awsProfileOverlayOpen && mcpSecretEnvVar === undefined ? (
         <OnboardingWizard
           theme={theme}
           columns={cols}
@@ -5228,7 +5230,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               dispatch({ type: "system", text: switchText });
               if (vendor !== undefined) { switchModelFromPicker(vendor); }
             };
-            if (method === "reuse") {
+            if (method === "aws-profile-bedrock") {
+              setAwsProfileOverlayOpen(true);
+            } else if (method === "reuse") {
               dispatch({ type: "system", text: "looking for a saved login on this machine…" });
               void controller.loginReuse?.(AUTH_MENU_REUSABLE_LOGINS).then(async (r) => {
                 const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
@@ -5389,6 +5393,32 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             } else {
               // API key: open the secure masked-input overlay to paste a key (stored via the Connect store).
               setApiKeyOverlayOpen(true);
+            }
+          }}
+        />
+      ) : awsProfileOverlayOpen ? (
+        <AwsProfileOverlay
+          theme={theme}
+          columns={cols}
+          onCancel={() => setAwsProfileOverlayOpen(false)}
+          onSubmit={(profile) => {
+            setAwsProfileOverlayOpen(false);
+            dispatch({ type: "system", text: `checking AWS profile ${profile}…` });
+            const login = controller.loginAwsProfile?.(profile);
+            if (login === undefined) {
+              reopenAfterFailure("AWS profile sign-in is only available in live local chat.");
+            } else {
+              void login.then(async (r) => {
+                const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
+                if (completed?.ok) {
+                  dispatch({ type: "onboarding", show: false });
+                  dispatch({ type: "system", text: "✓ setup complete — connected to Amazon Bedrock." });
+                } else if (r.ok) {
+                  await recoverOrSwitchAfterAuth(r.vendor, "✓ connected to Amazon Bedrock. Starting session…", "✓ connected to Amazon Bedrock. Switching to it…");
+                } else {
+                  reopenAfterFailure(signInFailureText(r.reason, "AWS profile login did not complete."));
+                }
+              }).catch(() => reopenAfterFailure(safeTuiError("TUI-AUTH-001", "AWS profile login")));
             }
           }}
         />
@@ -5641,7 +5671,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         frames={spinnerFrames}
         motion={motionLevel}
         {...(liveActivity.settle !== undefined ? { settle: liveActivity.settle } : {})}
-        society={societyMode || societyAuto} {...((trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined && !approvalShown && termsCard === undefined && !state.showCommandPalette) ? { keys: trustCardFooterKeysForWidth(cols, { current: trustCommand?.current, compact: cols <= 60 }) } : {})}
+        society={societyMode || societyAuto} {...((trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && !awsProfileOverlayOpen && mcpSecretEnvVar === undefined && !approvalShown && termsCard === undefined && !state.showCommandPalette) ? { keys: trustCardFooterKeysForWidth(cols, { current: trustCommand?.current, compact: cols <= 60 }) } : {})}
         {...(sessionCostBudgetUsd !== undefined ? { costBudgetUsd: sessionCostBudgetUsd } : {})}
         {...(state.societyTree !== undefined && state.societyTree.totalAgents > 0
           ? { societyCounts: { agents: state.societyTree.totalAgents, tools: state.societyTree.totalTools } }

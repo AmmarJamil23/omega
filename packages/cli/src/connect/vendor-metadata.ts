@@ -13,7 +13,7 @@ export interface VendorProfile {
   /** Additional API-key env var aliases checked after `apiKeyEnv` (e.g. `ANTHROPIC_AUTH_TOKEN`). */
   readonly apiKeyEnvAliases?: readonly string[];
   readonly modelEnv: string;
-  readonly kind: "anthropic" | "openai-responses" | "openai-compatible";
+  readonly kind: "anthropic" | "openai-responses" | "openai-compatible" | "bedrock";
   /** Base URL for `openai-compatible` vendors (the chat-completions endpoint). */
   readonly baseUrl?: string;
   /** Extra `--backend`/`login` aliases beyond the vendor id itself. */
@@ -323,11 +323,21 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     modelEnv: "OMEGA_OPENCODE_MODEL",
     kind: "openai-compatible",
     baseUrl: "https://opencode.ai/zen/v1"
+  },
+  bedrock: {
+    label: "Amazon Bedrock",
+    defaultModel: "anthropic.claude-3-5-sonnet-20241022-v2:0",
+    apiKeyEnv: "AWS_BEARER_TOKEN_BEDROCK",
+    modelEnv: "OMEGA_BEDROCK_MODEL",
+    kind: "bedrock",
+    aliases: ["amazon-bedrock", "aws-bedrock"]
   }
 };
 
 /** All vendor ids Connect knows (native + OpenAI-compatible). */
-export const CONNECT_VENDORS = Object.keys(VENDOR_PROFILES) as readonly ConnectVendor[];
+// Bedrock is a native model route, not an OpenAI-compatible Connect catalog vendor. It still has a
+// credential record and explicit auth/menu support, but stays out of catalog-derived vendor lists.
+export const CONNECT_VENDORS = Object.keys(VENDOR_PROFILES).filter((vendor) => vendor !== "bedrock") as readonly ConnectVendor[];
 /** Single-source total count of built-in Omega Connect vendors (cloud + local). */
 export const CONNECT_VENDOR_COUNT = CONNECT_VENDORS.length;
 /** Single-source count of cloud Connect vendors (excluding keyless local servers). */
@@ -335,16 +345,16 @@ export const CONNECT_CLOUD_VENDOR_COUNT = CONNECT_VENDORS.filter((vendor) => VEN
 
 /** Default model per vendor (overridable by `--model` or the vendor's `OMEGA_*_MODEL`). */
 export const DEFAULT_MODELS: Record<ConnectVendor, string> = Object.fromEntries(
-  CONNECT_VENDORS.map((vendor) => [vendor, VENDOR_PROFILES[vendor].defaultModel])
+  Object.keys(VENDOR_PROFILES).map((vendor) => [vendor, VENDOR_PROFILES[vendor as ConnectVendor].defaultModel])
 ) as Record<ConnectVendor, string>;
 
 /** Env var holding a vendor's API key (the Mode C fallback when no stored credential exists). */
 export const API_KEY_ENV: Record<ConnectVendor, string> = Object.fromEntries(
-  CONNECT_VENDORS.map((vendor) => [vendor, VENDOR_PROFILES[vendor].apiKeyEnv])
+  Object.keys(VENDOR_PROFILES).map((vendor) => [vendor, VENDOR_PROFILES[vendor as ConnectVendor].apiKeyEnv])
 ) as Record<ConnectVendor, string>;
 
 export const MODEL_ENV: Record<ConnectVendor, string> = Object.fromEntries(
-  CONNECT_VENDORS.map((vendor) => [vendor, VENDOR_PROFILES[vendor].modelEnv])
+  Object.keys(VENDOR_PROFILES).map((vendor) => [vendor, VENDOR_PROFILES[vendor as ConnectVendor].modelEnv])
 ) as Record<ConnectVendor, string>;
 
 /** The vendor a `--backend` flag selects. "echo"/"gateway" are handled by the chat loop's other branches. */
@@ -353,6 +363,7 @@ export function vendorForBackend(backend: string | undefined): ConnectVendor | u
     return undefined;
   }
   const needle = backend.trim().toLowerCase();
+  if (needle === "bedrock" || (VENDOR_PROFILES.bedrock.aliases ?? []).includes(needle)) return "bedrock";
   return CONNECT_VENDORS.find(
     (vendor) => vendor === needle || (VENDOR_PROFILES[vendor].aliases ?? []).includes(needle)
   );

@@ -1,6 +1,7 @@
 import {
   AnthropicMessagesProvider,
   ChatCompletionsCompatibleProvider,
+  createBedrockProvider,
   StructuredResponsesProvider,
   chatCompletionsTransportFlags,
   codexResponsesTransportFlags,
@@ -12,7 +13,8 @@ import {
   vendorToolChoiceNoneOptions,
   withVendorToolChoiceNoneRecovery,
   type ModelCapabilitySet,
-  type ModelProvider
+  type ModelProvider,
+  unknownModelCapabilitySet
 } from "@omega/core";
 import { request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
@@ -34,6 +36,7 @@ import { canonicalizeModelAlias } from "./model-aliases.js";
 import { codexModelVerbosity } from "./codex-catalog.js";
 import { synchronizeReusedCredential } from "./reuse-sync.js";
 import { retryDelayMs } from "../chat/retry-policy.js";
+import { awsProfileCredentialProvider } from "./aws-profile-credentials.js";
 import { catalogBackedRegistry } from "../providers/catalog-registry.js";
 import { withRouteIdentity } from "../providers/resolve-selection.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
@@ -841,6 +844,19 @@ export async function resolveConnectBackend(
   const routeAwareProvider = (credential: ConnectCredential):
     | { readonly ok: true; readonly provider: ModelProvider }
     | { readonly ok: false; readonly reason: string } => {
+    // Bedrock is a native Converse provider. Its model ids and capabilities are model-specific,
+    // while the Connect credential selects an AWS profile or bearer token, so it does not use the
+    // OpenAI-compatible catalog route used by the other Connect vendors.
+    if (vendor === "bedrock") {
+      try {
+        return {
+          ok: true,
+          provider: buildProvider(vendor, credential, model, options, unknownModelCapabilitySet("transport"))
+        };
+      } catch (error) {
+        return { ok: false, reason: error instanceof Error ? error.message : "Could not build the Bedrock provider." };
+      }
+    }
     const providerId = routeRegistry.providerId(vendor);
     const providerDescriptor = providerId === undefined ? undefined : routeRegistry.provider(providerId);
     if (providerId === undefined || providerDescriptor === undefined) {
@@ -1226,6 +1242,20 @@ function buildProvider(
   // registered provider id. The managed Anthropic Sonnet 5 route is vendor-qualified; existing
   // Connect backend/model pairs retain their bare-model identities.
   const profile = VENDOR_PROFILES[vendor];
+  if (profile.kind === "bedrock") {
+    const effectiveEnv = options.env ?? process.env;
+    const awsProfile = credential.meta?.awsProfile?.trim();
+    const apiKey = awsProfile === undefined ? credential.secret.reveal() : undefined;
+    return createBedrockProvider({
+      id: `${vendor}:${model}`,
+      model,
+      ...(awsProfile !== undefined ? { profile: awsProfile, credentials: awsProfileCredentialProvider(awsProfile, { env: effectiveEnv }) } : {}),
+      ...(apiKey !== undefined && apiKey.length > 0 ? { apiKey } : {}),
+      env: effectiveEnv,
+      ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
+    });
+  }
   if (profile.kind === "anthropic") {
     // Honor ANTHROPIC_BASE_URL (for proxies, LiteLLM, CLIProxy, local relays) so private proxy keys
     // never leak upstream to public https://api.anthropic.com.

@@ -13,7 +13,8 @@ export type OAuthProviderMethod =
   | "oauth-huggingface"
   | "oauth-moonshot"
   | "oauth-openrouter"
-  | "oauth-google";
+  | "oauth-google"
+  | "aws-profile-bedrock";
 
 /** Known actions in the `/login` overlay, including retained handlers. */
 export type AuthMethod =
@@ -41,6 +42,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
   if (method === "oauth-moonshot") return "moonshot";
   if (method === "oauth-google") return "google";
   if (method === "oauth-openrouter") return "openrouter";
+  if (method === "aws-profile-bedrock") return "bedrock";
   return undefined;
 }
 
@@ -55,13 +57,14 @@ export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod 
     case "moonshot": return "oauth-moonshot";
     case "google": return "oauth-google";
     case "openrouter": return "oauth-openrouter";
+    case "bedrock": return "aws-profile-bedrock";
     default: return undefined;
   }
 }
 
 /** One sign-in method available for a given model provider in the `/login` picker. */
 export interface ProviderSignInMethod {
-  readonly kind: "oauth" | "api-key" | "console" | "claude-code" | "gateway";
+  readonly kind: "oauth" | "api-key" | "console" | "claude-code" | "aws-profile" | "gateway";
   readonly label: string;
   readonly command: string;
   /** Vendor-specific terms notice when `kind === "oauth"`; never another vendor's notice. */
@@ -84,7 +87,13 @@ export function providerSignInMethods(vendor: ConnectVendor): readonly ProviderS
     });
   }
   const profile = VENDOR_PROFILES[vendor];
-  if (profile.keyless !== true) {
+  if (vendor === "bedrock") {
+    methods.push({
+      kind: "aws-profile",
+      label: "AWS profile / SSO",
+      command: "omega login bedrock --profile <name>"
+    });
+  } else if (profile.keyless !== true) {
     methods.push({
       kind: "api-key",
       label: `${profile.label} API key`,
@@ -132,6 +141,14 @@ const CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
 
 export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
   CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY,
+  {
+    vendor: "bedrock",
+    method: "aws-profile-bedrock",
+    label: "Amazon Bedrock",
+    planLabel: "Amazon Bedrock (AWS profile / SSO)",
+    hint: "AWS profile · SSO, role, and credential_process are refreshed by the AWS CLI",
+    termsNotice: ""
+  },
   ...CONNECT_OAUTH_VENDORS.flatMap((vendor) => {
     const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
     const method = vendorToOAuthMethod(vendor);

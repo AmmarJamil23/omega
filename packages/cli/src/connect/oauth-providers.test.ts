@@ -671,17 +671,22 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
   });
 
   it("TUI /login sign-in catalog exposes local Claude Code first plus all 8 direct OAuth vendors with vendor-only terms notices", () => {
-    expect(OAUTH_PROVIDER_MENU_ENTRIES.map((e) => e.vendor)).toEqual(["claude-code", ...CONNECT_OAUTH_VENDORS]);
+    expect(OAUTH_PROVIDER_MENU_ENTRIES.map((e) => e.vendor)).toEqual(["claude-code", "bedrock", ...CONNECT_OAUTH_VENDORS]);
     expect(OAUTH_PROVIDER_MENU_ENTRIES[0]!.method).toBe("claude-code");
     expect(oauthMethodToVendor("claude-code")).toBeUndefined();
     for (const entry of OAUTH_PROVIDER_MENU_ENTRIES.slice(1)) {
       const vendor = entry.vendor as ConnectVendor;
       expect(oauthMethodToVendor(entry.method)).toBe(vendor);
-      expect(entry.termsNotice).toBe(oauthTermsNoticeForVendor(vendor));
-      const methods = providerSignInMethods(vendor);
-      expect(methods.some((m) => m.kind === "oauth")).toBe(true);
-      expect(methods.some((m) => m.kind === "api-key")).toBe(true);
-      expect(methods.some((m) => m.kind === "gateway")).toBe(true);
+      if (vendor === "bedrock") {
+        expect(entry.termsNotice).toBe("");
+        expect(providerSignInMethods(vendor).some((m) => m.kind === "aws-profile")).toBe(true);
+      } else {
+        expect(entry.termsNotice).toBe(oauthTermsNoticeForVendor(vendor));
+        const methods = providerSignInMethods(vendor);
+        expect(methods.some((m) => m.kind === "oauth")).toBe(true);
+        expect(methods.some((m) => m.kind === "api-key")).toBe(true);
+      }
+      expect(providerSignInMethods(vendor).some((m) => m.kind === "gateway")).toBe(true);
     }
 
     // Anthropic offers API key, Console, Claude Code local binary, and Gateway (never direct Anthropic OAuth)

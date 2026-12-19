@@ -48,7 +48,9 @@ export function setupProviderFlag(args: readonly string[]): SetupProviderFlag {
 
 /** The command that stores a key for `vendor` with no terminal: `omega login openai --api-key --key <key>`. */
 export function setupVendorLoginCommand(vendor: ConnectVendor): string {
-  return `omega login ${vendor} --api-key --key <key>`;
+  return vendor === "bedrock"
+    ? "omega login bedrock --profile <aws-profile>"
+    : `omega login ${vendor} --api-key --key <key>`;
 }
 
 /**
@@ -100,8 +102,11 @@ export function setupVendorWithoutTerminal(io: AuthCommandIo, vendor: ConnectVen
   }
   return writeSetupProviderRefusal(
     io,
-    `omega setup --provider ${vendor} asks for the ${vendor} key in a terminal, and there is none here, so nothing was stored. ` +
-      `Store it with: ${setupVendorLoginCommand(vendor)}\n`
+    vendor === "bedrock"
+      ? `omega setup --provider bedrock needs an AWS profile, and none was provided here, so nothing was stored. ` +
+        `Store it with: ${setupVendorLoginCommand(vendor)}\n`
+      : `omega setup --provider ${vendor} asks for the ${vendor} key in a terminal, and there is none here, so nothing was stored. ` +
+        `Store it with: ${setupVendorLoginCommand(vendor)}\n`
   );
 }
 

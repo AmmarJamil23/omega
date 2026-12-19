@@ -82,7 +82,7 @@ export interface AppliedTuiProviderRebind {
 }
 
 export function isTuiConnectVendor(vendor: string): vendor is ConnectVendor {
-  return (CONNECT_VENDORS as readonly string[]).includes(vendor);
+  return vendor.trim().toLowerCase() === "bedrock" || (CONNECT_VENDORS as readonly string[]).includes(vendor);
 }
 
 /**

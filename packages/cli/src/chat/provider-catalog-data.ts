@@ -68,6 +68,18 @@ const LOCAL_PROVIDER_CATALOG: readonly ChatProviderCatalogEntry[] = [
   },
 ];
 
+const BEDROCK_PROVIDER_CATALOG: readonly ChatProviderCatalogEntry[] = [{
+  backend: "bedrock",
+  label: VENDOR_PROFILES.bedrock.label,
+  defaultModel: VENDOR_PROFILES.bedrock.defaultModel,
+  kind: VENDOR_PROFILES.bedrock.kind,
+  aliases: VENDOR_PROFILES.bedrock.aliases ?? [],
+  credential: "omega-connect",
+  vendor: "bedrock",
+  modelEnv: VENDOR_PROFILES.bedrock.modelEnv,
+  apiKeyEnv: VENDOR_PROFILES.bedrock.apiKeyEnv
+}];
+
 const CONNECT_PROVIDER_CATALOG: readonly ChatProviderCatalogEntry[] = CONNECT_VENDORS.map(
   (vendor) => {
     const profile = VENDOR_PROFILES[vendor];
@@ -89,6 +101,7 @@ const CONNECT_PROVIDER_CATALOG: readonly ChatProviderCatalogEntry[] = CONNECT_VE
 export const CHAT_PROVIDER_CATALOG: readonly ChatProviderCatalogEntry[] = [
   ...LOCAL_PROVIDER_CATALOG,
   ...CONNECT_PROVIDER_CATALOG,
+  ...BEDROCK_PROVIDER_CATALOG,
 ];
 
 export function chatProviderCatalog(): readonly ChatProviderCatalogEntry[] {
