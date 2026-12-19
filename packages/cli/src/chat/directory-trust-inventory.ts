@@ -255,7 +255,7 @@ export function trustInventoryGroupLine(entry: DirectoryTrustInventoryGroup): st
 /**
  * The inventory as terminal lines: the heading, then one line per group indented two spaces, each wrapped at `width`
  * columns (continuations indented four). Groups marked `notLoaded` that list items follow under their own heading; an
- * empty one is left out. No width: lines are not wrapped. With nothing to list it is the heading alone. `compact` drops
+ * empty one is left out, and so are the empty groups when nothing loads. No width: lines are not wrapped. With nothing to list it is the heading alone. `compact` drops
  * the empty groups and shortens the empty heading, for a narrow card.
  */
 export function directoryTrustInventoryLines(inventory: DirectoryTrustInventory, options: { readonly width?: number; readonly compact?: boolean } = {}): string[] {
@@ -264,7 +264,9 @@ export function directoryTrustInventoryLines(inventory: DirectoryTrustInventory,
   const heading = wrapLine(trustInventoryHeading(inventory), width, "", "  ");
   if (inventory.total === 0) return heading;
   const groupLines = (entry: DirectoryTrustInventoryGroup): string[] => wrapLine(trustInventoryGroupLine(entry), width, "  ", "    ");
-  const loads = inventory.groups.filter((entry) => entry.notLoaded !== true && (options.compact !== true || entry.items.length > 0));
+  // A compact list, or one where nothing loads, leaves out the empty groups.
+  const nothingLoads = inventory.groups.every((entry) => entry.notLoaded === true || entry.items.length === 0);
+  const loads = inventory.groups.filter((entry) => entry.notLoaded !== true && ((options.compact !== true && !nothingLoads) || entry.items.length > 0));
   const declared = inventory.groups.filter((entry) => entry.notLoaded === true && entry.items.length > 0);
   return [
     ...heading,

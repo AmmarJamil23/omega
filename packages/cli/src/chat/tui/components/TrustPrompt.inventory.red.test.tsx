@@ -129,12 +129,12 @@ describe("trust card: the folder's inventory", () => {
     const { workspace, env } = made();
     const controller = { ...createMockTuiController({ schedule: () => {} }), applyDirectoryTrust: vi.fn(() => [] as readonly string[]) };
     const { lastFrame, stdin } = renderApp(
-      <ChatApp controller={controller} initialStatus={STATUS} columns={80}
+      <ChatApp controller={controller} initialStatus={STATUS} columns={80} rows={40}
         trustCeremony={buildTrustCeremony({ workspaceRoot: workspace, homeDir: "/home/dev" })} workspaceRoot={workspace} env={env} />
     );
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("Loads from this folder (9 items):"));
-    // The MCP servers never start, so they come last, under their own heading, or behind the row-budget pointer.
-    expect(flat(lastFrame())).toMatch(/Declared here, not loaded: MCP servers \(2\): repo-db, docs-search|\+\d+ more rows · omega permissions trust-directory status/u);
+    // The MCP servers never start, so they come last, under their own heading.
+    expect(flat(lastFrame())).toContain("Declared here, not loaded: MCP servers (2): repo-db, docs-search");
     expectNoSecrets(lastFrame() ?? "");
     await sleep(50);
     stdin.write("\u001b"); // decide later

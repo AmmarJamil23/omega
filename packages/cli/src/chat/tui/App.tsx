@@ -4063,7 +4063,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const streamingBodyLineBudget = Math.max(6, rows - 14);
   // The footer row under the trust card: its keys, and the rows they wrap to, which the card's own row budget leaves.
   const trustFooterKeys = trustCardFooterKeysForWidth(cols, { current: trustCommand?.current, compact: cols <= 60, keyState: trustKeyState });
-  const trustFooterRows = wrapAnsi(trustFooterKeys, Math.max(1, cols), { hard: true, trim: false }).split("\n").length;
+  const trustFooterRows = textRowCount(trustFooterKeys, Math.max(1, cols));
 
   const effectiveStatus: TuiStatus = useMemo(() => {
     if (state.status.gateway !== undefined) return state.status;
@@ -4328,7 +4328,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <TrustPrompt
           theme={theme}
           ceremony={trustCeremony} rows={rows} inventory={trustInventory} maxInventoryRows={Math.max(2, rows - 17)}
-          maxRows={rows - trustFooterRows - (input.trim().length > 0 ? 1 : 0) - (ctrlCExitHint ? 1 : 0) - (scheduleDaemonArmed ? 1 : 0) - (crewStrip !== undefined ? 1 : 0)}
+          maxRows={(fullscreen ? rows : liveRegionRowLimit(rows)) - trustFooterRows - (input.trim().length > 0 ? 1 : 0) - (ctrlCExitHint ? 1 : 0) - (scheduleDaemonArmed ? 1 : 0) - (crewStrip !== undefined ? 1 : 0)}
           storeDir={trustCardStoreDir(env ?? process.env)} onKeyStateChange={setTrustKeyState}
           columns={cols}
           onDecide={decideDirectoryTrust}
@@ -5205,4 +5205,4 @@ function mcpCommandFailureText(error: unknown, code: string, action: string): st
 }
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { useDirectoryTrustInventory } from "./use-directory-trust-inventory.js";
-import wrapAnsi from "wrap-ansi";
+import { liveRegionRowLimit, textRowCount } from "./live-viewport.js";

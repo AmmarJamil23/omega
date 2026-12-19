@@ -263,3 +263,42 @@ describe("the footer row follows what typing took off the card", () => {
     expect(states.at(-1)).toEqual({ typed: false, locked: false });
   });
 });
+
+describe("long store folders and narrow cards", () => {
+  it("a long OMEGA_HOME keeps the store row to one row, with its keys whole (80 columns)", () => {
+    const storeDir = `/private/var/folders/${"x".repeat(40)}/T/omega-qa-sessions/alt-home/directory-trust`;
+    const { lastFrame } = render(
+      <TrustPrompt
+        theme={defaultTuiTheme}
+        ceremony={ceremony}
+        columns={80}
+        storeDir={storeDir}
+        onDecide={() => {}}
+      />,
+    );
+    const lines = rowsOf(lastFrame()).map(inner);
+    const store = lines.filter(
+      (line) => line.includes("directory-trust") || line.includes("/trust reset"),
+    );
+    expect(store).toHaveLength(1);
+    expect(store[0]).toMatch(
+      /^…\/.*directory-trust \(out-of-repo\) · \/trust changes it · \/trust reset$/u,
+    );
+    for (const line of rowsOf(lastFrame())) expect(stringWidth(line)).toBeLessThanOrEqual(80);
+  });
+
+  it("a 40-column card gives the folder no more rows than a plain wrap would", () => {
+    const { lastFrame } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={ceremony} columns={40} onDecide={() => {}} />,
+    );
+    const lines = rowsOf(lastFrame()).map(inner);
+    const start = lines.findIndex((line) => line.startsWith("directory  "));
+    const rows: string[] = [lines[start]!.slice("directory  ".length)];
+    for (let index = start + 1; rows.join("").length < DEEP.length; index += 1)
+      rows.push(lines[index]!);
+    expect(rows.join("")).toBe(DEEP);
+    expect(rows.length).toBeLessThanOrEqual(
+      Math.ceil((DEEP.length + "directory  ".length) / 36) + 1,
+    );
+  });
+});

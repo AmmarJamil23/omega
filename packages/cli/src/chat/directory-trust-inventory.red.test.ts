@@ -39,6 +39,7 @@ describe("trust inventory: what a folder brings", () => {
     expect([...(byKind.skills?.items ?? [])].sort()).toEqual(["deploy-check", "evil [31mred", "lint-fix", "release-notes"]);
     expect(byKind.mcpServers?.items).toEqual(["repo-db", "docs-search"]);
     expect(byKind.mcpServers?.note).toMatch(/user config/);
+    expect(byKind.mcpServers?.notLoaded).toBe(true);
     expect(byKind.hooks?.items).toEqual([]);
     expect(byKind.hooks?.note).toBe("no workspace hooks configured in .omega/hooks.json");
     expect(byKind.approvalSettings?.items).toEqual([".omega/approval-rules.json (1 rule)", ".omega/chat.config.json preactionDeny"]);

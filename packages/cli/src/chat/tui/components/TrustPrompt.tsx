@@ -402,10 +402,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   // width less the border and padding) holds the line on one row; a narrower one, such as the 40-column card, keeps the
   // log path and `/trust` so it stays within its 16-line budget with the preview row, and the /help summary of `/trust`
   // names `/trust reset`.
+  // The store folder is cut at its `/` separators to keep the row to one line (a relocated $OMEGA_HOME can be long).
+  const storeRow = (suffix: string): string => `${inner !== undefined ? trustPathLines(storeDir, Math.max(8, inner - stringWidth(suffix)), 1)[0] : storeDir}${suffix}`;
   const compactStored = `${storeDir} · /trust · /trust reset`;
   const stored = compact
-    ? ((inner ?? 0) >= stringWidth(compactStored) ? compactStored : `${storeDir} · /trust`)
-    : `${storeDir} (out-of-repo) · /trust changes it · /trust reset`;
+    ? ((inner ?? 0) >= stringWidth(compactStored) ? compactStored : storeRow(" · /trust"))
+    : storeRow(" (out-of-repo) · /trust changes it · /trust reset");
 
   if (short) {
     // Every row is one terminal row (cut to the width); under `maxRows` the least needed rows go first, and the title,
@@ -464,8 +466,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         <Text color={theme.warn} bold>{"⚠ "}</Text>
         <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "New directory — trust check"}</Text>
       </Box>
-      {(inner !== undefined ? trustPathLines(ceremony.directory, inner - TRUST_DIRECTORY_LABEL.length) : [ceremony.directory]).map((line, index) => (
-        <Text key={`directory-${index}`} color={theme.muted}>{`${index === 0 ? TRUST_DIRECTORY_LABEL : " ".repeat(TRUST_DIRECTORY_LABEL.length)}${line}`}</Text>
+      {(inner !== undefined ? trustPathLines(ceremony.directory, compact ? inner : inner - TRUST_DIRECTORY_LABEL.length, undefined, inner - TRUST_DIRECTORY_LABEL.length) : [ceremony.directory]).map((line, index) => (
+        <Text key={`directory-${index}`} color={theme.muted}>{`${index === 0 ? TRUST_DIRECTORY_LABEL : compact ? "" : " ".repeat(TRUST_DIRECTORY_LABEL.length)}${line}`}</Text>
       ))}
       {current !== undefined ? <Text color={theme.text}>{`now  ${current}`}</Text> : null}
       <Text color={theme.muted}>{escalation.scopeNote}</Text>
@@ -493,7 +495,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       <Text color={theme.muted}>
         {compact ? hint : trustHintWithVersion(hint, ceremony.contractVersion, inner)}
       </Text>
-      <Text color={theme.dim} {...(compact ? { wrap: "truncate-start" as const } : {})}>{stored}</Text>
+      <Text color={theme.dim}>{stored}</Text>
     </Box>
   );
 }
@@ -595,23 +597,25 @@ export function trustHintWithVersion(hint: string, version: string, innerWidth: 
 }
 
 /**
- * `directory` as rows of at most `width` columns, broken after a `/` (a segment longer than a row is cut). With
- * `maxRows`, leading segments are dropped behind `…/` until the rest fits.
+ * `directory` as rows of at most `width` columns (`firstWidth` for the first), broken after a `/` (a segment longer
+ * than a row is cut). With `maxRows`, leading segments are dropped behind `…/` until the rest fits.
  */
-export function trustPathLines(directory: string, width: number, maxRows?: number): string[] {
-  const room = Math.max(4, Math.floor(width));
+export function trustPathLines(directory: string, width: number, maxRows?: number, firstWidth = width): string[] {
+  const rest0 = Math.max(4, Math.floor(width));
+  const first = Math.max(4, Math.floor(firstWidth));
   const segments = directory.split(/(?<=\/)/u);
   const wrap = (parts: readonly string[]): string[] => {
     const lines: string[] = [];
     let line = "";
+    const room = (): number => (lines.length === 0 ? first : rest0);
     for (const part of parts) {
-      if (line.length > 0 && stringWidth(line + part) > room) {
+      if (line.length > 0 && stringWidth(line + part) > room()) {
         lines.push(line);
         line = "";
       }
       let rest = [...part];
-      while (stringWidth(line + rest.join("")) > room) {
-        const take = Math.max(1, room - stringWidth(line));
+      while (stringWidth(line + rest.join("")) > room()) {
+        const take = Math.max(1, room() - stringWidth(line));
         lines.push(line + rest.slice(0, take).join(""));
         line = "";
         rest = rest.slice(take);
@@ -629,7 +633,7 @@ export function trustPathLines(directory: string, width: number, maxRows?: numbe
     if (lines.length <= limit) return lines;
   }
   const last = [...(segments.at(-1) ?? directory)];
-  return [`…${last.slice(-(room * limit - 1)).join("")}`].flatMap((text) => wrap([text])).slice(-limit);
+  return wrap([`…${last.slice(-(first + rest0 * (limit - 1) - 1)).join("")}`]).slice(-limit);
 }
 
 /** A row of the short card and how much it is needed: 0 always stays, a higher number goes first. */

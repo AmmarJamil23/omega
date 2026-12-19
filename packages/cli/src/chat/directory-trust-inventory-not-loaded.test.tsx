@@ -2,7 +2,11 @@
  * Project MCP servers are read for the trust list but never started (`mergeChatConfigs` drops them), so the list
  * names them under their own heading and the "Loads from this folder" count leaves them out.
  */
+import { render } from "ink-testing-library";
 import { describe, expect, it } from "vitest";
+import { buildTrustCeremony } from "./directory-trust.js";
+import { TrustPrompt } from "./tui/components/TrustPrompt.js";
+import { defaultTuiTheme } from "./tui/theme.js";
 import {
   TRUST_INVENTORY_MCP_NOTE,
   TRUST_INVENTORY_NOT_LOADED_HEADING,
@@ -27,19 +31,31 @@ const mcp = (items: readonly string[]): DirectoryTrustInventoryGroup => ({
   notLoaded: true,
 });
 
+/** The tracker's repro: a folder whose only item is `mcpServers: [demo]` in `.omega/chat.config.json`. */
+const MCP_ONLY = inventoryOf([
+  { kind: "instructions", label: "instruction files", items: [] },
+  { kind: "skills", label: "skills", items: [] },
+  mcp(["demo"]),
+  {
+    kind: "hooks",
+    label: "hooks",
+    items: [],
+    note: "no workspace hooks configured in .omega/hooks.json",
+  },
+  { kind: "approvalSettings", label: "approval settings", items: [] },
+  { kind: "tools", label: "agents, commands and tools", items: [] },
+]);
+
 describe("trust inventory: MCP servers a folder declares", () => {
   it("a folder with only a project MCP server loads nothing, and lists the server as not loaded", () => {
-    const inventory = inventoryOf([
-      { kind: "instructions", label: "instruction files", items: [] },
-      mcp(["demo"]),
-    ]);
+    const inventory = MCP_ONLY;
     for (const compact of [false, true]) {
-      const lines = directoryTrustInventoryLines(inventory, { width: 100, compact });
-      expect(lines[0]).toBe("Loads from this folder: nothing");
-      const heading = lines.indexOf(TRUST_INVENTORY_NOT_LOADED_HEADING);
-      expect(heading).toBeGreaterThan(0);
-      expect(lines[heading + 1]).toBe(`  MCP servers (1): demo · ${TRUST_INVENTORY_MCP_NOTE}`);
-      expect(lines.slice(0, heading).join("\n")).not.toContain("MCP servers");
+      // Nothing loads, so the empty groups are left out and the server is not pushed off a short card.
+      expect(directoryTrustInventoryLines(inventory, { width: 100, compact })).toEqual([
+        "Loads from this folder: nothing",
+        TRUST_INVENTORY_NOT_LOADED_HEADING,
+        `  MCP servers (1): demo · ${TRUST_INVENTORY_MCP_NOTE}`,
+      ]);
     }
   });
 
@@ -68,5 +84,26 @@ describe("trust inventory: MCP servers a folder declares", () => {
       "  instruction files (1): AGENTS.md",
       "  hooks (0): none",
     ]);
+  });
+});
+
+describe("the trust card with only a project MCP server (80x24)", () => {
+  it("names the server as not loaded within the card's list budget", () => {
+    const { lastFrame } = render(
+      <TrustPrompt
+        theme={defaultTuiTheme}
+        ceremony={buildTrustCeremony({ workspaceRoot: "/work/ws", homeDir: "/home/dev" })}
+        columns={80}
+        rows={24}
+        inventory={MCP_ONLY}
+        maxInventoryRows={24 - 17}
+        onDecide={() => {}}
+      />,
+    );
+    const text = (lastFrame() ?? "").replace(/[│╭╮╰╯─]/gu, " ").replace(/\s+/gu, " ");
+    expect(text).toContain(
+      "Loads from this folder: nothing Declared here, not loaded: MCP servers (1): demo",
+    );
+    expect(text).not.toMatch(/Loads from this folder \(\d+ items?\)/u);
   });
 });

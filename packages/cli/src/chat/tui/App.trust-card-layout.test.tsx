@@ -4,6 +4,7 @@
  * remember once typing has taken them off the card.
  */
 import { mkdtempSync, rmSync } from "node:fs";
+import { cloneElement } from "react";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -97,6 +98,47 @@ describe("the launch trust card at small sizes (full screen)", () => {
     expect(lines.length, lines.join("\n")).toBeLessThanOrEqual(10);
     expect(lines.join("\n")).toMatch(/Directory trust/u);
   });
+});
+
+describe("the launch trust card at small sizes (scrollback, the default)", () => {
+  for (const [columns, rows] of [
+    [20, 10],
+    [40, 15],
+  ] as const) {
+    it(`${columns}x${rows}: from the title down, the card and footer fit the screen`, async () => {
+      const root = mkdtempSync(path.join(tmpdir(), "omega-trust-layout-sb-"));
+      scratch.push(root);
+      const ws = path.join(root, "deep", "workspace-folder");
+      const controller = {
+        ...createMockTuiController({ schedule: () => {} }),
+        applyDirectoryTrust: () => [] as readonly string[],
+      };
+      const tree = (
+        <ChatApp
+          controller={controller}
+          initialStatus={STATUS}
+          columns={columns}
+          rows={rows}
+          trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })}
+          workspaceRoot={ws}
+          env={{ OMEGA_HOME: path.join(root, "home") } as NodeJS.ProcessEnv}
+        />
+      );
+      const view = tracked.render(tree);
+      Object.defineProperties(view.stdout, {
+        columns: { value: columns, configurable: true },
+        rows: { value: rows, configurable: true },
+      });
+      view.rerender(cloneElement(tree));
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toMatch(/run reduced/u));
+      const lines = (view.lastFrame() ?? "").split("\n");
+      const title = lines.findIndex((line) => /Directory trust/u.test(line));
+      expect(title, lines.join("\n")).toBeGreaterThanOrEqual(0);
+      const card = lines.slice(title).filter((line) => line.trim().length > 0);
+      expect(card.length, card.join("\n")).toBeLessThanOrEqual(rows);
+      expect(card.join("\n")).toContain("workspace-folder");
+    });
+  }
 });
 
 describe("the launch trust card names the trust log in use", () => {
