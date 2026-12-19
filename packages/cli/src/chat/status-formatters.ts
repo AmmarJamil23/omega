@@ -2950,6 +2950,8 @@ export interface ChatModelsStatusInput {
   readonly providerId: string;
   readonly backend: string;
   readonly switchable: boolean;
+  readonly contextWindow?: number;
+  readonly contextWindowSource?: string;
 }
 
 export function formatModelsStatus(input: ChatModelsStatusInput): string {
@@ -2958,7 +2960,9 @@ export function formatModelsStatus(input: ChatModelsStatusInput): string {
     provider: input.providerId,
     backend: input.backend,
     switchable: input.switchable,
-    switchCommand: input.switchable ? "/model <name>" : undefined
+    switchCommand: input.switchable ? "/model <name>" : undefined,
+    ...(input.contextWindow !== undefined ? { contextWindow: input.contextWindow } : {}),
+    ...(input.contextWindowSource !== undefined ? { contextWindowSource: input.contextWindowSource } : {})
   };
   if (input.json) {
     return `${JSON.stringify({ models: status })}\n`;
@@ -2970,6 +2974,7 @@ export function formatModelsStatus(input: ChatModelsStatusInput): string {
     `    provider  : ${input.providerId}`,
     `    backend   : ${input.backend}`,
     `    switch    : ${input.switchable ? "/model <name>" : "needs a Connect backend"}`,
+    ...(input.contextWindow !== undefined ? [`    context  : ${input.contextWindow} tokens${input.contextWindowSource !== undefined ? ` (${input.contextWindowSource})` : ""}`] : []),
     ""
   ].join("\n");
 }
