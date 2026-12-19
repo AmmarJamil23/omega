@@ -17,7 +17,7 @@ import { loadManagedSettings } from "./managed-settings.js";
 export const LIFECYCLE_HOOKS_PROTOCOL = "omega-lifecycle-hooks/v1";
 
 /** Supported declarative lifecycle hook events in `.omega/hooks.json`. */
-export const LIFECYCLE_HOOK_EVENTS = ["PreToolUse", "PostToolUse", "Stop", "Notification"] as const;
+export const LIFECYCLE_HOOK_EVENTS = ["PreToolUse", "PostToolUse", "Stop", "Notification", "WorktreeCreate"] as const;
 export type LifecycleHookEvent = (typeof LIFECYCLE_HOOK_EVENTS)[number];
 
 const VALID_EVENTS = new Set<string>(LIFECYCLE_HOOK_EVENTS);
@@ -169,6 +169,11 @@ export interface RunWorkspaceLifecycleHooksInput {
   readonly toolResult?: unknown;
   readonly reason?: string;
   readonly message?: string;
+  /** Override the hook process cwd for events that describe another workspace, such as WorktreeCreate. */
+  readonly hookCwd?: string;
+  readonly worktreePath?: string;
+  readonly worktreeBranch?: string;
+  readonly worktreeCreated?: boolean;
   readonly now?: () => Date;
   readonly onAudit?: (audit: LifecycleHookAuditRecord) => void;
 }
@@ -1263,6 +1268,8 @@ function matcherTargetForEvent(input: RunWorkspaceLifecycleHooksInput): string {
       return input.reason ?? "stop";
     case "Notification":
       return input.reason ?? input.message ?? "notification";
+    case "WorktreeCreate":
+      return input.worktreeBranch ?? input.worktreePath ?? "worktree-create";
   }
 }
 
@@ -1351,7 +1358,8 @@ export async function runWorkspaceLifecycleHooks(
   }
 
   const canonicalRoot = canonicalWorkspaceRoot(input.workspaceRoot);
-  const scrubbedEnv = buildScrubbedHookEnv(sourceEnv, { event: input.event, workspaceRoot: canonicalRoot });
+  const hookRoot = canonicalWorkspaceRoot(input.hookCwd ?? canonicalRoot);
+  const scrubbedEnv = buildScrubbedHookEnv(sourceEnv, { event: input.event, workspaceRoot: hookRoot });
   const secretValues = collectEnvSecretValues(sourceEnv);
   const now = input.now ?? (() => new Date());
 
@@ -1369,11 +1377,14 @@ export async function runWorkspaceLifecycleHooks(
       ...(input.toolResult !== undefined ? { toolResult: scrubHookValue(input.toolResult, secretValues) } : {}),
       ...(input.reason !== undefined ? { reason: scrubHookValue(input.reason, secretValues) } : {}),
       ...(input.message !== undefined ? { message: scrubHookValue(input.message, secretValues) } : {}),
+      ...(input.worktreePath !== undefined ? { worktreePath: canonicalRoot === input.worktreePath ? canonicalRoot : canonicalWorkspaceRoot(input.worktreePath) } : {}),
+      ...(input.worktreeBranch !== undefined ? { worktreeBranch: input.worktreeBranch } : {}),
+      ...(input.worktreeCreated !== undefined ? { worktreeCreated: input.worktreeCreated } : {}),
       timestamp: now().toISOString()
     };
 
     const outcome = await executeHookProcess(hook, JSON.stringify(payload), {
-      cwd: canonicalRoot,
+      cwd: canonicalWorkspaceRoot(input.hookCwd ?? canonicalRoot),
       env: scrubbedEnv
     });
     outcomes.push(outcome);
