@@ -341,7 +341,7 @@ export async function executeBridgeRun(
   if (subgraphMark !== undefined && (subgraphFork === undefined || !replay || forkKind !== "replay" || context.entry.subgraphReplay !== "declared-subgraph-v1")) {
     throw new StudioProtocolError("checkpoint_not_forkable", "This agent's process cannot replay that subgraph checkpoint", 409);
   }
-  if (forkKind !== undefined && (!replayCapable || nativeCheckpointId === undefined
+  if (forkKind !== undefined && (!replayCapable || nativeCheckpointId === undefined || (from?.pauseAtStart === true && forkKind !== "replay")
     || (forkKind !== "replay" && !editContinue))) {
     throw new StudioProtocolError("checkpoint_not_forkable", "This checkpoint cannot be replayed by the agent's process", 409);
   }
@@ -385,9 +385,9 @@ export async function executeBridgeRun(
       workflowRunId: id, traceId, ...fields,
       ...(debugNative ? { metadata: { ...(fields.metadata ?? {}), langgraphDebug: true } } : {}) });
   };
-  if (from !== undefined && from.pauseAtStart === true) {
-    const endedAt = new Date().toISOString();
-    const frontier = [...from.checkpoint.nextNodeIds];
+  // Only a plain replay fork pauses at its start: an edited fork's checkpoint carries its edit marker, which Continue refuses.
+  if (from !== undefined && from.pauseAtStart === true && forkKind === "replay") {
+    const endedAt = new Date().toISOString(), frontier = [...from.checkpoint.nextNodeIds];
     const beforeList = Array.isArray(runBreakpoints.interruptBefore)
       ? runBreakpoints.interruptBefore
       : runBreakpoints.interruptBefore === "*"

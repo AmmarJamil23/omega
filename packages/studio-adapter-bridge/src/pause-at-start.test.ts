@@ -3,7 +3,7 @@ import { executeBridgeRun } from "./events.js";
 import type { AgentWorkflow, AgentWorkflowCheckpoint } from "@omega/core";
 
 describe("bridge fork frontier pauseAtStart", () => {
-  it("pauses before the frontier node without invoking the bridge process", async () => {
+  function forkAtFrontier(studioFork: "replay" | "state-edit-continue") {
     let clientCalled = false;
     const workflow: AgentWorkflow = {
       id: "bridge-wf",
@@ -38,19 +38,21 @@ describe("bridge fork frontier pauseAtStart", () => {
         bridge: {
           entryId: "lg-entry",
           state: "native",
-          studioFork: "replay",
+          studioFork,
+          ...(studioFork === "replay" ? {} : { studioForkEdit: { values: { count: 2 } } }),
           sdkCheckpoint: { threadId: "t-1", checkpointNs: "", checkpointId: "lg-cp-1" },
         },
       },
     };
     const events: Array<{ kind: string; output?: unknown }> = [];
-    const output = await executeBridgeRun(
+    const run = executeBridgeRun(
       {
         entry: {
           id: "lg-entry",
           framework: "langgraph",
           checkpointIdentity: "sdk-v1",
           checkpointReplay: "idle-root-sdk-v1",
+          stateEditContinue: "idle-root-sdk-v1",
           breakpoints: "per-run-v1",
           state: "native",
           graph: {
@@ -98,7 +100,13 @@ describe("bridge fork frontier pauseAtStart", () => {
         pauseAtStart: true,
       },
     );
-    expect(clientCalled).toBe(false);
+    return { run, events, clientCalled: () => clientCalled };
+  }
+
+  it("pauses before the frontier node without invoking the bridge process", async () => {
+    const { run, events, clientCalled } = forkAtFrontier("replay");
+    const output = await run;
+    expect(clientCalled()).toBe(false);
     expect(output.status).toBe("waiting");
     expect(output.output).toMatchObject({
       waiting: {
@@ -108,5 +116,12 @@ describe("bridge fork frontier pauseAtStart", () => {
       },
     });
     expect(events.some((e) => e.kind === "workflow.waiting")).toBe(true);
+  });
+
+  it("refuses a start pause on an edited fork, as before, instead of writing a checkpoint Continue would refuse", async () => {
+    const { run, events, clientCalled } = forkAtFrontier("state-edit-continue");
+    await expect(run).rejects.toMatchObject({ code: "checkpoint_not_forkable", status: 409 });
+    expect(clientCalled()).toBe(false);
+    expect(events).toEqual([]);
   });
 });

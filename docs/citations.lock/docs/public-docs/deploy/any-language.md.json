@@ -23,7 +23,7 @@
       "packages/studio-adapter-bridge/src/client.ts:104-577": [{ "text": "private url(route: string): string {", "sha": "2e33c0a6bbcd" }],
       "packages/studio-adapter-bridge/src/client.ts:603-642": [{ "text": "/** Parses a text/event-stream (comments and `id:`/`retry:` fields are skipped); `activity` runs on every chunk of bytes. */", "sha": "c273ead3a34c" }],
       "packages/studio-adapter-bridge/src/events.ts:195-268": [{ "text": "const metadata = Object.hasOwn(options, \"metadata\") ? options.metadata : undefined;", "sha": "dc83618a7c56" }],
-      "packages/studio-adapter-bridge/src/events.ts:355-591": [{ "text": "const request: BridgeRunRequest = {", "sha": "ded6dbc83b83" }],
+      "packages/studio-adapter-bridge/src/events.ts:355-591": [{ "text": "const request: BridgeRunRequest = {", "sha": "6d955e06408c" }],
       "packages/studio-adapter-bridge/src/events.ts:559-666": [{ "text": "for (;;) {", "sha": "5d92061bf4e4" }],
       "packages/studio-adapter-bridge/src/events.ts:671-686": [{ "text": "// The thread's state moves only when the turn completed.", "sha": "28ede0ed5235" }],
       "packages/studio-adapter-bridge/src/kind.ts:111-182": [{ "text": "export async function startBridge(options: {", "sha": "5ef2e6ce2a3c" }],
