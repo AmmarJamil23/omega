@@ -52,7 +52,7 @@ describe("local TUI production composition entry", () => {
     const fastBoot = readFileSync(new URL("./fast-boot.tsx", import.meta.url), "utf8");
     const app = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
 
-    expect(app).toContain("<TuiCrashBoundary recoverOnce onCrash={onRenderCrash}>");
+    expect(app).toContain("<TuiCrashBoundary\n      recoverOnce\n      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}");
     expect(entry).toContain("onRenderCrash: exitOnCrash");
     expect(entry).toContain("if (recoverable)");
     expect(fastBoot).toContain("<CrashBoundary onCrash={prepared.exitOnCrash}>");
