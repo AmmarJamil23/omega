@@ -127,7 +127,7 @@ describe("detectAttachmentRefs", () => {
       { kind: "file", value: "clip.mp4", modality: "video" },
       { kind: "file", value: "brief.pdf", modality: "file" },
     ]);
-    expect(result.cleanedText).toBe("review,");
+    expect(result.cleanedText).toBe("review and");
   });
 
   it("does not attach ordinary unrooted filenames in prose", () => {
