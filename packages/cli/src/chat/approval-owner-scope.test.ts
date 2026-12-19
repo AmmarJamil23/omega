@@ -103,7 +103,7 @@ describe("approval cards raised for a society member", () => {
     let printed = "";
     const io = {
       stdinIsTty: true,
-      readControlLine: async () => "n",
+      readControlLine: async () => "deny",
       stdout: { write: (chunk: string) => { printed += chunk; return true; } },
     } as unknown as ChatCommandIo;
     const gate = makeChatApproveTool(io, true, sandbox, false, () => [], undefined, undefined, () => "default", undefined, () => true, () => "auto", () => true);
@@ -111,9 +111,13 @@ describe("approval cards raised for a society member", () => {
     expect(member).toMatchObject({ approved: false });
     expect(printed).toMatch(/from[^\n]*team member researcher/);
     expect(printed).not.toMatch(/from[^\n]*foreground/);
+    const memberCard = printed;
     printed = "";
     await gate(call);
     expect(printed).toMatch(/from[^\n]*foreground/);
+    // Display only: the same choices and every other line, apart from who asks.
+    const withoutFrom = (card: string) => card.split("\n").filter((line) => !/\bfrom\b/.test(line)).join("\n");
+    expect(withoutFrom(memberCard)).toBe(withoutFrom(printed));
   });
 
   it("keep the turn's own prompt signal when no member owns them", async () => {
