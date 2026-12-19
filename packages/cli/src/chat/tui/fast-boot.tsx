@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createElement, useEffect, useRef, useState } from "react";
@@ -197,20 +197,6 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
   };
 }
 
-/** Check only existing state roots; a fresh workspace is allowed to create them during hydration. */
-function fastBootWritableStateError(seed: FastBootSeed, env: NodeJS.ProcessEnv): Error | undefined {
-  if (seed.demo) return undefined;
-  for (const stateRoot of [seed.workspaceRoot, resolveOmegaDir(env)]) {
-    if (!existsSync(stateRoot)) continue;
-    try {
-      accessSync(stateRoot, constants.W_OK);
-    } catch (error) {
-      return error instanceof Error ? error : new Error(`EACCES: cannot write startup state (${String(error)})`);
-    }
-  }
-  return undefined;
-}
-
 /** Value flags that fast-boot handles directly; every other value flag steps aside to `chatCommand`. */
 export const FAST_BOOT_ALLOWED_VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--backend",
@@ -375,8 +361,6 @@ function BootableChatRoot({
     const handle = setImmediate(() => {
       void (async () => {
         try {
-          const writableStateError = fastBootWritableStateError(seed, env);
-          if (writableStateError !== undefined) throw writableStateError;
           const { prepareChatTuiLaunch } = await import("./entry.js");
           const result = await prepareChatTuiLaunch(
             args,

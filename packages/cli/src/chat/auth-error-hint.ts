@@ -136,13 +136,54 @@ export function isStreamStallError(message: string): boolean {
   );
 }
 
-/** True when the provider endpoint's certificate cannot be verified with the current trust store. */
-export function isTlsCertificateVerificationError(message: string): boolean {
+/** Certificate verification codes that waiting cannot repair with the current trust store. */
+const DETERMINISTIC_TLS_VERIFICATION_CODES = new Set([
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+]);
+
+function hasTlsCertificateVerificationMessage(message: string): boolean {
   return /\b(?:CERT_HAS_EXPIRED|CERT_NOT_YET_VALID|DEPTH_ZERO_SELF_SIGNED_CERT|ERR_TLS_CERT_ALTNAME_INVALID|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|UNABLE_TO_VERIFY_LEAF_SIGNATURE)\b/iu.test(message)
     || /certificate (?:has expired|is not yet valid|verify failed|verification failed)/iu.test(message)
     || /self[- ]signed certificate/iu.test(message)
     || /unable to (?:get local issuer certificate|verify (?:the )?(?:first )?certificate)/iu.test(message)
     || /hostname\/(?:ip )?does not match certificate/iu.test(message);
+}
+
+/** True when the provider endpoint's certificate cannot be verified with the current trust store. */
+export function isTlsCertificateVerificationError(error: unknown): boolean {
+  const pending: unknown[] = [error];
+  const seen = new Set<object>();
+  while (pending.length > 0 && seen.size < 32) {
+    const current = pending.shift();
+    if (typeof current === "string") {
+      if (hasTlsCertificateVerificationMessage(current)) return true;
+      continue;
+    }
+    if (current === null || (typeof current !== "object" && typeof current !== "function")) continue;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    const code = readTlsErrorProperty(current, "code");
+    if (typeof code === "string" && DETERMINISTIC_TLS_VERIFICATION_CODES.has(code.toUpperCase())) return true;
+    const message = readTlsErrorProperty(current, "message");
+    if (typeof message === "string" && (DETERMINISTIC_TLS_VERIFICATION_CODES.has(message.toUpperCase()) || hasTlsCertificateVerificationMessage(message))) return true;
+    const cause = readTlsErrorProperty(current, "cause");
+    if (cause !== undefined) pending.push(cause);
+  }
+  return false;
+}
+
+function readTlsErrorProperty(error: object | Function, key: string): unknown {
+  try {
+    return (error as Record<string, unknown>)[key];
+  } catch {
+    return undefined;
+  }
 }
 
 /** The same redacted setup card is used by turn failures and startup/hydration failures. */

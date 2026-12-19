@@ -112,7 +112,7 @@ export function formatTuiTurnError(error: unknown): string {
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  if (isTlsCertificateVerificationError(cause)) {
+  if (isTlsCertificateVerificationError(error)) {
     return formatTlsSetupCard("turn", TUI_TURN_CODE);
   }
   return `${decorateTurnError(cause)}\n[${TUI_TURN_CODE}]`;
@@ -201,7 +201,7 @@ export function formatTuiStartupException(error: unknown): string {
       "Fix: run `omega auth login` (or start omega and type /login) to connect a provider.",
     );
   }
-  if (isTlsCertificateVerificationError(cause)) {
+  if (isTlsCertificateVerificationError(error)) {
     return formatTlsSetupCard("startup", TUI_STARTUP_EXCEPTION_CODE);
   }
   if (isNetworkError(cause)) {

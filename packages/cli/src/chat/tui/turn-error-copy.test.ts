@@ -59,6 +59,19 @@ describe("formatTuiTurnError", () => {
     expect(text).not.toContain("secret.example.test");
   });
 
+  it("classifies Node fetch certificate failures from the nested cause for turn and startup copy", () => {
+    const cause = Object.assign(new Error("self-signed certificate"), {
+      code: "DEPTH_ZERO_SELF_SIGNED_CERT",
+    });
+    const error = new TypeError("fetch failed", { cause });
+    const turn = formatTuiTurnError(error);
+    const startup = formatTuiStartupException(error);
+    expect(turn).toContain("could not verify the selected provider endpoint's TLS certificate");
+    expect(startup).toContain("could not verify the selected provider endpoint's TLS certificate");
+    expect(turn).toContain("NODE_EXTRA_CA_CERTS");
+    expect(startup).toContain("NODE_EXTRA_CA_CERTS");
+  });
+
   it("withholds raw turn details, including credentials and local paths", () => {
     const text = formatTuiTurnError(new Error(
       `upstream refused: Bearer ${SECRET} at /Users/alice/.omega/connect.json`

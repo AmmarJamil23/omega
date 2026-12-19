@@ -79,6 +79,13 @@ describe("error classification", () => {
     expect(isTlsCertificateVerificationError("unable to get local issuer certificate")).toBe(true);
     expect(isTlsCertificateVerificationError("fetch failed: ECONNREFUSED 127.0.0.1:443")).toBe(false);
   });
+  it("walks Node fetch's cause chain to classify a real certificate failure", () => {
+    const cause = Object.assign(new Error("self-signed certificate"), {
+      code: "DEPTH_ZERO_SELF_SIGNED_CERT",
+    });
+    const error = new TypeError("fetch failed", { cause });
+    expect(isTlsCertificateVerificationError(error)).toBe(true);
+  });
 });
 
 describe("decorateTurnError", () => {
