@@ -3286,6 +3286,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let lastTraceSink: InMemoryTraceSink | undefined;
   let liveRuntimeTrace: InMemoryTraceSink | undefined; const warnLifecycleHookConfig = createLifecycleHookConfigWarner((text) => { handlers?.onMessage({ id: `hooks-config-${createIdentifierSuffix()}`, role: "system", text }); }); // skipped .omega/hooks.json entries, once per error set
   let realtimeAttachment: ReturnType<typeof restoreRealtimeAttachment>;
+  // The active provider pass is sequential, but its runtime callbacks are created by runTurn
+  // while pass accounting is owned by the submitted-turn recovery loop below.
+  let activePassObservedUsage: ReportedTurnUsage | undefined;
+  let activePassStreamUsage: ReportedTurnUsage | undefined;
+  let activePassResponseObserved = false;
   let runTurn: ((
     input: RunInput,
     signal: AbortSignal,
@@ -9265,9 +9270,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // completed model responses (and from a provider error/stream snapshot) so a recovered
       // continuation cannot erase the failed pass from the session ledger.
       let physicalPassUsage: ReportedTurnUsage | undefined;
-      let activePassObservedUsage: ReportedTurnUsage | undefined;
-      let activePassStreamUsage: ReportedTurnUsage | undefined;
-      let activePassResponseObserved = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
       // W2-17 — how many society agents this turn ran (0 = plain single-agent turn); the settle-site
@@ -12168,7 +12170,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           const failedUsage = physicalPassUsage ?? out?.usage;
           if (!turnUsageRecorded && failedUsage !== undefined) {
-            recordTurnUsageOnce(failedUsage, out?.toolResults.length ?? turnToolTraceResults.length);
+            turnUsageRecorded = true;
+            sessionInputTokens += failedUsage.inputTokens ?? 0;
+            sessionOutputTokens += failedUsage.outputTokens ?? 0;
+            h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
+            refreshSessionCostFn(failedUsage);
             // A provider can fail after returning a usage-bearing RunOutput, or before one exists.
             // It is still billed, so route this settlement through the same sentinel exactly once
             // as the success path.
