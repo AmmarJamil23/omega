@@ -1407,14 +1407,18 @@ describe("OmegaRuntime", () => {
 
     const output = await runtime.run(historyAgent, {
       input: "Continue from the saved transcript.",
-      history: [{ role: "user", content: [searchResult] }],
+      history: [
+        { role: "user", content: [searchResult] },
+        { role: "assistant", content: "Looking that up.", toolCalls: [{ id: "search-call", name: "lookup", arguments: {} }] },
+        { role: "tool", name: "lookup", toolCallId: "search-call", content: [searchResult] }
+      ],
       sessionId: "search-result-history-session"
     });
 
     expect(output.content).toBe("continued");
-    expect(provider.requests[0]?.messages.some((message) =>
+    expect(provider.requests[0]?.messages.filter((message) =>
       Array.isArray(message.content) && message.content.some((part) => part.type === "search_result")
-    )).toBe(true);
+    )).toHaveLength(2);
   });
 
   it("fails open when imported history contains a malformed tool call", async () => {
