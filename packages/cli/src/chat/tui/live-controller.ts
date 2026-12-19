@@ -502,6 +502,7 @@ import { createChatBackgroundRuntime, permissionModeForChatRun } from "../backgr
 import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
 import { createHistoryCharCount } from "./history-char-count.js";
+import { liveHistoryTrimStart } from "./history-window.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
 import { InstructionFileEvents, instructionFileCwd } from "../instruction-file-events.js";
 import { collectProjectInstructions, projectInstructionSystemText } from "../project-instructions.js";
@@ -5355,6 +5356,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const appendHistory = (...messages: Message[]): void => {
     history.push(...messages);
     historyCharCount.appendMany(messages);
+    const trimStart = liveHistoryTrimStart(history);
+    if (trimStart > 0) {
+      history.splice(0, trimStart);
+      historyCharCount.replace(history);
+    }
   };
 
   // W2-02 — fold a drained steer batch into the turn's conversation: each pushes an explicit
@@ -7325,6 +7331,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         });
         history.push(...session.history);
         historyCharCount.appendMany(session.history);
+        const trimStart = liveHistoryTrimStart(history);
+        if (trimStart > 0) {
+          history.splice(0, trimStart);
+          historyCharCount.replace(history);
+        }
         // X-8 — only the conversation, and only when there IS one. System/developer/tool rows carry the
         // prompt scaffolding, not the exchange the operator remembers; replaying those would make a
         // resume look like a wall of machinery. A fresh session has no history, so this stays empty and nothing is painted.
