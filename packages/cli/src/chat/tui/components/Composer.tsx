@@ -995,6 +995,7 @@ export const Composer = memo(function Composer({
   historySearchBinding = DEFAULT_SEARCH_BINDING,
   clipboardBinding = DEFAULT_CLIPBOARD_BINDING,
   onPasteCollapsed,
+  pasteLedger,
   onQuickHelp,
   onEscapeConsumed,
   messageDraft,
