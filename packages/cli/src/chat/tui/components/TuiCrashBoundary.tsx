@@ -99,7 +99,7 @@ export class TuiCrashBoundary extends Component<TuiCrashBoundaryProps, TuiCrashB
       const children = <Fragment key={resetKey}>{this.props.children}</Fragment>;
       return recoveryNotice === undefined
         ? children
-        : <Fragment><Text>{recoveryNotice}</Text>{children}</Fragment>;
+        : <Box flexDirection="column"><Text>{recoveryNotice}</Text>{children}</Box>;
     }
     const theme = crashCardTheme({
       ...(this.props.theme !== undefined ? { theme: this.props.theme } : {}),
