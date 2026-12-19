@@ -411,10 +411,19 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     return await runClaudeCodeLoginAndPersist(io, store, env, hasFlag(args, "--default") || hasFlag(args, "--set-default"), args);
   }
 
+  // Keep the legacy no-vendor shorthand as the local Claude Code route. The explicit
+  // `omega auth login --anthropic --reuse` form is the read-only credential import.
+  const initialVendorArgument = resolveVendorArgument(args);
+  if (hasFlag(args, "--reuse") && initialVendorArgument.kind === "none") {
+    const env = io.env ?? process.env;
+    const store = io.store ?? new OmegaConnectStore({ env });
+    return await runClaudeCodeLoginAndPersist(io, store, env, hasFlag(args, "--default") || hasFlag(args, "--set-default"), args);
+  }
+
   // A token in vendor position that names no vendor is refused HERE, before the method flag can
   // carry it into `auth login` as the default vendor. `omega login invalid-vendor --api-key --key X`
   // used to arrive at `auth login --anthropic --api-key --key X` and overwrite the real credential.
-  const vendorArgument = resolveVendorArgument(args);
+  const vendorArgument = initialVendorArgument;
   if (vendorArgument.kind === "unknown") {
     writeErr(io, unknownVendorMessage(vendorArgument.token, "login", vendorNameFlag(args)));
     return UNKNOWN_VENDOR_EXIT_CODE; // 2, a usage error naming the closest vendors

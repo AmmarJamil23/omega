@@ -193,7 +193,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.openai?.secret.reveal()).toBe("claude-code");
   });
 
-  it("login --reuse without a vendor keeps the local Claude Code route", async () => {
+  it("omega login --reuse without a vendor keeps the local Claude Code route", async () => {
     const out = capture();
     const code = await loginCommand(["--reuse"], {
       ...io(),
