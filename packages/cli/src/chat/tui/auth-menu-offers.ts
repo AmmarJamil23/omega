@@ -7,6 +7,7 @@ import type { ReusableLoginVendor } from "../reusable-login.js";
 export type OAuthProviderMethod =
   | "claude-code"
   | "oauth-anthropic"
+  | "oauth-antigravity"
   | "oauth-openai"
   | "oauth-openai-chatgpt"
   | "oauth-github-copilot"
@@ -39,6 +40,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
   if (method === "oauth-anthropic") return "anthropic";
   if (method === "browser-openai" || method === "oauth-openai") return "openai";
   if (method === "oauth-openai-chatgpt") return "openai-chatgpt";
+  if (method === "oauth-antigravity") return "antigravity";
   if (method === "oauth-github-copilot") return "github-copilot";
   if (method === "oauth-xai") return "xai";
   if (method === "oauth-opencode") return "opencode";
@@ -56,6 +58,7 @@ export function vendorToOAuthMethod(vendor: ConnectVendor, env: NodeJS.ProcessEn
     case "anthropic": return "oauth-anthropic";
     case "openai": return "oauth-openai";
     case "openai-chatgpt": return "oauth-openai-chatgpt";
+    case "antigravity": return "oauth-antigravity";
     case "github-copilot": return "oauth-github-copilot";
     case "xai": return "oauth-xai";
     case "opencode": return "oauth-opencode";
@@ -130,6 +133,15 @@ export interface OAuthProviderMenuEntry {
   readonly termsNotice: string;
 }
 
+const ANTIGRAVITY_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
+  vendor: "antigravity",
+  method: "oauth-antigravity",
+  label: "Google Antigravity (subscription)",
+  planLabel: "Google Antigravity",
+  hint: "Google Antigravity subscription · runs the official local `agy` CLI (Omega stores no token)",
+  termsNotice: "Sign in with Google Antigravity runs the official agy CLI with your Google Antigravity subscription. Usage follows the subscription plan and limits on the Google account signed in to agy."
+};
+
 const CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
   vendor: "claude-code",
   method: "claude-code",
@@ -143,6 +155,7 @@ export function oauthProviderMenuEntries(env: NodeJS.ProcessEnv = process.env): 
   return [
     CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY,
     ...oauthProviderVendors(env).flatMap((vendor) => {
+    if (vendor === "antigravity") return [ANTIGRAVITY_SUBSCRIPTION_MENU_ENTRY];
     const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
     const method = vendorToOAuthMethod(vendor, env);
     if (cfg === undefined && configuredOAuthProviderLabel(vendor, env) === undefined) return [];

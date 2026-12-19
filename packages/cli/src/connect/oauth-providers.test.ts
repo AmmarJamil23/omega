@@ -63,7 +63,8 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
       "huggingface",
       "moonshot",
       "openrouter",
-      "google"
+      "google",
+      "antigravity"
     ]);
     expect(CONNECT_OAUTH_PROVIDERS.anthropic).toMatchObject({
       authorizeUrl: "https://claude.ai/oauth/authorize",
@@ -76,9 +77,11 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
       expect(cfg, `${vendor} config missing`).toBeDefined();
       expect(cfg!.vendor).toBe(vendor);
       expect(cfg!.clientId.length).toBeGreaterThan(0);
+      expect(cfg!.termsNotice?.length ?? 0).toBeGreaterThan(20);
+      // Local-CLI sign-ins (Antigravity's agy) own their OAuth endpoints; Omega never calls them.
+      if (cfg!.localCli !== undefined) continue;
       expect(cfg!.authorizeUrl).toMatch(/^https:\/\//);
       expect(cfg!.tokenUrl).toMatch(/^https:\/\//);
-      expect(cfg!.termsNotice?.length ?? 0).toBeGreaterThan(20);
       if (vendor !== "google") {
         // Guardrail: non-installed-app providers never embed client secrets.
         expect(Object.keys(cfg!)).not.toContain("clientSecret");
@@ -89,6 +92,7 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
   it("builds valid S256 PKCE authorize URLs for every registered OAuth provider", () => {
     for (const vendor of CONNECT_OAUTH_VENDORS) {
       const cfg = CONNECT_OAUTH_PROVIDERS[vendor]!;
+      if (cfg.localCli !== undefined) continue;
       const pkce = generatePkce();
       const redirect = cfg.redirectUri ?? "http://127.0.0.1:41234/callback";
       const url = new URL(buildAuthorizeUrl(cfg, redirect, pkce));

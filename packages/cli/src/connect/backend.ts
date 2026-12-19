@@ -35,6 +35,7 @@ import { canonicalizeModelAlias } from "./model-aliases.js";
 import { codexModelVerbosity } from "./codex-catalog.js";
 import { synchronizeReusedCredential } from "./reuse-sync.js";
 import { retryDelayMs } from "../chat/retry-policy.js";
+import { createAntigravityModelProvider } from "../chat/antigravity-backend.js";
 import { catalogBackedRegistry } from "../providers/catalog-registry.js";
 import { withRouteIdentity } from "../providers/resolve-selection.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
@@ -753,6 +754,8 @@ export interface ResolveConnectBackendOptions {
   readonly model?: string;
   readonly store?: OmegaConnectStore;
   readonly env?: NodeJS.ProcessEnv;
+  /** Working directory for local CLI-backed providers. */
+  readonly cwd?: string;
   /** Injected for tests; defaults to global fetch. */
   readonly fetch?: typeof fetch; /** The wall-clock limit of each model call (`totalTimeoutMs`); the chat passes its client default. */ readonly totalTimeoutMs?: number;
   /** Explicit Codex OAuth pre-header retry controls. Omitted means no nested transport replay. */
@@ -908,6 +911,16 @@ export async function resolveConnectBackend(
   const routeAwareProvider = (credential: ConnectCredential):
     | { readonly ok: true; readonly provider: ModelProvider }
     | { readonly ok: false; readonly reason: string } => {
+    if (vendor === "antigravity") {
+      return {
+        ok: true,
+        provider: createAntigravityModelProvider({
+          model,
+          env,
+          cwd: options.cwd
+        })
+      };
+    }
     const registryVendor = vendor === "openai-chatgpt" ? "openai" : vendor;
     const providerId = routeRegistry.providerId(registryVendor);
     const providerDescriptor = providerId === undefined ? undefined : routeRegistry.provider(providerId);
