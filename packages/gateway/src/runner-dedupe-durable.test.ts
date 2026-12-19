@@ -74,11 +74,11 @@ describe("durable local gateway dedupe", () => {
     expect(store.claim("first")).toBe(false);
     expect(store.claim("third")).toBe(true);
     expect(store.claim("first")).toBe(true);
-    expect(store.claim("second")).toBe(false);
 
     const saved = JSON.parse(readFileSync(file, "utf8")) as { rows: Array<{ key: string }> };
     expect(saved.rows).toHaveLength(2);
     expect(saved.rows.map((row) => row.key)).toEqual(["third", "first"]);
+    expect(store.claim("second")).toBe(true);
   });
 
   it("releases a claim when authorization throws so a retry can be admitted", async () => {
