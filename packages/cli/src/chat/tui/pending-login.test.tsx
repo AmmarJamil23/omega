@@ -135,9 +135,10 @@ describe("which kind of wait a vendor's login is", () => {
   });
 
   it("over SSH, ChatGPT falls back to the device flow, as `loginViaOAuth` does", () => {
-    expect(
-      oauthLoginWaitInfo("openai", { ...desktop, SSH_CONNECTION: "10.0.0.1 22 10.0.0.2 22" }),
-    ).toMatchObject({ flow: "device" });
+    const ssh = { ...desktop, SSH_CONNECTION: "10.0.0.1 22 10.0.0.2 22" };
+    expect(oauthLoginWaitInfo("openai", ssh)).toMatchObject({ flow: "device" });
+    expect(oauthLoginWaitInfo("openrouter", ssh)).toMatchObject({ flow: "code-paste" });
+    expect(oauthLoginCanWait("openrouter", ssh)).toBe(true);
   });
 
   it("Claude Pro/Max has no browser login to wait for: subscriptions run through the local Claude Code CLI", () => {
