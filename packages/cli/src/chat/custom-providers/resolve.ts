@@ -67,6 +67,7 @@ export async function resolveCustomProviderBackend(
         authMode: "apiKey",
         token: () => key ?? "",
         ...(definition.baseUrl !== undefined ? { baseUrl: definition.baseUrl } : {}),
+        ...(defaultHeaders !== undefined ? { defaultHeaders } : {}),
         // The provider refuses a named tool_choice and disable_parallel_tool_use unless baseUrl is Anthropic's own API.
         ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       })
