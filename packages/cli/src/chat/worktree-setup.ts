@@ -56,14 +56,6 @@ const EMPTY_RESULT: WorktreeSetupResult = Object.freeze({
 export async function setupCreatedWorktree(input: WorktreeSetupInput): Promise<WorktreeSetupResult> {
   if (!input.created) return EMPTY_RESULT;
 
-  const loaded = await loadWorktreeSetupConfig(input.sourceRoot);
-  if (loaded.error !== undefined) return failedResult(loaded.error);
-  const config = loaded.config ?? { copy: [], link: [], submodules: false };
-  const copied: string[] = [];
-  const linked: string[] = [];
-  const errors: string[] = [];
-  let setupRan = false;
-
   // Setup commands and WorktreeCreate hooks are executable project code. They only run when the
   // source workspace has an explicit trusted-directory decision; a first launch can trust it and
   // retry the worktree from the normal chat flow without silently executing repository code.
@@ -71,6 +63,14 @@ export async function setupCreatedWorktree(input: WorktreeSetupInput): Promise<W
   if (!trusted) {
     return { ...EMPTY_RESULT, skipped: true };
   }
+
+  const loaded = await loadWorktreeSetupConfig(input.sourceRoot);
+  if (loaded.error !== undefined) return failedResult(loaded.error);
+  const config = loaded.config ?? { copy: [], link: [], submodules: false };
+  const copied: string[] = [];
+  const linked: string[] = [];
+  const errors: string[] = [];
+  let setupRan = false;
 
   try {
     for (const pattern of config.copy) {
