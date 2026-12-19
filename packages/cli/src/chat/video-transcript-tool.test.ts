@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import type { WebPageFetch } from "@omega/core";
 import { createVideoTranscriptTool } from "./video-transcript-tool.js";
 
 function response(body: string, contentType = "text/html"): Response {
@@ -22,7 +21,7 @@ describe("video_transcript", () => {
         { tStartMs: 2500, dDurationMs: 500, segs: [{ utf8: "Again" }] },
       ] }), { status: 200, headers: { "content-type": "application/json" } });
     });
-    const tool = createVideoTranscriptTool({ fetch: fetch as unknown as WebPageFetch });
+    const tool = createVideoTranscriptTool({ fetch: fetch as unknown as typeof globalThis.fetch });
     const result = await tool.execute({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }, {} as never) as Record<string, unknown>;
     expect(result).toMatchObject({ ok: true, media: "youtube", documentCount: 1 });
     expect((result.documents as Array<{ pageContent: string }>)[0]?.pageContent).toContain("[0:00] Hello world");
@@ -31,7 +30,7 @@ describe("video_transcript", () => {
 
   it("returns a clear no-captions result", async () => {
     const fetch = async () => response('<script>var ytInitialPlayerResponse = {"videoDetails":{"videoId":"dQw4w9WgXcQ"},"captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[]}}};</script>');
-    const tool = createVideoTranscriptTool({ fetch: fetch as unknown as WebPageFetch });
+    const tool = createVideoTranscriptTool({ fetch: fetch as unknown as typeof globalThis.fetch });
     const result = await tool.execute({ url: "https://youtu.be/dQw4w9WgXcQ" }, {} as never) as Record<string, unknown>;
     expect(result).toMatchObject({ ok: false, code: "no_transcript" });
     expect(result.error).toContain("no captions");
@@ -46,7 +45,7 @@ describe("video_transcript", () => {
       synthesize: vi.fn(async () => ({ audio: new Uint8Array(), format: "wav", contentType: "audio/wav" })),
     };
     const tool = createVideoTranscriptTool({
-      fetch: fetch as unknown as Parameters<typeof createVideoTranscriptTool>[0]["fetch"],
+      fetch: fetch as unknown as typeof globalThis.fetch,
       speech,
     });
     const result = await tool.execute({ url: "https://media.example.test/interview.wav" }, {} as never) as Record<string, unknown>;
