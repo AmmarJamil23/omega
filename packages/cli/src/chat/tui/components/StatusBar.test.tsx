@@ -10,7 +10,7 @@ const savedForceColor = vi.hoisted(() => {
 
 import { render } from "ink-testing-library";
 import { DESIGNER_TUI_THEMES } from "../themes.js";
-import { StatusBar, resolveStatusBarSurface, fmtTokens, fmtCost, permissionModeChipLabel } from "./StatusBar.js";
+import { StatusBar, cacheExpiryWarning, resolveStatusBarSurface, fmtTokens, fmtCost, permissionModeChipLabel } from "./StatusBar.js";
 import { defaultTuiTheme } from "../theme.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import type { TuiStatus } from "../types.js";
@@ -43,6 +43,33 @@ function baseStatus(overrides: Partial<TuiStatus> = {}): TuiStatus {
     ...overrides
   };
 }
+
+describe("prompt-cache expiry warning", () => {
+  const requestAt = 1_000;
+
+  it("warns after the route TTL with an estimate and compact-first action", () => {
+    expect(cacheExpiryWarning({
+      busy: false,
+      cacheWriteTtl: "5m",
+      cacheWriteTracking: true,
+      lastRequestAtMs: requestAt,
+      contextUsed: 42_000,
+    }, requestAt + 5 * 60_000 - 1)).toBeUndefined();
+    expect(cacheExpiryWarning({
+      busy: false,
+      cacheWriteTtl: "5m",
+      cacheWriteTracking: true,
+      lastRequestAtMs: requestAt,
+      contextUsed: 42_000,
+    }, requestAt + 5 * 60_000)).toBe("⚠ next turn will re-send ~42k uncached tokens; /compact first?");
+  });
+
+  it("does not warn while a request is running or when the route has no cache TTL", () => {
+    const expired = { cacheWriteTtl: "1h" as const, cacheWriteTracking: true, lastRequestAtMs: requestAt, contextUsed: 8_000 };
+    expect(cacheExpiryWarning({ ...expired, busy: true }, requestAt + 60 * 60_000)).toBeUndefined();
+    expect(cacheExpiryWarning({ ...expired, busy: false, cacheWriteTracking: false }, requestAt + 60 * 60_000)).toBeUndefined();
+  });
+});
 
 describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
   it("idle renders `<model> · <pct>%` and NOTHING of the retired segments", () => {

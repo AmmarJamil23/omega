@@ -4030,6 +4030,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Cumulative real token usage across the session (B4) — emitted to the status bar after each turn.
   let sessionInputTokens = 0;
   let sessionOutputTokens = 0;
+  // Prompt-cache freshness is UI metadata only: the route declares its write lifetime, while this
+  // controller records the last request for the current session/model route so the HUD can warn after expiry.
+  let lastRequestAtMs: number | undefined;
+  let lastRequestRouteKey: string | undefined;
+  let lastRequestSessionId: string | undefined;
+  const cacheRouteKey = (): string => `${activeProviderId}\u0000${model}`;
   // W1-01 — the context ledger (pure; ./context-ledger.ts): per-segment chars/4 estimates
   // reconciled to provider-reported usage, feeding contextUsed/contextMax (the HUD pressure bar)
   // + the live background-lane count on every status frame, and owning the one-shot 80%/95%
@@ -7911,11 +7917,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             toolSchemas: toolSchemaChars(),
           });
           const snap = contextLedger.snapshot();
+          const requestIsCurrent =
+            lastRequestAtMs !== undefined &&
+            lastRequestRouteKey === cacheRouteKey() &&
+            lastRequestSessionId === currentSessionId();
           return {
             contextUsed: snap.used,
             contextMax: snap.max,
             contextSegments: snap.composition,
             bgTasks: background.tasks.filter((t) => t.status === "running").length,
+            cacheWriteTracking: liveProvider?.cacheWriteTtl !== undefined,
+            ...(liveProvider?.cacheWriteTtl !== undefined ? { cacheWriteTtl: liveProvider.cacheWriteTtl } : {}),
+            lastRequestAtMs: requestIsCurrent ? lastRequestAtMs! : -1,
           };
         };
 
@@ -8484,6 +8497,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (response.usage !== undefined) {
                 activePassResponseObserved = true;
                 activePassObservedUsage = mergeReportedTurnUsage(activePassObservedUsage, response.usage);
+              }
+              // A completed provider request refreshes the prompt cache. Record the route/session pair
+              // here rather than at submit time so a failed or still-running turn never starts the idle clock.
+              if (!signal.aborted && liveProvider?.cacheWriteTtl !== undefined) {
+                lastRequestAtMs = Date.now();
+                lastRequestRouteKey = cacheRouteKey();
+                lastRequestSessionId = currentSessionId();
               }
               // Per-call usage is value-free accounting, so it reaches the context ledger even when the
               // runtime holds this call's stream (its completed event may never be published).

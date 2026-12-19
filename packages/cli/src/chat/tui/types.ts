@@ -164,6 +164,12 @@ export interface TuiStatus {
   readonly cacheMissNotice?: string;
   readonly contextUsed?: number;
   readonly contextMax?: number;
+  /** The prompt-cache lifetime declared by the current route, when it writes cache entries. */
+  readonly cacheWriteTtl?: "5m" | "1h";
+  /** Whether the current route writes prompt-cache entries (false clears stale route metadata). */
+  readonly cacheWriteTracking?: boolean;
+  /** Time of the most recent request for the current session and route. */
+  readonly lastRequestAtMs?: number;
   /**
    * W1-01 — what fills `contextUsed`, in tokens (system/instructions · pinned files · history ·
    * tool schemas). `estimated` is true until provider-reported usage confirms the chars/4
