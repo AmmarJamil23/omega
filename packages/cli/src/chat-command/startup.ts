@@ -114,12 +114,12 @@ export async function resolveChatCommandStartup(
   });
   startupActivity.start();
 
-  const runtimeOptions = { headlessRefusal: { processTty: process.stdin.isTTY === true && process.stdout.isTTY === true } }; // never the TUI
+  const runtimeOptions = { keylessScriptRefusal: true }; // a one-shot or --json launch never answers on the implicit echo; never the TUI
   let startup = await resolveChatStartupRuntime(args, io, runtimeOptions);
   let continuation: AsyncIterable<string> | undefined;
   while (!startup.ok) {
     startupActivity.stop();
-    // A headless launch with no model fails before any fake echo output; the fix goes to stderr, stdout stays clean.
+    // A script launch with no model fails before any fake echo output; the fix goes to stderr, stdout stays clean.
     const keylessDetail = startup.context.guidance?.detail;
     if (keylessDetail !== undefined && isKeylessFallbackRefusal(keylessDetail)) {
       (io.stderr ?? process.stderr).write(`${keylessDetail}\n`);

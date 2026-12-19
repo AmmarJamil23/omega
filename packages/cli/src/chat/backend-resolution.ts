@@ -83,8 +83,8 @@ export function firstEnvKeyVendor(env: NodeJS.ProcessEnv): ConnectVendor | undef
 }
 
 /**
- * The actionable notice for headless launches. These launches must not return an echo that a script can mistake for
- * model output; they fail before the prompt is sent and leave the guidance on stderr.
+ * The refusal for script launches (a prompt argument or `--json`), which must not return an echo a script can mistake
+ * for model output: they fail before the prompt is sent and leave this guidance on stderr.
  */
 export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
   "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
@@ -228,7 +228,7 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
-  options?: { readonly config?: ChatConfig; readonly headlessRefusal?: KeylessHeadlessRefusalOption },
+  options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
@@ -482,7 +482,7 @@ export async function resolveChatBackend(
       const stored = await firstStoredVendor(io.env ?? process.env);
       const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
       const envKeyVar = envKey !== undefined ? vendorEnvApiKey(envKey, io.env ?? process.env)?.envVar : undefined;
-      const refusal = keylessHeadlessRefusal(io, args, options?.headlessRefusal, requestedModel, stored ?? envKey);
+      const refusal = keylessScriptRefusal(io, args, options?.keylessScriptRefusal, requestedModel, stored ?? envKey);
       if (refusal !== undefined) return { ok: false, message: refusal };
       const notice =
         stored !== undefined
@@ -610,29 +610,21 @@ function catalogMissMessage(typed: string, checked: string, providerId: string):
 }
 
 /**
- * Set only by the line-mode/one-shot/--json chat entry (`resolveChatCommandStartup`), with whether the process has a
- * terminal. The TUI and other commands never pass it, so they keep the labelled offline echo.
+ * The refusal for an implicit echo on a script launch, or `undefined` to keep the labelled echo. A prompt argument
+ * (one-shot) and `--json` output are read by scripts, so an echo there must never pass for model output. `refuse` is
+ * set only by the line-mode chat entry (`resolveChatCommandStartup`); the TUI and other commands never set it. Piped
+ * input without `--json` keeps the labelled echo so keyless slash commands still run. Explicit `--backend echo` and
+ * `--model echo` stay deliberate offline requests.
  */
-export interface KeylessHeadlessRefusalOption {
-  readonly processTty: boolean;
-}
-
-/**
- * The refusal for an implicit echo on a headless launch, or `undefined` to keep the echo. A prompt argument, `--json`
- * and piped input are machine-facing: an echo there must never pass for model output. Explicit `--backend echo` and
- * `--model echo` stay deliberate offline requests. An embedded caller's explicit TTY classification wins over the
- * process streams.
- */
-function keylessHeadlessRefusal(
+function keylessScriptRefusal(
   io: ChatCommandIo,
   args: readonly string[],
-  option: KeylessHeadlessRefusalOption | undefined,
+  refuse: boolean | undefined,
   requestedModel: string | undefined,
   configuredVendor: ConnectVendor | undefined,
 ): string | undefined {
-  if (option === undefined || requestedModel !== undefined) return undefined;
-  const processIsHeadless = io.isTty === undefined && io.stdout?.isTTY !== true && !option.processTty;
-  if (io.oneShot !== true && io.isTty !== false && !processIsHeadless && !hasFlag(args, "--json")) return undefined;
+  if (refuse !== true || requestedModel !== undefined) return undefined;
+  if (io.oneShot !== true && !hasFlag(args, "--json")) return undefined;
   return configuredVendor === undefined
     ? KEYLESS_FALLBACK_SCRIPT_NOTICE
     : `No backend was selected, so this non-interactive run was not sent. Run \`omega chat --backend ${configuredVendor}\` to use the configured credential.`;

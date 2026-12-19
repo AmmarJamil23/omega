@@ -171,7 +171,7 @@ describe("a named model never runs on the keyless echo fallback (punch R7)", () 
   });
 
   it("--json without a model refuses before the echo provider can answer", async () => {
-    const resolved = await resolveChatBackend(io, ["--json"], { headlessRefusal: { processTty: true } });
+    const resolved = await resolveChatBackend(io, ["--json"], { keylessScriptRefusal: true });
     expect(resolved.ok).toBe(false);
     if (resolved.ok) throw new Error("expected a non-interactive refusal");
     expect(resolved.message).toBe(KEYLESS_FALLBACK_SCRIPT_NOTICE);
@@ -179,11 +179,16 @@ describe("a named model never runs on the keyless echo fallback (punch R7)", () 
     expect(resolved.message).toContain("omega chat --backend <vendor>");
   });
 
-  it("piped chat without a model refuses even without --json", async () => {
-    const resolved = await resolveChatBackend({ ...io, isTty: false }, [], { headlessRefusal: { processTty: false } });
-    expect(resolved.ok).toBe(false);
-    if (resolved.ok) throw new Error("expected a piped non-interactive refusal");
-    expect(resolved.message).toBe(KEYLESS_FALLBACK_SCRIPT_NOTICE);
+  it("a one-shot without a model refuses, and piped input without --json keeps the labelled echo", async () => {
+    const oneShot = await resolveChatBackend({ ...io, isTty: false, oneShot: true }, [], { keylessScriptRefusal: true });
+    expect(oneShot.ok).toBe(false);
+    if (oneShot.ok) throw new Error("expected a one-shot refusal");
+    expect(oneShot.message).toBe(KEYLESS_FALLBACK_SCRIPT_NOTICE);
+    // Keyless slash commands in a piped session (`printf '/realtime\n' | omega chat`) still need a session.
+    const piped = await resolveChatBackend({ ...io, isTty: false }, [], { keylessScriptRefusal: true });
+    expect(piped.ok).toBe(true);
+    if (!piped.ok) throw new Error(piped.message);
+    expect(piped.keylessFallback).toBe(true);
   });
 
   it("callers that do not opt in (the TUI, other commands) keep the labelled offline echo", async () => {
