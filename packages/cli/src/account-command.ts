@@ -373,10 +373,23 @@ async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<nu
     write(io, renderGovernanceResult(result));
     return 0;
   } catch (error) {
-    const message = (error as Error).message ?? String(error);
+    const message = governanceErrorMessage(error);
     writeErr(io, `${maskCaughtErrorText(error, message)}\n`);
     return (error as { readonly status?: unknown }).status === 401 ? 1 : 2;
   }
+}
+
+function governanceErrorMessage(error: unknown): string {
+  const body = (error as { readonly body?: unknown }).body;
+  if (body !== null && typeof body === "object") {
+    const message = (body as { readonly message?: unknown }).message;
+    if (typeof message === "string") return message;
+    const nested = (body as { readonly error?: unknown }).error;
+    if (nested !== null && typeof nested === "object" && typeof (nested as { readonly message?: unknown }).message === "string") {
+      return (nested as { readonly message: string }).message;
+    }
+  }
+  return (error as Error).message ?? String(error);
 }
 
 function parseOrganizationMembersOperation(
