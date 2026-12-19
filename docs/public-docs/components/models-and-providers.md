@@ -531,7 +531,7 @@ A text question goes to the echo route. A question with an image skips it and re
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/framework.ts:1526-1650`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4679-4834`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4443-4620`, `packages/core/src/framework.ts:4917-4942`. The routing record on `model.responded`: `packages/core/src/runtime.ts:5967-5985`, `packages/core/src/runtime.ts:11370-11414`.
+The options: `packages/core/src/framework.ts:1526-1650`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4679-4834`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4443-4620`, `packages/core/src/framework.ts:4917-4942`. The routing record on `model.responded`: `packages/core/src/runtime.ts:5986-6004`, `packages/core/src/runtime.ts:11370-11414`.
 
 </details>
 
@@ -840,7 +840,7 @@ A provider may drop a parameter its endpoint rejects. Anthropic sends no tempera
 
 <details><summary>Source</summary>
 
-The runtime takes a request's `temperature` from the run's model settings, else from the spec, and sends the lower of a spend budget's per-call cap and the run's own `maxOutputTokens`; with no budget cap, the run's value goes as a default allowance: `packages/core/src/runtime.ts:5225-5284`. `agent()` copies a `temperature` option onto the spec (`packages/core/src/framework.ts`). How each provider sends them: `packages/core/src/models.ts:1520-1623`, `packages/core/src/models.ts:3038-3215`, `packages/core/src/models.ts:5130-5385`.
+The runtime takes a request's `temperature` from the run's model settings, else from the spec, and sends the lower of a spend budget's per-call cap and the run's own `maxOutputTokens`; with no budget cap, the run's value goes as a default allowance: `packages/core/src/runtime.ts:5244-5303`. `agent()` copies a `temperature` option onto the spec (`packages/core/src/framework.ts`). How each provider sends them: `packages/core/src/models.ts:1520-1623`, `packages/core/src/models.ts:3038-3215`, `packages/core/src/models.ts:5130-5385`.
 
 </details>
 
@@ -1140,7 +1140,7 @@ Add `stream()` to stream ([Streaming](streaming.md#write-a-streaming-provider)).
 
 <details><summary>Source</summary>
 
-A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9989-9992`. The run's signal reaches each request: `packages/core/src/runtime.ts:2759-2760`, `packages/core/src/runtime.ts:5256`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4038-4049`.
+A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9989-9992`. The run's signal reaches each request: `packages/core/src/runtime.ts:2759-2760`, `packages/core/src/runtime.ts:5275`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4038-4049`.
 
 </details>
 
@@ -1270,7 +1270,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The providers and their routes: `packages/core/src/models.ts:6866-6881`, `packages/core/src/models.ts:7077-7160`. The request bodies the providers build: `packages/core/src/models.ts:1520-1623`, `packages/core/src/models.ts:3038-3215`, `packages/core/src/models.ts:5130-5385`. The text the providers read from a reply: `packages/core/src/models.ts:1247-1251`, `packages/core/src/models.ts:8453-8479`, `packages/core/src/models.ts:6176-6188`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8660-8728`. What retry covers: `packages/core/src/model-retry.ts:375-407`. The request fields a provider receives: `packages/core/src/types.ts:363-468`. The Chat Completions options: `packages/core/src/models.ts:695-944`. The run options carry no tool choice: `packages/core/src/types.ts:1478-1531`, `packages/core/src/framework.ts:603-619`, `packages/core/src/framework.ts:643-678`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1438-1443`, `packages/core/src/runtime.ts:5234-5237`. The router collects each route's stream: `packages/core/src/framework.ts:4513-4619`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:167-173`.
+The providers and their routes: `packages/core/src/models.ts:6866-6881`, `packages/core/src/models.ts:7077-7160`. The request bodies the providers build: `packages/core/src/models.ts:1520-1623`, `packages/core/src/models.ts:3038-3215`, `packages/core/src/models.ts:5130-5385`. The text the providers read from a reply: `packages/core/src/models.ts:1247-1251`, `packages/core/src/models.ts:8453-8479`, `packages/core/src/models.ts:6176-6188`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8660-8728`. What retry covers: `packages/core/src/model-retry.ts:375-407`. The request fields a provider receives: `packages/core/src/types.ts:363-468`. The Chat Completions options: `packages/core/src/models.ts:695-944`. The run options carry no tool choice: `packages/core/src/types.ts:1478-1531`, `packages/core/src/framework.ts:603-619`, `packages/core/src/framework.ts:643-678`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1438-1443`, `packages/core/src/runtime.ts:5253-5256`. The router collects each route's stream: `packages/core/src/framework.ts:4513-4619`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:167-173`.
 
 </details>
 

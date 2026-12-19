@@ -79,6 +79,8 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
   readonly signal?: AbortSignal;
   /** Display-only provenance, retained before previews remove or clip external text. */
   readonly hasHiddenControlCharacters?: boolean;
+  /** Display-only count of sensitive spans already masked in the preview body, so surfaces disclose the redaction. */
+  readonly maskedSpanCount?: number;
   readonly command: string;
   readonly risk: OmegaCommandRiskLevel;
   readonly factor?: string;

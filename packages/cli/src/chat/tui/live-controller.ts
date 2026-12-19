@@ -502,6 +502,7 @@ import { createChatBackgroundRuntime, permissionModeForChatRun } from "../backgr
 import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
 import { createHistoryCharCount } from "./history-char-count.js";
+import { liveHistoryContext } from "./history-window.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
 import { InstructionFileEvents, instructionFileCwd } from "../instruction-file-events.js";
 import { collectProjectInstructions, projectInstructionSystemText } from "../project-instructions.js";
@@ -4520,7 +4521,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    * X-8 — A RESUMED SESSION MUST LOOK RESUMED.
    *
    * `omega chat --session <id>` restores the record: `createChatSessionRuntime` returns the prior turns
-   * and they go straight into `history`, so the MODEL has the whole conversation. The TUI painted none of
+   * and they go straight into the complete shared `history`; each model request may use a bounded view. The TUI painted none of
    * it. Measured against the built CLI in a PTY: a session whose `/history` printed
    * `1. user (turn 1): what is 17 plus 25?` / `2. assistant (turn 1): 42` came back to a transcript that
    * was visually EMPTY — welcome banner, blank chat, idle composer. The operator has no way to tell a
@@ -5353,6 +5354,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const history: Message[] = [];
   const historyCharCount = createHistoryCharCount();
   const appendHistory = (...messages: Message[]): void => {
+    // Keep this array complete. It is the durable transcript as well as the model's source history;
+    // only the per-request model view is bounded below.
     history.push(...messages);
     historyCharCount.appendMany(messages);
   };
@@ -6695,6 +6698,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ...(request.decisionIdentity !== undefined ? { decisionIdentity: request.decisionIdentity } : {}),
                 ...(request.decisionDisplay !== undefined ? { decisionDisplay: request.decisionDisplay } : {}),
                 ...(request.hasHiddenControlCharacters === true ? { hasHiddenControlCharacters: true } : {}),
+                ...(request.maskedSpanCount !== undefined && request.maskedSpanCount > 0 ? { maskedSpanCount: request.maskedSpanCount } : {}),
                 risk: String(request.risk),
                 ...(request.factor !== undefined ? { factor: request.factor } : {}),
                 // F3/F4 — what the card is about and its reviewable body (an edit's diff).
@@ -9568,7 +9572,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             // Thread prior turns in (same as the normal path's `history.slice(0,-1)`) so a society follow-up
             // has the conversation context — it returns "like a normal chat", not a fresh amnesiac run.
-            const priorTurns = history.slice(0, -1).map((m) => ({ role: m.role, content: textOf(m.content) }));
+            const priorTurns = liveHistoryContext(history.slice(0, -1)).map((m) => ({ role: m.role, content: textOf(m.content) }));
             // THROTTLE live-tree updates: Phase M streams a tree per member TOKEN (hundreds/sec) — re-rendering the
             // live region that fast floods the terminal (Ink can't clear in time). Cap to ~8/sec. The cap
             // keeps the LATEST tree (trailing flush): a leading-edge-only cap dropped the burst's
@@ -10034,7 +10038,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             parts.push(...imageParts);
             turnInput = parts;
           }
-          const priorHistory = directContinuationHistory ?? history.slice(0, -1);
+          const priorHistory = directContinuationHistory ?? liveHistoryContext(history.slice(0, -1));
           const routeControl = resolveTuiWorkflowRouteControl({
             route: workflowTurnRoute,
             choice: workflowChoice,

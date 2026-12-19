@@ -103,7 +103,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.5.0   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.6.0   # ghcr.io/future-agi/omega-*
 
 # Or GitHub Releases installer (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega; requires Node.js >=22.18.0 and exits non-zero if missing)
 # Don't have Node 22.18+? Use Homebrew above (it installs Node for you) or install Node 22 first: nvm install 22  (https://nodejs.org)
@@ -618,7 +618,7 @@ Strict apples-to-apples internal comparison: every harness below ran the **exact
 
 | Harness | TB 2.0 Full (`89/89`) | TB 2.0 Prereg. Hard-30 | TB 4.1 Hard Panel (`k16`) | Spend / KV Cache (TB 2.0) | Capabilities Beyond Single-Loop CLI |
 | --- | --- | --- | --- | --- | --- |
-| **Omega CLI & Harness (`Dec-14`, `v7.0-Single`)** | **73.03%** (`65/89` ITT; `4/4 easy, 43/55 med, 18/30 hard`) | **50.00%** (`15/30`; `60.0%` hard diff.) | **43.75%** (`7/16` verif., `0` caps, `3` excl.) | **`90.30%` KV** · **`$24.83` list (`$0.382/sol.`, `-47.3%` vs Dec-3)** · **`$6.63` billed (`$0.102/sol.`)** | Multi-agent teams, ever-running workflows, Omega Memory (<!-- n: memory-backends -->30<!-- /n --> stores), virtual MCP router (`-82.04%` tokens), `33.2 ms` CLI; Dec-3 pre-upgrade `66/89` (`$47.13` list) |
+| **Omega CLI & Harness (`Dec-14`, `v7.0-Single`)** | **73.03%** (`65/89` ITT; `4/4 easy, 43/55 med, 18/30 hard`) | **50.00%** (`15/30`; `60.0%` hard diff.) | **43.75%** (`7/16` verif., `0` caps, `3` excl.) | **`90.30%` KV** · **`$24.83` list (`$0.382/sol.`, `-47.3%` vs Dec-3)** · **`$6.63` billed (`$0.102/sol.`)** | Multi-agent teams, ever-running workflows, Omega Memory (<!-- n: memory-backends -->30<!-- /n --> stores), virtual MCP router (`-82.04%` tokens), `33.2 ms` fast-path CLI (`omega --version`/`--help`; `34.9 ms` TUI first paint, `1,527 ms` input-ready PTY boot, `~1.6 s` typical subcommands such as `omega doctor`); Dec-3 pre-upgrade `66/89` (`$47.13` list) |
 | **Claude Code (`2.1.325`)** | `64.04%` (`57/89`) | `46.67%` (`14/30`) | `25.00%` (`4/16`, `6` turn + `3` time caps) | `$29.63` list (`$0.520/solved`, `717 s`) | Single-agent coding CLI (Dec-14 Omega `+8.99 pp` NS `15W/7L`, `p = 0.134`, & **`1.75×`** TB 4.1 `k16`) |
 | **LangChain DeepAgents (`0.2.16`)** | `60.67%` (`54/89`) | `40.00%` (`12/30`) | `18.75%` (`3/16`, `8/16` recursion crashes) | `$22.11` list (`$0.410/solved`, `607 s`) | Agent CLI (Dec-14 Omega **`+12.36 pp` sig. win** `14W/3L`, `p = 0.0127`, `+10.00 pp` Hard-30 NS `3W/0L` `p = 0.25`, **`2.33×`** TB 4.1 `k16`, zero crashes) |
 | **Pi (`1.7.0`)** | `74.16%` (`66/89`) | `46.67%` (`14/30`) | `25.00%` (`4/16`, `0` caps) | `$15.26` list (`$0.231/solved`, `316 s`) | Fast, low-cost single-agent loop (TB 2.0 tie `p = 1.0`, `9W/10L`; lower list cost `$0.231` vs `$0.382/sol.`, Omega `$0.102/sol.` billed + teams/workflows/memory) |
@@ -676,7 +676,7 @@ Also routes `vertex:<model>` ([Vertex AI](docs/public-docs/integrations/models/v
 
 The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6919-6929`, `packages/core/src/models.ts:7125-7215`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2964-2992`).
 
-Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11570-11603`); the default threshold is high (`packages/core/src/runtime.ts:2445`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
+Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11695-11728`); the default threshold is high (`packages/core/src/runtime.ts:2446`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
 
 </details>
 
