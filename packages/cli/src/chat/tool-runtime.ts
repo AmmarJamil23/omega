@@ -67,6 +67,8 @@ export interface ChatToolRuntime {
   /** The constructed default for terminal_exec and shell tools, captured for release evidence. */
   readonly terminalToolTimeoutMs: 0 | 60_000;
   readonly mentionSandbox: LocalSandbox;
+  /** Rebuild provider-sensitive built-ins after a live model switch; callers merge these by tool name. */
+  readonly rebuildToolsForProvider: (provider: ModelProvider) => readonly ToolDefinition[];
   /** Extend the live `tool_search` index when a caller appends late-bound tools after startup. */
   readonly addSearchableTools: (tools: readonly ToolDefinition[]) => void;
   /** Remove provider-gated names from the live `tool_search` index after a capability downgrade. */
@@ -1370,6 +1372,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     options.io.stdout?.write(`tools: ${platform.notes.join("; ")}\n`);
   }
 
+  const rebuildToolsForProvider = (provider: ModelProvider): readonly ToolDefinition[] =>
+    filterBenchmarkIsolationTools(buildBaseTools(provider), runtimeEnv)
+      .map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool));
   const baseTools = filterBenchmarkIsolationTools(
     [
       ...buildBaseTools(options.provider),
@@ -1569,6 +1574,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     hardIsolationProven: benchmarkIsolation !== undefined,
     terminalToolTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs,
     mentionSandbox,
+    rebuildToolsForProvider,
     addSearchableTools,
     removeSearchableTools,
     browserVisible,
