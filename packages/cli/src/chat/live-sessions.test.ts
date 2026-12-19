@@ -60,12 +60,15 @@ describe("live sessions registry", () => {
     const workspace = path.join(e.OMEGA_HOME!, "checkout");
     const foreignPid = process.pid + 10_000;
     const sameCheckout = registerLiveSession({ sessionId: "chat-same", workspace, surface: "line", env: e, pid: foreignPid });
-    const worktree = registerLiveSession({ sessionId: "chat-worktree", workspace: path.join(workspace, ".omega", "worktrees", "lane-a"), surface: "fullscreen", env: e, pid: foreignPid + 1 });
+    const worktreePath = path.join(workspace, ".omega", "worktrees", "lane-a");
+    const worktree = registerLiveSession({ sessionId: "chat-worktree", workspace: worktreePath, surface: "fullscreen", env: e, pid: foreignPid + 1 });
     const own = registerLiveSession({ sessionId: "chat-own", workspace, surface: "line", env: e, pid: process.pid });
 
     const conflicts = listConcurrentLiveSessions(workspace, { env: e, isAlive: () => true });
+    const worktreeConflicts = listConcurrentLiveSessions(worktreePath, { env: e, isAlive: () => true });
 
     expect(conflicts.map((entry) => entry.sessionId)).toEqual(["chat-same"]);
+    expect(worktreeConflicts).toEqual([]);
     sameCheckout.close();
     worktree.close();
     own.close();

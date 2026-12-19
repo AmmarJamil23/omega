@@ -11,6 +11,7 @@
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
+import { resolveGitRoot } from "./directory-trust.js";
 import { ownField } from "../own-fields.js";
 
 export const LIVE_SESSION_PROTOCOL = "omega-live-session/v1";
@@ -205,9 +206,21 @@ export function listConcurrentLiveSessions(
 ): LiveSessionEntry[] {
   const { pid = process.pid, ...listOptions } = options;
   const resolvedWorkspace = path.resolve(workspace);
+  if (isNamedOmegaWorktree(resolvedWorkspace)) return [];
+  const workspaceKey = checkoutKey(resolvedWorkspace);
   return listLiveSessions(listOptions).filter((entry) =>
-    entry.pid !== pid && path.resolve(entry.workspace) === resolvedWorkspace
+    entry.pid !== pid && entry.worktree === undefined && checkoutKey(entry.workspace) === workspaceKey
   );
+}
+
+function isNamedOmegaWorktree(workspace: string): boolean {
+  return /[\\/]\.omega[\\/]worktrees[\\/][^\\/]+$/u.test(workspace);
+}
+}
+
+function checkoutKey(workspace: string): string {
+  return path.resolve(resolveGitRoot(workspace) ?? workspace);
+
 }
 
 function readEntry(file: string): LiveSessionEntry | undefined {
