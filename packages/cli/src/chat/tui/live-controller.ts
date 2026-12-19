@@ -505,7 +505,7 @@ import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
 import { InstructionFileEvents, instructionFileCwd } from "../instruction-file-events.js";
-import { collectProjectInstructions, projectInstructionSystemText } from "../project-instructions.js";
+import { collectProjectInstructionSnapshot, collectProjectInstructions, projectInstructionSystemText } from "../project-instructions.js";
 import { runSocietyChatTurn } from "../../society/society-turn.js";
 import { runElasticSocietyChatTurn, type ElasticMemberRunnerInput } from "../../society/elastic-turn.js";
 import {
@@ -5070,7 +5070,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // TUI-B08 (X15) — rebuild the chat agent's instructions from a FRESH trust read, so a decision on the trust card
   // or `/trust` applies to the very next turn. Set once the runtime has assembled them; until then the startup
   // assembly below reads the decision itself.
-  let reloadLiveProjectInstructions: (() => ReturnType<typeof collectProjectInstructions>) | undefined; let liveInstructionTrust: boolean | undefined;
+  let reloadLiveProjectInstructions: (() => ReturnType<typeof collectProjectInstructions>) | undefined;
+  // Re-read the bounded instruction set at every turn. This catches edits made outside Omega, not only
+  // files the agent happened to touch, while the snapshot comparison avoids rebuilding the agent when unchanged.
+  let refreshLiveProjectInstructionsIfChanged: (() => boolean) | undefined;
+  let liveInstructionTrust: boolean | undefined;
   let registerLiveProvider: ((provider: ModelProvider) => void) | undefined; let liveMemoryBlockSection = ""; let liveMemoryBlockSend: ChatMemoryBlockSendSetting | undefined; let refreshLiveMemoryBlockSection: (() => Promise<void>) | undefined; let refreshLiveLearnedSkills: (() => Promise<void>) | undefined; let liveLearnedSkillsReload: Promise<void> | undefined; /* a trust decision in the session reads the learned skills again before the next model turn */ /* the project memory-block section the composed prompt ends with ("" sends none) */ const liveInstructionTrustChanged = () => liveInstructionTrust !== undefined && liveInstructionTrust !== directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env });
   let registerLiveAgent: ((nextAgent: OmegaAgent) => void) | undefined;
   let registerExactLiveAgent: ((nextAgent: OmegaAgent) => void) | undefined;
@@ -6988,6 +6992,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           touchedPaths: instructionFileEvents.touchedPaths,
           trustAllowsFileInstructions: liveInstructionTrust = directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env })
         });
+        const readProjectInstructionSnapshot = () => collectProjectInstructionSnapshot({
+          workspaceRoot: options.workspaceRoot,
+          cwd: instructionFileCwd(options.workspaceRoot),
+          env: options.io.env ?? process.env,
+          config: loadChatConfig(options.workspaceRoot, options.io.env ?? process.env),
+          touchedPaths: instructionFileEvents.touchedPaths,
+          trustAllowsFileInstructions: liveInstructionTrust = directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env })
+        });
         let projectInstructionStatus = readProjectInstructions();
         const withTuiSimFixtureInstructions = (text: string | undefined): string =>
           [text, tuiSimFixture.instructions].filter((part): part is string => part !== undefined && part.length > 0).join("\n\n");
@@ -7091,6 +7103,23 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return projectInstructionStatus;
         };
         reloadLiveProjectInstructions = rebuildProjectInstructions;
+        refreshLiveProjectInstructionsIfChanged = (): boolean => {
+          const snapshot = readProjectInstructionSnapshot();
+          const nextText = withTuiSimFixtureInstructions(snapshot.text);
+          if (nextText === projectInstructionText) return false;
+          const previous = projectInstructionText;
+          projectInstructionStatus = snapshot.status;
+          projectInstructionText = nextText;
+          if (!agent || !liveMemberBaseAgentSpec) return true;
+          const wasDefaultBase =
+            lastComposedBaseInstructions === undefined ||
+            liveMemberBaseAgentSpec.instructions === lastComposedBaseInstructions;
+          const spec = refreshInstructionSpec(liveMemberBaseAgentSpec, previous, projectInstructionText, renderLiveProjectPrompt);
+          if (wasDefaultBase) lastComposedBaseInstructions = spec.instructions;
+          agent = adoptLiveAgent({ ...agent, spec });
+          omega.app.registerAgent(agent);
+          return true;
+        };
         // Members are sent their own (member-safe) tools, so their prompt is rendered for those
         // tools rather than the chat's lean surface (`chatMemberBaseAgentSpec`).
         const memberBaseSpec = (spec: AgentSpec): AgentSpec => chatMemberBaseAgentSpec(spec, memberSafeTools(liveTools));
@@ -9259,7 +9288,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               });
             }
           }
-          if (await instructionFileEvents.beginTurn(currentSessionId()) || liveInstructionTrustChanged()) reloadLiveProjectInstructions?.(); await refreshLiveMemoryBlockSection?.(); await liveLearnedSkillsReload; await refreshLiveLearnedSkills?.().catch(() => undefined); // this turn sends the blocks as stored at its start
+          const instructionFilesChanged = await instructionFileEvents.beginTurn(currentSessionId());
+          if (instructionFilesChanged || liveInstructionTrustChanged()) {
+            reloadLiveProjectInstructions?.();
+          } else {
+            // Files can change between turns without being touched by a tool. Re-read them before
+            // every model request so a long session never carries a stale instruction block forward.
+            refreshLiveProjectInstructionsIfChanged?.();
+          }
+          await refreshLiveMemoryBlockSection?.(); await liveLearnedSkillsReload; await refreshLiveLearnedSkills?.().catch(() => undefined); // this turn sends the blocks as stored at its start
           let modelInput = submittedImageInput.refs.length > 0 ? submittedImageInput.cleanedText : text;
           let directContinuationHistory: Message[] | undefined;
           let directContinuationNoTools = false;
