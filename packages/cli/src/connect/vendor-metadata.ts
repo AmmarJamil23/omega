@@ -353,6 +353,15 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     kind: "vertex",
     authKind: "adc",
     aliases: ["vertex-ai", "gcp-vertex"]
+  },
+  azure: {
+    label: "Azure OpenAI / AI Services",
+    defaultModel: "azure-deployment",
+    apiKeyEnv: "AZURE_OPENAI_API_KEY",
+    modelEnv: "AZURE_OPENAI_MODEL",
+    kind: "openai-compatible",
+    baseUrl: "https://{resource}.openai.azure.com",
+    aliases: ["azure-openai", "azure-ai"]
   }
 };
 

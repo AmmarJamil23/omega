@@ -768,16 +768,18 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
   });
 
   it("TUI /login sign-in catalog exposes local Claude Code plus all direct OAuth vendors with vendor-only terms notices", () => {
-    expect(OAUTH_PROVIDER_MENU_ENTRIES.map((e) => e.vendor)).toEqual(["claude-code", ...CONNECT_OAUTH_VENDORS]);
+    expect(OAUTH_PROVIDER_MENU_ENTRIES.map((e) => e.vendor)).toEqual(["claude-code", ...CONNECT_OAUTH_VENDORS, "azure"]);
     expect(OAUTH_PROVIDER_MENU_ENTRIES[0]!.method).toBe("claude-code");
     expect(oauthMethodToVendor("claude-code")).toBeUndefined();
     for (const entry of OAUTH_PROVIDER_MENU_ENTRIES.slice(1)) {
       const vendor = entry.vendor as ConnectVendor;
       expect(oauthMethodToVendor(entry.method)).toBe(vendor);
-      expect(entry.termsNotice).toBe(oauthTermsNoticeForVendor(vendor));
+      // Azure signs in through the Azure CLI entry, which carries its own notice.
+      if (vendor !== "azure") expect(entry.termsNotice).toBe(oauthTermsNoticeForVendor(vendor));
       const methods = providerSignInMethods(vendor);
       expect(methods.some((m) => m.kind === "oauth")).toBe(true);
-      expect(methods.some((m) => m.kind === "api-key")).toBe(vendor !== "vertex");
+      // Vertex (gcloud ADC) and Antigravity (local agy CLI) take no API key.
+      expect(methods.some((m) => m.kind === "api-key")).toBe(vendor !== "vertex" && vendor !== "antigravity");
       expect(methods.some((m) => m.kind === "gateway")).toBe(true);
     }
 

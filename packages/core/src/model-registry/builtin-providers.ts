@@ -46,6 +46,16 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     oauthLabel: "Google Gemini AI Ultra (pilot)"
   },
   {
+    id: "azure",
+    label: "Azure OpenAI / AI Services",
+    baseUrl: "https://{resource}.openai.azure.com",
+    defaultModel: "azure-deployment",
+    apiKeyEnv: "AZURE_OPENAI_API_KEY",
+    modelEnv: "AZURE_OPENAI_MODEL",
+    aliases: ["azure-openai", "azure-ai"],
+    oauthLabel: "Azure OpenAI / AI Services (Azure CLI)"
+  },
+  {
     id: "groq",
     label: "Groq",
     baseUrl: "https://api.groq.com/openai/v1",

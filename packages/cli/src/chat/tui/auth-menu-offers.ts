@@ -18,6 +18,7 @@ export type OAuthProviderMethod =
   | "oauth-openrouter"
   | "oauth-google"
   | "oauth-vertex"
+  | "oauth-azure"
   | `oauth-config:${string}`;
 
 /** Known actions in the `/login` overlay, including retained handlers. */
@@ -50,6 +51,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
   if (method === "oauth-google") return "google";
   if (method === "oauth-vertex") return "vertex";
   if (method === "oauth-openrouter") return "openrouter";
+  if (method === "oauth-azure") return "azure";
   if (method.startsWith("oauth-config:")) return method.slice("oauth-config:".length) as ConnectVendor;
   return undefined;
 }
@@ -69,6 +71,7 @@ export function vendorToOAuthMethod(vendor: ConnectVendor, env: NodeJS.ProcessEn
     case "google": return "oauth-google";
     case "vertex": return "oauth-vertex";
     case "openrouter": return "oauth-openrouter";
+    case "azure": return "oauth-azure";
     default: return configuredOAuthProviderIds(env).includes(vendor) ? `oauth-config:${vendor}` : undefined;
   }
 }
@@ -96,6 +99,13 @@ export function providerSignInMethods(vendor: ConnectVendor): readonly ProviderS
       label: oauth?.planLabel ?? oauth?.label ?? configuredLabel ?? vendor,
       command: `omega auth login ${oauth !== undefined ? `--${vendor}` : `--provider ${vendor}`} --oauth`,
       ...(oauth?.termsNotice !== undefined ? { termsNotice: oauth.termsNotice } : {})
+    });
+  } else if (vendor === "azure") {
+    methods.push({
+      kind: "oauth",
+      label: "Microsoft Entra ID via Azure CLI",
+      command: "omega auth login --azure --reuse",
+      termsNotice: AZURE_CLI_SUBSCRIPTION_MENU_ENTRY.termsNotice
     });
   }
   const profile = VENDOR_PROFILES[vendor];
@@ -154,6 +164,15 @@ const CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
   termsNotice: ""
 };
 
+const AZURE_CLI_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
+  vendor: "azure",
+  method: "oauth-azure",
+  label: "Azure OpenAI / AI Services (Azure CLI)",
+  planLabel: "Microsoft Entra ID via Azure CLI",
+  hint: "official Azure CLI token · run `az login` first · resource from AZURE_OPENAI_ENDPOINT or AZURE_OPENAI_RESOURCE",
+  termsNotice: "Azure CLI signs in with your Microsoft Entra ID session and sends a bearer token to your Azure OpenAI or AI Services resource. Usage follows your Azure subscription, resource configuration, and Microsoft terms."
+};
+
 export function oauthProviderMenuEntries(env: NodeJS.ProcessEnv = process.env): readonly OAuthProviderMenuEntry[] {
   return [
     CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY,
@@ -183,7 +202,8 @@ export function oauthProviderMenuEntries(env: NodeJS.ProcessEnv = process.env): 
         termsNotice: cfg?.termsNotice ?? ""
       }
     ];
-    })
+    }),
+    AZURE_CLI_SUBSCRIPTION_MENU_ENTRY
   ];
 }
 
