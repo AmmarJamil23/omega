@@ -516,13 +516,14 @@ import {
 import { createSocietyTreeThrottle } from "./society-tree-throttle.js";
 import { summarizeSocietyRun } from "../../society/fold-tree.js";
 import { societyFanOutPlan, type SocietyRoute } from "../../society/engagement-gate.js";
+import { currentApprovalOwner } from "../approval-owner-scope.js";
 import { guardTaskTreeTurnFinalAnswer, presentSocietyFinalAnswer } from "../../society/final-answer.js";
 import { createExecutionVerifier, societyVerifyUnconfinedNotice } from "../../society/execution-verifier.js";
 import { parseForgedTools, forgedToolsAsDefinitions, type ForgedTool } from "../forged-tools.js";
 import { forgedToolRefusalFeedback, forgedToolsNotAttachedNotice, forgedToolsRefusedNotice, forgedToolsSavedNotice, type ForgedToolTestApproval } from "../forged-tool-tests.js";
 import { forgedToolTestApproval } from "../forged-tool-test-approval.js";
 import { ForgedToolStore, resolveForgedToolStorePath } from "../forged-tools-store.js"; import { LOAD_SKILL_TOOL_NAME, emptyLearnedSkillSet, fixedLiveLearnedSkillSet, learnedSkillRows, loadLiveLearnedSkillSet, type LearnedSkillSet } from "../learned-skills-loader.js";
-import { resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
+import { resolveSocietyDepth, resolveSocietyBudgetFromArgs, SOCIETY_ROLES } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
 import { openSocietyBrain } from "../../society/brain-store.js";
 import type { SocietyBrain } from "../../society/brain.js";
 import { createTuiTurnQueue } from "./turn-queue.js";
@@ -6475,6 +6476,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             else tuiTurnApprovalsDenied += 1;
           },
           confirm: async (request: ChatConfirmRequest) => {
+            // Read here, in the asker's async context: a queued card is shown later, from another one.
+            const askingMember = currentApprovalOwner()?.label;
             const owner = request.signal ?? commandScopes.current()?.signal ?? (modelTurnActive ? abort?.signal : undefined);
             const decision = await controlPrompts.run(owner, (signal) => new Promise<boolean>((resolve) => {
               approvalSeq += 1;
@@ -6561,7 +6564,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 // Keep provenance visible even for legacy requests without a mapped display.
                 // It is a separate renderer field, never part of command identity or bytes.
                 command: request.command,
-                origin: request.origin ?? "foreground",
+                origin: request.origin ?? askingMember ?? "foreground",
                 ...(request.decisionIdentity !== undefined ? { decisionIdentity: request.decisionIdentity } : {}),
                 ...(request.decisionDisplay !== undefined ? { decisionDisplay: request.decisionDisplay } : {}),
                 ...(request.hasHiddenControlCharacters === true ? { hasHiddenControlCharacters: true } : {}),
@@ -9155,12 +9158,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             || workflowRouteMode === "elastic"
             || preferInProcessSocietyLane
             || (workflowRouteMode === "auto" && societyModeOn);
+          const addressesStandingRole = addressee !== undefined && SOCIETY_ROLES.includes(addressee);
           const fanOutPlan = societyFanOutPlan({
             text: modelInput,
             // What the operator typed (a /goal iteration: its objective) — never the expanded @-mention
             // bodies in modelInput. The read-only team floor reads this.
             requestText: workflowRouteText,
-            ...(operatorWantsSocietyRoute ? { operatorRequested: true } : {}), ...(societyMemberCopies && workflowRouteMode !== "elastic" && !societyElasticMode ? { memberCopies: true } : {}),
+            ...(operatorWantsSocietyRoute ? { operatorRequested: true } : {}),
+            // `/talk <role>`: the addressed member leads, so a short question is not answered directly.
+            ...(addressesStandingRole && operatorWantsSocietyRoute ? { addressed: true } : {}), ...(societyMemberCopies && workflowRouteMode !== "elastic" && !societyElasticMode ? { memberCopies: true } : {}),
           });
           const deterministicSynthesisRequired = deterministicSynthesisCapacityRequired(routeText);
           let engageSociety = false;
@@ -9172,8 +9178,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const autoWantsSociety = workflowRouteMode === "auto" && societyAutoMode;
             if (operatorWantsSociety || autoWantsSociety) {
               engageSociety = fanOutPlan.engage;
-              // The operator's route still picks the ENGINE when the plan says fan out.
-              societyRoute = workflowRouteMode === "society"
+              // The operator's route still picks the ENGINE when the plan says fan out. An addressed member
+              // runs on the fixed engine: the elastic one has no member to address.
+              societyRoute = workflowRouteMode === "society" || addressesStandingRole
                 ? "fixed"
                 : workflowRouteMode === "elastic" || societyElasticMode
                   ? "elastic"

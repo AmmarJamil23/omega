@@ -12208,6 +12208,24 @@ describe("live TUI controller — society mode (Phase F: single in/out, live tre
     // single output preserved even when addressed
     expect(assistantMessagesText(c.messages)).toContain("a society reply");
   }, 30000);
+
+  it("an ADDRESSED short question reaches the team instead of being answered directly", async () => {
+    const capture = new CapturingProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider: capture, memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      args: ["--model", "fixture", "--brain-dir", brainDir],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    controller.setSocietyMode?.(true);
+    controller.setAddressee?.("researcher");
+    controller.submit("what is a bloom filter, explain briefly");
+    await vi.waitFor(() => {
+      expect(capture.seen.join(" ")).toContain("addressing the researcher");
+    }, { timeout: 5_000 });
+    expect(c.messages.map((m) => m.text).join(" ")).not.toContain("answered directly");
+  }, 30000);
 });
 
 describe("live TUI controller — resume (Phase H: turns persist + restore; brain present)", () => {

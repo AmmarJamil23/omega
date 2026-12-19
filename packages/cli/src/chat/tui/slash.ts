@@ -57,7 +57,7 @@ export type TuiSlashAction =
   | { readonly kind: "keymapConfig"; readonly argv: readonly string[] }
   | TuiWorkflowSlashAction
   | { readonly kind: "societyMode"; readonly mode: "toggle" | "on" | "off" | "auto" | "elastic" }
-  | { readonly kind: "talk"; readonly target?: string }
+  | { readonly kind: "talk"; readonly target?: string; readonly message?: string }
   | { readonly kind: "processes" }
   | { readonly kind: "memory" }
   | { readonly kind: "memorySearch"; readonly query?: string }
@@ -381,6 +381,13 @@ function slashArgWords(trimmed: string): readonly string[] {
 /** The joined positional argument tail (empty when the command was bare or flag-only). */
 function slashArgTail(trimmed: string): string {
   return slashArgWords(trimmed).join(" ").trim();
+}
+
+/** The text after `/talk <role>`, as typed (receipt flags before the role are skipped). */
+function talkMessageOf(trimmed: string, target: string): string {
+  const afterCommand = trimmed.replace(/^\S+/, "");
+  const at = afterCommand.indexOf(target);
+  return at < 0 ? "" : afterCommand.slice(at + target.length).trim();
 }
 
 /** True when the line carried a receipt flag — a request to be TOLD something, never to change it. */
@@ -792,8 +799,11 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/address": {
       // `/talk` (no arg) → list addressable solvers; `/talk all|off|none` → clear; `/talk <role>` → address it.
       // X-7 — `/talk --json` used to address a solver literally named "--json".
-      const target = slashArgTail(trimmed);
-      return target.length > 0 ? { kind: "talk", target } : { kind: "talk" };
+      // The role is ONE word; the rest of the line is a message for that role (`/talk researcher <question>`).
+      const target = slashArgWords(trimmed)[0];
+      if (target === undefined) return { kind: "talk" };
+      const message = talkMessageOf(trimmed, target);
+      return message.length > 0 ? { kind: "talk", target, message } : { kind: "talk", target };
     }
     case "/processes":
     case "/ps":
@@ -1089,7 +1099,7 @@ export interface TuiSubmitHandlers {
   /** Toggle/set society routing — turns run through the multi-agent society + live tree. */
   readonly societyMode: (mode: "toggle" | "on" | "off" | "auto" | "elastic") => void;
   /** Address a solver (or list/clear) — routes society turns to a role; still 1-in/1-out. */
-  readonly talk: (target?: string) => void;
+  readonly talk: (target?: string, message?: string) => void;
   /** Open the running-process / task manager (Phase U). */
   readonly processes: () => void;
   /** Show what Omega remembers about the user (R14) — the governed-memory differentiator, made inspectable. */
@@ -1196,7 +1206,10 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "keymapConfig": handlers.keymapConfig?.(action.argv); return "keymapConfig";
     case "workflowMode": handlers.workflowMode(action.mode); return "workflowMode";
     case "societyMode": handlers.societyMode(action.mode); return "societyMode";
-    case "talk": handlers.talk(action.target); return "talk";
+    case "talk":
+      if (action.message !== undefined) handlers.talk(action.target, action.message);
+      else handlers.talk(action.target);
+      return "talk";
     case "mode": handlers.mode(action.target); return "mode";
     case "browserMode": handlers.browserMode(action.target); return "browserMode";
     case "login": if (action.requested !== undefined) { handlers.login(action.requested); } else { handlers.login(); } return "login";

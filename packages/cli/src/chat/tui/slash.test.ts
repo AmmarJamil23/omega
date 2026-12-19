@@ -116,6 +116,12 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/address critic").kind).toBe("talk");
   });
 
+  it("/talk takes ONE word as the role and the rest of the line as a message", () => {
+    expect(resolveTuiSlash("/talk researcher what is a bloom filter")).toEqual({ kind: "talk", target: "researcher", message: "what is a bloom filter" });
+    expect(resolveTuiSlash("/talk --json researcher")).toEqual({ kind: "talk", target: "researcher" });
+    expect(resolveTuiSlash("/talk Critic   review  this")).toEqual({ kind: "talk", target: "Critic", message: "review  this" });
+  });
+
   it("does NOT intercept the bare /society backend command (must reach the slash registry)", () => {
     // Regression guard: /society is a real backend command (form/optimize/schedule-plan); the toggle is
     // /society-mode. Shadowing /society here would make the backend command unreachable from the TUI.
@@ -565,6 +571,8 @@ describe("routeChatSubmit", () => {
     expect(h.calls.talk).toEqual(["researcher"]);
     routeChatSubmit("/talk", h);
     expect(h.calls.talk).toEqual([undefined]);
+    routeChatSubmit("/talk researcher what is raft", h);
+    expect(h.calls.talk).toEqual(["researcher", "what is raft"]);
   });
 
   it("routes /mode to the mode handler with the parsed target (undefined = cycle)", () => {

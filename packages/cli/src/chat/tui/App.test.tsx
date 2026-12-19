@@ -1178,6 +1178,58 @@ describe("ChatApp — address control (Phase G: /talk, 1-in/1-out)", () => {
     expect(controller.societyMode?.()).toBe(true);         // addressing implies society routing
   });
 
+  it("/talk <role> <question> addresses the role AND sends the question", async () => {
+    const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const submitted: string[] = [];
+    const submit = controller.submit.bind(controller);
+    controller.submit = (text: string) => { submitted.push(text); submit(text); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/talk researcher what is a bloom filter");
+    await vi.waitFor(() => expect(submitted).toEqual(["what is a bloom filter"]));
+    expect(controller.addressee?.()).toBe("researcher");
+  });
+
+  it("/talk <role> <pasted text> sends the whole paste, and echoes the short token", async () => {
+    const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const submitted: string[] = [];
+    const submit = controller.submit.bind(controller);
+    controller.submit = (text: string) => { submitted.push(text); submit(text); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("/talk researcher ");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/talk researcher"));
+    await settleInkInput();
+    const paste = Array.from({ length: 9 }, (_, i) => `log line ${i} PASTE_MARKER_${i}`).join("\n");
+    stdin.write(paste);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[pasted 9 lines — sent in full]"));
+    await settleInkInput();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    if (/· esc(?: dismiss)?\s*$/mu.test(lastFrame() ?? "")) stdin.write(String.fromCharCode(27));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/run command|run typed/i));
+    await settleInkInput();
+    await new Promise((resolve) => setTimeout(resolve, COMPOSER_ALT_ENTER_MS + 10));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual([paste]));
+    expect(controller.addressee?.()).toBe("researcher");
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("[pasted 9 lines — sent in full]");
+    expect(frame).not.toContain("PASTE_MARKER_7");
+  });
+
+  it("/talk <unknown> <question> sends nothing and addresses no one", async () => {
+    const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const submitted: string[] = [];
+    const submit = controller.submit.bind(controller);
+    controller.submit = (text: string) => { submitted.push(text); submit(text); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/talk what is a bloom filter");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/isn't a team role, so nothing was sent/));
+    expect(submitted).toEqual([]);
+    expect(controller.addressee?.()).toBeUndefined();
+  });
+
   // NOTE: the REAL 1-in/1-out-under-addressing invariant is proven at the controller level
   // (live-controller.test.ts "Phase G: an ADDRESSED turn routes the address…" — the mock here ignores the
   // addressee, so this only proves the App settles a society turn into ONE message, which is still worth holding.)
