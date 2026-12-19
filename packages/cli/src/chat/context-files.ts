@@ -1,6 +1,11 @@
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import path from "node:path";
-import type { LocalSandbox } from "@omega/core";
+import type {
+  LocalSandbox,
+  Sandbox,
+  SandboxDirectoryEntry
+} from "@omega/core";
 import {
   formatWorkflowCockpitSummary,
   type ChatWorkflowCockpitSummary
@@ -13,6 +18,14 @@ const WORKSPACE_MAP_COLLECT_LIMIT = 240;
 const WORKSPACE_MAP_MAX_SYMBOL_FILES = 80;
 const WORKSPACE_MAP_MAX_SYMBOLS = 240;
 const WORKSPACE_MAP_MAX_SYMBOL_FILE_CHARS = 200_000;
+const WORKSPACE_INDEX_FILE = ".omega/workspace-index.json";
+const WORKSPACE_INDEX_PROTOCOL = "omega-workspace-inventory/v1" as const;
+const WORKSPACE_INDEX_MAX_ENTRIES = 10_000;
+const WORKSPACE_INDEX_MAX_DEPTH = 5;
+const WORKSPACE_INDEX_MAX_FILE_BYTES = 2 * 1024 * 1024;
+const WORKSPACE_INDEX_MAX_TOTAL_READ_BYTES = 64 * 1024 * 1024;
+const WORKSPACE_INDEX_MAX_SYMBOL_FILES = 240;
+const WORKSPACE_INDEX_MAX_SYMBOLS = 1_200;
 export const LOAD_PROMPT_MAX_LINES = 2_000;
 export const LOAD_PROMPT_MAX_CHARS = 120_000;
 
@@ -32,12 +45,25 @@ export interface ChatPinContextResult {
   readonly total: number;
 }
 
+export interface ChatWorkspaceInventoryStatus {
+  readonly status: "warming" | "ready";
+  readonly source: "empty" | "persistent" | "memory";
+  readonly scanInProgress: boolean;
+  readonly indexedAt?: string;
+  readonly scannedEntries: number;
+  readonly changedPaths: number;
+  readonly removedPaths: number;
+  readonly ignoredPaths: number;
+  readonly truncated: boolean;
+}
+
 export interface ChatWorkspaceMap {
   readonly protocol: "omega-chat-workspace-map/v0";
   readonly entries: readonly string[];
   readonly symbols: readonly ChatWorkspaceSymbol[];
   readonly impact?: ReturnType<typeof workspaceSymbolImpact>;
   readonly query?: ChatWorkspaceMapQuery;
+  readonly inventory?: ChatWorkspaceInventoryStatus;
   readonly omitted: readonly ChatWorkspaceMapOmission[];
   readonly repairLinks: readonly ChatWorkspaceMapRepairLink[];
   readonly generatedAt: string;
@@ -301,10 +327,403 @@ export async function handleListCommand(
   }
 }
 
-export async function buildWorkspaceMap(
-  sandbox: LocalSandbox,
-  queryInput?: string
-): Promise<ChatWorkspaceMap> {
+interface WorkspaceIndexEntry {
+  readonly path: string;
+  readonly kind: SandboxDirectoryEntry["kind"];
+  readonly size?: number;
+  readonly modifiedAt?: string;
+  readonly hash?: string;
+  readonly ignored: boolean;
+  readonly symbols?: readonly ChatWorkspaceSymbol[];
+  readonly symbolOmission?: "large-file" | "symbol-file-limit" | "symbol-limit";
+}
+
+interface WorkspaceIndexDocument {
+  readonly protocol: typeof WORKSPACE_INDEX_PROTOCOL;
+  readonly indexedAt: string;
+  readonly entries: readonly WorkspaceIndexEntry[];
+  readonly truncated: boolean;
+}
+
+interface WorkspaceInventorySnapshot {
+  readonly entries: readonly WorkspaceIndexEntry[];
+  readonly status: ChatWorkspaceInventoryStatus;
+}
+
+interface WorkspaceScanStats {
+  readonly scannedEntries: number;
+  readonly changedPaths: number;
+  readonly removedPaths: number;
+  readonly ignoredPaths: number;
+  readonly truncated: boolean;
+}
+
+interface WorkspaceSnapshotOptions {
+  readonly waitForReady?: boolean;
+  readonly refresh?: boolean;
+  readonly signal?: AbortSignal;
+}
+
+const workspaceInventories = new WeakMap<object, WorkspaceInventory>();
+
+function supportsWorkspaceInventoryPersistence(sandbox: Sandbox): boolean {
+  return typeof sandbox.readFile === "function" && typeof sandbox.writeFile === "function";
+}
+
+function validWorkspaceIndexPath(candidate: unknown): candidate is string {
+  if (typeof candidate !== "string" || candidate.length === 0 || candidate.includes("\0")) return false;
+  const normalized = candidate.replace(/\\/g, "/");
+  return normalized.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
+}
+
+function validWorkspaceIndexSymbol(value: unknown): value is ChatWorkspaceSymbol {
+  if (value === null || typeof value !== "object") return false;
+  const symbol = value as Partial<ChatWorkspaceSymbol>;
+  return typeof symbol.path === "string" && typeof symbol.language === "string" &&
+    (symbol.kind === "class" || symbol.kind === "function" || symbol.kind === "method" || symbol.kind === "type" || symbol.kind === "interface" || symbol.kind === "const") &&
+    typeof symbol.name === "string" && Number.isSafeInteger(symbol.line) && typeof symbol.signature === "string";
+}
+
+function validWorkspaceIndexEntry(value: unknown): value is WorkspaceIndexEntry {
+  if (value === null || typeof value !== "object") return false;
+  const entry = value as Partial<WorkspaceIndexEntry>;
+  return validWorkspaceIndexPath(entry.path) &&
+    (entry.kind === "file" || entry.kind === "directory" || entry.kind === "symlink" || entry.kind === "other") &&
+    typeof entry.ignored === "boolean" &&
+    (entry.symbols === undefined || (Array.isArray(entry.symbols) && entry.symbols.every(validWorkspaceIndexSymbol)));
+}
+
+function sameWorkspaceFileMetadata(left: WorkspaceIndexEntry | undefined, right: WorkspaceIndexEntry): boolean {
+  return left !== undefined &&
+    left.kind === right.kind &&
+    left.size === right.size &&
+    left.modifiedAt === right.modifiedAt &&
+    left.ignored === right.ignored;
+}
+
+function workspaceChildPath(parent: string, name: string): string {
+  return parent === "." ? name : `${parent}/${name}`;
+}
+
+async function listWorkspaceDirectory(sandbox: Sandbox, dir: string): Promise<readonly SandboxDirectoryEntry[]> {
+  if (typeof sandbox.listEntries === "function") {
+    return [...await sandbox.listEntries(dir)].sort((left, right) => left.name.localeCompare(right.name));
+  }
+  const names = [...await sandbox.listFiles(dir)].sort((left, right) => left.localeCompare(right));
+  const entries: SandboxDirectoryEntry[] = [];
+  for (const name of names) {
+    const child = workspaceChildPath(dir, name);
+    let kind: SandboxDirectoryEntry["kind"] = "file";
+    try {
+      await sandbox.listFiles(child);
+      kind = "directory";
+    } catch {
+      // A name that cannot be listed is treated as a file; read errors are handled by the scanner.
+    }
+    entries.push({ name, kind });
+  }
+  return entries;
+}
+
+function hashWorkspaceBytes(bytes: Uint8Array): string {
+  return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+}
+
+async function readWorkspaceFileForIndex(
+  sandbox: Sandbox,
+  filePath: string
+): Promise<{ readonly hash?: string; readonly text?: string; readonly bytes: number }> {
+  if (typeof sandbox.readFileBytes === "function") {
+    const bytes = await sandbox.readFileBytes(filePath, WORKSPACE_INDEX_MAX_FILE_BYTES + 1);
+    const complete = bytes.byteLength <= WORKSPACE_INDEX_MAX_FILE_BYTES;
+    return {
+      ...(complete ? { hash: hashWorkspaceBytes(bytes) } : { hash: `metadata:${bytes.byteLength}:truncated` }),
+      ...(bytes.includes(0) ? {} : { text: Buffer.from(bytes).toString("utf8") }),
+      bytes: bytes.byteLength
+    };
+  }
+  const text = await sandbox.readFile(filePath);
+  const bytes = Buffer.byteLength(text, "utf8");
+  return {
+    ...(bytes <= WORKSPACE_INDEX_MAX_FILE_BYTES ? { hash: hashWorkspaceBytes(Buffer.from(text, "utf8")) } : { hash: `metadata:${bytes}:truncated` }),
+    ...(text.includes("\0") ? {} : { text }),
+    bytes
+  };
+}
+
+class WorkspaceInventory {
+  private readonly persistent: boolean;
+  private loaded = false;
+  private hasPersistentIndex = false;
+  private indexedAt: string | undefined;
+  private entries = new Map<string, WorkspaceIndexEntry>();
+  private truncated = false;
+  private stats: WorkspaceScanStats = {
+    scannedEntries: 0,
+    changedPaths: 0,
+    removedPaths: 0,
+    ignoredPaths: 0,
+    truncated: false
+  };
+  private scanRequested = false;
+  private scanPromise: Promise<void> | undefined;
+
+  constructor(private readonly sandbox: Sandbox) {
+    this.persistent = supportsWorkspaceInventoryPersistence(sandbox);
+  }
+
+  async snapshot(options: WorkspaceSnapshotOptions = {}): Promise<WorkspaceInventorySnapshot> {
+    await this.load();
+    if (options.refresh) this.scanRequested = false;
+    if (!this.scanRequested) this.startScan(options.signal);
+    if (options.waitForReady && this.scanPromise !== undefined) {
+      await this.scanPromise;
+    }
+    return this.currentSnapshot();
+  }
+
+  private currentSnapshot(): WorkspaceInventorySnapshot {
+    const scanInProgress = this.scanPromise !== undefined;
+    const source: ChatWorkspaceInventoryStatus["source"] = this.entries.size > 0
+      ? (this.hasPersistentIndex ? "persistent" : "memory")
+      : "empty";
+    return {
+      entries: [...this.entries.values()].sort((left, right) => left.path.localeCompare(right.path)),
+      status: {
+        status: scanInProgress ? "warming" : "ready",
+        source,
+        scanInProgress,
+        ...(this.indexedAt !== undefined ? { indexedAt: this.indexedAt } : {}),
+        scannedEntries: this.stats.scannedEntries,
+        changedPaths: this.stats.changedPaths,
+        removedPaths: this.stats.removedPaths,
+        ignoredPaths: this.stats.ignoredPaths,
+        truncated: this.truncated
+      }
+    };
+  }
+
+  private async load(): Promise<void> {
+    if (this.loaded) return;
+    this.loaded = true;
+    if (!this.persistent) return;
+    try {
+      const parsed: unknown = JSON.parse(await this.sandbox.readFile(WORKSPACE_INDEX_FILE));
+      if (parsed === null || typeof parsed !== "object") return;
+      const document = parsed as Partial<WorkspaceIndexDocument>;
+      if (document.protocol !== WORKSPACE_INDEX_PROTOCOL || !Array.isArray(document.entries)) return;
+      const validEntries = document.entries.filter(validWorkspaceIndexEntry);
+      this.entries = new Map(validEntries.map((entry) => [entry.path, entry]));
+      this.indexedAt = typeof document.indexedAt === "string" ? document.indexedAt : undefined;
+      this.truncated = document.truncated === true;
+      this.hasPersistentIndex = true;
+      this.stats = {
+        scannedEntries: this.entries.size,
+        changedPaths: 0,
+        removedPaths: 0,
+        ignoredPaths: this.countIgnored(),
+        truncated: this.truncated
+      };
+    } catch {
+      // A missing or partially written index is a cold start; the scan repairs it.
+    }
+  }
+
+  private countIgnored(): number {
+    return [...this.entries.values()].filter((entry) => entry.ignored).length;
+  }
+
+  private startScan(signal?: AbortSignal): void {
+    this.scanRequested = true;
+    if (this.scanPromise !== undefined) return;
+    const scan = this.scan(signal)
+      .catch(() => undefined)
+      .finally(() => {
+        this.scanPromise = undefined;
+      });
+    this.scanPromise = scan;
+  }
+
+  private async scan(signal?: AbortSignal): Promise<void> {
+    const previous = this.entries;
+    const next = new Map<string, WorkspaceIndexEntry>();
+    const stack: Array<{ readonly dir: string; readonly depth: number }> = [{ dir: ".", depth: 0 }];
+    let totalReadBytes = 0;
+    let changedPaths = 0;
+    let truncated = false;
+    let symbolFiles = 0;
+    let symbolCount = 0;
+    const checkCancelled = (): void => {
+      if (signal?.aborted) throw new DOMException("Workspace inventory scan cancelled", "AbortError");
+    };
+
+    while (stack.length > 0) {
+      checkCancelled();
+      const current = stack.shift()!;
+      let children: readonly SandboxDirectoryEntry[];
+      try {
+        children = await listWorkspaceDirectory(this.sandbox, current.dir);
+      } catch {
+        continue;
+      }
+      for (const child of children) {
+        checkCancelled();
+        if (next.size >= WORKSPACE_INDEX_MAX_ENTRIES) {
+          truncated = true;
+          break;
+        }
+        const relativePath = workspaceChildPath(current.dir, child.name);
+        const ignored = !isWorkspaceMapAutoContextPath(relativePath);
+        const entry: WorkspaceIndexEntry = {
+          path: relativePath,
+          kind: child.kind,
+          ...(child.size !== undefined ? { size: child.size } : {}),
+          ...(child.modifiedAt !== undefined ? { modifiedAt: child.modifiedAt } : {}),
+          ignored
+        };
+        if (child.kind === "directory") {
+          next.set(relativePath, entry);
+          if (!ignored && current.depth < WORKSPACE_INDEX_MAX_DEPTH) {
+            stack.push({ dir: relativePath, depth: current.depth + 1 });
+          } else if (!ignored && current.depth >= WORKSPACE_INDEX_MAX_DEPTH) {
+            truncated = true;
+          }
+          continue;
+        }
+        if (child.kind !== "file" || ignored) {
+          next.set(relativePath, entry);
+          continue;
+        }
+        const old = previous.get(relativePath);
+        if (sameWorkspaceFileMetadata(old, entry) && old?.hash !== undefined && (entry.size !== undefined || entry.modifiedAt !== undefined)) {
+          next.set(relativePath, old);
+          continue;
+        }
+        changedPaths += 1;
+        let indexed = entry;
+        try {
+          const read = await readWorkspaceFileForIndex(this.sandbox, relativePath);
+          totalReadBytes += read.bytes;
+          const symbols = read.text !== undefined && read.text.length <= WORKSPACE_MAP_MAX_SYMBOL_FILE_CHARS &&
+            symbolFiles < WORKSPACE_INDEX_MAX_SYMBOL_FILES && symbolCount < WORKSPACE_INDEX_MAX_SYMBOLS
+            ? extractWorkspaceSymbols(relativePath, languageForPath(relativePath) ?? "", read.text)
+            : [];
+          if (languageForPath(relativePath) !== undefined && read.text !== undefined) {
+            if (read.text.length > WORKSPACE_MAP_MAX_SYMBOL_FILE_CHARS) {
+              indexed = { ...indexed, hash: read.hash, symbolOmission: "large-file" };
+            } else if (symbolFiles >= WORKSPACE_INDEX_MAX_SYMBOL_FILES) {
+              indexed = { ...indexed, hash: read.hash, symbolOmission: "symbol-file-limit" };
+            } else if (symbolCount + symbols.length > WORKSPACE_INDEX_MAX_SYMBOLS) {
+              indexed = { ...indexed, hash: read.hash, symbolOmission: "symbol-limit" };
+            } else {
+              symbolFiles += 1;
+              symbolCount += symbols.length;
+              indexed = { ...indexed, hash: read.hash, symbols };
+            }
+          } else {
+            indexed = { ...indexed, hash: read.hash };
+          }
+        } catch {
+          // Keep metadata for a file that disappeared or is unreadable; the next session will retry it.
+        }
+        next.set(relativePath, indexed);
+        if (totalReadBytes >= WORKSPACE_INDEX_MAX_TOTAL_READ_BYTES) {
+          truncated = true;
+          break;
+        }
+      }
+      if (truncated) break;
+    }
+
+    const indexedAt = new Date().toISOString();
+    const removedPaths = [...previous.keys()].filter((candidate) => !next.has(candidate)).length;
+    this.entries = next;
+    this.indexedAt = indexedAt;
+    this.truncated = truncated;
+    this.stats = {
+      scannedEntries: next.size,
+      changedPaths,
+      removedPaths,
+      ignoredPaths: this.countIgnored(),
+      truncated
+    };
+    this.hasPersistentIndex = this.persistent;
+    if (this.persistent) {
+      const document: WorkspaceIndexDocument = {
+        protocol: WORKSPACE_INDEX_PROTOCOL,
+        indexedAt,
+        entries: [...next.values()].sort((left, right) => left.path.localeCompare(right.path)),
+        truncated
+      };
+      try {
+        await this.sandbox.writeFile(WORKSPACE_INDEX_FILE, `${JSON.stringify(document)}\n`);
+      } catch {
+        // The map remains useful in memory when the workspace is read-only.
+      }
+    }
+  }
+}
+
+function workspaceInventoryFor(sandbox: Sandbox): WorkspaceInventory {
+  const existing = workspaceInventories.get(sandbox);
+  if (existing !== undefined) return existing;
+  const inventory = new WorkspaceInventory(sandbox);
+  workspaceInventories.set(sandbox, inventory);
+  return inventory;
+}
+
+function workspaceMapFromInventory(snapshot: WorkspaceInventorySnapshot, queryInput?: string): ChatWorkspaceMap {
+  const allEntries = snapshot.entries.filter((entry) => !entry.ignored).map((entry) => entry.path);
+  const filtered = allEntries.slice(0, WORKSPACE_MAP_MAX_ENTRIES);
+  const symbols = snapshot.entries.flatMap((entry) => entry.symbols ?? []);
+  const query = normalizeWorkspaceMapQuery(queryInput);
+  const matchedEntries = query !== undefined
+    ? rankWorkspaceMapEntries(filtered, query).slice(0, WORKSPACE_MAP_MAX_ENTRIES)
+    : filtered;
+  const matchedSymbols = query !== undefined
+    ? rankWorkspaceMapSymbols(symbols, query).slice(0, WORKSPACE_MAP_MAX_SYMBOLS)
+    : symbols.slice(0, WORKSPACE_MAP_MAX_SYMBOLS);
+  const omitted: ChatWorkspaceMapOmission[] = [];
+  const omittedByKind = new Map<ChatWorkspaceMapOmission["kind"], number>();
+  for (const entry of snapshot.entries) {
+    if (entry.symbolOmission !== undefined) {
+      omittedByKind.set(entry.symbolOmission, (omittedByKind.get(entry.symbolOmission) ?? 0) + 1);
+    }
+  }
+  if (snapshot.entries.filter((entry) => !entry.ignored).length > filtered.length || snapshot.status.truncated) {
+    omitted.push({ kind: "entry-limit", reason: "workspace map entry list capped; use /ls <dir> for details", count: 1 });
+  }
+  for (const kind of ["large-file", "symbol-file-limit", "symbol-limit"] as const) {
+    const count = omittedByKind.get(kind) ?? 0;
+    if (count > 0) omitted.push({ kind, reason: "workspace inventory omitted bounded symbol metadata", count });
+  }
+  const allOmitted = omitted;
+  return {
+    protocol: "omega-chat-workspace-map/v0",
+    entries: matchedEntries,
+    symbols: matchedSymbols,
+    ...(query !== undefined ? { impact: workspaceSymbolImpact(symbols, new Map(), query.input) } : {}),
+    ...(query !== undefined
+      ? {
+          query: {
+            input: query.input,
+            normalized: query.normalized,
+            totalEntries: filtered.length,
+            totalSymbols: symbols.length,
+            matchedEntries: matchedEntries.length,
+            matchedSymbols: matchedSymbols.length
+          }
+        }
+      : {}),
+    inventory: snapshot.status,
+    omitted: allOmitted,
+    repairLinks: workspaceMapRepairLinks(matchedEntries, matchedSymbols, allOmitted, query?.input),
+    generatedAt: snapshot.status.indexedAt ?? new Date().toISOString(),
+    truncated: snapshot.status.truncated || allEntries.length > filtered.length
+  };
+}
+
+async function buildLegacyWorkspaceMap(sandbox: LocalSandbox, queryInput?: string): Promise<ChatWorkspaceMap> {
   const entries = await collectWorkspaceMapEntries(sandbox, ".", 0, []);
   const filtered = entries.slice(0, WORKSPACE_MAP_MAX_ENTRIES);
   const sources = new Map<string, string>();
@@ -348,6 +767,54 @@ export async function buildWorkspaceMap(
   };
 }
 
+export async function buildWorkspaceMap(
+  sandbox: LocalSandbox,
+  queryInput?: string,
+  options: { readonly waitForInventory?: boolean; readonly refresh?: boolean; readonly signal?: AbortSignal } = {}
+): Promise<ChatWorkspaceMap> {
+  if (!supportsWorkspaceInventoryPersistence(sandbox)) {
+    return buildLegacyWorkspaceMap(sandbox, queryInput);
+  }
+  const snapshot = await workspaceInventoryFor(sandbox).snapshot({
+    waitForReady: options.waitForInventory !== false,
+    refresh: options.refresh,
+    signal: options.signal
+  });
+  return workspaceMapFromInventory(snapshot, queryInput);
+}
+
+export async function searchWorkspaceInventory(
+  sandbox: Sandbox,
+  queryInput: string,
+  pathInput?: string,
+  maxHits = 50,
+  signal?: AbortSignal
+): Promise<{
+  readonly query: string;
+  readonly path: string;
+  readonly matches: readonly WorkspaceIndexEntry[];
+  readonly total: number;
+  readonly truncated: boolean;
+  readonly inventory: ChatWorkspaceInventoryStatus;
+}> {
+  const snapshot = await workspaceInventoryFor(sandbox).snapshot({ signal, waitForReady: false });
+  const query = queryInput.trim().toLowerCase();
+  const prefix = pathInput?.trim().replace(/\\/g, "/").replace(/^\.\//u, "") ?? "";
+  const matches = snapshot.entries
+    .filter((entry) => !entry.ignored && (prefix.length === 0 || entry.path === prefix || entry.path.startsWith(`${prefix}/`)))
+    .filter((entry) => entry.path.toLowerCase().includes(query))
+    .sort((left, right) => left.path.localeCompare(right.path));
+  const bounded = Math.max(1, Math.min(200, Math.floor(maxHits)));
+  return {
+    query: queryInput,
+    path: pathInput?.trim() ?? ".",
+    matches: matches.slice(0, bounded),
+    total: matches.length,
+    truncated: matches.length > bounded || snapshot.status.truncated,
+    inventory: snapshot.status
+  };
+}
+
 export function formatWorkspaceMap(
   map: ChatWorkspaceMap,
   json: boolean,
@@ -364,6 +831,9 @@ export function formatWorkspaceMap(
   const query = map.query !== undefined
     ? `\n  query: ${map.query.input} (${map.query.matchedEntries}/${map.query.totalEntries} entries · ${map.query.matchedSymbols}/${map.query.totalSymbols} symbols matched)`
     : "";
+  const inventory = map.inventory !== undefined
+    ? `\n  inventory: ${map.inventory.status}${map.inventory.scanInProgress ? " (background scan)" : ""} · ${map.inventory.source} · ${map.inventory.scannedEntries} paths`
+    : "";
   const omitted = map.omitted.length > 0
     ? `\n    (${map.omitted.map((item) => `${item.count} ${item.kind}`).join(", ")} omitted)`
     : "";
@@ -371,7 +841,7 @@ export function formatWorkspaceMap(
   const workflowLine = workflow !== undefined
     ? `\n  Workflow: ${formatWorkflowCockpitSummary(workflow)}`
     : "";
-  return `\n  workspace map (${map.entries.length} entries · ${map.symbols.length} symbols · ${map.generatedAt.slice(0, 10)}):${query}${workflowLine}\n${rows}${more}${truncated}${symbolRows.length > 0 ? `\n  symbols:\n${symbolRows}${symbolMore}` : ""}${omitted}${repairs.length > 0 ? `\n  repair links:\n${repairs}` : ""}\n`;
+  return `\n  workspace map (${map.entries.length} entries · ${map.symbols.length} symbols · ${map.generatedAt.slice(0, 10)}):${inventory}${query}${workflowLine}\n${rows}${more}${truncated}${symbolRows.length > 0 ? `\n  symbols:\n${symbolRows}${symbolMore}` : ""}${omitted}${repairs.length > 0 ? `\n  repair links:\n${repairs}` : ""}\n`;
 }
 
 export async function loadPromptFromFile(rel: string, sandbox: LocalSandbox): Promise<LoadedPromptResult> {
