@@ -168,7 +168,10 @@ export interface ChatBackgroundRuntimeInput {
    * SOC-S2 — told the usage of each model response a lane's run gets (every attempt, also one that later fails or
    * is cancelled), so the chat's `/cost`, `/tokens` and budget sentinel count background and task-tree lanes.
    */
-  readonly onLaneUsage?: (usage: { readonly inputTokens?: number; readonly outputTokens?: number } | undefined) => void;
+  readonly onLaneUsage?: (
+    usage: { readonly inputTokens?: number; readonly outputTokens?: number } | undefined,
+    child?: { readonly id: string; readonly model: string }
+  ) => void;
   /** W2-00 test seam: injected fs effects for the orphaned-worktree sweep (default: real `$TMPDIR` root). */
   readonly worktreeSweepFs?: WorktreeSweepFsIo;
 }
@@ -904,7 +907,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         return backgroundApp.runtime.run(sub.spec, runInput, { beforeFirstModelDispatch: admitLaneDispatch,
           onModelResponse: (response) => {
             leftProvider(); // release the first-model-call gate before forwarding usage
-            input.onLaneUsage?.(response.usage);
+            input.onLaneUsage?.(response.usage, { id: record.id, model: sub.spec.model });
           },
           ...(laneToolCallBudget !== undefined ? { toolCallBudget: laneToolCallBudget } : {}),
           ...(maxToolCalls !== undefined ? { maxToolCalls } : {}),

@@ -22,6 +22,9 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     expect(received[0]).toBe(usage);
     expect(ledger.totals()).toEqual(usage);
     expect(cost.usd).toBeCloseTo(0.00177, 12);
+    expect(cost.children).toEqual([
+      expect.objectContaining({ id: "side", model: "never-price-this-label", inputTokens: 1_000, outputTokens: 100, usd: 0.00177, priced: true })
+    ]);
     const settled = spend.settleTurn(undefined);
     expect(settled.costUsd).toBeCloseTo(0.00177, 12);
     expect(cost.usd).toBeCloseTo(0.00177, 12);

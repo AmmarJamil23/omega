@@ -640,6 +640,7 @@ export function createChatSlashComposition(
     input.sessionCost.inputTokens = 0;
     input.sessionCost.outputTokens = 0;
     input.sessionCost.usd = 0;
+    input.sessionCost.children = [];
     Object.assign(input.sessionCost, { priced: false, unpricedTurns: 0, unpricedReasons: [] }); // and no unpriced turns
     input.setTurn(0);
     // `/new`/`/clear` promise a FRESH conversation — never erasure of a previously saved session.
@@ -828,7 +829,7 @@ export function createChatSlashComposition(
         ...(signal !== undefined ? { signal } : {})
       });
       // The side turn is session spend: /cost and the session token and cost budgets count it.
-      input.getSessionSpend?.()?.add(answer.usage);
+      input.getSessionSpend?.()?.add(answer.usage, "side", { id: "btw", model: input.getModel() });
       return answer;
     }
   });

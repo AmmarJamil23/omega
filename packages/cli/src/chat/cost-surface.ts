@@ -1,6 +1,7 @@
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
+import type { ChatCostChild } from "./turn-cost.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -21,6 +22,7 @@ export interface ChatCostSnapshot {
   readonly unpricedTurns?: number;
   /** Why they had none, each reason once (`billed by your plan, not per token`, ...). */
   readonly unpricedReasons?: readonly string[];
+  readonly children?: readonly ChatCostChild[];
 }
 
 export interface CostSlashCommandInput {
@@ -67,6 +69,7 @@ export function formatCostStatus(cost: ChatCostSnapshot, json: boolean, workflow
         ...(cost.priced ? { usd: Number(cost.usd.toFixed(4)) } : {}),
         ...(unpricedTurns > 0 ? { unpricedTurns } : {}),
         ...(reason !== undefined ? { reason } : {}),
+        ...(cost.children !== undefined && cost.children.length > 0 ? { children: cost.children } : {}),
         ...(workflow !== undefined ? { workflow } : {}),
         modelTurn: false
       }
@@ -75,9 +78,14 @@ export function formatCostStatus(cost: ChatCostSnapshot, json: boolean, workflow
   const dollars = cost.priced
     ? ` \u00b7 ${approximateChatCostUsd(cost.usd)}${unpricedTurns > 0 ? ` (${unpricedTurns} ${unpricedTurns === 1 ? "turn" : "turns"} unpriced)` : ""}`
     : ` \u00b7 (${reason ?? "price unknown for this model"})`;
+  const children = cost.children?.filter((child) => child.inputTokens > 0 || child.outputTokens > 0) ?? [];
+  const childLines = children.length === 0 ? "" : `\n${children.map((child) =>
+    `  child ${child.id}: ${child.inputTokens} tok in \u00b7 ${child.outputTokens} out \u00b7 ${child.priced ? approximateChatCostUsd(child.usd) : `(${child.unpricedReasons?.[0] ?? "price unknown"})`} \u00b7 ${child.model}`
+  ).join("\n")}`;
   return "\n" +
     (cost.outcomes ? `  ${outcomeLine(cost.outcomes)}\n` : "") +
     `  session: ${cost.inputTokens} tok in \u00b7 ${cost.outputTokens} out${dollars}` +
+    childLines +
     `${workflow !== undefined ? `\n  workflow: ${formatWorkflowCockpitSummary(workflow)}` : ""}\n`;
 }
 

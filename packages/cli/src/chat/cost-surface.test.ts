@@ -20,6 +20,46 @@ function jsonLine(output: string): unknown {
 }
 
 describe("cost slash surface", () => {
+  it("lists child lane receipts below the session total", () => {
+    const humanOut = capture();
+    const command = createCostSlashCommand<void>({
+      io: { stdout: humanOut.stdout },
+      json: false,
+      getCost: () => ({
+        inputTokens: 30,
+        outputTokens: 12,
+        usd: 0.02,
+        priced: true,
+        children: [
+          { id: "foreground", model: "model-a", inputTokens: 10, outputTokens: 4, usd: 0.01, priced: true },
+          { id: "bg-1", model: "model-b", inputTokens: 20, outputTokens: 8, usd: 0.01, priced: true }
+        ]
+      })
+    });
+
+    void command.run("/cost", undefined);
+
+    expect(humanOut.text()).toContain("child foreground: 10 tok in · 4 out");
+    expect(humanOut.text()).toContain("child bg-1: 20 tok in · 8 out");
+    expect(humanOut.text()).toContain("model-b");
+
+    const jsonOut = capture();
+    const jsonCommand = createCostSlashCommand<void>({
+      io: { stdout: jsonOut.stdout },
+      json: false,
+      getCost: () => ({
+        inputTokens: 30,
+        outputTokens: 12,
+        usd: 0.02,
+        priced: true,
+        children: [{ id: "bg-1", model: "model-b", inputTokens: 20, outputTokens: 8, usd: 0.01, priced: true }]
+      })
+    });
+
+    void jsonCommand.run("/cost --json", undefined);
+    expect(jsonLine(jsonOut.text())).toEqual({ cost: expect.objectContaining({ children: [{ id: "bg-1", model: "model-b" }] }) });
+  });
+
   it("threads latest workflow cockpit evidence through JSON and human cost receipts", () => {
     const receipt = costWorkflowReceipt();
     const expectedWorkflow = {
