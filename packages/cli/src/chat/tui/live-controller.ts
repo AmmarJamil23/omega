@@ -330,6 +330,7 @@ import {
 import {
   buildChatWorkflowSocietyTurnReceipt,
   buildChatWorkflowTurnReceipt,
+  type ChatWorkflowSocietyExecution,
   type ChatWorkflowTurnReceipt,
 } from "../workflow-turn-receipt.js";
 import { detectImportSources, mapProviderCredentials, readEnv, importEnvPath } from "../import-config.js";
@@ -509,12 +510,13 @@ import type { SocietyTree, SocietyEvent } from "../../society/contract.js";
 import {
   createSocietyNarrator,
   createSocietyRunObserver,
+  formatSocietyFallbackNote,
   formatSocietyRunTruthLine,
   planHeadline,
   type SocietyNarratorOptions,
 } from "./society-narration.js";
 import { createSocietyTreeThrottle } from "./society-tree-throttle.js";
-import { summarizeSocietyRun } from "../../society/fold-tree.js";
+import { countSocietyAgentOutcomes, summarizeSocietyRun } from "../../society/fold-tree.js";
 import { societyFanOutPlan, type SocietyRoute } from "../../society/engagement-gate.js";
 import { currentApprovalOwner } from "../approval-owner-scope.js";
 import { currentApprovalToolCallId } from "../approval-call-scope.js";
@@ -4140,7 +4142,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liftDeclinedWritesFn: () => void = () => {};
   // D1 — hoisted accessor: runTurn can't see the session-scoped `refreshSessionCost` const directly, so
   // startup binds this to it; a no-op until bound (the same pattern as modeFn/effortFn).
-  let refreshSessionCostFn: (usage?: TurnUsageTokens) => void = () => {};
+  // Returns true when the usage was unpriced (see addChatTurnCost).
+  let refreshSessionCostFn: (usage?: TurnUsageTokens, options?: { readonly countUnpriced?: boolean }) => boolean = () => false;
   // SOC-S2 — hoisted accessor to the session-scoped spend accumulator (task-tree and background lanes add to it;
   // a society checks its budgets before each member call); undefined until startup binds it.
   let sessionSpendFn: () => ChatSessionSpend | undefined = () => undefined;
@@ -4552,8 +4555,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const interruptedFrame = (): Partial<TuiStatus> => {
     const stillRunning = busyPeriodHolderLabel();
     return stillRunning !== undefined
-      ? { busy: true, statusLabel: stillRunning }
-      : { busy: false, statusLabel: "interrupted" };
+      ? { busy: true, statusLabel: stillRunning, interrupted: true }
+      : { busy: false, statusLabel: "interrupted", interrupted: true };
   };
   /** Esc: release the HUD from an owned fold (posting why). True when there was one to release. */
   const releaseFoldHud = (): boolean => {
@@ -7231,14 +7234,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // No dollar figure is ever fabricated: a session none of whose turns had a price keeps
         // priced:false, and /cost reports its tokens with "(price unknown for this model)". The rates
         // themselves live in `@omega/core`'s OMEGA_MODEL_LIST_PRICES, each with its vendor page and date.
-        const refreshSessionCost = (usage?: TurnUsageTokens): void => {
+        const refreshSessionCost = (usage?: TurnUsageTokens, options?: { readonly countUnpriced?: boolean }): boolean => {
           sessionCost.inputTokens = sessionInputTokens;
           sessionCost.outputTokens = sessionOutputTokens;
           // MA-N6-b: priced by how the route is billed (a subscription login unpriced, `--backend gateway` at the cost
           // the gateway reported), and an unpriced turn is counted with the reason it has none, so `/cost` prints
           // "(N turns unpriced)" beside the dollars and its record carries `unpricedTurns` and `reason`.
-          addChatTurnCost(sessionCost, priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route }));
           // An unpriced turn adds no dollars.
+          return addChatTurnCost(sessionCost, priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route }), options);
         };
         refreshSessionCostFn = refreshSessionCost; // D1 — expose to runTurn (different lexical scope)
         // Resume-picker data (SE1): the live store's sessions, summarized for this project.
@@ -8875,6 +8878,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? "thinking"
           : plainWorkingLabelForRoute(workflowRouteMode, workflowChoice.route),
         workflow,
+        // The previous turn's receipt line must not show under this turn if it is interrupted.
+        workflowReceipt: undefined,
         // W1-01: the user message just joined history — move the context bar before the turn runs.
         ...contextHudFields(),
       });
@@ -8975,6 +8980,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnError: unknown;
       let out: RunOutput | void = undefined;
       let turnUsageRecorded = false;
+      // A team run and the direct pass after it are one turn: /cost counts it unpriced at most once.
+      let turnUnpricedCounted = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
       // W2-17 — how many society agents this turn ran (0 = plain single-agent turn); the settle-site
@@ -8992,6 +8999,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           let postAnswerContractAuditUsed = false;
           const turnAnswerContractShape: AnswerContractTaskShape = answerContractTaskShape(routeText);
           let turnCandidateReconciliation: SocietyCandidateReconciliationReceipt | undefined;
+          // The team that ran earlier in this turn; a direct pass after it keeps it on its receipt.
+          let turnSocietyExecution: ChatWorkflowSocietyExecution | undefined;
           let turnCandidateResolution: SocietyCandidateResolutionReceipt | undefined;
           // Once a high-risk pending authority is written, every terminal replacement — including a
           // structured handoff that clears answer authority — must cross the same strict durable
@@ -9524,6 +9533,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   : {}),
               });
               lastWorkflowReceipt = workflowReceipt;
+              turnSocietyExecution = workflowReceipt.execution.society;
               h.onStatus({ workflowReceipt });
               if (sessionStore !== undefined && turnWorkflowReceiptRecordId !== undefined) {
                 turnTranscriptCheckpointAllowed = false;
@@ -9644,11 +9654,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ? [candidateResolutionVisibleReceipt()]
                   : []),
               ];
-              const note = finalizationReceipts.length > 0
-                ? "The team stopped before an accepted integrated deliverable — answering directly from its completed work."
-                : society.text.trim().length > 0
-                  ? "The team stopped before an accepted integrated deliverable (see the recap above) — synthesizing its completed work directly instead."
-                  : "The society finished its members but didn't fold a single final answer (the run stopped at merge-pending — common in a non-git workspace). Synthesizing the completed work directly instead.";
+              const note = formatSocietyFallbackNote({
+                gateHeldAnswer: finalizationReceipts.length > 0,
+                hasCandidate: society.text.trim().length > 0,
+                completedAgents: countSocietyAgentOutcomes(society.tree).ok,
+              });
               h.onMessage({ id: `soc-nofinal-${turn}`, role: "system", text: recap !== undefined ? `${recap}\n\n${note}` : note });
               if (finalizationReceipts.length > 0) {
                 // The gate receipts (source diversity, response scope, answer contract, candidate
@@ -9728,7 +9738,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               sessionInputTokens += society.usage.inputTokens;
               sessionOutputTokens += society.usage.outputTokens;
               h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
-              refreshSessionCostFn(society.usage); // D1 — keep /cost et al. current for society turns too
+              turnUnpricedCounted = refreshSessionCostFn(society.usage); // D1 — keep /cost et al. current for society turns too
               // GATE-CMP-008 — a DELIVERED society turn settles via the finally and never reaches the
               // direct lane's sentinel observe below, so its (usually much larger) member+synthesis
               // spend has to count against the launch cap here or the cap would under-count the
@@ -11035,6 +11045,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(turnCandidateResolution !== undefined
                 ? { candidateResolution: turnCandidateResolution }
                 : {}),
+              ...(turnSocietyExecution !== undefined ? { society: turnSocietyExecution } : {}),
             });
             // Parity with line-mode (chat-command.ts): an unsettled task-tree turn must never present
             // mid-deliberation reasoning as the answer.
@@ -11633,7 +11644,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               runOutput.toolResults.length + 1
             );
             h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
-            refreshSessionCostFn(runOutput.usage);
+            refreshSessionCostFn(runOutput.usage, { countUnpriced: !turnUnpricedCounted });
           };
           // B4: emit REAL cumulative token usage (the run output's aggregated usage). No fabrication —
           // if the provider reports no usage, the totals simply don't move.
@@ -11754,7 +11765,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             sessionInputTokens += out.usage.inputTokens ?? 0;
             sessionOutputTokens += out.usage.outputTokens ?? 0;
             h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
-            refreshSessionCostFn(out.usage);
+            refreshSessionCostFn(out.usage, { countUnpriced: !turnUnpricedCounted });
           }
           if (liveTrajectDb !== undefined && !signal.aborted) {
             const failedModel = model || activeProviderId;

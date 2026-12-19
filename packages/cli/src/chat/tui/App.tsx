@@ -76,7 +76,7 @@ import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPa
 import { WorkflowReceiptPanel } from "./components/WorkflowReceiptPanel.js";
 import { workflowReceiptSettledLine, workflowReceiptIsNotable } from "./workflow-receipt-chip.js";
 import { TodoPanel } from "./components/TodoPanel.js";
-import { annotateTodoChanges, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
+import { annotateTodoChanges, cancelRunningTodoSteps, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
 import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
 import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
@@ -1439,6 +1439,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         flushStream();
+        if (status.interrupted === true) {
+          // A foreground plan step the interrupt stopped must not keep its running glyph.
+          const live = liveTodoModel();
+          if (live !== undefined && live.source === "live" && live.background !== true) setTodoModel(cancelRunningTodoSteps(live));
+        }
         const backgroundTodo = readLiveTaskTreeTodo(controller);
         const current = liveTodoModel();
         if (backgroundTodo !== undefined && (current === undefined || current.source !== "live" || current.background === true)) {
