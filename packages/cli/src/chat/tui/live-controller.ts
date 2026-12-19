@@ -95,7 +95,7 @@ import { taskTreeOrchestrationRequested } from "../approval-orchestration.js";
 import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "../declined-write-gate.js";
 import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../approval-rules.js";
 import { directoryTrustAllowsRelaxations, directoryTrustAutoApprovalGate, directoryTrustWithheldFiles, directoryTrustWithheldLine } from "../directory-trust.js";
-import { createTuiElicitationController, openElicitationQueue, type TuiElicitationController } from "../elicitation.js";
+import { cancelElicitation, createTuiElicitationController, openElicitationQueue, type TuiElicitationController } from "../elicitation.js";
 import { handleQuickShell, resolveFileMentions } from "../input-workflow.js";
 import { redactSensitiveText } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
@@ -4961,7 +4961,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const result = await elicitationController.requestElicitation({
         serverName: context.server,
         message,
-        requestedSchema
+        requestedSchema,
+        signal: context.signal
       });
       return result.action === "accept"
         ? { action: "accept", content: result.content ?? {} }
