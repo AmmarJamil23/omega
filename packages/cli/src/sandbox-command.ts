@@ -23,6 +23,8 @@ import { runSandboxShell } from "./sandbox-shell.js";
 type Provider = "e2b" | "daytona" | "omega" | "modal";
 export interface SandboxCommandIo {
   readonly stdout?: (text: string) => void;
+  readonly stderr?: (text: string) => void;
+  readonly stdin?: NodeJS.ReadableStream | null;
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Control-plane overrides for loopback fixtures; no public override flag. */
   readonly apiUrls?: Readonly<Partial<Record<Provider, string>>>;
@@ -33,6 +35,7 @@ export const SANDBOX_COMMAND_USAGE = [
   "omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--metadata <key=value>]... [--json]",
   "omega sandbox info <sandboxId> [--provider omega|modal|e2b|daytona] [--json]",
   "omega sandbox exec <sandboxId> [--provider omega|modal] [--cwd <dir>] [--timeout <sec>] [--json] -- <cmd...>",
+  "omega sandbox shell <sandboxId> [--cmd <command>] [--cwd <dir>] [--provider omega] [--json]",
   "omega sandbox code <sandboxId> --code <snippet> [--lang python|js|bash] [--context <id>] [--provider omega] [--json]",
   "omega sandbox processes list|start|logs|stop <sandboxId> [processId] [--cmd <command>] [--provider omega] [--json]",
   "omega sandbox auth-proxy list|set <sandboxId> [--host <pattern>] [--secret-ref <ref>] [--scheme bearer|header|aws_sigv4] [--provider omega] [--json]",
@@ -851,14 +854,11 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
       return 0;
     }
     if (action === "shell") {
-      requireUsage(config.provider === "omega", "Interactive shell is supported for --provider omega.");
-      const headers: Record<string, string> = config.secondaryKey !== undefined
-        ? { "X-Api-Key": config.key, "X-Secret-Key": config.secondaryKey }
-        : { authorization: `Bearer ${config.key}` };
-      if (config.workspaceId) headers["X-Omega-Workspace-Id"] = config.workspaceId;
-      if (config.organizationId) headers["X-Omega-Org-Id"] = config.organizationId;
+      requireUsage(config.provider === "omega", "Sandbox shell is supported for --provider omega.");
+      const headers = authHeaders(config);
       const shellCmd = options.get("--cmd");
       const shellCwd = options.get("--cwd");
+      const stdinOpt = ownField(io, "stdin");
       const result = await runSandboxShell({
         id: idPos,
         base: config.base,
@@ -876,7 +876,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
           if (typeof stderrWriter === "function") stderrWriter(textChunk);
           else process.stderr.write(textChunk);
         },
-        stdin: process.stdin.isTTY ? process.stdin : null
+        stdin: stdinOpt !== undefined ? stdinOpt : process.stdin
       });
       if (jsonOut) {
         out(`${JSON.stringify({ id: clean(idPos), provider: config.provider, ...result })}\n`);
