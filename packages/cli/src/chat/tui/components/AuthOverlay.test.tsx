@@ -114,9 +114,24 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("OpenRouter");
     expect(frame).toContain("Google Gemini (AI Ultra — pilot)");
     expect(frame).toContain("available for anthropic:");
+    expect(frame).toContain("connects: via local Claude Code");
+    expect(frame).toContain("works: chat · tools · Claude models");
+    expect(frame).toContain("limits: requires `claude` on PATH · no Omega token");
     await new Promise((r) => setTimeout(r, 25));
     stdin.write("1");
     await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("claude-code"));
+  });
+
+  it("shows coverage for a direct subscription route", async () => {
+    const onChoose = vi.fn();
+    const { stdin, lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
+    stdin.write("2");
+    stdin.write("2");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connects: direct OAuth (best-effort)"));
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("works: ChatGPT (OpenAI) chat · tools · models");
+    expect(frame).toContain("limits: ChatGPT plan limits and availability apply");
+    expect(onChoose).toHaveBeenCalledWith("oauth-openai");
   });
 
   it("routes a provider key that arrives immediately after the OAuth choice", async () => {
