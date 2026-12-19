@@ -52,6 +52,11 @@ export function isTransientChatError(error: unknown): boolean {
   // A transport wrapper marks its final error after spending its own retries. It is safe to admit
   // that exhausted outage to the outer trace-free turn retry window, but never an unsafe replay or
   // a final error that was rejected before any retry was spent.
+  const typedRetryability = chain.find((entry) =>
+    typeof entry === "object"
+    && entry !== null
+    && typeof (entry as TransportErrorMetadata).retryable === "boolean"
+  ) as TransportErrorMetadata | undefined;
   if (isModelTransportFinal(error)) {
     if (chain.some((entry) => {
       if (typeof entry !== "object" || entry === null) return false;
@@ -60,7 +65,10 @@ export function isTransientChatError(error: unknown): boolean {
     })) {
       return false;
     }
-    return isModelTransportRetriesExhausted(error) && isTransientModelError(error);
+    if (!isModelTransportRetriesExhausted(error) || chain.some((entry) => isAbortShape(entry))) return false;
+    return typeof typedRetryability?.retryable === "boolean"
+      ? typedRetryability.retryable
+      : isTransientModelError(error);
   }
   if (chain.some((entry) => {
     if (typeof entry !== "object" || entry === null) return false;
@@ -70,11 +78,6 @@ export function isTransientChatError(error: unknown): boolean {
     return false;
   }
 
-  const typedRetryability = chain.find((entry) =>
-    typeof entry === "object"
-    && entry !== null
-    && typeof (entry as TransportErrorMetadata).retryable === "boolean"
-  ) as TransportErrorMetadata | undefined;
   if (typeof typedRetryability?.retryable === "boolean") {
     // Abort semantics remain authoritative even when a transport wrapper is malformed.
     if (chain.some((entry) => isAbortShape(entry))) return false;
