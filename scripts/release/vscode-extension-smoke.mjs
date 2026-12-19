@@ -126,8 +126,24 @@ async function runAcpFirstPrompt(bundlePath) {
   }
 }
 
+function extractVsix() {
+  try {
+    execFileSync("unzip", ["-q", vsixPath, "-d", extracted]);
+    return;
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+  execFileSync("python3", [
+    "-I",
+    "-c",
+    "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])",
+    vsixPath,
+    extracted
+  ]);
+}
+
 try {
-  execFileSync("unzip", ["-q", vsixPath, "-d", extracted]);
+  extractVsix();
   const extensionRoot = path.join(extracted, "extension");
   const manifest = readJson(path.join(extensionRoot, "package.json"));
   assert.equal(manifest.name, "omega-vscode");
