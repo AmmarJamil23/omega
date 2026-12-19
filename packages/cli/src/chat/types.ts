@@ -55,6 +55,8 @@ export interface ChatCommandIo {
   readonly confirm?: (request: ChatConfirmRequest) => Promise<boolean>;
   /** Source adapter consumed by the control prompt transport. */
   readonly readControlLine?: () => Promise<string | undefined>;
+  /** True when approval answers use a terminal separate from the chat's prompt input. */
+  readonly approvalInputIsSeparate?: boolean;
   readonly withControlPrompt?: WithControlPrompt;
   readonly getControlPromptSignal?: () => AbortSignal | undefined;
   readonly copyText?: (text: string) => void | Promise<void>;

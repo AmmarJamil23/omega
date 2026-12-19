@@ -29,11 +29,23 @@ function pipedTerminal() {
 const missingChannel = { approved: false, cause: "no_interactive_channel" };
 
 describe("review: approval input channel", () => {
-  it("refuses when stdout is a TTY but stdin is piped without consuming it", async () => {
+  it("refuses when stdout is a TTY but stdin is piped without a separate control channel", async () => {
     const { io, write, controlLine } = pipedTerminal();
     expect(await requestChatConfirmationOutcome(io, true, request)).toEqual(missingChannel);
     expect(write).not.toHaveBeenCalled();
     expect(await controlLine()).toBe("once");
+  });
+
+  it("uses a separate control channel when stdout is a TTY but stdin is piped", async () => {
+    const write = vi.fn(() => true);
+    const coordinator = createChatInputCoordinator({
+      stdout: { isTTY: true, write },
+      stdinIsTty: false,
+      approvalInputIsSeparate: true,
+      readControlLine: async () => "o"
+    });
+    expect(await requestChatConfirmationOutcome(coordinator.promptIo, true, request)).toEqual({ approved: true });
+    expect(write).toHaveBeenCalled();
   });
 
   it("uses an injected confirmation handler even without a terminal", async () => {
@@ -52,7 +64,7 @@ describe("review: approval input channel", () => {
   });
 
   it.each(["file_write", "file_delete"] as const)(
-    "does not read a piped answer for %s",
+    "does not read a piped answer for %s without a separate control channel",
     async (toolName) => {
       const { io, write, controlLine } = pipedTerminal();
       const sandbox = { readFile: vi.fn(async () => "old") } as unknown as LocalSandbox;

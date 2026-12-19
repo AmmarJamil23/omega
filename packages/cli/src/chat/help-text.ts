@@ -79,6 +79,7 @@ export function chatHelpText(): string {
     ...helpOption("--json", "Print one structured turn record per line instead of terminal text."),
     ...helpOption("--events", "with --json: one JSON line per event as it happens (model text, tool calls, approvals, turns) instead of one per turn"),
     ...helpOption("--input-format <fmt>", "Piped input format: text (default) or jsonl (one JSON message object or string per line)."),
+    ...helpOption("--prompt-file <path>", "Send a whole file as one prompt; use - to read all of stdin as one prompt."),
     ...helpOption("--output-schema <file>", "Validate each final assistant answer against this JSON Schema file; fail closed on mismatch (exit 2)."),
     ...helpOption("--plain", "Plain text: no markdown or syntax rendering (the default off a terminal)."),
     ...helpOption("--lean, --organs lean", "No organs or skeptic check/repair calls. Live text needs a streaming provider and no other output check; separate full-screen completion checks remain. --organs takes precedence if both flags are supplied."),
@@ -118,7 +119,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 137; // 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 138; // 138: `--prompt-file <path>` (+1) on top of 137 (`--worktree <name>`).
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);

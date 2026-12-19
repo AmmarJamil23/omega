@@ -324,7 +324,8 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
 
   const read: ControlLineTransport = async (render, signal) => {
     if (inputEnded || stopped) return undefined;
-    if (activeIterator === undefined) return injected?.(render, signal);
+    if (injected !== undefined) return injected(render, signal);
+    if (activeIterator === undefined) return undefined;
     // Flush a settled untagged composer read before opening a question over an idle composer.
     if (physical !== undefined) await Promise.resolve();
     // A canceled, noncancelable prompt read must drain before another question can be displayed.

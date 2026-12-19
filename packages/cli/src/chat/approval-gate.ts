@@ -2265,6 +2265,7 @@ async function confirmOutcome(
 // Chat marks its shared input explicitly; a standalone injected reader can serve as the terminal input.
 export function hasInteractiveApprovalInput(io: ChatCommandIo, stdoutIsTty: boolean): boolean {
   if (!stdoutIsTty || io.oneShot === true) return false;
+  if (io.stdinIsTty === false) return io.approvalInputIsSeparate === true;
   return io.stdinIsTty ?? (io.stdin !== undefined || hasControlPromptTransport(io) || process.stdin.isTTY === true);
 }
 
@@ -2275,7 +2276,7 @@ async function confirmOnLine(
   render: (request: ChatConfirmRequest, origin: string) => void,
   decide: (answer: string | undefined, request: ChatConfirmRequest) => boolean | undefined
 ): Promise<boolean> {
-  if (io.oneShot === true || io.stdinIsTty === false) return false;
+  if (io.oneShot === true || (io.stdinIsTty === false && io.approvalInputIsSeparate !== true)) return false;
   const signal = request.signal ?? io.getControlPromptSignal?.();
   return laneAwareConfirm(async (lineRequest) => {
     const promptSignal = lineRequest.signal ?? signal;

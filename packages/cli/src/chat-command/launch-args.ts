@@ -20,6 +20,39 @@ export interface ChatPromptArgument {
   readonly rest: readonly string[];
 }
 
+export interface ChatPromptFileArgument {
+  /** The file path, or `-` to read the complete stdin stream. */
+  readonly path: string;
+  /** The launch arguments without the prompt-file flag and its value. */
+  readonly rest: readonly string[];
+}
+
+/**
+ * Extract `--prompt-file <path>` without treating its path as a positional prompt. The normal launch
+ * validator handles missing values before this parser runs; this helper therefore returns undefined
+ * when the flag is absent or incomplete.
+ */
+export function chatPromptFileArgument(args: readonly string[]): ChatPromptFileArgument | undefined {
+  let promptFile: string | undefined;
+  const rest: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index]!;
+    if (token === "--prompt-file") {
+      const next = args[index + 1];
+      if (next !== undefined && !next.startsWith("--")) {
+        promptFile = next;
+        index += 1;
+        continue;
+      }
+    } else if (token.startsWith("--prompt-file=")) {
+      promptFile = token.slice("--prompt-file=".length);
+      continue;
+    }
+    rest.push(token);
+  }
+  return promptFile === undefined || promptFile.length === 0 ? undefined : { path: promptFile, rest };
+}
+
 /**
  * The positional tokens of a chat launch, joined into one prompt, or `undefined` when there are none.
  * A value flag consumes the next token when that token is not itself a flag, as `unknownChatTuiFlags`

@@ -4,7 +4,22 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./launch-args.js";
+import { chatPromptArgument, chatPromptFileArgument, expandBackendModelArgument, singleTurnInput } from "./launch-args.js";
+
+describe("chatPromptFileArgument", () => {
+  it("extracts a file path without treating it as a prompt", () => {
+    expect(chatPromptFileArgument(["--json", "--prompt-file", "notes.md"])).toEqual({
+      path: "notes.md",
+      rest: ["--json"]
+    });
+    expect(chatPromptFileArgument(["--prompt-file=-", "--classic"])).toEqual({ path: "-", rest: ["--classic"] });
+  });
+
+  it("does not invent a file when the flag is absent or incomplete", () => {
+    expect(chatPromptFileArgument([])).toBeUndefined();
+    expect(chatPromptFileArgument(["--prompt-file", "--json"])).toBeUndefined();
+  });
+});
 
 describe("chatPromptArgument", () => {
   it("collects the positional tokens into one prompt and keeps the flags", () => {

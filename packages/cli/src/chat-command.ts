@@ -17,6 +17,7 @@ import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecy
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal } from "./chat/scheduler.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
+import { createTerminalApprovalReader } from "./chat/terminal-approval-input.js";
 import {
   estimateContextTokens,
   estimatePromptOverheadTokens,
@@ -101,7 +102,8 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
-import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
+import { chatPromptArgument, chatPromptFileArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
+import { readChatPromptFile } from "./chat-command/prompt-file.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
 import {
   CHAT_HARD_BUDGET_EXIT_CODE,
@@ -573,17 +575,39 @@ async function runChatCommand(
     return 2;
   }
 
-  // A prompt given as an argument (`omega chat --json "hello"`) is one turn: it runs, its reply or JSON
-  // record is printed, and chat exits without reading stdin. It used to be dropped, so the command printed
-  // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
-  // does, instead of falling back to the offline echo model (chat-command/launch-args.ts).
+  // A prompt given as an argument (`omega chat --json "hello"`) or a file (`--prompt-file notes.md`)
+  // is one turn: it runs, its reply or JSON record is printed, and chat exits without reading stdin.
+  // `--prompt-file -` deliberately consumes the whole stdin stream before startup, preserving every
+  // newline instead of sending physical pipe lines as separate turns.
   args = expandBackendModelArgument(args);
-  const promptArgument = chatPromptArgument(args);
+  const promptFileArgument = chatPromptFileArgument(args);
+  const promptArgs = promptFileArgument?.rest ?? args;
+  const promptArgument = chatPromptArgument(promptArgs);
+  if (promptFileArgument !== undefined && promptArgument !== undefined) {
+    const msg = "omega chat did not start: --prompt-file cannot be combined with a positional prompt.";
+    if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
+    else process.stderr.write(`${msg}\n`);
+    return 2;
+  }
+  let promptText = promptArgument?.text;
+  if (promptFileArgument !== undefined) {
+    try {
+      promptText = await readChatPromptFile(promptFileArgument.path, chatWorkspaceRoot(args, io), io.stdin);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      const message = `omega chat did not start: could not read --prompt-file ${promptFileArgument.path} (${detail}).`;
+      if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: message })}\n`);
+      else process.stderr.write(`${message}\n`);
+      return 2;
+    }
+  }
   // One turn with no session after it: a start that fails says so and exits (chat-command/startup.ts).
-  const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
-  if (promptArgument !== undefined) {
-    args = promptArgument.rest;
-    io = { ...io, stdin: singleTurnInput(promptArgument.text), oneShot: true }; // read by every surface below (ChatCommandIo.oneShot)
+  const oneShot = promptText !== undefined;
+  const verifyGateLaunchError = chatVerifyGateLaunchError(args);
+  if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
+  if (promptText !== undefined) {
+    args = promptArgument?.rest ?? promptFileArgument!.rest;
+    io = { ...io, stdin: singleTurnInput(promptText), oneShot: true }; // read by every surface below (ChatCommandIo.oneShot)
   }
 
   // W1-12 — `--continue [title]`: resolve the newest (or title-matched) saved session into an
@@ -717,8 +741,13 @@ async function runChatCommand(
   const slashSignals = new AsyncLocalStorage<AbortSignal>();
   const liveSlashCommands = new Set<AbortController>();
   const getControlPromptSignal = () => slashSignals.getStore() ?? signalTurnController?.signal;
+  const terminalApprovalReader = createTerminalApprovalReader({
+    ...io,
+    stdinIsTty: io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true)
+  });
   const inputCoordinator = createChatInputCoordinator({
     ...io,
+    ...(terminalApprovalReader !== undefined ? { readControlLine: terminalApprovalReader, approvalInputIsSeparate: true } : {}),
     stdinIsTty: io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true),
     getControlPromptSignal
   });
