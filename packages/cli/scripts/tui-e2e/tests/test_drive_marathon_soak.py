@@ -122,11 +122,18 @@ class DriveMarathonSoakTests(unittest.TestCase):
             self.assertEqual(metrics.read_text(encoding="utf-8").count("\n"), 1)
 
     def test_session_failure_is_strict_for_timeout_error_or_growth(self) -> None:
-        passing = {"timeout": False, "error": None, "rssGrowthExceeded": False}
+        passing = {
+            "timeout": False,
+            "error": None,
+            "rssGrowthExceeded": False,
+            "turnsRequested": 3,
+            "turnsCompleted": 3,
+        }
         self.assertFalse(session_failed(passing))
         self.assertTrue(session_failed({**passing, "timeout": True}))
         self.assertTrue(session_failed({**passing, "error": "turn did not settle"}))
         self.assertTrue(session_failed({**passing, "rssGrowthExceeded": True}))
+        self.assertTrue(session_failed({**passing, "turnsCompleted": 2}))
 
 
 if __name__ == "__main__":

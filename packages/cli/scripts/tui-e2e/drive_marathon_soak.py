@@ -428,6 +428,7 @@ def run_session(
                     timeout=timeout,
                     rows=24,
                     columns=80,
+                    timing=latency,
                 )
             except PtyMilestoneTimeout as exc:
                 error = str(exc)
@@ -468,7 +469,7 @@ def run_session(
         "turnLatencyP95Ms": percentile(latencies, 0.95),
         "timeout": timed_out,
         "exitCode": run.exit_code if run is not None else None,
-        "settled": error is None and len(latencies) >= 0,
+        "settled": error is None and len(latencies) == turns,
     }
     if error is not None:
         result["error"] = error
@@ -477,7 +478,12 @@ def run_session(
 
 
 def session_failed(session: dict[str, object]) -> bool:
-    return bool(session.get("timeout")) or bool(session.get("error")) or bool(session.get("rssGrowthExceeded"))
+    return (
+        bool(session.get("timeout"))
+        or bool(session.get("error"))
+        or bool(session.get("rssGrowthExceeded"))
+        or int(session.get("turnsCompleted", 0)) != int(session.get("turnsRequested", 0))
+    )
 
 
 def run_marathon(
