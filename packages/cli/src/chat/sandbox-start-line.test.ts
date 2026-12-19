@@ -170,9 +170,9 @@ async function* lines(values: readonly string[]): AsyncIterable<string> {
 async function lineModeLaunch(
   project: ProjectSandbox,
   host: SandboxNetworkNoneHostInput,
-  options: { readonly json?: boolean; readonly isTty?: boolean; readonly mount?: MountHost; readonly scripts?: boolean; readonly launcher?: LauncherPick } = {}
+  options: { readonly json?: boolean; readonly isTty?: boolean; readonly mount?: MountHost; readonly scripts?: boolean; readonly launcher?: LauncherPick; readonly setupCompleted?: boolean } = {}
 ): Promise<string> {
-  const root = await workspace(project);
+  const root = await workspace(project, options.setupCompleted ?? false);
   pickLauncher(host, options.launcher);
   const buffer: string[] = [];
   const code = await chatCommand(["--model", "fixture", "--session", "sandbox-line", ...(options.scripts === false ? [] : ["--orchestration-scripts"]), ...(options.json === true ? ["--json"] : [])], {
@@ -258,6 +258,11 @@ describe("line mode: the launch's sandbox line, only when it matters", () => {
 
   it("restricted host, a project sandbox with full network: no sandbox line", async () => {
     expect(sandboxHostLines(await lineModeLaunch("local-network-full", ubuntu(DOCKER_ABSENT)))).toEqual([]);
+  });
+
+  it("keeps the project warning after setup.completedAt is recorded", async () => {
+    const transcript = await lineModeLaunch("local-network-none", ubuntu(DOCKER_ABSENT), { setupCompleted: true });
+    expect(sandboxHostLines(transcript)).toEqual([`  ${LINE_REFUSED}`]);
   });
 
   it("restricted host, no Docker, the project's local network-none sandbox: exactly one line, its commands are refused", async () => {

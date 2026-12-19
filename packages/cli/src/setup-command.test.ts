@@ -70,6 +70,7 @@ describe("omega setup project sandbox readiness", () => {
       expect(out.text()).toContain('network": "full"');
       expect(out.text()).toContain("omega doctor sandbox");
       expect(out.text()).not.toContain("Ready to chat");
+      expect(out.text().match(/Fix:/gu)?.length).toBe(1);
     } finally {
       rmSync(home, { recursive: true, force: true });
       rmSync(workspace, { recursive: true, force: true });

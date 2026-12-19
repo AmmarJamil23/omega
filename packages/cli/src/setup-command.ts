@@ -90,9 +90,11 @@ function formatSetupSandboxBlock(block: SetupSandboxBlock): string {
   const outcome = block.project.mode === "local"
     ? "this host cannot enforce that local network policy"
     : "that sandbox needs a usable Docker daemon on this host";
+  const fix = block.report.fix ?? "run omega doctor sandbox for the host-specific fix";
+  const fixLine = block.report.summary.includes("Fix:") ? "" : `  Fix: ${fix}.\n`;
   return `✗ Not ready to chat: ${project}; ${outcome}.\n` +
     `  Host report: ${block.report.summary}.\n` +
-    `  Fix: ${block.report.fix ?? "run omega doctor sandbox for the host-specific fix"}.\n` +
+    fixLine +
     "  Details: omega doctor sandbox\n";
 }
 
