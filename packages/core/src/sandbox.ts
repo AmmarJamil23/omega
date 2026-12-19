@@ -58,7 +58,7 @@
  */
 import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type RemoteSandboxLinePreflightResult } from "./sandbox-remote.js";
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   accessSync,
   constants as fsConstants,
@@ -306,6 +306,12 @@ export interface SandboxAntiLeakPolicy {
    */
   readonly readOnlyPaths?: readonly string[];
   /**
+   * Add the paths Git currently reports as ignored to `readOnlyPaths`, so neither
+   * file tools nor shell commands can write them. This is opt-in because the
+   * ignored set can include ordinary build output and dependency caches.
+   */
+  readonly protectIgnoredPaths?: boolean;
+  /**
    * Best-effort substring tokens scanned in `run` command strings/args (defense
    * in depth on top of the path guards). A match denies execution. Optional.
    */
@@ -337,6 +343,37 @@ export interface SandboxAntiLeakPolicy {
 }
 
 export type SandboxAntiLeakOperation = "read" | "write" | "exec" | "list";
+
+/**
+ * Git's current ignored paths, represented as root-relative paths. Directory
+ * entries are retained so descendants created later remain protected too.
+ * Failure is fail-open only for this optional convenience: the caller still
+ * has every explicitly configured anti-leak rule.
+ */
+function gitIgnoredPaths(root: string): string[] {
+  try {
+    const result = spawnSync("git", [
+      "-C", root,
+      "-c", "core.fsmonitor=false",
+      "-c", "core.pager=cat",
+      "-c", "protocol.ext.allow=never",
+      "--no-optional-locks",
+      "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--"
+    ], {
+      cwd: root,
+      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0" },
+      encoding: "buffer",
+      timeout: 2_000,
+      maxBuffer: 4 * 1024 * 1024
+    });
+    if (result.status !== 0 || !Buffer.isBuffer(result.stdout)) return [];
+    return result.stdout.toString("utf8")
+      .split("\0")
+      .filter((entry) => entry.length > 0 && !entry.startsWith("../") && !path.isAbsolute(entry));
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Thrown by `LocalSandbox.run` and `DockerSandbox.run` when a command changed a protected path that
@@ -591,7 +628,16 @@ export class LocalSandbox implements Sandbox {
           .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0 && path.isAbsolute(entry))
           .map((entry) => path.resolve(entry)))]
       : [];
-    this.antiLeak = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "antiLeak");
+    const configuredAntiLeak = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "antiLeak");
+    this.antiLeak = configuredAntiLeak?.protectIgnoredPaths === true
+      ? {
+          ...configuredAntiLeak,
+          readOnlyPaths: [
+            ...(configuredAntiLeak.readOnlyPaths ?? []),
+            ...gitIgnoredPaths(this.root)
+          ]
+        }
+      : configuredAntiLeak;
     this.commandApproval = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "commandApproval");
     effectiveSandboxMaxOutputBytes(undefined, ownField(this.policy, "maxOutputBytes"));
     // Made in `os.tmpdir()` read now. With confinement, a command may write this directory and not
