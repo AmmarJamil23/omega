@@ -102,7 +102,7 @@ import {
   imageAttachmentHistoryText, textOnlyImageHistoryText,
   type ChatContentPart,
 } from "../image-input.js";
-import { formatImageAttachmentFailure } from "./image-attachment-copy.js";
+import { formatImageAttachmentFailure } from "./image-attachment-copy.js"; import { memoryWriteFailureNotice, memoryWriteWarnings, routeMemoryWarnings } from "../memory-write-warnings.js";
 import { listMentionPathEntries } from "../input-completion.js"; import { withoutGitIgnoredEntries } from "../git-check-ignore.js";
 import {
   LocalSandbox,
@@ -3106,6 +3106,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let lastAssistantMessage = "";
   let lastRunOutput: RunOutput | undefined;
   let lastTraceSink: InMemoryTraceSink | undefined;
+  // A failed memory write and a memory store warning are TUI notices, each text once per session.
+  const shownMemoryNotices = new Set<string>();
+  const showMemoryNotice = (text: string): boolean => {
+    if (handlers === undefined) return false;
+    if (!shownMemoryNotices.has(text)) { shownMemoryNotices.add(text); handlers.onMessage({ id: `memory-notice-${createIdentifierSuffix()}`, role: "system", text }); }
+    return true;
+  };
+  const restoreMemoryWarnings = routeMemoryWarnings(showMemoryNotice);
   let liveRuntimeTrace: InMemoryTraceSink | undefined; const warnLifecycleHookConfig = createLifecycleHookConfigWarner((text) => { handlers?.onMessage({ id: `hooks-config-${createIdentifierSuffix()}`, role: "system", text }); }); // skipped .omega/hooks.json entries, once per error set
   let realtimeAttachment: ReturnType<typeof restoreRealtimeAttachment>;
   let runTurn: ((
@@ -11578,6 +11586,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             anchor: turnTraceAnchor,
             ...(lastRunOutput?.traceId !== undefined ? { traceId: lastRunOutput.traceId } : {})
           });
+          const memoryWriteNotice = memoryWriteFailureNotice(memoryWriteWarnings(lastTraceSink.events));
+          if (memoryWriteNotice !== undefined) showMemoryNotice(memoryWriteNotice);
           if (workflowReceipt !== undefined) {
             lastWorkflowReceipt = workflowReceipt;
             if (
@@ -13609,6 +13619,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     stop() {
       if (stopped) { return; }
       stopped = true;
+      restoreMemoryWarnings();
       controlPrompts.close();
       rollbackActiveAutomaticFailover(false);
       settleOutstandingForegroundToolCalls(
