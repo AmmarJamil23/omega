@@ -53,8 +53,8 @@ interface ProjectCommandIo {
   readonly print?: (line: string) => void;
 }
 
-function own(value: Record<string, unknown>, key: string): unknown {
-  return Object.hasOwn(value, key) ? value[key] : undefined;
+function own(value: object, key: string): unknown {
+  return Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
