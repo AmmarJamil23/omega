@@ -1538,7 +1538,12 @@ export function createWebFetchManyTool(port: WebFetchPort, opts?: WebFetchToolOp
                 defaultMaxChars: 1200,
                 materialize,
               })
-            : { ok: false, error: `web_fetch_many[${index}]: request must be an object.` };
+            : {
+                protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+                ok: false,
+                code: "invalid_batch",
+                error: `web_fetch_many[${index}]: request must be an object.`,
+              };
         }
       };
       await Promise.all(

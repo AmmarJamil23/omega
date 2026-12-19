@@ -169,6 +169,13 @@ describe("web_fetch compatibility contract", () => {
       OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
       OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
     ]);
+    const invalidItem = (await tool.execute({ requests: [null] }, context)) as JsonObject;
+    expect(invalidItem).toMatchObject({ ok: false, complete: false, requested: 1, succeeded: 0, failed: 1 });
+    expect((invalidItem["results"] as JsonObject[])[0]).toMatchObject({
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+      ok: false,
+      code: "invalid_batch" satisfies WebFetchErrorCode,
+    });
     const tooMany = (await tool.execute({ requests: Array.from({ length: 33 }, () => ({ url: `${base}/article` })) }, context)) as JsonObject;
     expect(tooMany).toMatchObject({ protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL, ok: false, code: "invalid_batch" satisfies WebFetchErrorCode });
     expect(WEB_FETCH_RESPONSE_MAX_BYTES).toBe(8 * 1024 * 1024);
