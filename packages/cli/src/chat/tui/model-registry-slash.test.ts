@@ -48,6 +48,7 @@ describe("routing: /model add, /models import, /provider …", () => {
 function harness() {
   const lines: string[] = [];
   const runs: (readonly string[])[] = [];
+  const secretPrompts: string[] = [];
   const slash = createModelRegistrySlash(() => ({
     echo: (text) => {
       lines.push(`> ${text}`);
@@ -55,12 +56,15 @@ function harness() {
     say: (text) => {
       lines.push(text);
     },
-    run: async (argv) => {
-      runs.push(argv);
+    requestSecret: (prompt) => {
+      secretPrompts.push(prompt);
+    },
+    run: async (argv, stdin) => {
+      runs.push(stdin === undefined ? argv : [...argv, `<stdin:${stdin}>`]);
       return "receipt";
     },
   }));
-  return { slash, lines, runs };
+  return { slash, lines, runs, secretPrompts };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -108,18 +112,17 @@ describe("inline prompts", () => {
     expect(runs).toEqual([["models", "add", "my-model", "--provider", "openai"]]);
   });
 
-  it("/provider add asks for a variable NAME and refuses a key without echoing it", async () => {
-    const { slash, lines, runs } = harness();
+  it("/provider add offers a masked key for a custom provider and never echoes it", async () => {
+    const { slash, lines, runs, secretPrompts } = harness();
     slash.start(["providers", "add"], "/provider add");
-    slash.answer("http://vllm.internal:8000/v1");
-    expect(lines.at(-2)).toContain("https://");
     slash.answer("https://vllm.example.com/v1");
     slash.answer("");
+    expect(lines.at(-1)).toContain("Credential?");
+    slash.answer("key");
+    expect(secretPrompts).toEqual([expect.stringContaining("API key")]);
     const key = "sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop0123456789";
-    slash.answer(key);
     expect(lines.join("\n")).not.toContain(key);
-    expect(lines.at(-2)).toContain("looks like a key");
-    slash.answer("MY_VLLM_KEY");
+    slash.submitSecret(key);
     slash.answer("y");
     await flush();
     expect(runs).toEqual([
@@ -130,11 +133,20 @@ describe("inline prompts", () => {
         "https://vllm.example.com/v1",
         "--id",
         "vllm-example",
-        "--auth-env",
-        "MY_VLLM_KEY",
+        "--key-stdin",
         "--discover",
+        `<stdin:${key}>`,
       ],
     ]);
+  });
+
+  it("/provider add opens a masked key entry for built-in providers", async () => {
+    const { slash, runs, secretPrompts } = harness();
+    slash.start(["providers", "add", "anthropic"], "/provider add anthropic");
+    expect(secretPrompts).toEqual([expect.stringContaining("anthropic")]);
+    slash.submitSecret("sk-ant-test");
+    await flush();
+    expect(runs).toEqual([["providers", "add", "anthropic", "--key-stdin", "<stdin:sk-ant-test>"]]);
   });
 
   it("a keyless local server with no discovery", async () => {
