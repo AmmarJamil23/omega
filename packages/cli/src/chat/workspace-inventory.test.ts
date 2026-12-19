@@ -27,7 +27,9 @@ describe("persistent workspace inventory", () => {
       expect(ready.inventory).toMatchObject({ status: "ready", source: "persistent" });
       expect(ready.entries).toContain("src/keep.ts");
       expect(ready.entries).not.toContain("node_modules/ignored/package.js");
-      expect(readFileSync(path.join(root, ".omega", "workspace-index.json"), "utf8")).toContain("omega-workspace-inventory/v1");
+      expect(readFileSync(path.join(root, ".omega", "workspace-index.json"), "utf8")).toContain(
+        "omega-workspace-inventory/v1",
+      );
 
       writeFileSync(path.join(root, "src", "keep.ts"), "export function changed() {}\n");
       rmSync(path.join(root, "src", "remove.ts"));
@@ -71,10 +73,9 @@ describe("persistent workspace inventory", () => {
       expect(result.matches.map((entry) => entry.path)).toEqual(["src/keep.ts"]);
       expect(result.inventory.source).toBe("persistent");
 
-      const toolResult = await workspaceSearchTool().execute(
-        { query: "src", maxHits: 1 },
-        { sandbox } as never
-      );
+      const toolResult = await workspaceSearchTool().execute({ query: "src", maxHits: 1 }, {
+        sandbox,
+      } as never);
       expect(toolResult).toMatchObject({ total: 3, truncated: true });
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -86,11 +87,19 @@ describe("persistent workspace inventory", () => {
     try {
       const controller = new AbortController();
       controller.abort();
-      const cancelled = await buildWorkspaceMap(sandbox, undefined, { waitForInventory: true, signal: controller.signal });
+      const cancelled = await buildWorkspaceMap(sandbox, undefined, {
+        waitForInventory: true,
+        signal: controller.signal,
+      });
       expect(cancelled.inventory?.status).toBe("ready");
       expect(cancelled.entries).toEqual([]);
-      expect(() => readFileSync(path.join(root, ".omega", "workspace-index.json"), "utf8")).toThrow();
-      const repaired = await buildWorkspaceMap(sandbox, undefined, { waitForInventory: true, refresh: true });
+      expect(() =>
+        readFileSync(path.join(root, ".omega", "workspace-index.json"), "utf8"),
+      ).toThrow();
+      const repaired = await buildWorkspaceMap(sandbox, undefined, {
+        waitForInventory: true,
+        refresh: true,
+      });
       expect(repaired.entries).toContain("src/keep.ts");
     } finally {
       rmSync(root, { recursive: true, force: true });
