@@ -344,6 +344,7 @@ interface WorkspaceIndexDocument {
   readonly indexedAt: string;
   readonly entries: readonly WorkspaceIndexEntry[];
   readonly truncated: boolean;
+  readonly scan: WorkspaceScanStats;
 }
 
 interface WorkspaceInventorySnapshot {
@@ -433,6 +434,16 @@ function validWorkspaceIndexEntry(value: unknown): value is WorkspaceIndexEntry 
     (entry.kind === "file" || entry.kind === "directory" || entry.kind === "symlink" || entry.kind === "other") &&
     typeof entry.ignored === "boolean" &&
     (entry.symbols === undefined || (Array.isArray(entry.symbols) && entry.symbols.every(validWorkspaceIndexSymbol)));
+}
+
+function validWorkspaceScanStats(value: unknown): value is WorkspaceScanStats {
+  if (value === null || typeof value !== "object") return false;
+  const stats = value as Partial<WorkspaceScanStats>;
+  return Number.isSafeInteger(stats.scannedEntries) && stats.scannedEntries >= 0 &&
+    Number.isSafeInteger(stats.changedPaths) && stats.changedPaths >= 0 &&
+    Number.isSafeInteger(stats.removedPaths) && stats.removedPaths >= 0 &&
+    Number.isSafeInteger(stats.ignoredPaths) && stats.ignoredPaths >= 0 &&
+    typeof stats.truncated === "boolean";
 }
 
 function sameWorkspaceFileMetadata(left: WorkspaceIndexEntry | undefined, right: WorkspaceIndexEntry): boolean {
@@ -563,13 +574,15 @@ class WorkspaceInventory {
       this.indexedAt = typeof document.indexedAt === "string" ? document.indexedAt : undefined;
       this.truncated = document.truncated === true;
       this.hasPersistentIndex = true;
-      this.stats = {
-        scannedEntries: this.entries.size,
-        changedPaths: 0,
-        removedPaths: 0,
-        ignoredPaths: this.countIgnored(),
-        truncated: this.truncated
-      };
+      this.stats = validWorkspaceScanStats(document.scan)
+        ? document.scan
+        : {
+            scannedEntries: this.entries.size,
+            changedPaths: 0,
+            removedPaths: 0,
+            ignoredPaths: this.countIgnored(),
+            truncated: this.truncated
+          };
     } catch {
       // A missing or partially written index is a cold start; the scan repairs it.
     }
@@ -699,7 +712,8 @@ class WorkspaceInventory {
         protocol: WORKSPACE_INDEX_PROTOCOL,
         indexedAt,
         entries: [...next.values()].sort((left, right) => left.path.localeCompare(right.path)),
-        truncated
+        truncated,
+        scan: this.stats
       };
       try {
         await writeWorkspaceIndex(this.sandbox, `${JSON.stringify(document)}\n`);
