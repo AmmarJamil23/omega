@@ -832,7 +832,7 @@ export function resolveSearchProvider(options: {
   });
   const requested = explicitId !== undefined ? { requested: true as const } : {};
   const primary = chain.primary;
-  const isKeylessOnly = primary.id === KEYLESS_FALLBACK_ID && chain.preferredMissing === undefined;
+  const isKeylessOnly = explicitId === undefined && primary.id === KEYLESS_FALLBACK_ID;
   let note: string;
   let fallback = false;
 

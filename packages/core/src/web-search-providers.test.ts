@@ -27,6 +27,14 @@ function fetchFailingFirstThenAnswer(): SearchFetch & { calls: number } {
       if (input.startsWith("https://api.tavily.com")) {
         return { ok: false, status: 503, json: async () => ({}), text: async () => "" };
       }
+      if (input.startsWith("https://api.search.brave.com")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ web: { results: [{ title: "Omega", url: "https://example.com/omega", description: "found" }] } }),
+          text: async () => ""
+        };
+      }
       return {
         ok: true,
         status: 200,
@@ -54,7 +62,7 @@ describe("resolveSearchProvider fallback note", () => {
   });
 
   it("names the first variable when none is set (alternative names for one key stay one hint)", () => {
-    expect(resolveSearchProvider({ env: { OMEGA_SEARCH_PROVIDER: "google" } }).note).toContain("set GOOGLE_SEARCH_API_KEY for");
+    expect(resolveSearchProvider({ env: { OMEGA_SEARCH_PROVIDER: "google" } }).note).toContain("set GOOGLE_SEARCH_API_KEY; trying");
     expect(resolveSearchProvider({ env: { OMEGA_SEARCH_PROVIDER: "you" } }).note).toContain("set YOUCOM_API_KEY for You.com");
   });
 });
