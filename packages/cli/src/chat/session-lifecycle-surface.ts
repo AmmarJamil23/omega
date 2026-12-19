@@ -1312,6 +1312,7 @@ function formatHistoryReceipt(input: {
 
 function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTurn, query: string | undefined): HistoryEntry {
   const text = historyRowText(message);
+  const failedTurn = chatFailedTurnOf(message);
   return {
     index: index + 1,
     kind: rowTurn.kind,
@@ -1320,7 +1321,7 @@ function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTur
     role: message.role,
     chars: text.length,
     excerpt: query === undefined ? truncate(normalizeHistoryText(text), 160) : historySnippet(text, query),
-    ...(chatFailedTurnOf(message) !== undefined ? { failedTurn: chatFailedTurnOf(message) } : {})
+    ...(failedTurn !== undefined ? { failedTurn } : {})
   };
 }
 

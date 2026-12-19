@@ -4,7 +4,8 @@ import {
   type MemoryRecord,
   type MemoryStore,
   type Message,
-  type ToolResult
+  type ToolResult,
+  type JsonValue
 } from "@omega/core";
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 import { toToolResultRecord } from "./stream-records.js";
@@ -119,7 +120,11 @@ export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Pr
   const card = `Turn failed: ${failedTurn.error}${partial}`;
   input.history.push(
     withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")),
-    { role: "assistant", content: card, metadata: { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn } }
+    {
+      role: "assistant",
+      content: card,
+      metadata: { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue }
+    }
   );
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 }
