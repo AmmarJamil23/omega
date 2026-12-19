@@ -29,13 +29,13 @@ export const TUI_KEYMAP_ACTIONS: readonly { readonly action: TuiKeymapAction; re
 
 const ACTION_SET = new Set<string>(TUI_KEYMAP_ACTIONS.map((a) => a.action));
 /**
- * Chords the keymap may NOT claim — they have fixed meanings that App or the composer take BEFORE
- * any keymap lookup. A rebind onto one of these was accepted with "✓ keymap" and could never fire:
- * `/keymap set palette ctrl+t` left ⌃T opening the transcript pager and ⌃P unbound, so the palette
- * was unreachable until `/keymap reset`.
+ * Chords the keymap may NOT claim: App or the composer takes them BEFORE any keymap lookup, or legacy
+ * terminals send them as Tab/Enter/Backspace, so a rebind could never fire (`/keymap set palette
+ * ctrl+t` once left the palette unreachable until `/keymap reset`).
  */
 const RESERVED_CHORDS: Readonly<Record<string, string>> = {
-  "ctrl+c": "interrupt/exit",
+  "ctrl+c": "interrupt/exit", "ctrl+d": "end of input/exit",
+  "ctrl+i": "same key as Tab", "ctrl+m": "same key as Enter", "ctrl+h": "same key as Backspace",
   "ctrl+t": "transcript pager",
   "ctrl+s": "steer the running turn",
   "ctrl+j": "composer newline",
@@ -150,7 +150,7 @@ export function fileTuiKeymapStore(filePath = tuiKeymapFilePath()): TuiKeymapSto
         if (parsed === null || typeof parsed !== "object") return {};
         const out: Record<string, string> = {};
         for (const [k, v] of Object.entries(parsed)) {
-          if (isTuiKeymapAction(k) && typeof v === "string") out[k] = v;
+          if (isTuiKeymapAction(k) && typeof v === "string" && parseBindingSpec(v).ok) out[k] = v;
         }
         return out;
       } catch {

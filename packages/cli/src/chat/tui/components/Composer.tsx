@@ -31,10 +31,11 @@ import {
 } from "./SlashMenu.js";
 import { mentionEnterSends, mentionMenuAction } from "./mention-menu.js";
 import { activeSlashArg, filterSlashArgChoices } from "../slash-args.js";
-import { historySearchAction, historySearchHint, type HistorySearchState } from "../history-search.js";
+import { historySearchAction, historySearchHint, type HistorySearchState, type HistorySearchText } from "../history-search.js";
 import { applyVimKey, vimModeHint, VIM_INSERT, type VimState } from "../vim-mode.js";
 import type { TuiClipboardContent, TuiClipboardReader } from "../clipboard.js";
 import { bindingMatches, type KeyBindingSpec } from "../keymap.js";
+import { keyBindingGlyph } from "../keybindings.js";
 import {
   activeMentionToken,
   completeMentionPathEntries,
@@ -408,6 +409,8 @@ export interface ComposerProps extends WithTheme {
   readonly vimEnabled?: boolean;
   /** K1 — rebindable chord for reverse history search (default ctrl+r). */
   readonly historySearchBinding?: KeyBindingSpec;
+  /** The text a history entry is searched by (App expands paste tokens so their content matches). */
+  readonly historySearchText?: HistorySearchText;
   /** K1 — rebindable chord for the clipboard paste (default ctrl+v). */
   readonly clipboardBinding?: KeyBindingSpec;
   /**
@@ -1022,6 +1025,7 @@ export function Composer({
   readClipboard,
   vimEnabled = false,
   historySearchBinding = DEFAULT_SEARCH_BINDING,
+  historySearchText,
   clipboardBinding = DEFAULT_CLIPBOARD_BINDING,
   onPasteCollapsed,
   onHistoryRecall,
@@ -1400,7 +1404,10 @@ export function Composer({
     // I7 — reverse history search owns ALL keys while active (opened with Ctrl-R below). Accepting
     // loads the match into the composer for further editing; it never auto-submits.
     if (historySearch !== undefined) {
-      const action = historySearchAction(historySearch, input, key, history);
+      const action = historySearchAction(historySearch, input, key, history, {
+        stepBinding: historySearchBinding,
+        ...(historySearchText !== undefined ? { searchText: historySearchText } : {})
+      });
       if (action.kind === "update") { setHistorySearch(action.state); }
       else if (action.kind === "cancel") { setHistorySearch(undefined); }
       else if (action.kind === "accept") {
@@ -2058,7 +2065,7 @@ export function Composer({
             against a 70-column budget — so a caller that asked for a narrow frame did not get one. */}
         <Text color={theme.muted} wrap="truncate-end">
           {historySearch !== undefined
-            ? historySearchHint(history, historySearch)
+            ? historySearchHint(history, historySearch, historySearchText)
             : footerNotice !== undefined
               ? footerNotice
             : slashOpen || slashArgOpen || mentionOpen
@@ -2090,7 +2097,8 @@ export function Composer({
                   ? busyComposerHint({ busy, modelTurnSteerable: modelTurnSteerable !== false })
                   // ⇧⏎ is NOT advertised: without a keyboard protocol most terminals send it as a plain
                   // CR, which SENDS the half-written draft. ⌃J is a distinct byte everywhere.
-                  : `⏎ send · / commands${attachmentsEnabled ? " · @ files" : ""} · ⌃J/⌥⏎ newline · ↑/⌃R history · ⌃C stop`}
+                  // Idle: ⌃C has nothing to stop; the history chord is the bound one.
+                  : `⏎ send · / commands${attachmentsEnabled ? " · @ files" : ""} · ⌃J/⌥⏎ newline · ↑/${keyBindingGlyph(historySearchBinding)} history`}
         </Text>
       </Box>
     </Box>

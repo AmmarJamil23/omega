@@ -91,6 +91,7 @@ import { formatBrowserAutonomyChange, formatBrowserAutonomyStatus } from "./brow
 import { clearViewOnlyReceipt } from "../transcript-deletion-copy.js";
 import { slashQuestionHint, tuiSlashQuestionOf, type SlashQuestion } from "../slash-question-channel.js";
 import {
+  busyComposerPlaceholder,
   formatSessionMutationRefusedReceipt,
   formatSteerEmptyNotice,
   formatSteerQueuedInsteadReceipt,
@@ -639,6 +640,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     inputHistoryStoreRef.current!.append(full);
     return full;
+  };
+  /** ⌃R searches a remembered paste token line by its expanded text (the payload stays searchable). */
+  const historySearchText = (entry: string): string => {
+    const pastes = recalledPastesRef.current.get(entry);
+    return pastes === undefined ? entry : expandPastePlaceholders(entry, pastes).text;
   };
   const clearComposerDraft = (): void => {
     const draft = liveInput();
@@ -3158,7 +3164,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           : prefsSaved && notifySaved
             ? " (saved)"
             : " (couldn't save — session only)";
-        dispatch({ type: "system", text: accessProfileReceipt(on, suffix) });
+        dispatch({ type: "system", text: accessProfileReceipt(on, suffix, restored !== undefined) });
       },
       accessStatus: () => {
         dispatch({ type: "localEcho", text: line });
@@ -5134,6 +5140,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           readClipboard={readClipboard}
           vimEnabled={vimEnabled}
           {...(resolvedKeymap.get("history-search") !== undefined ? { historySearchBinding: resolvedKeymap.get("history-search")! } : {})}
+          historySearchText={historySearchText}
           {...(resolvedKeymap.get("clipboard-paste") !== undefined ? { clipboardBinding: resolvedKeymap.get("clipboard-paste")! } : {})}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           busy={state.status.busy}
@@ -5145,7 +5152,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             slashQuestion !== undefined
               ? "type your answer · ⏎ submit · esc cancel"
               : state.status.busy
-              ? `working…${queuedCount > 0 ? ` (${queuedCount} queued)` : ""} Esc or Ctrl-C to interrupt`
+              ? busyComposerPlaceholder({ queuedCount, vimEnabled })
               : addressee !== undefined
                 ? `talking to ${addressee} · type a message (/talk all to clear)`
                 : "type a task, or /help"

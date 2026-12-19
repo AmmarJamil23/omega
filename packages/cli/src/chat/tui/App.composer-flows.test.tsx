@@ -543,3 +543,21 @@ describe("OME-2695 — enhanced keyboard reporting lifecycle and Kitty/modifyOth
     await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("⌃R finds a sent paste by its content in the same session", () => {
+  it("typing a word from the paste matches the line that carried it, shown as its token", async () => {
+    const { controller, submitted } = recordingController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write(`PASTED ${"q".repeat(887)} OSCAR`);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(TOKEN_900));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toHaveLength(1));
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    stdin.write("\u0012"); // Ctrl-R
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("(reverse-i-search)"));
+    stdin.write("oscar");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`\`oscar\`: ${TOKEN_900}`));
+  });
+});

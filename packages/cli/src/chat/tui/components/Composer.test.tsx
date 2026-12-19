@@ -334,8 +334,9 @@ describe("Composer (Ink render states)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("send");
     expect(frame).toContain("newline");
-    expect(frame).toContain("history");
-    expect(frame).toContain("stop");
+    expect(frame).toContain("⌃R history");
+    // Idle: nothing is running, so ⌃C is not offered as "stop" (it clears the draft or exits).
+    expect(frame).not.toContain("stop");
   });
 
   it("renders a multiline value with the prompt only on the first line", () => {
@@ -1042,6 +1043,36 @@ describe("Composer — I7 reverse history search (rendered)", () => {
   });
 });
 
+describe("Composer — rebound history search chord (rendered)", () => {
+  const ctrlO = { ctrl: true, meta: false, input: "o" } as const;
+  function ReboundHarness({ history }: { readonly history: readonly string[] }) {
+    const [value, setValue] = useState("");
+    return (
+      <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={() => {}} history={history} historySearchBinding={ctrlO} columns={140} />
+    );
+  }
+
+  it("pressing the bound chord again steps to the older match, and Ctrl-R does not", async () => {
+    const { stdin, lastFrame } = render(<ReboundHarness history={["qq1", "qq2", "qq3"]} />);
+    stdin.write("\x0f"); // Ctrl-O
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("(reverse-i-search)"));
+    stdin.write("qq");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("`qq`: qq3"));
+    stdin.write("\x0f");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("`qq`: qq2"));
+    stdin.write("\x12"); // Ctrl-R is no longer the search chord
+    await new Promise((r) => setTimeout(r, 20));
+    expect(lastFrame() ?? "").toContain("`qq`: qq2");
+  });
+
+  it("the idle footer names the bound chord and does not offer ⌃C stop", async () => {
+    const { lastFrame } = render(<ReboundHarness history={[]} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("↑/⌃O history"));
+    expect(lastFrame() ?? "").not.toContain("⌃R history");
+    expect(lastFrame() ?? "").not.toContain("⌃C stop");
+  });
+});
+
 describe("applyComposerKey — I5 paste chunks", () => {
   it("inserts a multi-line paste at the cursor without submitting", () => {
     const r = applyComposerKey({ value: "ab", historyIndex: 0, cursor: 1 }, "one\r\ntwo", noKeys, []);
@@ -1106,6 +1137,20 @@ describe("Composer — K2 vim mode (rendered)", () => {
     stdin.write("ihello"); // insert-entering key mid-chunk: the rest types as text
     await vi.waitFor(() => expect((lastFrame() ?? "").replace(/▍/g, "")).toContain("hello"));
     expect(lastFrame() ?? "").toContain("-- INSERT --");
+  });
+
+  it("Up in NORMAL recalls history like in INSERT", async () => {
+    function HistoryVimHarness() {
+      const [value, setValue] = useState("");
+      return <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={() => {}} history={["/vim on"]} vimEnabled />;
+    }
+    const { stdin, lastFrame } = render(<HistoryVimHarness />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("-- INSERT --"));
+    stdin.write("\x1b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("-- NORMAL --"));
+    stdin.write("\x1b[A"); // Up
+    await vi.waitFor(() => expect((lastFrame() ?? "").replace(/▍/g, "")).toContain("/vim on"));
+    expect(lastFrame() ?? "").toContain("-- NORMAL --");
   });
 
   it("NORMAL mode never types text (letters are motions or swallowed)", async () => {
