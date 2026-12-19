@@ -3104,7 +3104,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let turn = 0;
   let lastAssistantMessage = "";
   let lastRunOutput: RunOutput | undefined;
-  let lastTraceSink: InMemoryTraceSink | undefined; const shownMemoryNotices = new Set<string>(); const showMemoryNotice = (text: string): boolean => { if (handlers === undefined) return false; if (!shownMemoryNotices.has(text)) { shownMemoryNotices.add(text); handlers.onMessage({ id: `memory-notice-${createIdentifierSuffix()}`, role: "system", text }); } return true; }; const restoreMemoryWarnings = routeMemoryWarnings(showMemoryNotice); // a failed memory write and a memory store warning are notices, each text once per session
+  let lastTraceSink: InMemoryTraceSink | undefined; const shownMemoryNotices = new Set<string>(); const showMemoryNotice = (text: string): boolean => { if (handlers === undefined || stopped) return false; if (!shownMemoryNotices.has(text)) { shownMemoryNotices.add(text); handlers.onMessage({ id: `memory-notice-${createIdentifierSuffix()}`, role: "system", text }); } return true; }; const restoreMemoryWarnings = options.headless === true ? () => undefined : routeMemoryWarnings(showMemoryNotice); // a failed memory write and a memory store warning are notices, each text once per session; headless runs (the gateway) keep printing store warnings to stderr for the operator
   let liveRuntimeTrace: InMemoryTraceSink | undefined; const warnLifecycleHookConfig = createLifecycleHookConfigWarner((text) => { handlers?.onMessage({ id: `hooks-config-${createIdentifierSuffix()}`, role: "system", text }); }); // skipped .omega/hooks.json entries, once per error set
   let realtimeAttachment: ReturnType<typeof restoreRealtimeAttachment>;
   let runTurn: ((

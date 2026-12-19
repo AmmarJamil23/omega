@@ -90,7 +90,7 @@ describe("TUI chat memory", () => {
     await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
   });
 
-  async function start(memory: MemoryStore) {
+  async function start(memory: MemoryStore, headless = false) {
     const c = collector();
     const provider = new ScriptedProvider();
     const controller = createLiveTuiController({
@@ -111,6 +111,7 @@ describe("TUI chat memory", () => {
         WORKSPACE,
       ],
       workspaceRoot,
+      ...(headless ? { headless: true } : {}),
     });
     controllers.push(controller);
     await controller.start(c.handlers);
@@ -175,5 +176,21 @@ describe("TUI chat memory", () => {
       expect.stringContaining("sealed memory store"),
       expect.anything(),
     );
+  }, 60_000);
+
+  it("leaves memory store warnings printing in a headless run and after the chat stops", async () => {
+    const printed = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+    const warn = () =>
+      process.emitWarning("A sealed memory store file is empty.", { type: "OmegaMemoryWarning" });
+    const headless = await start(new InMemoryMemoryStore(), true);
+    warn();
+    expect(memoryNotices(headless.messages)).toEqual([]);
+    expect(printed).toHaveBeenCalledTimes(1);
+
+    const c = await start(new InMemoryMemoryStore());
+    c.controller.stop();
+    warn();
+    expect(memoryNotices(c.messages)).toEqual([]);
+    expect(printed).toHaveBeenCalledTimes(2);
   }, 60_000);
 });

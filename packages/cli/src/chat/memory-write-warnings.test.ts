@@ -59,6 +59,36 @@ describe("memory store warnings while the TUI owns the screen", () => {
     restore();
     expect(proc.emitWarning).toBe(printed);
   });
+
+  it("go to the newest live route, and routes removed in any order leave the original in place", () => {
+    const printed = vi.fn();
+    const proc = { emitWarning: printed } as unknown as NodeJS.Process;
+    const first: string[] = [];
+    const second: string[] = [];
+    let secondLive = true;
+    const restoreFirst = routeMemoryWarnings((text) => (first.push(text), true), proc);
+    const restoreSecond = routeMemoryWarnings((text) => {
+      if (!secondLive) return false;
+      second.push(text);
+      return true;
+    }, proc);
+    const warn = () => proc.emitWarning("empty", { type: "OmegaMemoryWarning" });
+
+    warn();
+    expect(second).toHaveLength(1);
+    expect(first).toHaveLength(0);
+    secondLive = false;
+    warn();
+    expect(first).toHaveLength(1);
+
+    restoreFirst();
+    warn();
+    expect(printed).toHaveBeenCalledTimes(1);
+    expect(proc.emitWarning).not.toBe(printed);
+    restoreSecond();
+    restoreSecond();
+    expect(proc.emitWarning).toBe(printed);
+  });
 });
 
 describe("a chat memory file that cannot be used", () => {

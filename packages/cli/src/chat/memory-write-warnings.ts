@@ -51,29 +51,57 @@ export function memoryWriteFailureNotice(warnings: MemoryWriteWarnings): string 
   return `⚠ ${parts.join("; ")}. The memory file may be unreadable or not a memory store; chat goes on without saving to it.`;
 }
 
+interface MemoryWarningRoute {
+  readonly original: NodeJS.Process["emitWarning"];
+  readonly routed: NodeJS.Process["emitWarning"];
+  readonly notifiers: Array<(text: string) => boolean>;
+}
+
+const routes = new WeakMap<NodeJS.Process, MemoryWarningRoute>();
+
 /**
  * While the TUI owns the screen, a memory store warning (`OmegaMemoryWarning`, such as an empty sealed store) goes to
  * `notify` instead of being printed over the frame. `notify` returns false when it cannot show it; the warning then
- * prints as before. Returns the function that puts the original `emitWarning` back.
+ * prints as before. One wrapper is installed per process and the most recent live route gets the warning, so routes
+ * may be removed in any order. Returns the function that removes this route; the last one puts `emitWarning` back.
  */
 export function routeMemoryWarnings(
   notify: (text: string) => boolean,
   proc: NodeJS.Process = process,
 ): () => void {
-  const original = proc.emitWarning;
-  const routed = ((warning: unknown, ...rest: unknown[]) => {
-    const first = rest[0];
-    const type =
-      typeof first === "string" ? first : (first as { type?: unknown } | undefined)?.type;
-    const name = typeof type === "string" ? type : warning instanceof Error ? warning.name : "";
-    const message =
-      typeof warning === "string" ? warning : warning instanceof Error ? warning.message : "";
-    if (name === "OmegaMemoryWarning" && message.length > 0 && notify(`⚠ memory: ${message}`))
-      return;
-    (original as (...args: unknown[]) => void).call(proc, warning, ...rest);
-  }) as typeof proc.emitWarning;
-  proc.emitWarning = routed;
+  let route = routes.get(proc);
+  if (route === undefined) {
+    const notifiers: Array<(text: string) => boolean> = [];
+    const original = proc.emitWarning;
+    const routed = ((warning: unknown, ...rest: unknown[]) => {
+      const first = rest[0];
+      const type =
+        typeof first === "string" ? first : (first as { type?: unknown } | undefined)?.type;
+      const name = typeof type === "string" ? type : warning instanceof Error ? warning.name : "";
+      const message =
+        typeof warning === "string" ? warning : warning instanceof Error ? warning.message : "";
+      if (name === "OmegaMemoryWarning" && message.length > 0) {
+        const text = `⚠ memory: ${message}`;
+        for (let index = notifiers.length - 1; index >= 0; index -= 1) {
+          if (notifiers[index]?.(text) === true) return;
+        }
+      }
+      (original as (...args: unknown[]) => void).call(proc, warning, ...rest);
+    }) as NodeJS.Process["emitWarning"];
+    route = { original, routed, notifiers };
+    routes.set(proc, route);
+    proc.emitWarning = routed;
+  }
+  const active = route;
+  active.notifiers.push(notify);
+  let removed = false;
   return () => {
-    if (proc.emitWarning === routed) proc.emitWarning = original;
+    if (removed) return;
+    removed = true;
+    const index = active.notifiers.lastIndexOf(notify);
+    if (index >= 0) active.notifiers.splice(index, 1);
+    if (active.notifiers.length > 0) return;
+    routes.delete(proc);
+    if (proc.emitWarning === active.routed) proc.emitWarning = active.original;
   };
 }
