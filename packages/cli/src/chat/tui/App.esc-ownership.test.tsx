@@ -569,13 +569,13 @@ describe("F2 — a sentence that began with `/` is given back, with ⏎ send-as-
 });
 
 /**
- * OME-2848 — Esc and the next key in ONE stdin read. After an event-loop stall (launch, the first
+ * Esc and the next key in ONE stdin read. After an event-loop stall (launch, the first
  * turn) the PTY hands node "\r", ESC and the follow-up in one chunk, and Ink 6.8 parses ESC + `f` as a
  * single Alt+f event. Alt+f does nothing on an empty draft, so the Esc (stop the turn) and the `f`
  * both vanished: the model got "ollow-up after Esc". The input guard now splits an ESC + key event
  * whose Alt chord would not act into Esc, then the key; a chord that acts is left alone.
  */
-describe("Esc merged with the next key in one read (OME-2848)", () => {
+describe("Esc merged with the next key in one read", () => {
   it("Return, Esc and the follow-up in ONE read: the new turn is stopped and the follow-up keeps its first letter", async () => {
     const controller = createController(createTuiTurnQueue());
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);

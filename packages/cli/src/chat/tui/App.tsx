@@ -2110,7 +2110,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       return true; // clicks have no target in the transcript; nothing reaches the composer as text
     },
-    // OME-2848: Esc and the next key read as one Alt+key event stay Alt+key only when that chord acts;
+    // Esc and the next key read as one Alt+key event stay Alt+key only when that chord acts;
     // otherwise the guard delivers Esc, then the key. The LIVE draft decides (a submit in the same read
     // has already emptied it before React repaints).
     metaChordIsLive: (ch) => metaChordActs(ch, { composerFocused: !overlayActive, draft: liveInput(), keymap: resolvedKeymap }),

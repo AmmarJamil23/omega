@@ -286,7 +286,7 @@ describe("X12 — the guard drops a late OSC 11 / DA1 answer before any handler 
   });
 });
 
-describe("rule 6 — Esc read together with the next key (OME-2848)", () => {
+describe("rule 6 — Esc read together with the next key", () => {
   const live = (chords: string) => (ch: string) => chords.includes(ch);
   const guardWith = (metaChordIsLive: (ch: string) => boolean, clock = { t: 1_000 }) =>
     createTerminalInputGuard({ exitWindowMs: 1_500, onExit: vi.fn(), metaChordIsLive, now: () => clock.t });

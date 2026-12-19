@@ -374,7 +374,7 @@ export function normalizeKittyKeypadEnter(event: string): string | undefined {
   return `${ESC}[13${match[1] ?? ""}u`;
 }
 
-// ── Rule 6: an Esc that arrived in the same read as the next key (OME-2848) ──────────────────────
+// ── Rule 6: an Esc that arrived in the same read as the next key ─────────────────────────────────
 //
 // A terminal using the legacy key encoding sends Alt+f as ESC then `f`, and a lone Esc as ESC alone.
 // When the event loop stalls (launch, the first turn) or a link batches keys, Esc and the next key land

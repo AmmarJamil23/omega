@@ -428,7 +428,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     expect(lastFrame() ?? "").toContain("wait no");
   });
 
-  // OME-2848 — Esc and the next key in ONE read reach Ink as a single Alt+key event. The card ignores
+  // Esc and the next key in ONE read reach Ink as a single Alt+key event. The card ignores
   // every Alt chord, so this used to do nothing at all. The input guard splits it: Esc denies the
   // card, and the late key cannot answer the next card (its one-key shortcuts are not armed yet).
   it("Esc merged with `d` in one read denies the card, and the late `d` does not answer the next one", async () => {
