@@ -6206,7 +6206,10 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
         env: options.env,
         stdio: options.channel === undefined ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
         detached,
-        windowsVerbatimArguments: process.platform === "win32"
+        windowsVerbatimArguments:
+          process.platform === "win32" &&
+          ["cmd", "cmd.exe"].includes(path.win32.basename(options.command).toLowerCase()) &&
+          (options.args ?? []).some((arg) => /^\/[ck]$/iu.test(arg))
       });
     } catch (error) {
       if (isSpawnResourceError(error)) {

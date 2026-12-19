@@ -176,6 +176,7 @@ export function scanShellInvocation(words: readonly (string | undefined)[], star
   while (i < words.length) {
     const word = words[i];
     if (word === undefined) return { stdin: false, uncertain: true };
+    if (command) return { command: i, stdin: false, uncertain: false };
     if (word === "-" || word === "--") { i += 1; break; }
     // cmd.exe uses slash-prefixed switches; /c and /k carry the command line that follows.
     const cmdOption = word.toLowerCase();

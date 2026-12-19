@@ -40,6 +40,16 @@ describe("resolveSupportedShell", () => {
     });
   });
 
+  it("keeps command text beginning with a switch intact", () => {
+    expect(shellInvocationArgv("/d /c rm -rf notes.txt", "win32", { ComSpec: "cmd.exe" })).toEqual([
+      "cmd.exe",
+      "/d",
+      "/s",
+      "/c",
+      "/d /c rm -rf notes.txt",
+    ]);
+  });
+
   it("uses cmd only for a local Windows sandbox", () => {
     expect(
       resolveShellForSandbox({ mode: "local" }, { ComSpec: "cmd.exe" }, true, "win32"),
