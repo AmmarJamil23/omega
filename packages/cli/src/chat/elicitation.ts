@@ -370,6 +370,7 @@ export function createTuiElicitationController(deps: ElicitationControllerDeps):
           }
         }
       });
+      if (pending.has(request.id)) surface(request);
       const result = await answered;
       abort?.();
       return result;
