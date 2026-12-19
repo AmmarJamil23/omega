@@ -334,7 +334,7 @@ async function discoverInto(options: DiscoverSkillFilesOptions, entries: Discove
         continue;
       }
       const checked = checkSkillFile(parsed);
-      if (!checked.ok) { skip(checked.reason); continue; }
+      if (checked.ok === false) { skip(checked.reason); continue; }
       const first = owner.get(checked.name);
       if (first !== undefined) { skip(`shadowed by ${first}`); continue; }
       if (capReason === undefined && entries.length >= SKILL_FILE_LIMITS.maxSkills) capReason = `more than ${SKILL_FILE_LIMITS.maxSkills} skills`;
