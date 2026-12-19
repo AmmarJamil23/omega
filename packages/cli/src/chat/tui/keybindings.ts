@@ -99,8 +99,8 @@ export function renderKeybindings(keymap?: TuiKeymap): string {
     const activeGlyph = keyBindingGlyph(active);
     // Newline has several deliberately retained terminal-safe aliases. Keep those visible while
     // showing a custom primary chord; the other rebindable rows have one chord and stay compact.
-    if ((b.rebind === "newline" || b.rebind === "submit") && !b.keys.includes(activeGlyph)) {
-      return `${activeGlyph} · ${b.keys}`;
+    if (b.rebind === "newline" || b.rebind === "submit") {
+      return b.keys.includes(activeGlyph) ? b.keys : `${activeGlyph} · ${b.keys}`;
     }
     return activeGlyph;
   };
