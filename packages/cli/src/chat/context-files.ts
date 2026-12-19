@@ -610,18 +610,18 @@ class WorkspaceInventory {
             : [];
           if (languageForPath(relativePath) !== undefined && read.text !== undefined) {
             if (read.text.length > WORKSPACE_MAP_MAX_SYMBOL_FILE_CHARS) {
-              indexed = { ...indexed, hash: read.hash, symbolOmission: "large-file" };
+              indexed = { ...indexed, ...(read.hash !== undefined ? { hash: read.hash } : {}), symbolOmission: "large-file" };
             } else if (symbolFiles >= WORKSPACE_INDEX_MAX_SYMBOL_FILES) {
-              indexed = { ...indexed, hash: read.hash, symbolOmission: "symbol-file-limit" };
+              indexed = { ...indexed, ...(read.hash !== undefined ? { hash: read.hash } : {}), symbolOmission: "symbol-file-limit" };
             } else if (symbolCount + symbols.length > WORKSPACE_INDEX_MAX_SYMBOLS) {
-              indexed = { ...indexed, hash: read.hash, symbolOmission: "symbol-limit" };
+              indexed = { ...indexed, ...(read.hash !== undefined ? { hash: read.hash } : {}), symbolOmission: "symbol-limit" };
             } else {
               symbolFiles += 1;
               symbolCount += symbols.length;
-              indexed = { ...indexed, hash: read.hash, symbols };
+              indexed = { ...indexed, ...(read.hash !== undefined ? { hash: read.hash } : {}), symbols };
             }
           } else {
-            indexed = { ...indexed, hash: read.hash };
+            indexed = { ...indexed, ...(read.hash !== undefined ? { hash: read.hash } : {}) };
           }
         } catch {
           // Keep metadata for a file that disappeared or is unreadable; the next session will retry it.
@@ -777,8 +777,8 @@ export async function buildWorkspaceMap(
   }
   const snapshot = await workspaceInventoryFor(sandbox).snapshot({
     waitForReady: options.waitForInventory !== false,
-    refresh: options.refresh,
-    signal: options.signal
+    ...(options.refresh !== undefined ? { refresh: options.refresh } : {}),
+    ...(options.signal !== undefined ? { signal: options.signal } : {})
   });
   return workspaceMapFromInventory(snapshot, queryInput);
 }
@@ -797,7 +797,10 @@ export async function searchWorkspaceInventory(
   readonly truncated: boolean;
   readonly inventory: ChatWorkspaceInventoryStatus;
 }> {
-  const snapshot = await workspaceInventoryFor(sandbox).snapshot({ signal, waitForReady: false });
+  const snapshot = await workspaceInventoryFor(sandbox).snapshot({
+    waitForReady: false,
+    ...(signal !== undefined ? { signal } : {})
+  });
   const query = queryInput.trim().toLowerCase();
   const prefix = pathInput?.trim().replace(/\\/g, "/").replace(/^\.\//u, "") ?? "";
   const matches = snapshot.entries

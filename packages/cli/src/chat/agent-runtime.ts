@@ -723,7 +723,7 @@ export function workspaceSearchTool(): ToolDefinition {
         path: result.path,
         total: result.total,
         truncated: result.truncated,
-        inventory: result.inventory,
+        inventory: { ...result.inventory },
         matches: result.matches.map((entry) => ({
           path: entry.path,
           kind: entry.kind,
