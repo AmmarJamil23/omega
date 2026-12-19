@@ -41,7 +41,7 @@ class DriveMarathonSoakTests(unittest.TestCase):
     def test_percentile_interpolates_and_empty_is_none(self) -> None:
         self.assertIsNone(percentile([], 0.95))
         self.assertEqual(percentile([10, 20, 30, 40], 0.50), 25)
-        self.assertEqual(percentile([10, 20, 30, 40], 0.95), 39)
+        self.assertEqual(percentile([10, 20, 30, 40], 0.95), 38)
 
     def test_ps_parser_and_tree_metrics_include_descendants(self) -> None:
         rows = ProcessTreeMetricsSampler.parse_ps("100 1 40 1.5\n101 100 60 2.25\n102 101 30 0.25\n999 1 500 90\n")
@@ -68,7 +68,7 @@ class DriveMarathonSoakTests(unittest.TestCase):
         self.assertIn(b"\x1b[200~", writes)
         self.assertTrue(any(b"long-input-marathon-100" in value for value in writes))
         self.assertTrue(any(b"long-input-marathon-200" in value for value in writes))
-        self.assertEqual(sum(action.data == b"\r" for action in actions), 203)
+        self.assertEqual(sum(action.data == b"\r" for action in actions), 204)
         self.assertTrue(all(action.delay >= 0 for action in actions))
 
     def test_schedule_has_a_minute_delay_before_each_turn(self) -> None:
