@@ -251,9 +251,17 @@ function applyOperator(value: string, cursor: number, operator: VimOperator, mot
   }
   if (motion === "w" || motion === "b" || motion === "e") {
     let end = cursor;
-    for (let i = 0; i < count; i += 1) end = repeatMotion(value, end, motion, 1);
+    for (let i = 0; i < count; i += 1) {
+      end = motion === "w" ? nextWordStart(value, end) : motion === "b" ? prevWordStart(value, end) : wordEnd(value, end);
+    }
     const start = Math.min(cursor, end);
-    const exclusive = Math.max(cursor, graphemeAfter(value, end));
+    // `dw` includes the whitespace up to the next word but not that word's first character;
+    // `de` is inclusive of the word end, while `db` removes back to the previous word start.
+    const exclusive = motion === "w" && end >= cursor
+      ? end
+      : motion === "b" && end < cursor
+        ? cursor
+        : Math.max(cursor, graphemeAfter(value, end));
     if (exclusive <= start) return undefined;
     const register = value.slice(start, exclusive);
     return { value: value.slice(0, start) + value.slice(exclusive), cursor: clampNormal(value.slice(0, start) + value.slice(exclusive), start), register };

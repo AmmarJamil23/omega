@@ -58,7 +58,7 @@ describe("applyVimKey (K2)", () => {
   it("supports counted multiline motions, word ends, find/till, and gg/G", () => {
     expect(run("one\ntwo\nthree", 0, ["j"]).cursor).toBe(4);
     expect(run("one\ntwo\nthree", 0, ["2", "j"]).cursor).toBe(8);
-    expect(run("one two three four", 0, ["3", "w"]).cursor).toBe(12);
+    expect(run("one two three four", 0, ["3", "w"]).cursor).toBe(14);
     expect(run("one two", 0, ["e"]).cursor).toBe(2);
     expect(run("one two", 0, ["f", "t"]).cursor).toBe(4);
     expect(run("one two", 0, ["t", "t"]).cursor).toBe(3);
@@ -69,7 +69,7 @@ describe("applyVimKey (K2)", () => {
   it("supports text objects, a charwise visual register, and p/P", () => {
     expect(run("one two", 4, ["d", "i", "w"]).value).toBe("one ");
     const changed = run("one two", 4, ["c", "a", "w"]);
-    expect(changed.value).toBe("one ");
+    expect(changed.value).toBe("one");
     expect(changed.vim.mode).toBe("insert");
 
     const yanked = run("abc", 0, ["v", "l", "y"]);
