@@ -43,6 +43,35 @@ export function fmtCost(usd: number): string {
   return `$${usd.toFixed(2)}`;
 }
 
+const CACHE_TTL_MS = { "5m": 5 * 60_000, "1h": 60 * 60_000 } as const;
+
+/**
+ * Warn only when the current route's prompt-cache lifetime has elapsed. The warning is deliberately
+ * derived from the last request and the context estimate, so it disappears while a new request is
+ * running and never claims a cold-cache cost when the route does not declare a TTL.
+ */
+export function cacheExpiryWarning(
+  status: Pick<TuiStatus, "busy" | "cacheWriteTtl" | "cacheWriteTracking" | "lastRequestAtMs" | "contextUsed">,
+  nowMs = Date.now(),
+): string | undefined {
+  if (
+    status.busy ||
+    status.cacheWriteTracking === false ||
+    status.cacheWriteTtl === undefined ||
+    status.lastRequestAtMs === undefined ||
+    status.lastRequestAtMs < 0 ||
+    !Number.isFinite(status.lastRequestAtMs) ||
+    status.contextUsed === undefined ||
+    !Number.isFinite(status.contextUsed) ||
+    status.contextUsed <= 0
+  ) {
+    return undefined;
+  }
+  const expiresAt = status.lastRequestAtMs + CACHE_TTL_MS[status.cacheWriteTtl];
+  if (nowMs < expiresAt) return undefined;
+  return `⚠ cache expired · next turn will re-send ~${fmtTokens(status.contextUsed)} uncached tokens; /compact first?`;
+}
+
 /**
  * Compact model label: drop the `claude-` prefix. The `@providerId` suffix is operator plumbing
  * (it made the model read as a machine id, e.g. `gemini-3.5-flash@vertex`) — it now lives only in
@@ -112,6 +141,27 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   // Hiding it with the rest left nothing on screen to say every action was being auto-approved.
   const { backgroundColor: lightBg, footerTextColor } = resolveStatusBarSurface(theme);
   const bgProps = lightBg !== undefined ? { backgroundColor: lightBg } : {};
+  const [cacheClockMs, setCacheClockMs] = useState(() => Date.now());
+  useEffect(() => {
+    const { cacheWriteTtl, lastRequestAtMs } = status;
+    if (
+      status.busy ||
+      status.cacheWriteTracking === false ||
+      cacheWriteTtl === undefined ||
+      lastRequestAtMs === undefined ||
+      !Number.isFinite(lastRequestAtMs)
+    ) {
+      return;
+    }
+    const delayMs = lastRequestAtMs + CACHE_TTL_MS[cacheWriteTtl] - Date.now();
+    if (delayMs <= 0) {
+      setCacheClockMs(Date.now());
+      return;
+    }
+    const timer = setTimeout(() => setCacheClockMs(Date.now()), delayMs + 1);
+    return () => clearTimeout(timer);
+  }, [status.busy, status.cacheWriteTracking, status.cacheWriteTtl, status.lastRequestAtMs]);
+  const cacheWarning = cacheExpiryWarning(status, cacheClockMs);
 
   if (status.statusline === false) {
     if (status.mode !== "full-access") return null;
@@ -188,6 +238,12 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
       ) : (
         <Text color={theme.text} bold {...bgProps}>{model}</Text>
       )}
+      {cacheWarning !== undefined ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={theme.warn} bold {...bgProps}>{cacheWarning}</Text>
+        </>
+      ) : null}
 
       {/* Live Gateway credit balance & real-time session spend (e.g. `$24.82 cr · -$0.014`). */}
       {status.gateway?.authenticated === true && formatCreditBalanceChip(status.gateway.balanceUsd, status.gateway.sessionSpendUsd) !== undefined ? (
