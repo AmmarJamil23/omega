@@ -795,7 +795,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
               mimeType: "application/pdf",
               filename: path.basename(filePath),
               source: filePath
-            }, { signal: context.signal });
+            }, context.signal === undefined ? undefined : { signal: context.signal });
             parsed = visionOcrParse(docs);
             ocrModel = pdfVisionModel;
             ocrUsage = docs.find((doc) => doc.metadata.usage !== undefined)?.metadata.usage as JsonValue | undefined;
