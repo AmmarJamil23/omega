@@ -154,7 +154,7 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     });
     expect(calls).toBe(1);
     expect(spend.cost).toMatchObject({ inputTokens: 2, outputTokens: 3 });
-    expect(() => budgeted.generate({
+    await expect(budgeted.generate({
       agent: { id: "fixture-agent", name: "Fixture", model: "fixture" },
       messages: [{ role: "user", content: "x".repeat(120) }],
       tools: [],
