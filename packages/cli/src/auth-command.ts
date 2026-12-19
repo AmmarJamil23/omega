@@ -604,9 +604,10 @@ function loginHelp(): string {
     "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google",
     "  5) Other vendor API key — any supported model provider",
     "",
-    "  omega login --api-key <key> [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json)",
+    "  omega login [--device | --api-key <key>] [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json; default: device-code)\n  omega login --provider <id> [--api-key <k> | --oauth | --device] [--base-url <url>]  multi-provider keyring login",
     "  omega login claude        open the Anthropic Console's API-keys page, then paste the key (hidden prompt)",
-    "  omega login claude --oauth | omega login --reuse",
+    "  omega login claude --oauth",
+    "  omega login --reuse",
     "                            Claude subscription via your own local Claude Code (`claude auth status` / `claude auth login`);",
     "                            reads and stores no Claude token; ready for `omega chat --backend claude-code`",
     "  omega login <vendor> --oauth [--device|--headless|--browser] [--accept-subscription-terms]",
@@ -919,6 +920,13 @@ async function storeApiKey(
     return 1;
   }
 
+  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+  if (verification.status === "rejected") {
+    const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
+    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
+    return 1;
+  }
+
   const credential: ConnectCredential = {
     vendor,
     authMode: "apiKey",
@@ -938,7 +946,6 @@ async function storeApiKey(
       `${overToken === "replaced" ? "; it replaced the Claude subscription token" : ""}.\n`
   );
 
-  // Validation: build the backend to confirm it resolves (construction only — no network call).
   const resolved = await resolveConnectBackend({ vendor, store, env });
   const replaceQuarantinedAnthropic =
     vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
@@ -948,7 +955,14 @@ async function storeApiKey(
     resolved.ok ? resolved.model : defaultModelForVendor(vendor, "apiKey"),
     { onlyIfUnset: !setDefault, ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {}) }
   );
-  writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
+  if (verification.status === "offline") {
+    writeOut(io, `Note: could not verify ${vendor} API key (offline: ${verification.reason}); key saved unverified. Run \`omega doctor --online\` once online.\n`);
+  } else {
+    writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
+    if (verification.status === "verified") {
+      writeOut(io, `API key verified with ${vendor}.\n`);
+    }
+  }
   if (!defaultUpdated && !setDefault) {
     writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
   }
@@ -1066,7 +1080,28 @@ export interface OAuthLoginInvocationOptions {
   readonly forceBrowser?: boolean;
   readonly enterpriseUrl?: string;
   readonly clientId?: string;
+  /**
+   * Stops a waiting browser or device login: the loopback callback listener closes (or polling stops), nothing is
+   * stored, and the login returns 1 after reporting `{ kind: "cancelled" }` to {@link onFailure}.
+   */
+  readonly signal?: AbortSignal;
+  /** How long to wait for the browser callback or the device approval (default: 5 minutes / the device code's expiry). */
+  readonly timeoutMs?: number;
+  /**
+   * Told why a login ended without a credential, before the failure line is written, so a caller that shows its
+   * own line (the chat TUI) can drop the generic one. Never carries the error text.
+   */
+  readonly onFailure?: (failure: OAuthLoginFailure) => void;
 }
+
+/** Why an OAuth login ended without storing a credential (see {@link OAuthLoginInvocationOptions.onFailure}). */
+export type OAuthLoginFailure =
+  | { readonly kind: "cancelled" }
+  /** The browser callback or the device approval did not arrive in time (or the device code expired). */
+  | { readonly kind: "timeout" }
+  /** The provider or the user declined (an `error` callback, `access_denied`, or a 403). */
+  | { readonly kind: "denied" }
+  | { readonly kind: "error" };
 
 /**
  * Run OAuth / subscription login for a vendor and persist the credential — the in-TUI / programmatic
@@ -1149,6 +1184,14 @@ async function oauthLogin(
     hasAutoCallback: io.autoCallback !== undefined
   });
 
+  const signal = options.signal;
+  const reportFailure = (failure: OAuthLoginFailure): void => {
+    try {
+      options.onFailure?.(failure);
+    } catch {
+      // Reporting why must never change what the login returns.
+    }
+  };
   try {
     let result;
     if (flowVariant === "device-code") {
@@ -1157,6 +1200,8 @@ async function oauthLogin(
       }
       result = await runDeviceCodeLogin({
         provider,
+        ...(signal !== undefined ? { signal } : {}),
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
         log: (line) => writeOut(io, line),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(io.now !== undefined ? { now: io.now } : {}),
@@ -1187,6 +1232,8 @@ async function oauthLogin(
       const openBrowser = io.openBrowser ?? defaultOpenBrowser;
       result = await runOAuthLogin({
         provider,
+        ...(signal !== undefined ? { signal } : {}),
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
         log: (line) => writeOut(io, line),
         openBrowser,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
@@ -1195,6 +1242,12 @@ async function oauthLogin(
       });
     }
 
+    if (signal?.aborted === true) {
+      // Cancelled after the provider answered: the answer is dropped, never stored.
+      reportFailure({ kind: "cancelled" });
+      writeOut(io, "Login cancelled; nothing was stored.\n");
+      return 1;
+    }
     const storedAuthMode = result.authMode ?? provider.resultAuthMode ?? "oauth";
     const meta: Record<string, string> = {};
     if (result.accountId !== undefined) {
@@ -1208,6 +1261,10 @@ async function oauthLogin(
     }
     if (vendor === "openrouter") {
       meta.oauthFlow = "openrouter-pkce";
+    }
+    // The token was issued to this client: a refresh must send the same client ID, not the built-in one.
+    if (provider.clientId !== CONNECT_OAUTH_PROVIDERS[vendor]?.clientId) {
+      meta.oauthClientId = provider.clientId;
     }
     const credential: ConnectCredential = {
       vendor,
@@ -1246,7 +1303,13 @@ async function oauthLogin(
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
   } catch (error) {
+    if (signal?.aborted === true || isOAuthLoginCancelled(error)) {
+      reportFailure({ kind: "cancelled" });
+      writeOut(io, "Login cancelled; nothing was stored.\n");
+      return 1;
+    }
     const status = error instanceof OAuthError ? error.status : undefined;
+    reportFailure(oauthLoginFailureOf(error, status));
     const hint =
       status === 403
         ? " — subscription login appears unavailable for this client/region; use `--api-key` instead."
@@ -1465,3 +1528,17 @@ async function runInteractiveLoginPicker(
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
 import { hasUsableOAuthClient, isPlaceholderOAuthClientId, OPENCODE_CONSOLE_ORGS_URL, placeholderOAuthClientIdRefusal } from "./connect/providers.js";
+import { isOAuthLoginCancelled } from "./connect/oauth-flow.js";
+
+/** Classify a failed OAuth login from its status (408 timeout, 403 denied) and the flow's own expiry message. */
+function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthLoginFailure {
+  if (status === 408 || (error instanceof OAuthError && /\bexpired\b/i.test(error.message))) {
+    return { kind: "timeout" };
+  }
+  if (status === 403) {
+    return { kind: "denied" };
+  }
+  return { kind: "error" };
+}
+
+import { verifyVendorApiKey } from "./providers/live-key-check.js";

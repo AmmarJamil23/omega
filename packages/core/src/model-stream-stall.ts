@@ -2,7 +2,7 @@
  * model-stream-stall.ts — the stream-idle guard of one streaming model call: its two limits, the status line its
  * one automatic retry shows, and the error a second stall fails the call with.
  *
- * - `firstByteTimeoutMs` (default 180,000 ms): the streaming call is aborted when no byte of the answer body has
+ * - `firstByteTimeoutMs` (default 60,000 ms): the streaming call is aborted when no byte of the answer body has
  *   arrived this long after the request was sent (headers alone do not count).
  * - `streamIdleTimeoutMs` (default 180,000 ms): the streaming call is aborted when the body has sent nothing for this
  *   long while the provider waits on it. A stream that keeps sending bytes, however slowly, is not a stall.
@@ -29,8 +29,8 @@ export const MODEL_STREAM_STALLED_ERROR_CODE = "MODEL_STREAM_STALLED" as const;
 /** Default `streamIdleTimeoutMs`: 180 seconds (3 minutes) of silence inside a streaming answer. */
 export const DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS = 180_000;
 
-/** Default `firstByteTimeoutMs`: 180 seconds (3 minutes) from the request to the first byte of a streaming answer. */
-export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 180_000;
+/** Default `firstByteTimeoutMs`: 60 seconds from the request to the first byte of a model answer. */
+export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 60_000;
 
 /** The environment variable that sets `streamIdleTimeoutMs` when the provider option is absent. */
 export const MODEL_STREAM_IDLE_TIMEOUT_ENV = "OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS" as const;
@@ -86,7 +86,7 @@ function envKey(phase: ModelStreamStallPhase): string {
 }
 
 /**
- * A provider id safe to print: no URL credentials or query, registered values masked whole BEFORE the cut (OME-589), at
+ * A provider id safe to print: no URL credentials or query, registered values masked whole BEFORE the cut, at
  * most 200 characters. When the mask refuses (a registered value collides with the placeholder), the fixed "unknown"
  * stands in: the raw id is never returned, so neither the envelope's unscrubbed fallback nor a retry listener sees it.
  */
@@ -187,8 +187,13 @@ export class ModelStreamStalledError extends Error implements ModelStreamStalled
 
 /** True for a {@link ModelStreamStalledError}, also one from another copy of `@omega/core` (matched by `code`). */
 export function isModelStreamStalledError(error: unknown): error is ModelStreamStalledError {
-  return error instanceof ModelStreamStalledError
-    || (error instanceof Error && (error as { code?: unknown }).code === MODEL_STREAM_STALLED_ERROR_CODE);
+  if (error instanceof ModelStreamStalledError) return true;
+  if (!(error instanceof Error)) return false;
+  try {
+    return (error as { code?: unknown }).code === MODEL_STREAM_STALLED_ERROR_CODE;
+  } catch {
+    return false;
+  }
 }
 
 /** The first {@link ModelStreamStalledError} on `error` or its `cause` links, if any. */
@@ -198,7 +203,11 @@ export function modelStreamStalledErrorOf(error: unknown): ModelStreamStalledErr
   while (current !== null && typeof current === "object" && !seen.has(current)) {
     if (isModelStreamStalledError(current)) return current;
     seen.add(current);
-    current = (current as { cause?: unknown }).cause;
+    try {
+      current = (current as { cause?: unknown }).cause;
+    } catch {
+      return undefined;
+    }
   }
   return undefined;
 }

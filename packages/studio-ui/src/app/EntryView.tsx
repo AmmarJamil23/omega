@@ -161,7 +161,7 @@ export interface EntryViewProps {
   readonly map?: readonly [boolean, Dispatch<SetStateAction<boolean>>];
   /** A view's own top bar (an agent's Graph: Chat | Graph), beside the conversations rail as Chat's bar is, so the rail never moves. */
   readonly bar?: ReactNode;
-  /** Opens the global Help & shortcuts sheet when `?` is pressed inside this workspace (OME-1547). */
+  /** Opens the global Help & shortcuts sheet when `?` is pressed inside this workspace. */
   readonly onHelp?: () => void;
 }
 
@@ -283,7 +283,7 @@ export function useCompareDeepLink(route: GraphRoute, { open, openDrawer, close,
     if (!linked) return;
     // Override the run-change close without capturing a new opener on picker writes.
     if (open !== undefined && isCompare) repoint?.(open);
-    // Two points picked in History open Compare saved points (OME-40 journey); a cold link opens the cross-run drawer.
+    // Two points picked in History open Compare saved points (journey); a cold link opens the cross-run drawer.
     else { fromLink.current = true; openDrawer(open?.id === threadHistoryMenuItem.id ? compareCheckpointsMenuItem.id : id); }
   }, [linked, route.kind, place, route.runId, route.view, openDrawer, repoint]);
 }
@@ -907,6 +907,10 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
             }))]} replaced={stepWithContinue} shown={showStory}
             onRunSettings={cannotRun !== undefined ? undefined : () => workspace.open("run-settings")}
             onRunMany={cannotRun !== undefined ? undefined : () => workspace.open("run-many")}
+            onEditStateAndFork={cannotRun !== undefined || !runsHere ? undefined : (id) => {
+              if (id === model?.runId) drawers.openDrawer("edit-state");
+              else openDrawer(id, "edit-state");
+            }}
             onSubagents={(id, focus) => openDrawer(id, SUBAGENTS_DRAWER, focus)} />
         </div>
         <div className="map-pane" data-testid="map-pane" ref={mapPane} hidden={!showMap}>

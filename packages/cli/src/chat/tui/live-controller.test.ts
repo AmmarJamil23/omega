@@ -5632,7 +5632,8 @@ describe("live TUI controller (real runtime turn)", () => {
   it("runs a real turn through app.controller.run and streams the reply", async () => {
     const controllerSource = await readFile(new URL("./live-controller.ts", import.meta.url), "utf8");
     expect(controllerSource).toContain("omega.app.controller.run(");
-    expect(controllerSource).toContain("const baseDispatchAgent = suppressAutomaticConversationWrites");
+    expect(controllerSource).toContain("const baseDispatchAgent = dispatchMemoryForTurn(");
+    expect(controllerSource).toContain("disableAutoWrites: suppressAutomaticConversationWrites");
     expect(controllerSource).not.toContain("omega.app.runtime.run(agent!.spec, input");
     expect(controllerSource).toContain("implementationProgressGuard.observe");
     expect(controllerSource).toContain("browserCompletionGuard.observe");
@@ -5644,6 +5645,8 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(controllerSource).toContain('id: "structured-row-mapping-deadline"');
     expect(controllerSource).toContain("noTools: true");
     expect(controllerSource).toContain("contextLedger.reportTurnPromptTokens");
+    expect(controllerSource).toContain("history: historyCharCount.value");
+    expect(controllerSource).not.toContain("history: history.reduce((sum, m) => sum + textOf(m.content).length, 0)");
 
     const c = collector();
     const controller = createLiveTuiController({
@@ -9772,6 +9775,10 @@ describe("live TUI controller (real runtime turn)", () => {
       message.text.includes("automatic failover")
       && message.text.includes("restored fixture")
     )).toBe(true);
+    // The rollback names why the alternate failed (its 401), in one line, and never echoes the key it sent.
+    expect(c.messages.filter((message) => message.text.includes("automatic failover")).map((message) => message.text))
+      .toContain("⇄ automatic failover to OpenRouter did not complete (key rejected); restored fixture");
+    expect(c.messages.some((message) => message.text.includes("stale-fixture-key"))).toBe(false);
     expect(provider.recoveredToolNames).toContain("view_image");
     expect(c.status.filter((status) => status.model === "fixture" && status.providerId === "fixture").length)
       .toBeGreaterThanOrEqual(2);
@@ -12412,7 +12419,7 @@ describe("live TUI controller — resume (Phase H: turns persist + restore; brai
     expect(capture.seen.join(" "), "expected the remembered fact to be recalled into the prompt").toContain("Tomasz");
   }, 30000);
 
-  it("surfaces a '💭 recalled' chip when a deliberate user-fact is applied — once, not every turn (R13)", async () => {
+  it("surfaces a safe recalled chip when a deliberate user-fact is applied — once, not every turn (R13)", async () => {
     const memory = new InMemoryMemoryStore();
     // A DELIBERATE fact (the `remember` tool tags "user-fact") — only these surface the chip.
     await memory.put({ scope: "workspace", agentId: "omega-chat", workspaceId: "memchip-proj", content: "The user's name is Tomasz Nowak", tags: ["user-fact"], importance: 0.9 });
@@ -12423,7 +12430,7 @@ describe("live TUI controller — resume (Phase H: turns persist + restore; brai
       workspaceRoot: process.cwd()
     });
     await controller.start(c.handlers);
-    const chips = () => c.messages.filter((m) => m.role === "system" && m.text.includes("💭 recalled"));
+    const chips = () => c.messages.filter((m) => m.role === "system" && m.text.includes("◇ recalled"));
     controller.submit("what is my name?");
     await tick(400);
     expect(chips().length, "expected a recall chip when the fact is first applied").toBe(1);

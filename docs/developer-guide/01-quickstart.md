@@ -59,8 +59,8 @@ source of truth for those.
 
 <details><summary>Source</summary>
 
-`OmegaApp`: `packages/core/src/framework.ts:1681`. Its public fields:
-`packages/core/src/framework.ts:1700-1710`. The private ones: `packages/core/src/framework.ts:1708-1714`.
+`OmegaApp`: `packages/core/src/framework.ts:1682`. Its public fields:
+`packages/core/src/framework.ts:1701-1711`. The private ones: `packages/core/src/framework.ts:1709-1715`.
 
 </details>
 
@@ -98,14 +98,14 @@ app.run(input)     -> Echo: hello | app.run(id, input) sessionId: s1
 <details><summary>Source</summary>
 
 `runtime.run` takes the agent first (`packages/core/src/runtime.ts:2519`); `app.run` looks the agent up
-and falls back to `defaultAgent` (`packages/core/src/framework.ts:1766-1770`, `packages/core/src/framework.ts:1818-1829`, `packages/core/src/framework.ts:1873-1876`); `runAgent` is
-`packages/core/src/framework.ts:2718`.
+and falls back to `defaultAgent` (`packages/core/src/framework.ts:1767-1771`, `packages/core/src/framework.ts:1819-1830`, `packages/core/src/framework.ts:1874-1877`); `runAgent` is
+`packages/core/src/framework.ts:2719`.
 
 </details>
 
 <details><summary>Source</summary>
 
-`runAgent`: `packages/core/src/framework.ts:1698`.
+`runAgent`: `packages/core/src/framework.ts:1699`.
 
 </details>
 
@@ -137,7 +137,7 @@ not name the mistake, so if you see `Cannot convert undefined or null to object`
 
 <details><summary>Source</summary>
 
-`RunInput`: `packages/core/src/types.ts:1468-1507`.
+`RunInput`: `packages/core/src/types.ts:1478-1517`.
 
 </details>
 
@@ -152,7 +152,7 @@ say: `memoriesRecalled` when recall found records, `usage` when the provider rep
 
 <details><summary>Source</summary>
 
-`RunOutput`: `packages/core/src/types.ts:1565`.
+`RunOutput`: `packages/core/src/types.ts:1575`.
 
 </details>
 

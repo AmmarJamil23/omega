@@ -23,7 +23,7 @@ import { paintStartupProgress } from "./startup-progress.js";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-
+if (isMainModule()) process.title = "omega"; // ps and terminal tabs read omega, not node (a host importing this keeps its name)
 /**
  * `omega --version` and `omega -v`, answered here, before the CLI's module graph loads (#12848, startup slice 1).
  *
@@ -54,7 +54,12 @@ const FAST_STANDALONE_COMMANDS: ReadonlySet<string> = new Set([
   "whoami",
   "credits",
   "auth",
-  "login"
+  "login",
+  "features",
+  "feature",
+  "model",
+  "models",
+  "chat"
 ]);
 
 let FAST_HANDLED = false;
@@ -98,7 +103,7 @@ const PREWARM: ReadonlyArray<() => Promise<unknown>> = [() => import("@omega/cor
  * they pre-warm it. Every other command, and every help page cli-main answers itself, skips that load; it pre-warms core
  * alone. A command missing here loads the same modules, only with one painted boundary fewer.
  */
-const BENCH_COMMANDS: ReadonlySet<string> = new Set(["bench", "chat", "code-worker", "codeworker", "coder", "agents", "dev", "studio", "serve", "web", "web-chat", "gui", "personal", "model", "models", "capability-packs", "skillpacks", "completions", "completion", "delegated-work", "hub"]); // best effort: a miss only skips the pre-warm (lens #14872 P3-3)
+const BENCH_COMMANDS: ReadonlySet<string> = new Set(["bench", "code-worker", "codeworker", "coder", "agents", "dev", "studio", "serve", "web", "web-chat", "gui", "personal", "capability-packs", "skillpacks", "completions", "completion", "delegated-work", "hub"]); // best effort: a miss only skips the pre-warm (lens #14872 P3-3)
 
 const SKIP_CLI_MAIN = VERSION_ONLY || FAST_HANDLED || (await runAsTelemetryFlusher());
 
