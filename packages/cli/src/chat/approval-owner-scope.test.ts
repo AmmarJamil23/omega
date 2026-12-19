@@ -36,10 +36,12 @@ const call: ToolApprovalRequest = {
 /** A gate whose card stays open until it is answered or its signal withdraws it. */
 function gateWithOpenCards() {
   const cards: ChatConfirmRequest[] = [];
+  const askers: (string | undefined)[] = [];
   const io = {
     confirm: (card: ChatConfirmRequest) =>
       new Promise<boolean>((resolve) => {
         cards.push(card);
+        askers.push(currentApprovalOwner()?.label);
         card.signal?.addEventListener("abort", () => resolve(false), { once: true });
       }),
     stdout: { write: () => true },
@@ -58,7 +60,7 @@ function gateWithOpenCards() {
     () => "auto",
     () => true,
   );
-  return { cards, gate };
+  return { cards, askers, gate };
 }
 
 describe("approval cards raised for a society member", () => {
@@ -84,6 +86,15 @@ describe("approval cards raised for a society member", () => {
     await expect(decision).resolves.toMatchObject({ approved: false });
     expect(cards[0]!.signal?.aborted).toBe(true);
     expect([held, resumed]).toEqual([1, 1]);
+  });
+
+  it("can be labelled with the member: the owner is still current where the surface is asked", async () => {
+    const { askers, gate } = gateWithOpenCards();
+    const member = new AbortController();
+    const decision = askingForOwner({ signal: member.signal, label: "team member researcher" }, () => gate(call));
+    await vi.waitFor(() => expect(askers).toEqual(["team member researcher"]));
+    member.abort();
+    await decision;
   });
 
   it("keep the turn's own prompt signal when no member owns them", async () => {

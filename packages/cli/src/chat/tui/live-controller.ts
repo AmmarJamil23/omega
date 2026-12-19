@@ -523,7 +523,7 @@ import { parseForgedTools, forgedToolsAsDefinitions, type ForgedTool } from "../
 import { forgedToolRefusalFeedback, forgedToolsNotAttachedNotice, forgedToolsRefusedNotice, forgedToolsSavedNotice, type ForgedToolTestApproval } from "../forged-tool-tests.js";
 import { forgedToolTestApproval } from "../forged-tool-test-approval.js";
 import { ForgedToolStore, resolveForgedToolStorePath } from "../forged-tools-store.js"; import { LOAD_SKILL_TOOL_NAME, emptyLearnedSkillSet, fixedLiveLearnedSkillSet, learnedSkillRows, loadLiveLearnedSkillSet, type LearnedSkillSet } from "../learned-skills-loader.js";
-import { resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
+import { resolveSocietyDepth, resolveSocietyBudgetFromArgs, SOCIETY_ROLES } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
 import { openSocietyBrain } from "../../society/brain-store.js";
 import type { SocietyBrain } from "../../society/brain.js";
 import { createTuiTurnQueue } from "./turn-queue.js";
@@ -9158,6 +9158,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             || workflowRouteMode === "elastic"
             || preferInProcessSocietyLane
             || (workflowRouteMode === "auto" && societyModeOn);
+          const addressesStandingRole = addressee !== undefined && SOCIETY_ROLES.includes(addressee);
           const fanOutPlan = societyFanOutPlan({
             text: modelInput,
             // What the operator typed (a /goal iteration: its objective) — never the expanded @-mention
@@ -9165,7 +9166,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             requestText: workflowRouteText,
             ...(operatorWantsSocietyRoute ? { operatorRequested: true } : {}),
             // `/talk <role>`: the addressed member leads, so a short question is not answered directly.
-            ...(addressee !== undefined && operatorWantsSocietyRoute ? { addressed: true } : {}), ...(societyMemberCopies && workflowRouteMode !== "elastic" && !societyElasticMode ? { memberCopies: true } : {}),
+            ...(addressesStandingRole && operatorWantsSocietyRoute ? { addressed: true } : {}), ...(societyMemberCopies && workflowRouteMode !== "elastic" && !societyElasticMode ? { memberCopies: true } : {}),
           });
           const deterministicSynthesisRequired = deterministicSynthesisCapacityRequired(routeText);
           let engageSociety = false;
@@ -9177,8 +9178,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const autoWantsSociety = workflowRouteMode === "auto" && societyAutoMode;
             if (operatorWantsSociety || autoWantsSociety) {
               engageSociety = fanOutPlan.engage;
-              // The operator's route still picks the ENGINE when the plan says fan out.
-              societyRoute = workflowRouteMode === "society"
+              // The operator's route still picks the ENGINE when the plan says fan out. An addressed member
+              // runs on the fixed engine: the elastic one has no member to address.
+              societyRoute = workflowRouteMode === "society" || addressesStandingRole
                 ? "fixed"
                 : workflowRouteMode === "elastic" || societyElasticMode
                   ? "elastic"

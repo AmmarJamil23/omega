@@ -300,26 +300,34 @@ const flatText = (text: string): string => text.replace(/\s+/g, " ");
  */
 export function presentGoalText(text: string, goal: string, request: string): string {
   if (goal === request) return text;
-  const line = flatText(text);
   const quoted = flatText(goal);
   const head = flatText(goal.split("\n\n")[0] ?? goal);
-  const at = line.indexOf(head);
-  if (at < 0) return text;
-  let matched = head.length;
-  while (at + matched < line.length && matched < quoted.length && line[at + matched] === quoted[matched]) matched += 1;
-  let end = at + matched;
-  if (matched < quoted.length) {
-    if (line.startsWith("...", end)) end += 3;
-    else if (line.startsWith("…", end)) end += 1;
+  const shown = flatText(request).trim();
+  let line = flatText(text);
+  let from = 0;
+  let replaced = false;
+  for (let at = line.indexOf(head, from); at >= 0; at = line.indexOf(head, from)) {
+    let matched = head.length;
+    while (at + matched < line.length && matched < quoted.length && line[at + matched] === quoted[matched]) matched += 1;
+    let end = at + matched;
+    if (matched < quoted.length) {
+      if (line.startsWith("...", end)) end += 3;
+      else if (line.startsWith("…", end)) end += 1;
+    }
+    line = `${line.slice(0, at)}${shown}${line.slice(end)}`;
+    from = at + shown.length;
+    replaced = true;
   }
-  return `${line.slice(0, at)}${flatText(request).trim()}${line.slice(end)}`;
+  return replaced ? line : text;
 }
 
-/** The addressed role leads, so it is seated first (a stale member id such as `agent-3-aux` stays a hint). */
+/** An addressed standing or seeded role leads, so it is seated first; any other name stays a hint. */
 function withAddressedRole(roles: readonly string[], address: string | undefined): readonly string[] {
-  const role = address?.trim();
-  if (role === undefined || role.length === 0 || roleOfMemberLabel(role) !== undefined) return roles;
-  return [role, ...roles.filter((name) => name.toLowerCase() !== role.toLowerCase())];
+  const role = address?.trim().toLowerCase();
+  if (role === undefined || role.length === 0) return roles;
+  const known = DEFAULT_ROLES.some((name) => name === role) || roles.some((name) => name.toLowerCase() === role);
+  if (!known) return roles;
+  return [role, ...roles.filter((name) => name.toLowerCase() !== role)];
 }
 
 /**

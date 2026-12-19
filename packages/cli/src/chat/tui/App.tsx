@@ -3250,6 +3250,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (message !== undefined) sendAsMessage(message, message);
           return;
         }
+        if (message !== undefined && !SOCIETY_ROLES.includes(t)) {
+          // A sentence after an unknown name is most likely a question typed after /talk: send nothing.
+          dispatch({ type: "system", text: `"${t}" isn't a team role, so nothing was sent. Use /talk <role> <message> with one of: ${SOCIETY_ROLES.join(", ")}.` });
+          return;
+        }
         if (controller.setAddressee === undefined || controller.setSocietyMode === undefined) {
           dispatch({
             type: "system",

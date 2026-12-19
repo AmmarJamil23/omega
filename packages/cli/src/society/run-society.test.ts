@@ -205,12 +205,35 @@ describe("runSociety adapter (Phase B)", () => {
     expect(labels).toContain("researcher");
   });
 
+  it("a mistyped address is not seated as a role", async () => {
+    const events: SocietyEvent[] = [];
+    await runSociety(
+      { text: "is a bloom filter", address: "what" },
+      {
+        provider: new EchoModelProvider(),
+        emergenceProvider: createMockEmergenceProvider(),
+        decompositionProvider: createMockDecompositionProvider([
+          { id: "s1", objective: "explain it", role: "what", dependsOn: [], successCriterion: "done" },
+        ]),
+        roles: ["manager", "aux"],
+        depth: 0,
+      },
+      (e) => events.push(e)
+    );
+    const labels = events.flatMap((e) => e.kind === "agent.start" ? [e.label] : []);
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels).not.toContain("what");
+  });
+
   it("presentGoalText swaps a quoted goal, whole or clipped, for the request", () => {
     const goal = "Current request: X\n\nConversation so far:\nuser: old prompt\n\nFORGED_TOOL guidance";
     expect(presentGoalText(`Produce the single final deliverable for: ${goal}. Gather the evidence.`, goal, "X"))
       .toBe("Produce the single final deliverable for: X. Gather the evidence.");
     expect(presentGoalText(`The team's goal, for context only: ${goal.replace(/\s*\n+\s*/g, " ").slice(0, 30)}...`, goal, "X"))
       .toBe("The team's goal, for context only: X");
+    const clipped = `${goal.replace(/\s*\n+\s*/g, " ").slice(0, 30)}...`;
+    expect(presentGoalText(`As the critic, finish: Produce the deliverable for: ${goal}. The team's goal, for context only: ${clipped}`, goal, "X"))
+      .toBe("As the critic, finish: Produce the deliverable for: X. The team's goal, for context only: X");
     expect(presentGoalText("Parallel team 1: memory", goal, "X")).toBe("Parallel team 1: memory");
     expect(presentGoalText("anything", "X", "X")).toBe("anything");
   });
