@@ -984,6 +984,8 @@ export function filterBenchmarkIsolationTools(
 }
 
 class BenchmarkIsolationSandbox extends LocalSandbox {
+  /** Commands are routed to the benchmark container even though this wrapper inherits LocalSandbox for file APIs. */
+  readonly shellPlatform = "linux" as const;
   private readonly executionSandbox: DockerSandbox | TerminalBenchDockerExecSandbox;
   /**
    * Terminal-Bench agent commands must remain attached to the harness-owned

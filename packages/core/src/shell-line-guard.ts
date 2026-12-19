@@ -122,7 +122,11 @@ export async function guardShellCommand(argv: readonly string[], policy: ShellLi
   if (program !== undefined && SHELL_PROGRAMS.has(path.basename(program))) {
     const scan = scanShellInvocation(argv, 1);
     if (scan.command !== undefined) {
-      await walk.line(argv[scan.command]!, argv.slice(scan.command + 1));
+      const shellName = path.basename(program).toLowerCase();
+      const command = shellName === "cmd" || shellName === "cmd.exe"
+        ? argv[scan.command]!.replace(/\\^([^\\r\\n])/gu, "$1")
+        : argv[scan.command]!;
+      await walk.line(command, argv.slice(scan.command + 1));
       return walk.verdict(true);
     }
   }

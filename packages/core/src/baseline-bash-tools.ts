@@ -27,7 +27,7 @@ import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./fi
 import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
-import { resolveSupportedShell } from "./shell-invocation.js";
+import { resolveShellForSandbox, resolveSupportedShell } from "./shell-invocation.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
@@ -208,8 +208,17 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
   const baseCwd = options.cwd ?? ".";
   const shellInvocation = resolveSupportedShell(process.platform, process.env, options.loginShell !== false);
   // These helper scripts are intentionally POSIX-only internals; the user-facing `shell` command above
-  // uses `shellInvocation` so Windows does not require bash or WSL.
+  // resolves its interpreter again from the sandbox that will execute it.
   const bashCommandFlag = options.loginShell === false ? "-c" : "-lc";
+  const windowsShell = process.platform === "win32";
+  const shellDescription = windowsShell
+    ? `Run a full command line in the sandbox through the supported host shell (${shellInvocation.description}) — supports the shell features provided by that host. ` +
+      "Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr."
+    : "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. " +
+      "Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.";
+  const commandDescription = windowsShell
+    ? `The command line to run (evaluated by \`${shellInvocation.description}\`).`
+    : `The bash command line to run (evaluated by \`bash ${bashCommandFlag}\`).`;
   const spill = {
     budget: options.maxOutputChars ?? COMMAND_OUTPUT_DEFAULT_CHARS,
     readToolName: options.fileReadToolName ?? "file_read",
@@ -222,14 +231,11 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
       name: "shell", mutating: true,
       // evidence.stdoutPreview is the head of `stdout`, already in the result; the saved-file paths are in its notice.
       projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stdoutFile", "stderrFile"]),
-      description:
-        `Run a full command line in the sandbox through the supported host shell (${shellInvocation.description}) — ` +
-        "supports pipes |, globs *, redirection >, and chaining && where the host shell provides them. " +
-        "Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
+      description: shellDescription,
       inputSchema: {
         type: "object",
         properties: {
-          command: { type: "string", description: `The command line to run (evaluated by \`${shellInvocation.description}\`).` },
+          command: { type: "string", description: commandDescription },
           cwd: { type: "string", description: "Working directory (default the sandbox root)." },
           timeoutMs: { type: "number" },
           stdin: { type: "string" }, ...(options.backgroundJobs === true ? SHELL_BACKGROUND_PROPERTIES : {}),
@@ -253,7 +259,19 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         approval: options.shellApproval ?? { mode: "on-risk", reason: "A shell line can mutate files, reach the network, or read secrets." },
       }),
       async execute(input, context): Promise<JsonValue> {
-        const command = reqString(input, "command"); if (options.backgroundJobs === true && optBool(input, "background") === true) return startBackgroundShell(context, { command, cwd: optString(input, "cwd") ?? baseCwd, shellCommand: shellInvocation.command, shellArgs: shellInvocation.args, ...(optString(input, "stdin") !== undefined ? { stdin: optString(input, "stdin") as string } : {}), wallClockMs: declaredField(input, "wallClockMs"), ...(options.maxBackgroundJobs !== undefined ? { maxRunning: options.maxBackgroundJobs } : {}) });
+        const command = reqString(input, "command");
+        const runShell = resolveShellForSandbox(context.sandbox, process.env, options.loginShell !== false);
+        if (options.backgroundJobs === true && optBool(input, "background") === true) {
+          return startBackgroundShell(context, {
+            command,
+            cwd: optString(input, "cwd") ?? baseCwd,
+            shellCommand: runShell.command,
+            shellArgs: runShell.args,
+            ...(optString(input, "stdin") !== undefined ? { stdin: optString(input, "stdin") as string } : {}),
+            wallClockMs: declaredField(input, "wallClockMs"),
+            ...(options.maxBackgroundJobs !== undefined ? { maxRunning: options.maxBackgroundJobs } : {})
+          });
+        }
         const stdin = optString(input, "stdin");
         let effectiveTimeoutMs = optNumber(input, "timeoutMs") ?? timeoutMs;
         if (context.deadlineAtMs !== undefined) {
@@ -264,8 +282,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           effectiveTimeoutMs = Math.min(effectiveTimeoutMs > 0 ? effectiveTimeoutMs : Infinity, Math.max(1, remaining));
         }
         const blockingWatch = observeBlockingShell(context, command); const r = await context.sandbox.run({
-          command: shellInvocation.command,
-          args: [...shellInvocation.args, command],
+          command: runShell.command,
+          args: [...runShell.args, command],
           cwd: optString(input, "cwd") ?? baseCwd,
           timeoutMs: effectiveTimeoutMs, maxOutputBytes: COMMAND_OUTPUT_SANDBOX_KEEP_BYTES,
           ...(stdin !== undefined ? { stdin } : {}),
@@ -295,7 +313,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
           evidence: {
-            commandLine: [shellInvocation.command, ...shellInvocation.args, command],
+            commandLine: [runShell.command, ...runShell.args, command],
             stdoutPreview: truncate(r.stdout, 2_000),
             ...(stdout.savedTo !== undefined ? { stdoutFile: stdout.savedTo } : {}),
             ...(stderr.savedTo !== undefined ? { stderrFile: stderr.savedTo } : {}),

@@ -465,6 +465,10 @@ jobs:
         if: ${{ always() }}
         run: pnpm --filter @omega/cli exec vitest run src/subagent-command.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-cli.json"
 
+      - name: Run Windows local-shell smoke tests
+        if: ${{ always() }}
+        run: pnpm --filter @omega/core exec vitest run src/windows-local-shell.smoke.test.ts src/shell-invocation.test.ts src/sandbox-windows-process-tree.test.ts
+
       - name: Keep the Windows subagent results of this run
         if: ${{ always() }}
         # Keeping the result is best effort: a full artifact store must not fail a run whose tests passed.

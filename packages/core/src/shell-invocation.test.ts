@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveSupportedShell, shellInvocationArgv } from "./shell-invocation.js";
+import { resolveShellForSandbox, resolveSupportedShell, shellInvocationArgv } from "./shell-invocation.js";
 
 describe("resolveSupportedShell", () => {
   it("uses ComSpec with cmd's explicit command-line flags on Windows", () => {
@@ -33,6 +33,21 @@ describe("resolveSupportedShell", () => {
     expect(resolveSupportedShell("linux", {}, false)).toMatchObject({
       command: "bash",
       args: ["-c"],
+    });
+  });
+
+  it("uses cmd only for a local Windows sandbox", () => {
+    expect(resolveShellForSandbox({ mode: "local" }, { ComSpec: "cmd.exe" }, true, "win32")).toMatchObject({
+      command: "cmd.exe",
+      args: ["/d", "/s", "/c"],
+    });
+    expect(resolveShellForSandbox({ mode: "docker" }, { ComSpec: "cmd.exe" }, true, "win32")).toMatchObject({
+      command: "bash",
+      args: ["-lc"],
+    });
+    expect(resolveShellForSandbox({ mode: "local", shellPlatform: "linux" }, { ComSpec: "cmd.exe" }, true, "win32")).toMatchObject({
+      command: "bash",
+      args: ["-lc"],
     });
   });
 });

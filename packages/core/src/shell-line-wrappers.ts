@@ -2,7 +2,7 @@
  * @module shell-line-wrappers
  *
  * Programs that START another program: `env rm f`, `nice -n 5 rm f`, `timeout 5 rm f`, `xargs rm`,
- * `sudo rm`, `command rm`, `exec rm`, `bash -c 'rm f'`. The sandbox denylist names programs, so the
+ * `sudo rm`, `command rm`, `exec rm`, `bash -c 'rm f'`, `cmd.exe /c 'rm f'`. The sandbox denylist names programs, so the
  * guard must look through these to the program they run.
  *
  * Each wrapper's option grammar is modelled exactly (which options take an argument), because a
@@ -71,7 +71,7 @@ export const COMMAND_WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
 };
 
 /** Shells: `-c STRING` runs a command line; with no script operand they read commands from stdin. */
-export const SHELL_PROGRAMS: ReadonlySet<string> = new Set(["bash", "sh", "zsh", "dash", "ksh", "mksh", "yash", "ash", "posh", "csh", "tcsh", "fish"]);
+export const SHELL_PROGRAMS: ReadonlySet<string> = new Set(["bash", "sh", "zsh", "dash", "ksh", "mksh", "yash", "ash", "posh", "csh", "tcsh", "fish", "cmd", "cmd.exe"]);
 
 /**
  * Launchers whose argument grammar is not modelled: every word after them is treated as a possible
@@ -177,6 +177,13 @@ export function scanShellInvocation(words: readonly (string | undefined)[], star
     const word = words[i];
     if (word === undefined) return { stdin: false, uncertain: true };
     if (word === "-" || word === "--") { i += 1; break; }
+    // cmd.exe uses slash-prefixed switches; /c and /k carry the command line that follows.
+    const cmdOption = word.toLowerCase();
+    if (cmdOption === "/c" || cmdOption === "/k") { command = true; i += 1; continue; }
+    if (["/d", "/s", "/q", "/a", "/u"].includes(cmdOption) || /^\/(?:f|e|v):(?:on|off)$/u.test(cmdOption)) {
+      i += 1;
+      continue;
+    }
     if (word.startsWith("--") && word.length > 2) {
       if (word.startsWith("--command=")) return { inlineCommand: word.slice("--command=".length), stdin: false, uncertain: false };
       if (word === "--command") command = true;
@@ -237,6 +244,9 @@ const SHELL_GRAMMAR: StdinProgramGrammar = {
   argvCodeFlags: new Set(["-c"]),
   stdinFlags: new Set(["-s"])
 };
+const CMD_GRAMMAR: StdinProgramGrammar = {
+  argvCodeFlags: new Set(["/c", "/k"])
+};
 const STDIN_PROGRAM_GRAMMARS: ReadonlyMap<string, StdinProgramGrammar> = new Map<string, StdinProgramGrammar>([
   ["node", NODE_GRAMMAR],
   ["nodejs", NODE_GRAMMAR],
@@ -257,7 +267,10 @@ const STDIN_PROGRAM_GRAMMARS: ReadonlyMap<string, StdinProgramGrammar> = new Map
     firstOperandIsProgram: true
   }],
   ["bc", { stdinIsData: true }],
-  ...[...SHELL_PROGRAMS].map((shell): [string, StdinProgramGrammar] => [shell, SHELL_GRAMMAR])
+  ...[...SHELL_PROGRAMS].map((shell): [string, StdinProgramGrammar] => [
+    shell,
+    shell === "cmd" || shell === "cmd.exe" ? CMD_GRAMMAR : SHELL_GRAMMAR
+  ])
 ]);
 
 export function stdinProgramGrammar(program: string): StdinProgramGrammar | undefined {

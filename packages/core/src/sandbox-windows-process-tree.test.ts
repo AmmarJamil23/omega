@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { terminateProcessTree } from "./sandbox.js";
+import { terminateProcessTree } from "./sandbox-process-tree.js";
 
 describe("Windows local command ownership", () => {
   it("uses taskkill tree semantics for graceful abort and forced timeout", () => {
