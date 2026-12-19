@@ -128,7 +128,7 @@ const macOsImageReader = (target: string): readonly [string, readonly string[]] 
     "-l",
     "JavaScript",
     "-e",
-    `ObjC.import("AppKit");\nObjC.import("Foundation");\nconst target = ${JSON.stringify(target)};\nconst pasteboard = $.NSPasteboard.generalPasteboard;\nlet data = null;\nfor (const type of ["public.png", "public.tiff"]) {\n  const candidate = pasteboard.dataForType(type);\n  if (candidate !== null && candidate !== undefined) { data = candidate; break; }\n}\nif (data === null || !data.writeToFileAtomically(target, true)) throw new Error("No image on clipboard");`,
+    `ObjC.import("AppKit");\nObjC.import("Foundation");\nconst target = ${JSON.stringify(target)};\nconst pasteboard = $.NSPasteboard.generalPasteboard;\nlet data = null;\nfor (const type of ["public.png"]) {\n  const candidate = pasteboard.dataForType(type);\n  if (candidate !== null && candidate !== undefined) { data = candidate; break; }\n}\nif (data === null || !data.writeToFileAtomically(target, true)) throw new Error("No image on clipboard");`,
   ],
 ];
 
@@ -225,7 +225,9 @@ export async function readSystemClipboard(deps: ReadSystemClipboardDeps = {}): P
   }
 
   if (missingImageHelper) return { kind: "empty", reason: "missing-pngpaste" };
-  return textHelperAvailable || platform === "darwin"
+  const hasUnixClipboardDisplay = typeof env.WAYLAND_DISPLAY === "string" && env.WAYLAND_DISPLAY.length > 0
+    || typeof env.DISPLAY === "string" && env.DISPLAY.length > 0;
+  return textHelperAvailable || platform === "darwin" || (platform === "linux" && hasUnixClipboardDisplay)
     ? { kind: "empty" }
     : { kind: "empty", reason: "unavailable" };
 }

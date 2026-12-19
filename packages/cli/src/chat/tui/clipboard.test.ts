@@ -95,6 +95,12 @@ describe("readSystemClipboard (I6)", () => {
     expect(clipboardTextCommands("win32", {})).toEqual([]);
   });
 
+  it("explains when an SSH session has no clipboard transport", async () => {
+    const out = await readSystemClipboard({ run: runner({}), platform: "linux", env: {} });
+    expect(out).toEqual({ kind: "empty", reason: "unavailable" });
+    expect(clipboardEmptyMessage(out)).toContain("no system clipboard");
+  });
+
   it("reads a Windows clipboard image through PowerShell", async () => {
     const run = vi.fn(async (command: string) => command === "powershell.exe"
       ? image([7, 8, 9])
