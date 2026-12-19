@@ -32,7 +32,8 @@ import {
   type McpSmartRoutingPlan
 } from "./mcp-tool-selection.js";
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, type McpTokenBinding } from "./mcp-token-store.js";
-import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
+import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, loginMcpServer, refreshMcpServerToken, resolveMcpOAuthProvider, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
+import { defaultOpenBrowser } from "../auth-command.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
 
 /**
@@ -726,12 +727,30 @@ function mcpHttpBearerAuth(
  * `McpOAuthError("Unauthorized", 401)`; its own text, which may echo the token endpoint, is dropped.
  */
 function mcpOAuthTokenProvider(server: string, env: NodeJS.ProcessEnv, binding: McpTokenBinding): McpHttpAuthTokenProvider {
-  let sent: string | undefined; // The token this client last handed out, i.e. the one a 401 refused.
-  return async ({ reason, signal }) => {
+  let sent: string | undefined; // The token this client last handed out, i.e. the one a 401/403 refused.
+  return async ({ reason, scopes, signal }) => {
     if (reason === "initial") {
       const bearer = usableBoundMcpBearer(server, env, binding);
       if (bearer !== undefined) return (sent = bearer);
       sent = getMcpBearerToken(server, env, binding);
+    }
+    if (reason === "insufficient_scope") {
+      const entry = currentMcpOAuthEntry({ name: server, url: binding.resource } as ChatMcpServerConfig, env);
+      const resolved = resolveMcpOAuthProvider(entry);
+      if (!resolved.ok) throw new McpOAuthError(resolved.reason, 403);
+      const storedScopes = getMcpToken(server, env)?.scopes ?? [];
+      const nextScopes = [...new Set([...storedScopes, ...resolved.provider.scopes, ...(scopes ?? [])])];
+      try {
+        const result = await loginMcpServer({
+          server,
+          provider: { ...resolved.provider, scopes: nextScopes },
+          env,
+          openBrowser: defaultOpenBrowser
+        });
+        return (sent = result.record.accessToken.reveal());
+      } catch (error) {
+        throw new McpOAuthError(`insufficient_scope: ${error instanceof Error ? error.message : String(error)}`, 403);
+      }
     }
     return (sent = await refreshBoundMcpBearer(server, env, binding, sent, signal));
   };

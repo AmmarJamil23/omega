@@ -227,7 +227,7 @@ import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReau
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelStreamStallStatusOf } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
-import { formatMcpReauthNote } from "../mcp-oauth.js";
+import { formatMcpReauthNote, loginMcpServer, resolveMcpOAuthProvider } from "../mcp-oauth.js";
 import { McpProcessSupervisor, ingestMcpBridgeOutcomes } from "../mcp-supervisor.js";
 import { formatMcpAddProbeNote, probeMcpServer, type McpAddProbeOutcome } from "../mcp-probe.js";
 import { computeReviewDiff, parseReviewScope } from "../git-diff.js";
@@ -3288,6 +3288,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // MCP.4 hot-reconnect — assigned inside init() where the live `tools`/app/agent are in scope. Re-bridges a
   // configured-but-not-yet-loaded MCP server's tools INTO the running session (no restart) and re-registers the agent.
   let applyMcpReconnect: ((target: string | undefined) => Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }>) | undefined;
+  let applyMcpReauth: ((target: string) => Promise<{ readonly ok: boolean; readonly note: string }>) | undefined;
   // W1-08 — `/mcp enable|disable <name>` live toggle, assigned beside applyMcpReconnect (same live scope):
   // flips `enabled` in the kept config, then disable UNLOADS the server's tools from this session
   // (live array + tool_search index + agent spec) while enable re-loads through the hot reconnect.
@@ -6258,7 +6259,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // re-login (`omega mcp login <name>`) + `/mcp reconnect <name>` re-arms it. Answerable
         // out-of-band from another terminal (the CLI writes the durable 0600 token store).
         setMcpReauthListener((serverName) => {
-          handlers?.onMessage({ id: `mcp-reauth-${serverName}-${createIdentifierSuffix()}`, role: "system", text: formatMcpReauthNote(serverName) });
+          handlers?.onMessage({ id: `mcp-reauth-${serverName}-${createIdentifierSuffix()}`, role: "system", text: `${formatMcpReauthNote(serverName)} — press Alt+R to sign in now` });
         });
         // Phase N (memory-governance organ): wrap the chat memory store so EVERY write is provenance-stamped
         // (source/writerAgent/timestamp in metadata.provenance) — an audit trail of "who wrote this + when".
@@ -7256,6 +7257,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
           }
           return { servers: [...rows.values()], toolCount: toolRuntime.mcpToolNames.size };
+        };
+        applyMcpReauth = async (target) => {
+          const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
+          const server = configuredServers("user", cmdIo).find((entry) => entry.name.toLowerCase() === target.trim().toLowerCase());
+          if (server === undefined || server.url === undefined) return { ok: false, note: `no configured remote MCP server named "${target}"` };
+          const resolved = resolveMcpOAuthProvider(server);
+          if (!resolved.ok) return { ok: false, note: resolved.reason };
+          try {
+            await loginMcpServer({ server: server.name, provider: resolved.provider, env: cmdIo.env, openBrowser: defaultOpenBrowser, log: (line) => handlers?.onMessage({ id: `mcp-reauth-progress-${createIdentifierSuffix()}`, role: "system", text: line }) });
+            const reconnected = await applyMcpReconnect!(server.name);
+            return reconnected.ok
+              ? { ok: true, note: `signed in to MCP "${server.name}" — ${reconnected.note}` }
+              : { ok: false, note: `signed in to MCP "${server.name}", but reconnect failed: ${reconnected.note}` };
+          } catch (error) {
+            return { ok: false, note: `MCP sign-in failed: ${error instanceof Error ? error.message : String(error)}` };
+          }
         };
         applyMcpReconnect = async (target) => {
           const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
@@ -14389,6 +14406,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return applyMcpReconnect === undefined
         ? { ok: false, note: "the chat session is still starting — try again in a moment" }
         : applyMcpReconnect(target);
+    },
+
+    async reauthMcp(target: string): Promise<{ readonly ok: boolean; readonly note: string }> {
+      return applyMcpReauth === undefined
+        ? { ok: false, note: "the chat session is still starting — try again in a moment" }
+        : applyMcpReauth(target);
     },
 
     async listSessions() {

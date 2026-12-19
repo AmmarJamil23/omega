@@ -807,7 +807,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   // W2-06 — a probed `/mcp add` success leaves a one-shot "bridge now? [Y/n/select]" offer; the
   // NEXT submitted line answers it (any non-answer input dismisses it and routes normally).
-  const pendingMcpBridgeRef = useRef<{ readonly name: string; readonly toolNames: readonly string[] } | undefined>(undefined); const sessionVendorRef = useRef<string | undefined>(undefined); const modelRegistrySlash = useRef(createModelRegistrySlash(() => ({ echo: (text) => dispatch({ type: "localEcho", text }), say: (text) => dispatch({ type: "system", text: safeTuiText(text) }), run: (argv) => runModelRegistryArgv(argv, { env: env ?? process.env, ...(workspaceRoot !== undefined ? { cwd: workspaceRoot } : {}), ...(sessionVendorRef.current !== undefined ? { sessionProvider: sessionVendorRef.current } : {}) }) }))).current; // `/model add`, `/models import`, `/provider add`: inline prompts; the next line answers
+  const pendingMcpBridgeRef = useRef<{ readonly name: string; readonly toolNames: readonly string[] } | undefined>(undefined);
+  const pendingMcpReauthRef = useRef<string | undefined>(undefined);
+  const sessionVendorRef = useRef<string | undefined>(undefined); const modelRegistrySlash = useRef(createModelRegistrySlash(() => ({ echo: (text) => dispatch({ type: "localEcho", text }), say: (text) => dispatch({ type: "system", text: safeTuiText(text) }), run: (argv) => runModelRegistryArgv(argv, { env: env ?? process.env, ...(workspaceRoot !== undefined ? { cwd: workspaceRoot } : {}), ...(sessionVendorRef.current !== undefined ? { sessionProvider: sessionVendorRef.current } : {}) }) }))).current; // `/model add`, `/models import`, `/provider add`: inline prompts; the next line answers
   const [commandNames, setCommandNames] = useState<readonly string[]>([]);
   const [commandEntries, setCommandEntries] = useState<readonly TuiSlashCommandInfo[]>([]);
   // OT-FIX-TUI-1-d: the maintainer commands and their aliases, in both settings (the lists offer them only with OMEGA_MAINTAINER=1); Enter runs them as typed.
@@ -1597,6 +1599,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     let unmounted = false;
     const startController = (): void => { void controller.start(safeTuiHandlers({
       onMessage: (message) => {
+        const reauth = /^⚠ MCP (.+) needs re-auth\b/u.exec(message.text);
+        if (reauth?.[1] !== undefined) pendingMcpReauthRef.current = reauth[1];
         // Model-steering machinery (gates, guards, audit receipts) is /verbose-only: the compact
         // transcript is the conversation, not the controller's notes to the model.
         liveActivity.handle.message(message.role, message.text);
@@ -2745,6 +2749,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         lastEscRef.current = now;
       }
       return;
+    }
+    // MCP OAuth recovery: Alt+R re-runs the server's official OAuth flow and reconnects it in place.
+    // Keep this one-key action out of the composer unless the prompt is empty, so typed text is never lost.
+    if (key.meta && (_input === "r" || _input === "R") && !state.status.busy && liveInput().trim().length === 0) {
+      const server = pendingMcpReauthRef.current;
+      if (server !== undefined && controller.reauthMcp !== undefined) {
+        pendingMcpReauthRef.current = undefined;
+        dispatch({ type: "system", text: `signing in to MCP "${server}"…` });
+        void liveActivity.handle.track(`signing in to MCP ${safeTuiText(server)}`, controller.reauthMcp(server))
+          .then((result) => dispatch({ type: "system", text: safeTuiText(result.note) }))
+          .catch(() => dispatch({ type: "system", text: safeTuiError("TUI-MCP-007", "MCP sign-in") }));
+        return;
+      }
     }
     // K1 — the palette / editor chords come from the ACTIVE keymap (rebindable via /keymap).
     const paletteBinding = resolvedKeymap.get("palette");
