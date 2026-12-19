@@ -427,6 +427,22 @@ async function readWorkspaceIndex(sandbox: Sandbox): Promise<string> {
   }
 }
 
+async function prepareWorkspaceIndexDirectory(sandbox: Sandbox): Promise<void> {
+  if (!supportsWorkspaceInventoryPersistence(sandbox)) return;
+  const root = workspaceStateRoot(sandbox);
+  if (root === undefined) return;
+  try {
+    const directory = path.join(root, ".omega");
+    await mkdir(directory, { recursive: true });
+    const directoryStat = await lstat(directory);
+    if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
+      throw new Error("Workspace inventory state directory is not a real directory.");
+    }
+  } catch {
+    // Read-only workspaces and malformed state remain usable in memory; persistence will fail closed.
+  }
+}
+
 async function writeWorkspaceIndex(sandbox: Sandbox, content: string): Promise<void> {
   const root = workspaceStateRoot(sandbox);
   if (root !== undefined) {
@@ -583,6 +599,7 @@ class WorkspaceInventory {
 
   async snapshot(options: WorkspaceSnapshotOptions = {}): Promise<WorkspaceInventorySnapshot> {
     await this.load();
+    await prepareWorkspaceIndexDirectory(this.sandbox);
     if (options.refresh) this.scanRequested = false;
     // A turn's signal must not cancel the session-wide scan. An already-aborted request simply
     // observes the current inventory; the next request can start a fresh scan.
