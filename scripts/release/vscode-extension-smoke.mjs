@@ -31,6 +31,17 @@ function requireFile(filePath) {
   return filePath;
 }
 
+function requireOne(filePaths) {
+  for (const filePath of filePaths) {
+    try {
+      return requireFile(filePath);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+  }
+  throw new Error(`Missing all expected files: ${filePaths.join(", ")}`);
+}
+
 async function runAcpFirstPrompt(bundlePath) {
   const child = spawn(process.execPath, [bundlePath, "--echo-test"], {
     cwd: workspace,
@@ -151,8 +162,8 @@ try {
   assert.equal(manifest.private, undefined, "published extension must not be private");
   const bundle = requireFile(path.join(extensionRoot, "dist", "omega-acp.mjs"));
   requireFile(path.join(extensionRoot, "dist", "extension.js"));
-  requireFile(path.join(extensionRoot, "README.md"));
-  requireFile(path.join(extensionRoot, "LICENSE"));
+  requireOne([path.join(extensionRoot, "README.md"), path.join(extensionRoot, "readme.md")]);
+  requireOne([path.join(extensionRoot, "LICENSE"), path.join(extensionRoot, "LICENSE.txt")]);
   await runAcpFirstPrompt(bundle);
   process.stdout.write("vscode-extension-smoke: installed VSIX launched bundled ACP and completed the first prompt\n");
 } finally {
