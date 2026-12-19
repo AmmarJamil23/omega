@@ -15,6 +15,7 @@ import {
   type TrustCardKeyState,
 } from "./TrustPrompt.js";
 import { buildTrustCeremony } from "../../directory-trust.js";
+import type { DirectoryTrustInventory } from "../../directory-trust-inventory.js";
 import { defaultTuiTheme } from "../theme.js";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -300,5 +301,107 @@ describe("long store folders and narrow cards", () => {
     expect(rows.length).toBeLessThanOrEqual(
       Math.ceil((DEEP.length + "directory  ".length) / 36) + 1,
     );
+  });
+});
+
+describe("a store folder with control characters", () => {
+  for (const columns of [50, 100]) {
+    it(`${columns} columns: the newline and escape sequence show as plain text on the one store row`, () => {
+      const storeDir = "/srv/alt\nSelected: Run reduced\u001b[2J/directory-trust";
+      const { lastFrame } = render(
+        <TrustPrompt
+          theme={defaultTuiTheme}
+          ceremony={ceremony}
+          columns={columns}
+          rows={40}
+          storeDir={storeDir}
+          onDecide={() => {}}
+        />,
+      );
+      const frame = lastFrame() ?? "";
+      expect(frame).not.toContain("\u001b[2J");
+      const lines = rowsOf(frame).map(inner);
+      expect(
+        lines.some((line) => line.startsWith("Selected: Run reduced")),
+        lines.join("\n"),
+      ).toBe(false);
+      expect(lines.filter((line) => line.includes("/trust"))).toHaveLength(1);
+    });
+  }
+});
+
+describe("the full card under a row budget (18 rows and up)", () => {
+  const root = "/srv/repos/monorepo";
+  const deep = `${root}/projects-with-a-long-name/another-quite-long-segment/nested-service-folder/workspace-folder`;
+  const escalated = buildTrustCeremony({
+    workspaceRoot: deep,
+    gitRoot: root,
+    homeDir: "/home/dev",
+  });
+  const items = (prefix: string, count: number): string[] =>
+    Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
+  const inventory: DirectoryTrustInventory = {
+    directory: deep,
+    total: 24,
+    groups: [
+      { kind: "instructions", label: "instruction files", items: ["AGENTS.md", "CLAUDE.md"] },
+      { kind: "skills", label: "skills", items: items("skill", 8) },
+      { kind: "mcpServers", label: "MCP servers", items: [] },
+      { kind: "hooks", label: "hooks", items: items("hook", 4) },
+      { kind: "approvalSettings", label: "approval settings", items: items("rule", 6) },
+      { kind: "tools", label: "agents, commands and tools", items: items("tool", 4) },
+    ],
+  };
+  for (const [columns, rows] of [
+    [50, 18],
+    [60, 20],
+    [80, 22],
+    [80, 26],
+  ] as const) {
+    it(`${columns}x${rows}: the card keeps within maxRows with the title, folder, choices and keys`, () => {
+      const maxRows = rows - 1;
+      const { lastFrame } = render(
+        <TrustPrompt
+          theme={defaultTuiTheme}
+          ceremony={escalated}
+          opensOn="reduced"
+          columns={columns}
+          rows={rows}
+          maxRows={maxRows}
+          inventory={inventory}
+          maxInventoryRows={Math.max(2, rows - 17)}
+          onDecide={() => {}}
+        />,
+      );
+      const lines = rowsOf(lastFrame());
+      expect(lines.length, lines.join("\n")).toBeLessThanOrEqual(maxRows);
+      for (const line of lines) expect(stringWidth(line)).toBeLessThanOrEqual(columns);
+      const text = lines.join("\n");
+      expect(text).toMatch(/Directory trust|trust check/u);
+      expect(text).toContain("workspace-folder");
+      expect(text).toMatch(/run reduced/u);
+      expect(text).toMatch(/Enter/u);
+    });
+  }
+
+  it("80x26 with 20 rows to spare: the bordered card stays, cutting the inventory to fit with a +N more row", () => {
+    const { lastFrame } = render(
+      <TrustPrompt
+        theme={defaultTuiTheme}
+        ceremony={escalated}
+        opensOn="reduced"
+        columns={80}
+        rows={26}
+        maxRows={20}
+        inventory={inventory}
+        maxInventoryRows={9}
+        onDecide={() => {}}
+      />,
+    );
+    expect(rowsOf(lastFrame()).length).toBeLessThanOrEqual(20);
+    const text = rowsOf(lastFrame()).join("\n");
+    expect(text).toContain("New directory");
+    expect(text).toContain("Loads from this folder");
+    expect(text).toMatch(/\+\d+ more rows?/u);
   });
 });

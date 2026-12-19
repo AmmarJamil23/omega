@@ -92,7 +92,7 @@ export interface TrustPromptProps extends WithTheme {
    * `maxInventoryRows` caps its rows, so a long list cannot push the choices off a short screen.
    */
   readonly inventory?: DirectoryTrustInventory | undefined; readonly maxInventoryRows?: number | undefined;
-  /** Rows the card may take (the terminal less the rows App draws under it). The short card drops its least needed rows to fit. */
+  /** Rows the card may take (the terminal less the rows App draws under it): the card cuts its least needed rows to fit. */
   readonly maxRows?: number | undefined;
   /** Where the trust log lives, for display ({@link trustCardStoreDir}). Absent ⇒ the default `~/.omega/directory-trust`. */
   readonly storeDir?: string | undefined;
@@ -362,9 +362,17 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
 
   const width = columns !== undefined ? Math.min(columns, 88) : undefined;
   const inner = width !== undefined ? width - 4 : undefined;
-  const short = rows !== undefined && rows <= 17;
   const compact = columns !== undefined && columns <= 60;
-  const { escalation } = ceremony;
+  // A folder name (or a git root, or a relocated Omega home) may hold a newline or an escape sequence: show it as
+  // plain printable text so it cannot draw rows of its own.
+  const directory = printableText(ceremony.directory);
+  const shownStoreDir = printableText(storeDir);
+  const shownCurrent = current !== undefined ? printableText(current) : undefined;
+  const escalation = {
+    ...ceremony.escalation,
+    scopeNote: printableText(ceremony.escalation.scopeNote),
+    ...(ceremony.escalation.reason !== undefined ? { reason: printableText(ceremony.escalation.reason) } : {})
+  };
   const selected = TRUST_OPTIONS[Math.min(sel, TRUST_OPTIONS.length - 1)] ?? SAFE_TRUST_DECISION;
   const escWord = current !== undefined ? "esc no change" : "esc decide later";
 
@@ -403,13 +411,46 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   // log path and `/trust` so it stays within its 16-line budget with the preview row, and the /help summary of `/trust`
   // names `/trust reset`.
   // The store folder is cut at its `/` separators to keep the row to one line (a relocated $OMEGA_HOME can be long).
-  const storeRow = (suffix: string): string => `${inner !== undefined ? trustPathLines(storeDir, Math.max(8, inner - stringWidth(suffix)), 1)[0] : storeDir}${suffix}`;
-  const compactStored = `${storeDir} · /trust · /trust reset`;
+  const storeRow = (suffix: string): string => `${inner !== undefined ? trustPathLines(shownStoreDir, Math.max(8, inner - stringWidth(suffix)), 1)[0] : shownStoreDir}${suffix}`;
+  const compactStored = `${shownStoreDir} · /trust · /trust reset`;
   const stored = compact
     ? ((inner ?? 0) >= stringWidth(compactStored) ? compactStored : storeRow(" · /trust"))
     : storeRow(" (out-of-repo) · /trust changes it · /trust reset");
 
-  if (short) {
+  // The full card's rows under `maxRows`: the folder wraps to as many rows as it needs, then to two, then the inventory
+  // gives up rows (keeping two); when even that does not fit, the short card is drawn instead.
+  const title = current !== undefined ? "Directory trust check" : "New directory — trust check";
+  const directoryLines = (maxPathRows?: number): string[] =>
+    inner !== undefined
+      ? trustPathLines(directory, compact ? inner : inner - TRUST_DIRECTORY_LABEL.length, maxPathRows, inner - TRUST_DIRECTORY_LABEL.length)
+      : [directory];
+  const inventoryLines = (cap?: number): string[] => (inventory !== undefined ? trustCardInventoryLines(inventory, width, compact, cap) : []);
+  const rememberText = trustRememberLine({ remember, locked, saved }, compact);
+  const hintText = compact ? hint : trustHintWithVersion(hint, ceremony.contractVersion, inner);
+  const plan = trustFullCardPlan({
+    rows,
+    maxRows,
+    inner,
+    directoryLines,
+    inventoryLines,
+    maxInventoryRows,
+    texts: [
+      `⚠ ${title}`,
+      ...(shownCurrent !== undefined ? [`now  ${shownCurrent}`] : []),
+      escalation.scopeNote,
+      ...(escalation.escalated && escalation.reason !== undefined ? [`▲ ${escalation.reason}`] : []),
+      risk,
+      always,
+      ...(refusal !== undefined ? [refusal] : compact ? [] : [`${TRUST_LABELS[selected]}: ${TRUST_OPTION_GLOSS[selected]}`]),
+      ...(preview !== undefined ? ["would load if trusted (names only; nothing runs):", ...preview.map((line) => `  ${line}`)] : []),
+      rememberText,
+      hintText,
+      stored
+    ],
+    cells: TRUST_OPTIONS.map((option) => ` ${TRUST_LABELS[option]} `)
+  });
+
+  if (plan === undefined) {
     // Every row is one terminal row (cut to the width); under `maxRows` the least needed rows go first, and the title,
     // the folder, the highlighted choice and the keys always stay.
     const cut = (key: string, color: string | undefined, text: string, bold = false): ReactNode => (
@@ -432,7 +473,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       { key: "keys", priority: 0 }
     ];
     const kept = trustShortCardRows(rowsWanted, maxRows ?? rows);
-    const pathLines = trustPathLines(ceremony.directory, rowWidth, kept.has("path2") ? 2 : 1);
+    const pathLines = trustPathLines(directory, rowWidth, kept.has("path2") ? 2 : 1);
     const body: Record<string, () => ReactNode> = {
       title: () => cut("title", theme.warn, "Directory trust check", true),
       path: () => pathLines.map((line, index) => cut(`path-${index}`, theme.text, line)),
@@ -464,19 +505,19 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     >
       <Box>
         <Text color={theme.warn} bold>{"⚠ "}</Text>
-        <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "New directory — trust check"}</Text>
+        <Text color={theme.text} bold>{title}</Text>
       </Box>
-      {(inner !== undefined ? trustPathLines(ceremony.directory, compact ? inner : inner - TRUST_DIRECTORY_LABEL.length, undefined, inner - TRUST_DIRECTORY_LABEL.length) : [ceremony.directory]).map((line, index) => (
+      {plan.directory.map((line, index) => (
         <Text key={`directory-${index}`} color={theme.muted}>{`${index === 0 ? TRUST_DIRECTORY_LABEL : compact ? "" : " ".repeat(TRUST_DIRECTORY_LABEL.length)}${line}`}</Text>
       ))}
-      {current !== undefined ? <Text color={theme.text}>{`now  ${current}`}</Text> : null}
+      {shownCurrent !== undefined ? <Text color={theme.text}>{`now  ${shownCurrent}`}</Text> : null}
       <Text color={theme.muted}>{escalation.scopeNote}</Text>
       {escalation.escalated && escalation.reason !== undefined ? (
         <Text color={theme.warn}>{`▲ ${escalation.reason}`}</Text>
       ) : null}
-      {inventory !== undefined ? trustCardInventoryLines(inventory, width, compact, maxInventoryRows).map((line, index) => (
+      {plan.inventory.map((line, index) => (
         <Text key={`inventory-${index}`} color={index === 0 ? theme.text : theme.muted}>{line}</Text>
-      )) : null}
+      ))}
       <Text color={theme.warn}>{risk}</Text>
       <Text color={theme.success}>{always}</Text>
       {options}
@@ -491,10 +532,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
           {preview.map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{`  ${line}`}</Text>)}
         </Box>
       ) : null}
-      <Text color={remember ? theme.warn : theme.muted}>{trustRememberLine({ remember, locked, saved }, compact)}</Text>
-      <Text color={theme.muted}>
-        {compact ? hint : trustHintWithVersion(hint, ceremony.contractVersion, inner)}
-      </Text>
+      <Text color={remember ? theme.warn : theme.muted}>{rememberText}</Text>
+      <Text color={theme.muted}>{hintText}</Text>
       <Text color={theme.dim}>{stored}</Text>
     </Box>
   );
@@ -636,6 +675,56 @@ export function trustPathLines(directory: string, width: number, maxRows?: numbe
   return wrap([`…${last.slice(-(first + rest0 * (limit - 1) - 1)).join("")}`]).slice(-limit);
 }
 
+/** What {@link trustFullCardPlan} lays out: the card's rows besides the folder and the inventory, and how to build those two. */
+export interface TrustFullCardInput {
+  readonly rows: number | undefined;
+  readonly maxRows: number | undefined;
+  /** The card's interior width (its width less border and padding); undefined when the terminal width is unknown. */
+  readonly inner: number | undefined;
+  readonly directoryLines: (maxPathRows?: number) => string[];
+  readonly inventoryLines: (cap?: number) => string[];
+  readonly maxInventoryRows: number | undefined;
+  /** Every other text row of the card, each as one `<Text>` that wraps at `inner`. */
+  readonly texts: readonly string[];
+  /** The option cells of the wrapping choices row. */
+  readonly cells: readonly string[];
+}
+
+/**
+ * The full bordered card's folder and inventory rows, cut so the whole card fits `maxRows`; undefined when the short
+ * card must be drawn instead (17 rows or fewer, or a full card that cannot fit even with a two-row folder and a
+ * two-row inventory).
+ */
+export function trustFullCardPlan(input: TrustFullCardInput): { readonly directory: string[]; readonly inventory: string[] } | undefined {
+  if (input.rows !== undefined && input.rows <= 17) return undefined;
+  const wholeDirectory = input.directoryLines();
+  const wholeInventory = input.inventoryLines(input.maxInventoryRows);
+  if (input.maxRows === undefined || input.inner === undefined) return { directory: wholeDirectory, inventory: wholeInventory };
+  const inner = Math.max(1, input.inner);
+  const rowsOf = (lines: readonly string[]): number => lines.reduce((sum, line) => sum + textRowCount(line, inner), 0);
+  let choiceRows = 1;
+  let used = 0;
+  for (const cell of input.cells) {
+    const cellWidth = stringWidth(cell);
+    if (used > 0 && used + cellWidth > inner) {
+      choiceRows += 1;
+      used = 0;
+    }
+    used += cellWidth;
+  }
+  const fixed = 2 + rowsOf(input.texts) + choiceRows;
+  const budget = Math.floor(input.maxRows) - fixed;
+  if (rowsOf(wholeDirectory) + rowsOf(wholeInventory) <= budget) return { directory: wholeDirectory, inventory: wholeInventory };
+  const directory = wholeDirectory.length > 2 ? input.directoryLines(2) : wholeDirectory;
+  const left = budget - rowsOf(directory);
+  if (rowsOf(wholeInventory) <= left) return { directory, inventory: wholeInventory };
+  for (let cap = Math.min(wholeInventory.length, left); cap >= 2; cap -= 1) {
+    const inventory = input.inventoryLines(input.maxInventoryRows !== undefined ? Math.min(input.maxInventoryRows, cap) : cap);
+    if (rowsOf(inventory) <= left) return { directory, inventory };
+  }
+  return undefined;
+}
+
 /** A row of the short card and how much it is needed: 0 always stays, a higher number goes first. */
 export interface TrustShortRow {
   readonly key: string;
@@ -655,3 +744,5 @@ import path from "node:path";
 import stringWidth from "string-width";
 import { directoryTrustStorePath } from "../../directory-trust.js";
 import { homeRelativeDisplayPath } from "../../sandbox-policy.js";
+import { printableText } from "../../directory-trust-inventory.js";
+import { textRowCount } from "../live-viewport.js";
