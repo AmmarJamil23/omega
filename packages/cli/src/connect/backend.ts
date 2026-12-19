@@ -959,11 +959,15 @@ export async function resolveConnectBackend(
   // Tier 4: accounts stored via `omega providers add <vendor>` in providers.json (v2 provider store)
   // or `omega login --provider <vendor>` in auth.json. Build every usable account in default-first
   // order so a quota response can move the request to the next key without another /login.
+  let allProviderAccountsExhausted = false;
   try {
     const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
       ? new OmegaProviderStore({ env })
       : new OmegaProviderStore({ env, ...(options.store !== undefined ? { dir: store.dir } : {}) });
-    const accounts = availableQuotaAccounts(await providerStore.accountsFor(vendor));
+    const configuredAccounts = await providerStore.accountsFor(vendor);
+    const accounts = availableQuotaAccounts(configuredAccounts);
+    allProviderAccountsExhausted = configuredAccounts.length > 0 && accounts.length === 0 &&
+      configuredAccounts.every((account) => account.quotaExhaustedUntil !== undefined && account.quotaExhaustedUntil > Date.now());
     const candidates: Array<{ readonly account: (typeof accounts)[number]; readonly provider: ModelProvider; readonly authMode: ConnectCredential["authMode"] }> = [];
     for (const account of accounts) {
       const material = await providerStore.resolveSecret(account.id);
@@ -1003,6 +1007,12 @@ export async function resolveConnectBackend(
     }
   } catch {
     // Best-effort fallback; continue to the legacy single credential / keyring / local paths.
+  }
+
+  // Do not resurrect a persisted key whose quota cooldown is still active when every account for
+  // this vendor is exhausted. The operator can wait for reset or explicitly add another account.
+  if (allProviderAccountsExhausted) {
+    return { ok: false, reason: `All ${vendor} accounts are exhausted until their quota resets.` };
   }
 
   // Tier 4b: a stored API KEY from connect.json. Below env/key-file on purpose: a dead persisted
