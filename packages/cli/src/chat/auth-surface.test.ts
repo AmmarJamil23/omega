@@ -236,7 +236,7 @@ describe("the /login --json catalogue names the Anthropic commands for what they
     return parseJsonOutput(surface.out) as { readonly auth: Record<string, any> };
   }
 
-  it("oauth lists the 8 direct Connect OAuth vendors (never direct Anthropic OAuth), plus gateway, reuse, Console key sign-in, and Claude Code route check", () => {
+  it("oauth lists the 9 direct Connect OAuth vendors (never direct Anthropic OAuth), plus gateway, reuse, Console key sign-in, and Claude Code route check", () => {
     const { auth } = loginReceipt();
     expect(auth.commands.oauth).not.toContain("omega auth login --anthropic --oauth");
     expect(auth.commands.oauth).toEqual([
@@ -245,6 +245,7 @@ describe("the /login --json catalogue names the Anthropic commands for what they
       "omega auth login --xai --oauth",
       "omega auth login --opencode --oauth",
       "omega auth login --huggingface --oauth",
+      "omega auth login --qwen --oauth",
       "omega auth login --moonshot --oauth",
       "omega auth login --openrouter --oauth",
       "omega auth login --google --oauth"
