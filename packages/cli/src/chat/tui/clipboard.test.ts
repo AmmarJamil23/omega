@@ -38,17 +38,22 @@ describe("readSystemClipboard (I6)", () => {
     expect(x11.mock.calls.map((call) => call[0])).toEqual(["xclip", "xsel"]);
   });
 
-  it("reads the Windows clipboard through PowerShell", async () => {
-    const run = runner({ powershell: { ok: true, stdout: "from Windows\r\n" } });
-    expect(await readSystemClipboard({ run, platform: "win32" })).toEqual({ kind: "text", text: "from Windows\r\n" });
-    expect(clipboardTextCommands("win32", {})).toEqual([
-      ["powershell", ["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"]]
-    ]);
-    expect(run).toHaveBeenCalledWith(
+  it("reads the Windows clipboard as exact UTF-8 text through PowerShell", async () => {
+    const clipboard = "from Windows — 中文 😀\r\nsecond line";
+    const powershellOutput = Buffer.from(clipboard, "utf8").toString("base64");
+    const run = runner({ powershell: { ok: true, stdout: powershellOutput } });
+    expect(await readSystemClipboard({ run, platform: "win32" })).toEqual({ kind: "text", text: clipboard });
+    const command = [
       "powershell",
-      ["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"],
-      CLIPBOARD_READ_TIMEOUT_MS
-    );
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "[Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string](Get-Clipboard -Raw))))"
+      ]
+    ] as const;
+    expect(clipboardTextCommands("win32", {})).toEqual([command]);
+    expect(run).toHaveBeenCalledWith("powershell", command[1], CLIPBOARD_READ_TIMEOUT_MS);
   });
 
   it("never blocks the event loop: a hung helper resolves through the runner's timeout", async () => {

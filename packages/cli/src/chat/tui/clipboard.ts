@@ -30,6 +30,9 @@ export type TuiClipboardReader = () => TuiClipboardContent | Promise<TuiClipboar
 /** How long one clipboard helper may run before the paste gives up (ms). */
 export const CLIPBOARD_READ_TIMEOUT_MS = 1_500;
 
+const WINDOWS_CLIPBOARD_COMMAND =
+  "[Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string](Get-Clipboard -Raw))))";
+
 /** The outcome of running one clipboard helper. */
 export interface ClipboardCommandResult {
   readonly ok: boolean;
@@ -64,7 +67,7 @@ export function clipboardTextCommands(platform: NodeJS.Platform, env: NodeJS.Pro
     return [["pbpaste", []]];
   }
   if (platform === "win32") {
-    return [["powershell", ["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"]]];
+    return [["powershell", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_CLIPBOARD_COMMAND]]];
   }
   if (platform === "linux" || platform === "freebsd" || platform === "openbsd") {
     const wayland = typeof env.WAYLAND_DISPLAY === "string" && env.WAYLAND_DISPLAY.length > 0
@@ -89,7 +92,10 @@ export async function readSystemClipboard(deps: ReadSystemClipboardDeps = {}): P
   for (const [command, args] of clipboardTextCommands(platform, deps.env ?? process.env)) {
     const text = await run(command, args, CLIPBOARD_READ_TIMEOUT_MS);
     if (text.ok) {
-      return text.stdout.length > 0 ? { kind: "text", text: text.stdout } : { kind: "empty" };
+      const clipboardText = platform === "win32"
+        ? Buffer.from(text.stdout.trim(), "base64").toString("utf8")
+        : text.stdout;
+      return clipboardText.length > 0 ? { kind: "text", text: clipboardText } : { kind: "empty" };
     }
   }
   return { kind: "empty" };
