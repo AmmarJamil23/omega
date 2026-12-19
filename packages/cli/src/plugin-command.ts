@@ -102,22 +102,30 @@ function positionalWithoutOption(args: readonly string[], name: string): string[
   return values;
 }
 
-function pluginHubIo(io: PluginCommandIo, out: (text: string) => void) {
+async function registryContext(io: PluginCommandIo, registryFlag: string | undefined) {
+  const [{ RegistryClient }, { resolveRegistry, resolveToken }] = await Promise.all([
+    import("./hub/registry/client.js"),
+    import("./hub/registry/config.js")
+  ]);
+  const env = io.env ?? process.env;
+  const cwd = io.cwd ?? process.cwd();
+  const registry = resolveRegistry(registryFlag, env).url;
+  const token = resolveToken({ registry, chosen: registry, env, cwd });
   return {
-    stdout: out,
-    ...(io.cwd !== undefined ? { cwd: io.cwd } : {}),
-    ...(io.env !== undefined ? { env: io.env } : {}),
-    ...(io.isTty !== undefined ? { isTty: io.isTty } : {}),
-    ...(io.confirm !== undefined ? { confirm: io.confirm } : {}),
-    ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
-    ...(io.now !== undefined ? { now: io.now } : {})
+    client: new RegistryClient(registry, io.fetch ?? fetch, undefined, "token" in token ? token.token : undefined),
+    env,
+    cwd
   };
 }
 
-async function runHubPluginCommand(args: readonly string[], io: PluginCommandIo, out: (text: string) => void): Promise<number> {
+async function runRegistryPluginCommand(
+  action: (context: Awaited<ReturnType<typeof registryContext>>) => Promise<number>,
+  io: PluginCommandIo,
+  out: (text: string) => void,
+  registryFlag: string | undefined
+): Promise<number> {
   try {
-    const { hubCommand } = await import("./hub/hub-command.js");
-    return await hubCommand(args, pluginHubIo(io, out));
+    return await action(await registryContext(io, registryFlag));
   } catch (error) {
     out(`omega plugins: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
     return 1;
@@ -144,11 +152,15 @@ async function searchPlugins(args: readonly string[], io: PluginCommandIo, out: 
     out("Usage: omega plugins search <words> [--registry url] [--json]\n");
     return 2;
   }
-  return runHubPluginCommand([
-    "search", ...words, "--kind", "plugin",
-    ...(registry === undefined ? [] : ["--registry", registry]),
-    ...(args.includes("--json") ? ["--json"] : [])
-  ], io, out);
+  return runRegistryPluginCommand(async ({ client, env }) => {
+    const [{ refreshQuietly }, { registryList }] = await Promise.all([
+      import("./hub/registry/blocklist.js"),
+      import("./hub/registry/read.js")
+    ]);
+    await refreshQuietly(client, env);
+    out(await registryList(client, { q: words.join(" "), kind: "plugin" }, args.includes("--json")));
+    return 0;
+  }, io, out, registry === undefined ? undefined : registry);
 }
 
 function isHubPluginReference(value: string, cwd: string): boolean {
@@ -165,11 +177,31 @@ async function addHubPlugin(target: string, args: readonly string[], io: PluginC
     out("Usage: omega plugins add <dir|hub:publisher/name> [--registry url] [--yes]\n");
     return 2;
   }
-  return runHubPluginCommand([
-    "add", target, "--install",
-    ...(registry === undefined ? [] : ["--registry", registry]),
-    ...(args.includes("--yes") ? ["--yes"] : [])
-  ], io, out);
+  const reference = target.startsWith("hub:") ? target : `hub:${target}`;
+  return runRegistryPluginCommand(async ({ client, env, cwd }) => {
+    const [{ registryAdd }, { parseHubRef }] = await Promise.all([
+      import("./hub/registry/install.js"),
+      import("./hub/registry/refs.js")
+    ]);
+    const ref = parseHubRef(reference);
+    if (ref === null) {
+      out(`Nothing was installed: ${maskEchoedSpan(target)} is not a valid Hub plugin reference.\n`);
+      return 2;
+    }
+    return registryAdd(ref, { install: true, yes: args.includes("--yes"), force: false }, {
+      client,
+      checkout: null,
+      cwd,
+      env,
+      out,
+      now: io.now ?? (() => new Date().toISOString()),
+      delegates: {
+        plugins: (pluginArgs) => pluginCommand(pluginArgs, { cwd, env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) }),
+        capabilityPacks: async (packArgs) => (await import("./capability-packs-command.js")).capabilityPacksCommand(packArgs),
+        mcp: (mcpArgs) => import("./mcp-command.js").then(({ mcpCommand }) => mcpCommand(mcpArgs, { cwd, env }))
+      }
+    });
+  }, io, out, registry === undefined ? undefined : registry);
 }
 
 /**
