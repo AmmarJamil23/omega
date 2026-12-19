@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { ModelPicker, modelPickerAction, connectProviderRowLabel, modelRowNote } from "./ModelPicker.js";
 import { modelsForVendor } from "../model-catalog.js";
 import { resetProviderListedModels, setProviderListedModels } from "../../../connect/models-dev.js";
@@ -6,9 +9,10 @@ import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import type { TuiModelOption } from "../types.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
+import { setManagedSettingsSystemPathForTests } from "../../managed-settings.js";
 
 const { render, cleanup: cleanupInkRenders } = createTrackedInkRenderer();
-afterEach(cleanupInkRenders);
+afterEach(() => { cleanupInkRenders(); setManagedSettingsSystemPathForTests(undefined); });
 
 const options: readonly TuiModelOption[] = [
   { vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-4-8", configured: true, via: "connect" },
@@ -157,6 +161,34 @@ describe("ModelPicker (render + keystrokes)", () => {
     expect(connectProviderRowLabel(options)).toBe("connect another provider");
     const { lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={none} onSelect={() => {}} onLogin={() => {}} />);
     expect(lastFrame() ?? "").toContain("4. ＋ connect a provider");
+  });
+});
+
+describe("ModelPicker managed model policy", () => {
+  it("shows the managed policy reason and never selects a denied row", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-model-picker-policy-"));
+    const managedPath = path.join(dir, "managed-settings.json");
+    writeFileSync(managedPath, JSON.stringify({ models: { denylist: ["anthropic/blocked-model"] } }), "utf8");
+    setManagedSettingsSystemPathForTests(managedPath);
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={[{ vendor: "anthropic", label: "Anthropic", defaultModel: "blocked-model", configured: true, via: "connect" }]}
+        currentVendor="anthropic"
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+      />
+    );
+    try {
+      stdin.write("\r");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("blocked by managed policy"));
+      stdin.write("\r");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(onSelectModel).not.toHaveBeenCalled();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
