@@ -24,6 +24,13 @@ export type ChatOutputStream = Pick<NodeJS.WriteStream, "write"> & {
   readonly columns?: number;
 };
 
+export type ChatProfileSource = "project" | "environment" | "saved" | "default";
+
+export interface ChatProfileSelection {
+  readonly name: string;
+  readonly source: ChatProfileSource;
+};
+
 export interface ChatCommandIo {
   readonly stdout?: ChatOutputStream;
   /** Diagnostics and headless-launch guidance stay off stdout, especially when --json is in use. */
@@ -45,6 +52,8 @@ export interface ChatCommandIo {
   readonly stdinIsTty?: boolean;
   readonly color?: boolean;
   readonly env?: NodeJS.ProcessEnv;
+  /** The profile snapshot selected for this chat; background lanes and relaunches reuse it. */
+  readonly profile?: ChatProfileSelection;
   readonly fetch?: typeof fetch;
   readonly mcpClientFactory?: (server: { readonly name: string; readonly command?: string; readonly args?: readonly string[]; readonly env?: Record<string, string>; readonly url?: string; readonly authTokenEnv?: string; readonly headers?: Record<string, string>; readonly trusted?: boolean }) => McpClient;
   readonly provider?: ModelProvider;

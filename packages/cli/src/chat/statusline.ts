@@ -1,5 +1,6 @@
 import type { ChatBackgroundTaskStatus } from "./background-tasks.js";
 import { receiptCellWidth } from "./tui/receipt-layout.js";
+import type { ChatProfileSelection } from "./types.js";
 
 export interface ChatStatuslineCost {
   readonly inputTokens: number;
@@ -52,6 +53,7 @@ export interface ChatStatuslineInput {
   readonly sessionId: string;
   readonly projectId: string;
   readonly model: string;
+  readonly profile?: ChatProfileSelection;
   readonly providerId: string;
   readonly turn: number;
   readonly historyMessages: number;
@@ -97,7 +99,10 @@ export function renderChatStatusline(input: ChatStatuslineInput): string {
     statuslinePart(`model=${model}`, 100, true),
     statuslinePart(`session=${input.sessionId}`, 95, true),
     statuslinePart(`project=${input.projectId}`, 40),
-    ...optionalStatuslineParts([[formatBranchChip(input.gitBranch), 85]]),
+    ...optionalStatuslineParts([
+      [formatProfileChip(input.profile), 45],
+      [formatBranchChip(input.gitBranch), 85]
+    ]),
     statuslinePart(`ctx=${input.historyMessages}msg/${input.pinnedContexts}pin`, 90, true),
     statuslinePart(`tok=${tokenTotal}`, 30),
     ...optionalStatuslineParts([[formatCacheChip(input.cost), 25]]),
@@ -231,6 +236,15 @@ function formatCompactLearningChip(
 
 function statuslinePart(text: string, priority: number, required = false): StatuslinePart {
   return { text, priority, required };
+}
+
+function formatProfileChip(profile: ChatProfileSelection | undefined): string | undefined {
+  if (profile === undefined) {
+    return undefined;
+  }
+  const name = compactChipValue(profile.name, 18);
+  const source = compactChipValue(profile.source, 10);
+  return name === undefined || source === undefined ? undefined : `profile=${name}/${source}`;
 }
 
 function formatBranchChip(branch: string | undefined): string | undefined {

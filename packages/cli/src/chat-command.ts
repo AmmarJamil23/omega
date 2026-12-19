@@ -103,6 +103,7 @@ import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
+import { resolveChatProfileEnvironment } from "./chat/config.js";
 import {
   CHAT_HARD_BUDGET_EXIT_CODE,
   checkHardBudgetRoutePricing,
@@ -477,11 +478,24 @@ export async function chatCommand(
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
-  let exitCode: number; try { const launch = await applyChatWorktreeLaunch(args, io); if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
-    exitCode = await runChatCommand(launch.args, launch.io, setup);
+  let exitCode: number;
+  let sessionIo = io;
+  try {
+    const launch = await applyChatWorktreeLaunch(args, io);
+    if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
+    sessionIo = launch.io;
+    if (!chatHelpRequested(launch.args)) {
+      const profileResolution = resolveChatProfileEnvironment(
+        chatWorkspaceRoot(launch.args, launch.io),
+        launch.io.env ?? process.env
+      );
+      sessionIo = { ...launch.io, env: profileResolution.env, profile: profileResolution.profile };
+    }
+    exitCode = await runChatCommand(launch.args, sessionIo, setup);
   } finally {
     await setup.release?.();
-  } return finishChatRelaunch(io, exitCode); // /cd restarts the chat in its new folder
+  }
+  return finishChatRelaunch(sessionIo, exitCode); // /cd restarts the chat in its new folder
 }
 
 interface ChatSetupRelease {

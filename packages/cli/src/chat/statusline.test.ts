@@ -2,6 +2,22 @@ import { describe, expect, it } from "vitest";
 import { renderChatStatusline } from "./statusline.js";
 
 describe("chat statusline", () => {
+  it("renders the active profile and how it was selected", () => {
+    const line = renderChatStatusline({
+      sessionId: "chat-123",
+      projectId: "omega",
+      model: "claude-sonnet-4",
+      providerId: "anthropic",
+      profile: { name: "work", source: "project" },
+      turn: 3,
+      historyMessages: 6,
+      pinnedContexts: 2,
+      cost: { inputTokens: 1200, outputTokens: 340, usd: 0.01234, priced: true },
+      backgroundTasks: []
+    });
+    expect(line).toContain("profile=work/project");
+  });
+
   it("renders a compact single-line session summary", () => {
     expect(renderChatStatusline({
       sessionId: "chat-123",
