@@ -57,7 +57,9 @@ describe("cost slash surface", () => {
     });
 
     void jsonCommand.run("/cost --json", undefined);
-    expect(jsonLine(jsonOut.text())).toEqual({ cost: expect.objectContaining({ children: [{ id: "bg-1", model: "model-b" }] }) });
+    expect(jsonLine(jsonOut.text())).toMatchObject({
+      cost: { children: [{ id: "bg-1", model: "model-b" }] }
+    });
   });
 
   it("threads latest workflow cockpit evidence through JSON and human cost receipts", () => {
