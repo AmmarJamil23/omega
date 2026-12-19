@@ -730,7 +730,7 @@ The store checks the record when it is written, after the lease review and the s
 
 ### OmegaDurableTaskMemoryWriteConsolidationOptions
 
-With `consolidation` set, the step plans the write, records an approved consolidation receipt, rehearses it and applies it, instead of writing directly. The step's result carries the plan, receipt, rehearsal and apply result; the apply result's diff keeps only the entries of the step's own record, not the rest of the store. [Consolidation and snapshots](../memory/consolidation-and-snapshots.md#governed-consolidation-of-a-record-store) explains that pipeline.
+With `consolidation` set, the step plans the write, records an approved consolidation receipt, rehearses it and applies it, instead of writing directly. The step's result carries the plan, receipt, rehearsal and apply result; the apply result's diff and restored snapshot keep only the step's own record, not the rest of the store. [Consolidation and snapshots](../memory/consolidation-and-snapshots.md#governed-consolidation-of-a-record-store) explains that pipeline.
 
 The record gets a `mem_durable_` id derived from the task, epoch, step and idempotency key and from the record's tenancy: its scope and its agent, owner, organization, workspace and session ids. An `id`, `createdAt` or `updatedAt` on the record input is ignored.
 

@@ -3204,18 +3204,23 @@ async function omegaDurableTaskPutBackPriorRecord(memory: MemoryConnector, prior
 }
 
 /**
- * The apply result a consolidated `memory_write` step journals and returns, with its diff cut to the step's own record.
- * The apply compares the whole store, so its diff lists every record, block and link of every tenant, each with a label
- * taken from its content; the step's result keeps only the entries of the record it wrote, and the diff's counts.
+ * The apply result a consolidated `memory_write` step journals and returns, cut to the step's own record. The apply
+ * compares and restores the whole store, so its diff lists every record, block and link of every tenant (each with a
+ * label taken from its content) and its restored snapshot names every record and block; the step's result keeps only
+ * the entries of the record it wrote, and the counts.
  */
 function omegaDurableTaskStepScopedApplyResultJson(applyResult: JsonObject, recordId: string): JsonObject {
-  const diff = applyResult.diff;
-  if (!isJsonObject(diff)) return applyResult;
+  const ownRecord = (item: JsonValue) => isJsonObject(item) && item.id === recordId;
+  const none = () => false;
   const scoped = (entities: JsonValue | undefined, keep: (item: JsonValue) => boolean): JsonValue | undefined => isJsonObject(entities)
     ? Object.fromEntries(Object.entries(entities).map(([status, items]) => [status, Array.isArray(items) ? items.filter(keep) : items]))
     : entities;
-  const ownRecord = (item: JsonValue) => isJsonObject(item) && item.id === recordId;
-  return { ...applyResult, diff: cleanObject<JsonObject>({ ...diff, records: scoped(diff.records, ownRecord), blocks: scoped(diff.blocks, () => false), links: scoped(diff.links, () => false) }) };
+  const { diff, restoredSnapshot } = applyResult;
+  return cleanObject<JsonObject>({
+    ...applyResult,
+    diff: isJsonObject(diff) ? cleanObject<JsonObject>({ ...diff, records: scoped(diff.records, ownRecord), blocks: scoped(diff.blocks, none), links: scoped(diff.links, none) }) : diff,
+    restoredSnapshot: isJsonObject(restoredSnapshot) ? scoped(restoredSnapshot, (item) => ownRecord(item)) : restoredSnapshot
+  });
 }
 
 import type { MemoryOperationActor, MemoryRecordUpdate } from "@omega/memory/stores";
