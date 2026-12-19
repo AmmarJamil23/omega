@@ -173,6 +173,8 @@ export interface RunOAuthLoginOptions {
   readonly host?: string;
   /** Milliseconds to wait for the browser callback before giving up. */
   readonly timeoutMs?: number;
+  /** Optional manual fallback while the browser callback is pending (the value may be a code or redirect URL). */
+  readonly prompt?: (question: string) => Promise<string>;
   /** Test seam: instead of opening a browser + waiting, drive the callback directly with this code/state. */
   readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
   /**
@@ -208,6 +210,8 @@ export interface RunCodePasteLoginOptions {
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
   readonly log?: (line: string) => void;
+  /** Stops a waiting code prompt without exchanging or storing anything. */
+  readonly signal?: AbortSignal;
 }
 
 /** PKCE material for one login attempt. */
@@ -419,6 +423,12 @@ export async function refreshTokens(options: {
   return tokenResultFromResponse(json, options.now, options.provider.resultAuthMode);
 }
 
+/** Render a visible OSC 8 terminal hyperlink while keeping the full URL available for copy/paste. */
+function terminalLink(url: string): string {
+  // Keep the plain URL first for terminals and log consumers that copy text; the label is the clickable part.
+  return `${url} (\u001b]8;;${url}\u0007open in browser\u001b]8;;\u0007)`;
+}
+
 /** Run the full loopback PKCE S256 login and return tokens. Throws OAuthError on failure. */
 export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAuthTokenResult> {
   const fetchImpl = options.fetch ?? fetch;
@@ -456,12 +466,21 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
 
     // Always open the browser + print the paste-fallback URL first (the smooth path). The
     // `autoCallback` test seam then drives the callback directly instead of waiting on a real browser.
-    log(`Opening your browser to authorize. If it doesn't open, paste this URL:\n  ${authorizeUrl}\n`);
+    log(`Opening your browser to authorize. If it doesn't open, paste this URL:\n  ${terminalLink(authorizeUrl)}\n`);
     await options.openBrowser?.(authorizeUrl);
 
-    const { code, state } = options.autoCallback
+    const callbackResult = options.autoCallback
       ? options.autoCallback(authorizeUrl, redirectUri)
-      : await callbackPromise!;
+      : callbackPromise!;
+    const manualResult = options.prompt === undefined || options.autoCallback !== undefined
+      ? undefined
+      : options.prompt("Paste the authorization code or final redirect URL here (or wait for the browser): ");
+    const { code, state } = manualResult === undefined
+      ? await callbackResult
+      : await Promise.race([
+          callbackResult,
+          manualResult.then((pasted) => parsePastedOAuthCode(pasted)),
+        ]);
     if (!code) {
       throw new OAuthError("authorization was not completed (no code).");
     }
@@ -658,6 +677,9 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
  */
 export async function runCodePasteLogin(options: RunCodePasteLoginOptions): Promise<OAuthTokenResult> {
   const fetchImpl = options.fetch ?? fetch;
+  if (options.signal?.aborted === true) {
+    throw new OAuthLoginCancelledError();
+  }
   const now = options.now ?? (() => epochNow());
   const log = options.log ?? (() => undefined);
   const pkce = generatePkce();
@@ -674,11 +696,14 @@ export async function runCodePasteLogin(options: RunCodePasteLoginOptions): Prom
 
   log(
     `To sign in with ${options.provider.label ?? options.provider.vendor} (headless / code-paste flow):\n` +
-      `  1. Open this URL in any browser:\n  ${authorizeUrl}\n` +
+      `  1. Open this URL in any browser:\n  ${terminalLink(authorizeUrl)}\n` +
       `  2. Complete sign-in and paste the authorization code (or full redirect URL) below.\n`
   );
 
-  const pasted = await options.prompt("Paste the authorization code (or redirect URL): ");
+  const promptResult = options.prompt("Paste the authorization code (or redirect URL): ");
+  const pasted = options.signal === undefined
+    ? await promptResult
+    : await Promise.race([promptResult, cancellation(options.signal)!]);
   const { code, state } = parsePastedOAuthCode(pasted);
   if (!code) {
     throw new OAuthError("authorization was not completed (no code pasted).");

@@ -11,8 +11,8 @@ export const OAUTH_BROWSER_LOGIN_TIMEOUT_MS = 300_000;
 
 /**
  * What the waiting status line says about a vendor's login: its display name and whether it finishes with a
- * browser callback to this machine or a code approved on another device (GitHub Copilot and xAI by default,
- * and every vendor over SSH, in CI or in a container). The same decision `loginViaOAuth` makes.
+ * browser callback, a code approved on another device, or a code pasted into the TUI. The same decision
+ * `loginViaOAuth` makes.
  */
 export function oauthLoginWaitInfo(
   vendor: ConnectVendor,
@@ -26,18 +26,17 @@ export function oauthLoginWaitInfo(
   return {
     vendor,
     label: provider.label ?? vendor,
-    flow: variant === "device-code" ? "device" : "browser",
+    flow: variant === "device-code" ? "device" : variant === "code-paste" ? "code-paste" : "browser",
   };
 }
 
 /**
  * Whether a login for `vendor` can wait at all in the chat TUI: only a browser or device sign-in does, so
  * no waiting status may be shown for any other. An API-key-only provider is refused before a listener
- * opens. A login that would ask for a pasted code (Claude Pro/Max and the other code-paste providers over
- * SSH, in CI or in a container) is refused at once as well, because the TUI cannot take a pasted code.
+ * opens. Code-paste providers are handled by the TUI's masked code prompt.
  */
 export function oauthLoginCanWait(vendor: ConnectVendor, env: NodeJS.ProcessEnv): boolean {
   const provider = CONNECT_OAUTH_PROVIDERS[vendor];
   if (provider === undefined) return false;
-  return resolveOAuthFlowVariant(provider, { env }) !== "code-paste";
+  return true;
 }
