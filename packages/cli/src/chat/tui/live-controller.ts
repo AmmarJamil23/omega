@@ -7474,7 +7474,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             get priced() { return sessionCost.priced; }, set priced(value) { sessionCost.priced = value; },
             get unpricedTurns() { return sessionCost.unpricedTurns ?? 0; }, set unpricedTurns(value) { sessionCost.unpricedTurns = value; },
             get unpricedReasons() { return sessionCost.unpricedReasons ?? []; }, set unpricedReasons(value) { sessionCost.unpricedReasons = value; },
-            get children() { return sessionCost.children; }, set children(value) { sessionCost.children = value; },
+            ...(sessionCost.children !== undefined ? {
+              get children() { return sessionCost.children!; }, set children(value) { sessionCost.children = value; },
+            } : {}),
           },
           getModel: () => model,
           priceUsage: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route }),
