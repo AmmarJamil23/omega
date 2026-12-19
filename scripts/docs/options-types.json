@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1723,
-    "fields": 13795
+    "fields": 13796
   },
   "types": [
     {
@@ -12703,6 +12703,7 @@
       "reachedFrom": "createGatewayRunner(options) (@omega/gateway API imported by a docs example)",
       "fields": [
         "brain",
+        "dedupeStore",
         "authorize",
         "gate",
         "sessionKey",

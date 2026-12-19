@@ -369,13 +369,13 @@ The subcommands and their usage text, which names the server that reads `gateway
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `brain` | `GatewayBrain` | Yes | — | The conversation engine that runs each turn. |
+| `dedupeStore` | `GatewayDedupeStore` | No | — | Optional durable admission ledger. When supplied, claims survive runner restarts and are atomic across processes. |
 | `authorize` | `Authorize` | No | — | Default: DENY everyone. Provide an allowlist to admit senders. Ignored when `gate` is set. |
 | `gate` | `Gate` | No | — | The richer default-DENY + pairing gate. When provided it SUPERSEDES `authorize`/`resolveAccount`: it can allow (with a resolved account), challenge an unpaired sender with a sign-up reply, or deny. |
 | `sessionKey` | `(event: MessageEvent) => string` | No | `buildSessionKey` | Maps a source to a session id. Default: `buildSessionKey`. |
 | `resolveAccount` | `(event) => …` | No | — | Resolve the Omega account a turn meters to. Default: undefined (system). Ignored when `gate` is set. |
 | `onEvent` | `(event: GatewayLogEvent) => void` | No | — | Optional telemetry sink; never affects control flow. |
-| `dedupeStore` | `GatewayDedupeStore` | No | — | Optional synchronous claim ledger. Use `createFsGatewayDedupeStore(env)` for atomic, restart-safe local claims. |
-| `dedupeCap` | `number` | No | `DEFAULT_DEDUPE_CAP` | In-memory dedupe ring capacity when `dedupeStore` is not supplied (default `DEFAULT_DEDUPE_CAP`). |
+| `dedupeCap` | `number` | No | `DEFAULT_DEDUPE_CAP` | Dedupe ring capacity (default `DEFAULT_DEDUPE_CAP`). |
 
 <!-- /fields -->
 
