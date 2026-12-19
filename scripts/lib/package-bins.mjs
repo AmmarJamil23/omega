@@ -3,7 +3,6 @@ import { chmod, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 export const NODE_BIN_SHEBANG = '#!/usr/bin/env node\n';
-export const POSIX_NODE_LAUNCHER_HEADER = "#!/bin/sh\n':' //; exec node -- \"$0\" \"$@\"\n";
 
 export async function preparePackageBins({ packageRoot, manifest, distDir }) {
   const bins = typeof manifest.bin === 'string' ? { [manifest.name]: manifest.bin } : manifest.bin ?? {};
@@ -15,8 +14,8 @@ export async function preparePackageBins({ packageRoot, manifest, distDir }) {
     const allowed = await realpath(distDir && target.startsWith(`${dist}${path.sep}`) ? distDir : packageRoot);
     if (!(await realpath(file)).startsWith(`${allowed}${path.sep}`)) throw new Error(`${name}: bin symlink escapes package`);
     const content = await readFile(file, 'utf8');
-    if (!content.startsWith(NODE_BIN_SHEBANG) && !content.startsWith(POSIX_NODE_LAUNCHER_HEADER)) {
-      throw new Error(`${name}: declared bin needs #!/usr/bin/env node or the POSIX node -- launcher header as its first line`);
+    if (!content.startsWith(NODE_BIN_SHEBANG)) {
+      throw new Error(`${name}: declared bin needs #!/usr/bin/env node as its first line`);
     }
     await chmod(file, 0o755);
   }

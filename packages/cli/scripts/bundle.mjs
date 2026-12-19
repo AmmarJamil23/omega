@@ -30,9 +30,8 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { mkdir, mkdtemp, writeFile, readFile, readdir, realpath, rm, chmod, stat, symlink, cp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { POSIX_NODE_LAUNCHER_HEADER } from '../../../scripts/lib/package-bins.mjs';
+import { mkdir, writeFile, readFile, readdir, realpath, rm, chmod, stat, cp } from 'node:fs/promises';
+import { NODE_BIN_SHEBANG } from '../../../scripts/lib/package-bins.mjs';
 import { checkLoadSites } from '../../../scripts/release/load-sites.mjs';
 import { thirdPartyNotices, requireThirdPartyNotices } from '../../../scripts/release/third-party-notices.mjs';
 import { HELD_NAME_WARNING } from '../../../scripts/release/held-text-lint.mjs';
@@ -111,46 +110,41 @@ async function assertLauncherRefusesOldNode(launcherPath, spoofed) {
 }
 
 /**
- * Run the generated launcher directly through its POSIX #!/bin/sh shebang, through an npm-style
- * symlink, and via `node -- <launcher>` with a missing --env-file (both `--env-file X` and
- * `--env-file=X`), asserting it exits 1 with Omega's own message and empty stdout.
+ * Prove the generated npm bin starts with `#!/usr/bin/env node` (required by npm/pnpm/yarn
+ * cmd-shim on native Windows and portable across Alpine/BusyBox) and, when invoked via
+ * `node -- <launcher>` (as Homebrew and POSIX installer wrappers do), refuses a missing
+ * `--env-file` (both `--env-file X` and `--env-file=X`) with exit 1, empty stdout, and
+ * Omega's own message.
  */
 async function assertLauncherRefusesMissingEnvFile(launcherPath) {
+  const source = await readFile(launcherPath, 'utf8');
+  if (!source.startsWith(NODE_BIN_SHEBANG)) {
+    throw new Error(`omega-launch.cjs must start with ${JSON.stringify(NODE_BIN_SHEBANG.trimEnd())} for Windows cmd-shim compatibility`);
+  }
   const missingPath = '.env.omega-missing-probe-file';
   const expected = `omega: --env-file ${missingPath}: file not found`;
-  const nodeDir = path.dirname(process.execPath);
-  const probeEnv = { ...process.env, PATH: `${nodeDir}${path.delimiter}${process.env.PATH ?? ''}` };
-  const linkDir = await mkdtemp(path.join(tmpdir(), 'omega-launcher-probe-'));
-  const symlinkPath = path.join(linkDir, 'omega');
-  try {
-    await symlink(launcherPath, symlinkPath);
-    const invocations = [
-      { label: 'shebang --env-file X', cmd: launcherPath, args: ['deploy', '--env-file', missingPath] },
-      { label: 'shebang --env-file=X', cmd: launcherPath, args: ['deploy', `--env-file=${missingPath}`] },
-      { label: 'shebang top-level --env-file X', cmd: launcherPath, args: ['--env-file', missingPath] },
-      { label: 'symlink --env-file X', cmd: symlinkPath, args: ['deploy', '--env-file', missingPath] },
-      { label: 'symlink --env-file=X', cmd: symlinkPath, args: [`--env-file=${missingPath}`] },
-      { label: 'node -- --env-file X', cmd: process.execPath, args: ['--', launcherPath, 'deploy', '--env-file', missingPath] },
-    ];
-    for (const { label, cmd, args } of invocations) {
-      const result = await new Promise((resolve) => {
-        const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], env: probeEnv });
-        let stdout = '';
-        let stderr = '';
-        child.stdout.on('data', (c) => (stdout += c.toString('utf8')));
-        child.stderr.on('data', (c) => (stderr += c.toString('utf8')));
-        child.on('error', (error) => resolve({ code: -1, stdout, stderr: String(error) }));
-        child.on('close', (code) => resolve({ code: code ?? -1, stdout, stderr }));
-      });
-      if (result.code !== 1 || result.stdout !== '' || !result.stderr.includes(expected)) {
-        throw new Error(
-          `omega-launch.cjs failed the missing --env-file probe (${label}): expected exit 1 with ` +
-            `${JSON.stringify(expected)}, got code=${result.code} stdout=${JSON.stringify(result.stdout)} stderr=${JSON.stringify(result.stderr)}`,
-        );
-      }
+  const invocations = [
+    { label: 'node -- deploy --env-file X', args: ['--', launcherPath, 'deploy', '--env-file', missingPath] },
+    { label: 'node -- deploy --env-file=X', args: ['--', launcherPath, 'deploy', `--env-file=${missingPath}`] },
+    { label: 'node -- top-level --env-file X', args: ['--', launcherPath, '--env-file', missingPath] },
+    { label: 'node -- top-level --env-file=X', args: ['--', launcherPath, `--env-file=${missingPath}`] },
+  ];
+  for (const { label, args } of invocations) {
+    const result = await new Promise((resolve) => {
+      const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (c) => (stdout += c.toString('utf8')));
+      child.stderr.on('data', (c) => (stderr += c.toString('utf8')));
+      child.on('error', (error) => resolve({ code: -1, stdout, stderr: String(error) }));
+      child.on('close', (code) => resolve({ code: code ?? -1, stdout, stderr }));
+    });
+    if (result.code !== 1 || result.stdout !== '' || !result.stderr.includes(expected)) {
+      throw new Error(
+        `omega-launch.cjs failed the missing --env-file probe (${label}): expected exit 1 with ` +
+          `${JSON.stringify(expected)}, got code=${result.code} stdout=${JSON.stringify(result.stdout)} stderr=${JSON.stringify(result.stderr)}`,
+      );
     }
-  } finally {
-    await rm(linkDir, { recursive: true, force: true });
   }
 }
 
@@ -697,15 +691,11 @@ async function main() {
   // completion before a dynamic `import()` resolves the real entry.
   const launcherName = 'omega-launch.cjs';
   //
-  // Portable POSIX sh + CJS polyglot header (`#!/bin/sh` + `':' //; exec node -- "$0" "$@"`):
-  // Node parses `--env-file` anywhere before a bare `--` in its arguments, so a plain
-  // `#!/usr/bin/env node` shebang fails with Node's own `node: X: not found` (exit 9) before
-  // any Omega code runs. `#!/usr/bin/env -S node --` breaks Alpine/BusyBox where `env` has no
-  // `-S`. Handing off through POSIX `/bin/sh` with `exec node -- "$0" "$@"` works on BusyBox
-  // (Alpine), Debian/Ubuntu, and macOS (including through npm/install.sh symlinks), while
-  // keeping `omega-launch.cjs` valid JS for direct `node omega-launch.cjs` and `require()`
-  // invocations and preserving `bin.omega = "./omega-launch.cjs"` for existing updaters.
-  const launcher = `${POSIX_NODE_LAUNCHER_HEADER}'use strict';
+  // Keep `#!/usr/bin/env node` as the first line so npm/pnpm/yarn cmd-shim generates a working
+  // `node` shim (`omega.cmd` / `omega.ps1`) on native Windows and BusyBox/Alpine (where `env`
+  // lacks `-S`). POSIX-only launchers (Homebrew, install-remote.sh, install.sh) invoke
+  // `exec node -- <omega-launch.cjs> "$@"` so Node stops parsing `--env-file` before script args.
+  const launcher = `${NODE_BIN_SHEBANG}'use strict';
 // Generated by packages/cli/scripts/bundle.mjs — do not edit by hand.
 // Checks the Node version and --env-file BEFORE the real ESM entry is resolved (see bundle.mjs).
 const fs = require('node:fs');

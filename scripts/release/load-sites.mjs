@@ -65,7 +65,7 @@ import { isBuiltin } from "node:module";
 import path from "node:path";
 import { loadTypeScript } from "./rewrite-specifiers.mjs";
 import { HELD_PREFIX, runtimeLoadSites } from "./runtime-imports.mjs";
-import { NODE_BIN_SHEBANG, POSIX_NODE_LAUNCHER_HEADER } from "../lib/package-bins.mjs";
+import { NODE_BIN_SHEBANG } from "../lib/package-bins.mjs";
 import { shellLoadSites } from "./shell-load-sites.mjs";
 
 /** The resolver as esbuild's module banner names it inside a bundle chunk. */
@@ -585,12 +585,8 @@ export function checkLoadSites(files, { shipped = Object.keys(files), resolver =
     if (text.startsWith("#!")) {
       const eol = text.indexOf("\n");
       const firstLine = eol < 0 ? text : text.slice(0, eol);
-      if (firstLine === "#!/bin/sh") {
-        if (!text.startsWith(POSIX_NODE_LAUNCHER_HEADER)) {
-          problems.push(`${file}:1 (shebang): #!/bin/sh in a shipped JavaScript file is allowed only with the exact audited node -- launcher line`);
-        }
-      } else if (firstLine !== NODE_BIN_SHEBANG.trimEnd()) {
-        problems.push(`${file}:1 (shebang): unreviewed shebang ${JSON.stringify(firstLine)} in a shipped JavaScript file`);
+      if (firstLine !== NODE_BIN_SHEBANG.trimEnd()) {
+        problems.push(`${file}:1 (shebang): shipped JavaScript bin must start with #!/usr/bin/env node (got ${JSON.stringify(firstLine)})`);
       }
     }
     const pin = forgedContextPin(text, ts);

@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { POSIX_NODE_LAUNCHER_HEADER, preparePackageBins } from '../lib/package-bins.mjs';
+import { preparePackageBins } from '../lib/package-bins.mjs';
 import { PACKAGE_README_MAX_BYTES, packageReadme } from './package-readme.mjs';
 import { loadDistribution } from './coordinates.mjs';
 import { shippedFileKind } from './load-sites.mjs';
@@ -40,9 +40,8 @@ test('declared bins fail on missing shebang; valid bins become executable before
     await preparePackageBins({ packageRoot: root, manifest, distDir: staging });
     assert.equal((await stat(file)).mode & 0o777, 0o755);
     assert.ok((await readFile(file, 'utf8')).startsWith('#!/usr/bin/env node\n'));
-    await writeFile(file, `${POSIX_NODE_LAUNCHER_HEADER}'use strict';\nconsole.log("help");\n`, { mode: 0o644 });
-    await preparePackageBins({ packageRoot: root, manifest, distDir: staging });
-    assert.equal((await stat(file)).mode & 0o777, 0o755);
+    await writeFile(file, "#!/bin/sh\n':' //; exec node -- \"$0\" \"$@\"\n'use strict';\nconsole.log(\"windows-broken\");\n", { mode: 0o644 });
+    await assert.rejects(preparePackageBins({ packageRoot: root, manifest, distDir: staging }), /first line/);
     await writeFile(file, '#!/bin/sh\necho arbitrary\n', { mode: 0o644 });
     await assert.rejects(preparePackageBins({ packageRoot: root, manifest, distDir: staging }), /first line/);
     await writeFile(file, '#!/usr/bin/env -S node --\nconsole.log("alpine-broken");\n', { mode: 0o644 });
