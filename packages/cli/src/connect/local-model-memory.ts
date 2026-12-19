@@ -263,7 +263,7 @@ export async function probeLocalModelMemory(options: LocalModelMemoryPreflightOp
   const result: LocalModelMemoryPreflight = { vendor: options.vendor, model: options.model, contextTokens: Math.max(1, Math.floor(options.contextTokens)) };
   const fetchImpl = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? 1_000;
-  const origin = localServerProbeUrl(options.vendor, options.env ?? process.env).origin;
+  const origin = localServerProbeUrl(options.vendor, options.env ?? globalThis.process?.env ?? {}).origin;
   let metadata: unknown | undefined;
   let processBody: unknown | undefined;
   if (options.vendor === "ollama") {
