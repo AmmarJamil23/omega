@@ -179,6 +179,20 @@ export function decodeWin32InputRecord(event: string): string | undefined {
   }
   const key = WIN32_SPECIAL_KEYS[record.virtualKey];
   if (key === undefined) {
+    // ConPTY can omit UnicodeChar for Ctrl+Alt combinations. Virtual-key values for printable
+    // ASCII keys still provide enough information to preserve the chord as Kitty CSI-u.
+    if (record.virtualKey >= 0x20 && record.virtualKey <= 0x7e) {
+      const hasCtrl = (record.controlKeyState & (WIN32_LEFT_CTRL | WIN32_RIGHT_CTRL)) !== 0;
+      const hasShift = (record.controlKeyState & WIN32_SHIFT) !== 0;
+      const hasAlt = (record.controlKeyState & (WIN32_LEFT_ALT | WIN32_RIGHT_ALT)) !== 0;
+      if (record.virtualKey === 0x43 && hasCtrl && !hasShift && !hasAlt) {
+        return CTRL_C_LEGACY;
+      }
+      const chord = modifier === 1
+        ? String.fromCodePoint(record.virtualKey)
+        : `${ESC}[${record.virtualKey};${modifier}u`;
+      return chord.repeat(record.repeatCount);
+    }
     // Modifier-only records and unsupported non-text keys have no useful character representation.
     return undefined;
   }
