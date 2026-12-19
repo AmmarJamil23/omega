@@ -150,6 +150,7 @@ describe("chat health runtime", () => {
       getAgentId: () => "omega-chat",
       getModel: () => "fixture-model",
       getProviderId: () => "fixture-provider",
+      getSystemPrompt: () => "system instructions",
       getTurn: () => 1,
       getHistory: () => [
         { role: "user", content: "inspect the repo" },
@@ -215,6 +216,9 @@ describe("chat health runtime", () => {
       }
     ]);
     expect(snapshot.tools).toEqual({ total: 2, mcp: 1, readOnly: 1 });
+    expect(snapshot.budget.estimatedSystemPromptTokens).toBe(5);
+    expect(snapshot.budget.estimatedToolSchemaTokens).toBeGreaterThan(0);
+    expect(snapshot.budget.toolSchemaChars).toBeGreaterThan(snapshot.budget.systemPromptChars);
     expect(snapshot.backgroundTasks).toHaveLength(1);
     expect(snapshot.operator.activeAgent).toBe("researcher");
     expect(snapshot.contextPack.repairLinks.map((link) => link.command)).toContain("/copy-context --json");

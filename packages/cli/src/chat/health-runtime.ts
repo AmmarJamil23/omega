@@ -39,6 +39,7 @@ export interface ChatHealthRuntimeOptions {
   readonly getAgentId: () => string;
   readonly getModel: () => string;
   readonly getProviderId: () => string;
+  readonly getSystemPrompt?: () => string;
   readonly getTurn: () => number;
   readonly getHistory: () => readonly Message[];
   readonly getCost: () => ChatHealthSnapshotInput["cost"];
@@ -155,6 +156,7 @@ export function createChatHealthRuntime(options: ChatHealthRuntimeOptions): Chat
     backgroundTasks: options.getBackgroundTasks(),
     tools: options.tools,
     mcpToolNames: options.mcpToolNames,
+    ...(options.getSystemPrompt !== undefined ? { systemPrompt: options.getSystemPrompt() } : {}),
     operator: options.getOperator()
   });
 

@@ -6780,17 +6780,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const trace = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
         liveRuntimeTrace = trace;
         const runtimeUnbounded = providerDeadlinePolicy.providerOperationDeadline === "none";
+        // Keep a large external catalog out of every request. MCP's plan preserves explicitly eager
+        // servers; persisted forged tools use the same threshold and are discovered through tool_search.
+        const surfaceOperatorToolNames = chatSurfaceOperatorToolNames({
+          mcpToolNames: [...toolRuntime.mcpToolNames],
+          forgedToolNames: loadedForgedTools.map((tool) => tool.name),
+          ...(toolRuntime.mcpSmartRouting !== undefined ? { smartRouting: toolRuntime.mcpSmartRouting } : {})
+        });
         const omega = createChatOmegaRuntime({
           args: runtimeArgs, cfgArgs, provider: startupProvider, getProvider: () => committedLiveProvider ?? startupProvider, model: activeProviderId,
           transportRetryPolicy: providerTransportRetryPolicy,
           tools: runtimeTools,
           // Operator-enabled tools the default core surface always sends (`tool-surface.ts`).
-          // Omega MCP v3.1 smart routing auto-defers >12 MCP tools behind `tool_search` unless opted out.
+          // Large MCP and forged catalogs are deferred behind `tool_search`.
           alwaysVisibleToolNames: [
-            ...(toolRuntime.mcpSmartRouting?.active === true
-              ? toolRuntime.mcpSmartRouting.eagerToolNames
-              : [...toolRuntime.mcpToolNames]),
-            ...loadedForgedTools.map((tool) => tool.name),
+            ...surfaceOperatorToolNames,
             ...tuiSimFixture.tools.map((tool) => tool.name), ...learnedSkills.registeredTools.map((tool) => tool.name),
             ...(autonomyTools.orchestrationRuns !== undefined && runtimeTools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME)
               ? [ORCHESTRATION_SCRIPT_TOOL_NAME] : []),
@@ -7728,6 +7732,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
           getAgentId: () => agent!.spec.id, getModel: () => model,
           getProviderId: () => activeProvider,
+          getSystemPrompt: () => agent?.spec.instructions ?? "",
           getTurn: () => turn, getHistory: () => history, getCost: () => sessionCost, getSentinel: () => sentinel.status,
           getBackgroundTasks: () => background.tasks, getLastRunId: () => lastRunOutput?.id,
           getLastTraceEvents: () => lastTraceSink?.events.length ?? 0, getRealtimeAttachment: () => realtimeAttachment,
@@ -14306,7 +14311,7 @@ import { withChatTurnAuthor } from "../session-controls.js";
 import { isCompactionSummaryMessage } from "../transcript-turns.js";
 import { isRuntimeSteeringText } from "./resumed-transcript.js";
 import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
-import type { McpSmartRoutingPlan } from "../mcp-tool-selection.js";
+import { chatSurfaceOperatorToolNames, type McpSmartRoutingPlan } from "../mcp-tool-selection.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js";
 import { ownField } from "../../own-fields.js";
 import {
