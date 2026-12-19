@@ -3,9 +3,7 @@ import {
   type JsonValue,
   type ModelProvider,
   type ToolDefinition,
-  vizContentId,
   vizGenerator,
-  type VizGenerationInput,
 } from "@omega/core";
 
 const VIZ_TOOL_NAME = "create_visualization" as const;
@@ -72,10 +70,10 @@ export function createChatVisualizationTool(provider: ModelProvider): ToolDefini
       const format = readFormat(input.format);
       const mode = input.mode === "dark" || input.mode === "light" ? input.mode : undefined;
       const style = readOptionalString(input.style, "style", 500);
-      const requestedFilename = readOptionalString(input.filename, "filename", MAX_FILENAME_LENGTH);
+      const requestedFilename = readFilename(input.filename);
       context.signal?.throwIfAborted();
 
-      const generationInput: VizGenerationInput = {
+      const generationInput = {
         prompt,
         ...(mode !== undefined ? { mode } : {}),
         ...(style !== undefined ? { style } : {}),
@@ -104,7 +102,6 @@ export function createChatVisualizationTool(provider: ModelProvider): ToolDefini
         path: outputPath,
         open: outputPath,
         bytes,
-        contentAddress: vizContentId(generated.spec),
         message: `Visualization saved to ${outputPath}. Open that file to inspect the generated ${format}.`,
       };
     },
@@ -121,10 +118,16 @@ function readOptionalString(value: JsonValue | undefined, field: string, maxLeng
   if (value === undefined) return undefined;
   if (typeof value !== "string" || value.trim().length === 0) throw new Error(`${field} must be a non-empty string when provided.`);
   if (value.length > maxLength) throw new Error(`${field} exceeds the ${maxLength}-character limit.`);
-  if (value.includes("/") || value.includes("\\") || value.includes("\0") || value === "." || value === "..") {
-    throw new Error(`${field} must be a filename, not a path.`);
-  }
   return value.trim();
+}
+
+function readFilename(value: JsonValue | undefined): string | undefined {
+  const filename = readOptionalString(value, "filename", MAX_FILENAME_LENGTH);
+  if (filename === undefined) return undefined;
+  if (filename.includes("/") || filename.includes("\\") || filename.includes("\0") || filename === "." || filename === "..") {
+    throw new Error("filename must be a filename, not a path.");
+  }
+  return filename;
 }
 
 function readFormat(value: JsonValue | undefined): VizFormat {
