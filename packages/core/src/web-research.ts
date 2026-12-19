@@ -1020,12 +1020,14 @@ export function createWebSearchTool(port: WebSearchPort, opts?: WebSearchToolOpt
       }
       const count = typeof declaredField(input, "count") === "number" ? (declaredField(input, "count") as number) : undefined;
       try {
+        const executeSearch = async (): Promise<WebSearchExecution> => {
+          if (port.searchWithMetadata) {
+            return port.searchWithMetadata(query, count !== undefined ? { count } : undefined);
+          }
+          return { results: await port.search(query, count !== undefined ? { count } : undefined), backend: port.id };
+        };
         const { value: execution, attempts } = await withWebDeadline(
-          searchWithRetry(
-            async () => port.searchWithMetadata
-              ? port.searchWithMetadata(query, count !== undefined ? { count } : undefined)
-              : { results: await port.search(query, count !== undefined ? { count } : undefined), backend: port.id },
-            {
+          searchWithRetry(executeSearch, {
               retries,
               retryDelayMs,
               deadlineAt: Date.now() + deadlineMs
