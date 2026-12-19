@@ -62,6 +62,19 @@ describe("native web_fetch destination policy", () => {
     expect(requests).toBe(0);
   });
 
+  it("rejects metadata names before DNS or connection", async () => {
+    let lookups = 0;
+    const port = createHttpWebFetchPort({
+      dnsLookupImpl: async () => {
+        lookups += 1;
+        return [{ address: "93.184.216.34", family: 4 }];
+      }
+    });
+
+    await expect(port.fetchPage("http://metadata.google.internal/latest/meta-data/")).rejects.toThrow(/metadata/i);
+    expect(lookups).toBe(0);
+  });
+
   it("rejects URL credentials before DNS or connection", async () => {
     let requests = 0;
     const port = createHttpWebFetchPort({

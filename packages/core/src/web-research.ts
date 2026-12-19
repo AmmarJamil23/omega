@@ -78,6 +78,12 @@ function nonPublicWebFetchRefusal(setting: string): string {
   return `Refusing a non-public web destination. Set ${WEB_FETCH_ALLOW_CIDR_CONFIG_HINT} to a narrow CIDR range only when this deployment requires it (for example, ${setting}).`;
 }
 
+function isBlockedWebFetchHostname(hostname: string): boolean {
+  return hostname === "localhost" || hostname.endsWith(".localhost") ||
+    hostname === "metadata" || hostname === "metadata.google.internal" || hostname === "metadata.goog" ||
+    hostname === "instance-data" || hostname === "instance-data.ec2.internal";
+}
+
 // ---------------------------------------------------------------------------
 // Result shapes
 // ---------------------------------------------------------------------------
@@ -697,9 +703,7 @@ async function fetchNativeWebPage(
       // addresses still need a matching CIDR opt-in before the proxy may receive them.
       const hostname = normalizeUrlHostname(current.hostname);
       const literalFamily = isIP(hostname);
-      if (hostname === "localhost" || hostname.endsWith(".localhost") ||
-          hostname === "metadata" || hostname === "metadata.google.internal" || hostname === "metadata.goog" ||
-          hostname === "instance-data" || hostname === "instance-data.ec2.internal") {
+      if (isBlockedWebFetchHostname(hostname)) {
         throw new Error("Refusing a localhost or metadata web destination.");
       }
       if ((literalFamily === 4 || literalFamily === 6) && !options.allowPrivateNetwork && !webFetchAddressIsAllowed(hostname, options.allowCidrs)) {
@@ -783,8 +787,8 @@ async function resolveWebFetchDestinations(
     }
     return [{ address: hostname, family: literalFamily }];
   }
-  if (hostname === "localhost" || hostname.endsWith(".localhost")) {
-    if (!allowPrivateNetwork) throw new Error("Refusing a localhost web destination. Set OMEGA_WEB_FETCH_ALLOW_CIDRS only for an explicit IP range; localhost names remain blocked.");
+  if (isBlockedWebFetchHostname(hostname)) {
+    throw new Error("Refusing a localhost or metadata web destination. Set OMEGA_WEB_FETCH_ALLOW_CIDRS only for an explicit IP range; named metadata and localhost hosts remain blocked.");
   }
 
   const answers = await awaitWithAbort(lookup(hostname), signal);
