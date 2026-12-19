@@ -71,7 +71,7 @@ export interface ShellJobSummary {
   /** The command's program name (its first word), without its arguments. */
   readonly command: string;
   /** The redacted command line, for host UIs that need to distinguish retained jobs. */
-  readonly commandLine: string;
+  readonly commandLine?: string;
   readonly startedAt: string;
   readonly exitCode?: number;
 }

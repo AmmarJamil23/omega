@@ -7656,7 +7656,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             return [
               ...liveShellJobs(governed),
               ...sessionShellJobs.list()
-                .filter((job) => !coveredByPidRow(job.commandLine, governed))
+                .filter((job) => !coveredByPidRow(job.commandLine ?? job.command, governed))
                 .map((job): SnapshotShellJob => {
                   const previous = sessionShellCursors.get(job.jobId) ?? { stdout: 0, stderr: 0 };
                   const polled = sessionShellJobs.poll(job.jobId, previous);
@@ -7664,7 +7664,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   const output = rememberSessionShellOutput(job.jobId, `${polled.stdout}${polled.stderr}`);
                   return {
                     id: job.jobId,
-                    command: shellDisplayCommand(job.commandLine, job.command),
+                    command: shellDisplayCommand(job.commandLine ?? "", job.command),
                     state: job.state === "exited" && job.exitCode === 0 ? "done" : job.state,
                     ...(job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
                     startedAt: job.startedAt,
