@@ -295,7 +295,7 @@ describe("ordinary chat conversational memory integration", () => {
 describe("chat omega runtime wiring", () => {
   it("uses the shared alpha parity organ profile without TUI-owned overrides", () => {
     expect(CHAT_FLAGSHIP_ORGANS).toMatchObject({
-      contextManager: { metacognition: true, engageMinTokens: 8_000 },
+      contextManager: { metacognition: true, engageMinTokens: 8_000, admitToolResults: true },
       curiosity: { baseSeed: 1 },
       toolSkill: true,
       toolForgeHints: true,
@@ -322,6 +322,7 @@ describe("chat omega runtime wiring", () => {
     ]);
     expect(wiring.toolForgeEngine).toBeUndefined();
     expect(wiring.foraging).toBeUndefined();
+    expect(wiring.contextManager?.admissionGate).toBeDefined();
     expect(wiring.rotDetector).toBeDefined();
     expect(wiring.adversarialVerify).toEqual({
       mode: "executed_spec",
