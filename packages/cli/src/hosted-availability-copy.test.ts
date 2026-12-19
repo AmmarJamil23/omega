@@ -49,6 +49,7 @@ describe("hosted availability copy", () => {
 
     expect(main).not.toContain("omega personal start --spec");
     expect(main).not.toContain("omega personal service install --spec");
+    expect(main).not.toMatch(/^  omega personal (?:start|supervise|service|hosting)\b/m);
     expect(main).toContain("the public CLI does not host personal agents locally");
     expect(gatewayDocs).toContain("### Run it as a user service");
     expect(gatewayDocs).toContain("Restart=on-failure");

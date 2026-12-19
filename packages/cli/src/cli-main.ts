@@ -10225,7 +10225,6 @@ ${renderFamilyReference(A2A_COMMANDS)}
   omega channels check --channels-config <file> [--json]
 ${renderFamilyReference(RUNTIME_ADAPTER_COMMANDS)}
   omega worker-runtime to-delegated-adapter --contract runtime.json [--out adapter.json] [--json]
-  omega personal hosting   (hosted Future AGI product only; the public CLI does not host personal agents locally)
 ${renderFamilyReference(PERSONAL_COMMANDS)}
 ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega audit logs list [--store .omega/audit-log.json] [--decision allow|deny] [--principal <id>] [--json]
@@ -10474,7 +10473,15 @@ ${renderFamilyHelp(PERSONAL_COMMANDS)}
 function printPersonalServiceHelp(): void {
   process.stdout.write(`omega personal service
 
-Personal service management is part of the hosted Future AGI product; the public CLI does not install or supervise personal agents locally.
+Commands:
+  omega personal service plan --spec omega.agent.json [--platform launchd|systemd|windows-task] [--name omega-personal] [--json]
+      Print the process-manager artifact that would run omega personal supervise.
+  omega personal service install --spec omega.agent.json [--activate] [--dry-run] [--json]
+      Write a user-level launchd/systemd/Windows scheduled task artifact. Use --activate to ask the platform manager to load it.
+  omega personal service uninstall [--name omega-personal] [--activate] [--dry-run] [--json]
+      Remove the generated artifact. Use --activate to unload/disable it first.
+
+Service commands pass remaining flags through to omega personal supervise, so --port, --state, --permission-store, --server-api-key-env, and model flags stay on the supervised personal agent.
 `);
 }
 

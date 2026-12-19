@@ -5,7 +5,7 @@ Keep `omega gateway` answering your Telegram messages unattended on a machine yo
 
 ## When to use
 
-- **A Telegram bot that answers you all day.** Run it under a supervisor ([Run it under a supervisor](#run-it-under-a-supervisor)).
+- **A Telegram bot that answers you all day.** Run it under a supervisor ([Run it as a user service](#run-it-as-a-user-service)).
 - **A machine with no public URL.** The bot long-polls, so it needs outbound HTTPS only ([Start it in its own directory](#start-it-in-its-own-directory-with-an-explicit-backend)).
 - **A conversation written to a session store.** Read [Stop and restart it](#stop-and-restart-it) for how to reopen a recorded conversation.
 
