@@ -27,7 +27,7 @@ Choosing **reduced** withholds nine things in that directory, and a directory wi
 
 | What reduced withholds | In that directory |
 | --- | --- |
-| Remembered approvals | Session approvals and saved rules go back to asking, and a command card offers once or deny only. |
+| Remembered approvals | Session approvals and saved rules go back to asking, for commands and tools alike, and a command or tool card offers once or deny only. |
 | Low-risk commands that run on their own | Every shell command asks, however low its line is rated. |
 | The `/browser auto` waiver | Read-only browser steps ask. |
 | Network tools that run unasked | Any other tool that declares `openWorld` or a network permission asks, such as `web_search`, `web_fetch` and MCP tools. |

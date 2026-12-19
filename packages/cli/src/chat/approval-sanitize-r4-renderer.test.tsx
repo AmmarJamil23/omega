@@ -40,7 +40,7 @@ async function produce(id: string, input: ReturnType<typeof producerInput>): Pro
   const gate = (io: ChatCommandIo) => makeChatApproveTool({ isTty: true, color: false,
     stdout: { write(value) { lineCard += String(value); return true; } }, ...io
   }, true, fixtureSandbox({ ...input, workspace: directory }), false, () => [],
-    undefined, undefined, undefined, undefined,
+    undefined, () => {}, undefined, undefined,
     directoryTrustAutoApprovalGate({ workspaceRoot: directory, env: { OMEGA_HOME: directory } }));
   const result = await gate({ confirm: async (request) => { captured = request; return false; } })(input.request);
   expect(!result.approved && captured !== undefined, `${id}: real producer reached confirmation`).toBe(true);
@@ -320,8 +320,8 @@ for (const card of ["NEW", "COMMAND", "MCP"] as const) {
   for (const route of routes) {
     const id = `AS4-D-${card}-${route}`;
     it(id, async () => {
-      // A command card offers session and always only in a trusted folder (a reduced one honours neither).
-      if (card === "COMMAND") recordDirectoryTrustDecision({ workspaceRoot: directory, decision: "trusted", sessionId: id, env: { OMEGA_HOME: directory } });
+      // A command or tool card offers session and always only in a trusted folder (a reduced one honours neither).
+      if (card === "COMMAND" || card === "MCP") recordDirectoryTrustDecision({ workspaceRoot: directory, decision: "trusted", sessionId: id, env: { OMEGA_HOME: directory } });
       const request = card === "NEW" ? await newFile(id, bodyLines("a"))
         : await produce(id, producerInput(card === "COMMAND" ? "TERMEXEC" : "MCPARGS", "fixture"));
       const view = mount(request, 120, 80);

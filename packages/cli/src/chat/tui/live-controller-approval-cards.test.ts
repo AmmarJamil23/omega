@@ -461,6 +461,19 @@ describe("approval card grants follow directory trust through the real controlle
     expect(loadApprovalRules(workspace).rules.map((rule) => rule.pattern)).toEqual(["curl --version"]);
   }, 30_000);
 
+  // The overlay matches saved rules on the card's command alone, so a call shape whose gate withholds remembered
+  // grants must not offer `always`: a rule saved as `python3` must not skip a later card for different stdin.
+  it.each<[string, string, JsonObject]>([
+    ["interpreter stdin", "python3", { command: "python3", stdin: "print(1)" }],
+    ["an outside-workspace read", "cat /etc/hosts", { command: "cat", args: ["/etc/hosts"] }]
+  ])("in a trusted folder, a saved rule does not skip the card for %s, which offers once or deny only", async (_label, pattern, args) => {
+    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "fixture-trust" });
+    saveApprovalRule({ workspaceRoot: workspace, pattern, sessionId: "fixture-rule" });
+    const { approvals } = await cardsFor({ name: "terminal_exec", arguments: args });
+    expect(approvals).toHaveLength(1);
+    expect(approvalOptionsForRequest(approvals[0]!)).toEqual(["deny", "once"]);
+  }, 30_000);
+
   it("a trusted folder's git_destructive_local card offers session but not always", async () => {
     recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "fixture-trust" });
     const { approvals } = await cardsFor({ name: "terminal_exec", arguments: { command: "git", args: ["clean", "-fd"] } });

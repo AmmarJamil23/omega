@@ -454,8 +454,65 @@ describe("chat approval gate", () => {
     expect(cards.map((card) => card.grants)).toEqual([[], undefined]);
   });
 
+  // Even in a trusted folder, a call shape that withholds remembered grants (interpreter stdin, an outside-workspace
+  // path, a call the sandbox could not check in advance, or no session store) is once-or-deny: a saved `always`
+  // rule keyed on its command would let the TUI overlay skip later calls the gate itself would ask about.
+  it.each([
+    ["interpreter stdin", approval("terminal_exec", { command: "python3", stdin: "print(1)" }), fakeSandbox(), true],
+    ["an outside-workspace path", approval("terminal_exec", { command: "cat", args: ["/etc/hosts"] }), fakeSandbox({}, "/workspace/project"), true],
+    ["an unresolved call", approval("terminal_exec", { command: "ls", args: ["dir"] }), {
+      ...fakeSandbox(), inspectCommand: () => ({ unresolved: [{ factor: "unresolvable_path_shape" as const, detail: "fixture" }] })
+    } as unknown as LocalSandbox, true],
+    ["no session store", approval("terminal_exec", { command: "curl", args: ["--version"] }), fakeSandbox(), false],
+    ["hidden text", approval("terminal_exec", { command: "chmod", args: ["777", "a\ufeffb"] }), fakeSandbox(), true]
+  ] as const)("TRUSTED directory: a terminal card for %s offers once or deny only", async (_label, request, sandbox, withStore) => {
+    const cards: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (card) => { cards.push(card); return false; }, workspace: "/workspace/project" },
+      false, sandbox, true, () => [], undefined, withStore ? () => {} : undefined, undefined, undefined, trustedDirectory
+    );
+    expect((await approve(request)).approved).toBe(false);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.grants).toEqual([]);
+    expect(resolveConfirmChoice("session", cards[0]!)).toBe(false);
+  });
+
+  // A tool's remembered grants hold only in a trusted folder, like a command's: in a reduced one an earlier session
+  // grant or saved rule re-prompts, and the card offers once or deny only.
+  it("REDUCED directory: an MCP tool card offers no grant, and earlier session or saved grants do not skip it", async () => {
+    let trusted = true;
+    const cards: ChatConfirmRequest[] = [];
+    let rules: ApprovalRule[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (card) => { cards.push(card); return resolveConfirmChoice("session", card); } },
+      false, fakeSandbox(), true, () => [], undefined, undefined, undefined, () => rules, () => trusted
+    );
+    const call = approval("adder_add", { a: 1, b: 2 }, { annotations: { readOnly: false } });
+    expect((await approve(call)).approved).toBe(true);
+    expect(cards[0]!.grants).toBeUndefined();
+    expect((await approve(call)).reason).toContain("Session approval matched");
+    expect(cards).toHaveLength(1);
+
+    trusted = false;
+    // The card is back, and `session` is no longer one of its choices.
+    expect((await approve(call)).approved).toBe(false);
+    expect(cards).toHaveLength(2);
+    expect(cards[1]!.grants).toEqual([]);
+
+    const ruleKey = cards[0]!.ruleKey ?? cards[0]!.command;
+    rules = [{ id: 7, kind: "exact-command", pattern: ruleKey, createdAt: "2026-01-01T00:00:00Z", sessionId: "fixture", prevHash: "fixture", hash: "fixture" }];
+    const fresh = makeChatApproveTool(
+      { confirm: async (card) => { cards.push(card); return false; } },
+      false, fakeSandbox(), true, () => [], undefined, undefined, undefined, () => rules, () => trusted
+    );
+    expect((await fresh(call)).approved).toBe(false);
+    expect(cards).toHaveLength(3);
+    trusted = true;
+    expect((await fresh(call)).reason).toContain("Saved approval rule #7");
+  });
+
   // A session grant never applies to a tool rated destructive (it is asked on every call), so its card must not
-  // offer one, in any trust state; only a saved rule (matched by the TUI overlay in a trusted folder) may.
+  // offer one; only a saved rule (matched by the TUI overlay in a trusted folder) may, and a reduced folder offers neither.
   it.each([["reduced", false], ["trusted", true]] as const)(
     "a destructive MCP tool card offers no session grant (%s directory)",
     async (_label: string, trusted: boolean) => {
@@ -467,7 +524,7 @@ describe("chat approval gate", () => {
       );
       await approve(approval("adder_add", { a: 1, b: 2 }, { annotations: { destructive: true } }));
       expect(cards).toHaveLength(1);
-      expect(cards[0]).toMatchObject({ factor: "destructive_tool", grants: ["always"] });
+      expect(cards[0]).toMatchObject({ factor: "destructive_tool", grants: trusted ? ["always"] : [] });
       expect(cards[0]!.onApprovalScope).toBeUndefined();
     }
   );
