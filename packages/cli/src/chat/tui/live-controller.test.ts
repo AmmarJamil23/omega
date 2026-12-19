@@ -17916,6 +17916,15 @@ describe("live TUI controller — turn ownership (adversarial findings 1/3/9/11/
     expect(c.status.slice(statusFloor).filter((s) => s.settledTurn === true)).toHaveLength(1); // exactly ONE drain signal (B's)
     expect(c.deltas.join("")).not.toContain("OLD-AOLD-A"); // A's late replay never re-entered the stream
   }, 45000);
+});
+
+describe("managed model policy at the live TUI rebind boundary", () => {
+  let workspaceRoot: string;
+  beforeEach(async () => { workspaceRoot = await createGitTestWorkspace("omega-managed-model-rebind-"); });
+  afterEach(async () => {
+    setManagedSettingsSystemPathForTests(undefined);
+    await removeTestWorkspace(workspaceRoot);
+  });
 
   it("refuses a denied canonical rebind before mutation or project persistence", async () => {
     const managedPath = path.join(workspaceRoot, "managed-settings.json");
