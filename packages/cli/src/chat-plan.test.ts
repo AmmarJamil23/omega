@@ -103,6 +103,15 @@ describe("parseChatPlan", () => {
     expect(plan.steps[0]?.preview).toBe("rg -l oldName | xargs sed -i s/oldName/newName/g");
   });
 
+  it("parses continuity lists and rejects non-string entries", () => {
+    const plan = parseChatPlan(modelReply([RAW_STEP]).replace('"summary":"do the thing"', '"summary":"do the thing","decisions":["keep API stable"],"openItems":["review diff"],"pendingItems":[],"changedFiles":["src/a.ts"],"successCriteria":["tests pass"]'), "g");
+    expect(plan.decisions).toEqual(["keep API stable"]);
+    expect(plan.openItems).toEqual(["review diff"]);
+    expect(plan.changedFiles).toEqual(["src/a.ts"]);
+    expect(plan.successCriteria).toEqual(["tests pass"]);
+    expect(() => parseChatPlan(modelReply([RAW_STEP]).replace('"summary":"do the thing"', '"decisions":[1]'), "g")).toThrow(/strings/);
+  });
+
   it("accepts a bare ``` fence (no json tag) and a plan with no surrounding prose", () => {
     const text = "```\n" + JSON.stringify({ steps: [RAW_STEP] }) + "\n```";
     const plan = parseChatPlan(text, "g");

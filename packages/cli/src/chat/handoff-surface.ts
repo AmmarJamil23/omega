@@ -16,6 +16,7 @@ import {
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { ChatCommandIo } from "./types.js";
 import { truncateText, writeOut } from "./utils.js";
+import { saveChatContinuityBrief } from "./plan-file.js";
 
 const HANDOFF_PROTOCOL = "omega-chat-handoff/v0";
 const HANDOFF_ALIASES = ["/handover"] as const;
@@ -114,6 +115,17 @@ export interface ChatHandoffReviewRecoveryCommands {
   };
 }
 
+export interface ChatHandoffContinuity {
+  readonly goal?: string;
+  readonly decisions: readonly string[];
+  readonly openItems: readonly string[];
+  readonly pendingItems: readonly string[];
+  readonly changedFiles: readonly string[];
+  readonly successCriteria: readonly string[];
+  readonly file?: string;
+  readonly source: readonly ("plan" | "handoff")[];
+}
+
 export interface ChatHandoffReceipt {
   readonly protocol: typeof HANDOFF_PROTOCOL;
   readonly generatedAt: string;
@@ -184,6 +196,7 @@ export interface ChatHandoffReceipt {
   readonly releaseHandoffPackage: ChatM1ReleaseHandoffPackageReference;
   readonly releasePackageSequence: ChatM1ReleasePackageSequenceReference;
   readonly messagingHandoff: ChatMessagingHandoffPath;
+  readonly continuity: ChatHandoffContinuity;
   readonly workflow?: ChatWorkflowCockpitSummary;
   readonly next: readonly string[];
 }
@@ -207,6 +220,7 @@ export interface ChatRecapReceipt {
     readonly command: "/context --json";
   };
   readonly background: Pick<ChatHandoffReceipt["background"], "total" | "running" | "done" | "failed" | "stale" | "cancelled" | "command">;
+  readonly continuity: ChatHandoffContinuity;
   readonly lastTurn?: {
     readonly user?: string;
     readonly assistant?: string;
@@ -364,6 +378,7 @@ export interface BuildHandoffReceiptInput {
   readonly cost: ChatHandoffCost;
   readonly context: ChatContextSnapshot;
   readonly projectInstructions: ChatProjectInstructionStatus;
+  readonly continuity?: ChatHandoffContinuity;
 }
 
 export function createHandoffSlashCommand<Ctx>(input: HandoffSlashCommandInput): ChatSlashCommand<Ctx> {
@@ -380,9 +395,22 @@ export function createHandoffSlashCommand<Ctx>(input: HandoffSlashCommandInput):
         return;
       }
       const receipt = buildWorkflowAwareHandoffReceipt(input);
+      const briefFile = parsed.mode === "handoff" ? saveChatContinuityBrief({
+        sessionId: receipt.session.id,
+        ...(receipt.continuity.goal !== undefined ? { goal: receipt.continuity.goal } : {}),
+        decisions: receipt.continuity.decisions,
+        openItems: receipt.continuity.openItems,
+        pendingItems: receipt.continuity.pendingItems,
+        changedFiles: receipt.continuity.changedFiles,
+        successCriteria: receipt.continuity.successCriteria,
+        generatedAt: receipt.generatedAt
+      }, receipt.session.workspace) : undefined;
+      const persistedReceipt = briefFile === undefined
+        ? receipt
+        : { ...receipt, continuity: { ...receipt.continuity, file: briefFile } };
       writeOut(input.io, parsed.mode === "next"
-        ? formatHandoffNextReceipt(receipt, parsed.json)
-        : formatHandoffReceipt(receipt, parsed.json));
+        ? formatHandoffNextReceipt(persistedReceipt, parsed.json)
+        : formatHandoffReceipt(persistedReceipt, parsed.json));
     }
   };
 }
@@ -488,7 +516,9 @@ export function buildHandoffReceipt(input: BuildHandoffReceiptInput): ChatHandof
     releaseHandoffPackage: m1ReleaseHandoffPackageReference(),
     releasePackageSequence: m1ReleasePackageSequenceReference(),
     messagingHandoff: buildMessagingHandoffPath(),
+    continuity: input.continuity ?? emptyHandoffContinuity(),
     next: [
+      "/plan show --json",
       "/handoff next --json",
       "/readiness --json",
       RELEASE_COMMAND,
@@ -837,6 +867,7 @@ function buildRecapReceipt(receipt: ChatHandoffReceipt): ChatRecapReceipt {
       command: receipt.context.command
     },
     background: receipt.background,
+    continuity: receipt.continuity,
     ...(lastTurn !== undefined ? { lastTurn } : {}),
     releasePackageSequence: receipt.releasePackageSequence,
     ...(receipt.workflow !== undefined ? { workflow: receipt.workflow } : {}),
@@ -882,6 +913,13 @@ export function formatRecapReceipt(receipt: ChatRecapReceipt, json: boolean): st
     `    runtime       ${receipt.runtime.turns} turn(s) · ${receipt.runtime.historyMessages} message(s) · ${receipt.runtime.model}/${receipt.runtime.provider}`,
     `    context       ${receipt.context.pinnedContexts} pinned · ${receipt.context.sourceRefs} refs · ${receipt.context.contextPackStatus}`,
     `    background    ${receipt.background.done} done · ${receipt.background.running} running · ${receipt.background.cancelled} cancelled`,
+    ...(receipt.continuity.goal !== undefined ? [`    goal          ${receipt.continuity.goal}`] : []),
+    ...(receipt.continuity.decisions.length > 0 ? [`    decisions     ${receipt.continuity.decisions.join(" · ")}`] : []),
+    ...(receipt.continuity.openItems.length > 0 ? [`    open items    ${receipt.continuity.openItems.join(" · ")}`] : []),
+    ...(receipt.continuity.pendingItems.length > 0 ? [`    pending       ${receipt.continuity.pendingItems.join(" · ")}`] : []),
+    ...(receipt.continuity.changedFiles.length > 0 ? [`    files         ${receipt.continuity.changedFiles.join(" · ")}`] : []),
+    ...(receipt.continuity.successCriteria.length > 0 ? [`    success       ${receipt.continuity.successCriteria.join(" · ")}`] : []),
+    ...(receipt.continuity.file !== undefined ? [`    brief file     ${receipt.continuity.file}`] : []),
     ...(lastUser !== undefined ? [lastUser] : []),
     ...(lastAssistant !== undefined ? [lastAssistant] : []),
     `    full handoff  ${receipt.commands.fullHandoff}`,
@@ -987,6 +1025,13 @@ export function formatHandoffReceipt(receipt: ChatHandoffReceipt, json: boolean)
     `    model/provider  : ${receipt.runtime.model} / ${receipt.runtime.provider}`,
     `    turns/history   : ${receipt.runtime.turns} turn(s), ${receipt.runtime.historyMessages} message(s)`,
     `    cost            : ${cost}`,
+    ...(receipt.continuity.goal !== undefined ? [`    goal            : ${receipt.continuity.goal}`] : []),
+    ...(receipt.continuity.decisions.length > 0 ? [`    decisions       : ${receipt.continuity.decisions.join(" · ")}`] : []),
+    ...(receipt.continuity.openItems.length > 0 ? [`    open items      : ${receipt.continuity.openItems.join(" · ")}`] : []),
+    ...(receipt.continuity.pendingItems.length > 0 ? [`    pending items   : ${receipt.continuity.pendingItems.join(" · ")}`] : []),
+    ...(receipt.continuity.changedFiles.length > 0 ? [`    changed files   : ${receipt.continuity.changedFiles.join(" · ")}`] : []),
+    ...(receipt.continuity.successCriteria.length > 0 ? [`    success criteria: ${receipt.continuity.successCriteria.join(" · ")}`] : []),
+    ...(receipt.continuity.file !== undefined ? [`    brief file      : ${receipt.continuity.file}`] : []),
     `    instructions    : ${receipt.instructions.status} · ${receipt.instructions.appliedChars} chars · ${receipt.instructions.sourceCount} source(s)`,
     instructionSources,
     `    context         : ${receipt.context.pinnedContexts} pinned · ${receipt.context.sourceRefs} refs · ${receipt.context.omittedItems} omitted · ~${receipt.context.estimatedHistoryTokens} history tokens`,
@@ -1002,6 +1047,17 @@ export function formatHandoffReceipt(receipt: ChatHandoffReceipt, json: boolean)
     ...offeredCommandLine("    next            : ", receipt.next, " · "),
     ""
   ].join("\n");
+}
+
+function emptyHandoffContinuity(): ChatHandoffContinuity {
+  return {
+    decisions: [],
+    openItems: [],
+    pendingItems: [],
+    changedFiles: [],
+    successCriteria: [],
+    source: []
+  };
 }
 
 function countBackground(tasks: readonly unknown[]): Omit<ChatHandoffReceipt["background"], "command"> {
