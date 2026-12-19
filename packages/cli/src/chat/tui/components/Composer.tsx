@@ -1404,7 +1404,8 @@ export const Composer = memo(function Composer({
       }
       return;
     }
-    if (bindingMatches(historySearchBinding, input, key) && history.length > 0) {
+    // In Vim NORMAL, Ctrl-R is redo; INSERT keeps the composer's reverse-history search binding.
+    if (bindingMatches(historySearchBinding, input, key) && history.length > 0 && !(vimEnabled && vim.mode === "normal")) {
       setHistorySearch({ query: "", skip: 0 });
       return;
     }
@@ -1726,6 +1727,18 @@ export const Composer = memo(function Composer({
           }
           const a = applyVimKey(v, val, cur, chars[idx]!, noFlags);
           if (a.kind === "state") { v = a.vim; }
+          else if (a.kind === "history") {
+            const step = a.direction === "undo"
+              ? undo(editHistory.current, { value: val, cursor: cur })
+              : redo(editHistory.current, { value: val, cursor: cur });
+            if (step !== undefined) {
+              editHistory.current = step.history;
+              suppressRecord.current = true;
+              v = a.vim;
+              val = step.snapshot.value;
+              cur = step.snapshot.cursor;
+            }
+          }
           else if (a.kind === "edit") {
             v = a.vim;
             val = a.edit.value;
@@ -1744,6 +1757,19 @@ export const Composer = memo(function Composer({
       // it as "stop the turn". A second Esc, already in NORMAL, is App's again.
       if (key.escape && (vim.mode === "insert" || vim.pendingOp !== undefined)) { onEscapeConsumed?.(); }
       if (action.kind === "state") { setVim(action.vim); return; }
+      if (action.kind === "history") {
+        const step = action.direction === "undo"
+          ? undo(editHistory.current, { value, cursor: curCursor })
+          : redo(editHistory.current, { value, cursor: curCursor });
+        if (step !== undefined) {
+          editHistory.current = step.history;
+          suppressRecord.current = true;
+          setVim(action.vim);
+          emitChange(step.snapshot.value);
+          setCursor(step.snapshot.cursor);
+        }
+        return;
+      }
       if (action.kind === "swallow") { return; }
       if (action.kind === "edit") {
         setVim(action.vim);
@@ -2124,7 +2150,7 @@ export const Composer = memo(function Composer({
                     ? "↑/↓ pick suggestion · ⇥/⏎ use · ⌫ edit · /commands search · esc dismiss"
                     : "⌫ edit · /commands search · esc dismiss"
                 : vimEnabled
-                ? `${vimModeHint(vim)} · h l w b 0 $ · x D dd dw · i a A I o O · ⏎ send`
+                ? `${vimModeHint(vim)} · h j k l w b e 0 $ gg G · f/t · d c y · v · p/P · u/⌃R · i a A I o O · ⏎ send`
                 : answeringQuestion
                   ? slashQuestionHint()
                 : busy
