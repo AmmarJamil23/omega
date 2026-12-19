@@ -228,7 +228,7 @@ export class OmegaProviderStore {
         accounts: current.accounts.map((candidate) => candidate.id === accountId ? next as unknown as ProviderAccount : candidate),
         secrets: { ...current.secrets, [accountId]: materialToDisk(material) },
       });
-      return next as ProviderAccount;
+      return next as unknown as ProviderAccount;
     });
   }
 
