@@ -293,6 +293,7 @@ describe("built-in personal tools", () => {
       await writeFile(path.join(root, "scan.pdf"), buildPdf([""]));
 
       const result = await registry.execute("extract_pdf", { path: "scan.pdf" }, context);
+      console.log("OCR unavailable result", result);
       expect(result.content).toMatchObject({
         ok: false,
         ocrRequired: true,
