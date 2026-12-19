@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   backgroundFromColorFgBg,
@@ -583,6 +584,27 @@ describe("typing during the background query reaches the chat, as text only", ()
   it("keeps UTF-8 bytes, which the node adapter reads as latin1, unchanged", () => {
     const latin1 = Buffer.from("é 漢字 🙂", "utf8").toString("latin1");
     expect(Buffer.from(typeaheadFromQueryBuffer(latin1), "latin1").toString("utf8")).toBe("é 漢字 🙂");
+  });
+
+  it("on a real stream, the typed bytes are read back first through 'readable', as Ink reads", async () => {
+    const stream = Object.assign(new PassThrough(), { isTTY: true, isRaw: true, setRawMode() { return stream; } });
+    const io = nodeTerminalBackgroundIo(stream as unknown as NodeJS.ReadStream, { isTTY: true, write: () => true } as unknown as NodeJS.WriteStream);
+    const seen: string[] = [];
+    const detach = io.subscribe((chunk) => { seen.push(chunk); });
+    stream.write(Buffer.from("fix é", "utf8"));
+    await new Promise((resolve) => setImmediate(resolve));
+    detach();
+    io.unread?.(typeaheadFromQueryBuffer(seen.join("")));
+    stream.write("later");
+    const read = await new Promise<string>((resolve) => {
+      stream.once("readable", () => {
+        let out = "";
+        let chunk: Buffer | null;
+        while ((chunk = stream.read() as Buffer | null) !== null) out += chunk.toString("utf8");
+        resolve(out);
+      });
+    });
+    expect(read).toBe("fix élater");
   });
 
   it("the node adapter puts the typed bytes back on stdin for Ink to read", () => {

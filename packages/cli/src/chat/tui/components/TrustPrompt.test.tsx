@@ -738,7 +738,7 @@ describe("trust card input: paste, Backspace, Alt chords", () => {
     for (const writes of [["[200~", "\r", "[201~"], [`${ESC}[200~\r${ESC}[201~`]]) {
       for (const before of [[], [UP]]) {
         const onDecide = vi.fn();
-        const { stdin, unmount } = render(
+        const { stdin, unmount, lastFrame } = render(
           <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} opensOn="reduced" onDecide={onDecide} onStrayInput={() => {}} />
         );
         await sleep(SETTLE);
@@ -748,6 +748,7 @@ describe("trust card input: paste, Backspace, Alt chords", () => {
         }
         await sleep(SETTLE);
         expect(onDecide).not.toHaveBeenCalled();
+        expect(flatten(lastFrame() ?? "")).toMatch(/you were typing, so Enter did not decide/);
         // A paste is typing: one key hands the keys back without moving, and Enter then takes the safe row.
         stdin.write(DOWN);
         await sleep(SETTLE);
@@ -822,6 +823,13 @@ describe("trust card input: paste, Backspace, Alt chords", () => {
     stdin.write("\r");
     await sleep(SETTLE);
     expect(onDecide).toHaveBeenCalledWith(TRUSTED_SESSION);
+  });
+
+  it("pure key map: Shift-Tab moves back and clamps; after typing it only disarms", () => {
+    expect(trustPromptAction("", { tab: true, shift: true }, trustSafeIndex())).toEqual({ kind: "move", delta: -1 });
+    expect(trustPromptAction("", { tab: true, shift: true }, 0)).toEqual({ kind: "noop" });
+    expect(trustPromptAction("", { tab: true, shift: true }, trustSafeIndex(), true)).toEqual({ kind: "disarm" });
+    expect(trustPromptAction("", { tab: true }, trustSafeIndex())).toEqual({ kind: "move", delta: 1 });
   });
 
   it("pure key map: Backspace and Delete erase, Alt letters do nothing", () => {

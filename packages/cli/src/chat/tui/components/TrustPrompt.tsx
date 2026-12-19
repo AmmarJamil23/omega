@@ -192,8 +192,9 @@ export function trustCommandCard(resolution: DirectoryTrustResolution, saved: Di
   return { current: describeDirectoryTrustNow(resolution, saved), opensOn: trustCardOpensOn({ card: "command", saved, now: resolution }), saved };
 }
 
-/** The card's keys: the consent keys plus the two that erase. */
+/** The card's keys: the consent keys plus Shift (for Shift-Tab) and the two that erase. */
 export interface TrustKey extends ConsentKey {
+  readonly shift?: boolean;
   readonly backspace?: boolean;
   readonly delete?: boolean;
 }
@@ -234,7 +235,9 @@ export function trustPromptAction(
   if (ch === " " && key.escape !== true && key.return !== true && key.meta !== true && !typed && rememberArmed) {
     return { kind: "toggleRemember" };
   }
-  const gesture = consentGesture(ch, key, sel, TRUST_OPTIONS, typed);
+  // Shift-Tab moves back like ↑ (toward "trust", which ↑ already reaches); after typing it only disarms, as ↑ does.
+  const gestureKey: ConsentKey = key.tab === true && key.shift === true ? { upArrow: true } : key;
+  const gesture = consentGesture(ch, gestureKey, sel, TRUST_OPTIONS, typed);
   switch (gesture.kind) {
     case "cancel":
       return { kind: "later" };
@@ -322,7 +325,6 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const markTyped = (): void => {
     typedRef.current = true;
     setTypedHint(true);
-    setRefusal(undefined);
     markStray();
     // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
     selRef.current = trustSafeIndex();
@@ -377,12 +379,13 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       selRef.current = next;
       setSel(next);
     } else if (action.kind === "text") {
-      // W5-01 — hand back what the user SAID, not what the terminal wrapped it in. A chunk of nothing but paste
-      // markers or escape bytes is not typing, so it must not arm the Enter barrier either.
+      // W5-01 — hand back what the user SAID, not what the terminal wrapped it in. A chunk of nothing but escape
+      // bytes is not typing (a paste marker already armed the barrier above), so it hands back nothing.
       const spoken = sanitizeStrayPromptText(action.text);
       if (spoken === undefined) {
         return;
       }
+      setRefusal(undefined);
       markTyped();
       onStrayInput?.(spoken);
     } else if (action.kind === "erase") {
