@@ -46,6 +46,22 @@ describe("context files on a real workspace", () => {
     expect(JSON.parse(formatWorkspaceMap(filtered, true)).map.protocol).toBe("omega-chat-workspace-map/v0");
   });
 
+  it("searches the full workspace inventory for a focused map query", async () => {
+    const { root, sandbox } = workspace();
+    mkdirSync(path.join(root, "zz-late"), { recursive: true });
+    for (let index = 0; index < 170; index += 1) {
+      writeFileSync(path.join(root, "zz-late", `file-${String(index).padStart(3, "0")}.txt`), "placeholder\n");
+    }
+    writeFileSync(path.join(root, "zz-late", "needle.ts"), "export function uniqueNeedle() {}\n");
+
+    const map = await buildWorkspaceMap(sandbox, "needle");
+
+    expect(map.entries).toContain("zz-late/needle.ts");
+    expect(map.symbols.map((symbol) => symbol.name)).toContain("uniqueNeedle");
+    expect(map.query?.totalEntries).toBeGreaterThan(160);
+    expect(map.query?.matchedSymbols).toBe(1);
+  });
+
   it("pins files, reports a missing path, injects pinned content into the turn, and drops pins", async () => {
     const { sandbox } = workspace();
     const pins: ChatPinnedContext[] = [];
