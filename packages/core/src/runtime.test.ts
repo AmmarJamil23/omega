@@ -1394,6 +1394,48 @@ describe("OmegaRuntime", () => {
     expect(provider.capturedContents[1]).toBe("hello");
   });
 
+  it("keeps a valid search result in imported history before the next model turn", async () => {
+    const provider = new RequestCapturingProvider();
+    const runtime = new OmegaRuntime({ providers: new ProviderRegistry().register(provider) });
+    const historyAgent: AgentSpec = { ...agent, model: "request-capture-model", tools: [] };
+    const searchResult = {
+      type: "search_result" as const,
+      source: "https://example.test/guide",
+      title: "Guide",
+      content: [{ type: "text" as const, text: "Use the replay gate." }]
+    };
+
+    const output = await runtime.run(historyAgent, {
+      input: "Continue from the saved transcript.",
+      history: [{ role: "user", content: [searchResult] }],
+      sessionId: "search-result-history-session"
+    });
+
+    expect(output.content).toBe("continued");
+    expect(provider.requests[0]?.messages.some((message) =>
+      Array.isArray(message.content) && message.content.some((part) => part.type === "search_result")
+    )).toBe(true);
+  });
+
+  it("fails open when imported history contains a malformed tool call", async () => {
+    const provider = new RequestCapturingProvider();
+    const runtime = new OmegaRuntime({ providers: new ProviderRegistry().register(provider) });
+    const historyAgent: AgentSpec = { ...agent, model: "request-capture-model", tools: [] };
+
+    const output = await runtime.run(historyAgent, {
+      input: "Continue from the saved transcript.",
+      history: [{
+        role: "assistant",
+        content: "Saved response",
+        toolCalls: [{ id: "bad-call", name: "lookup", arguments: "not an object" as never }]
+      }],
+      sessionId: "malformed-tool-call-history-session"
+    });
+
+    expect(output.content).toBe("continued");
+    expect(provider.requests[0]?.messages.some((message) => message.role === "assistant" && message.toolCalls?.[0]?.id === "bad-call")).toBe(true);
+  });
+
   it("repairs malformed imported history before the next model turn without dropping valid history", async () => {
     const provider = new RequestCapturingProvider();
     const runtime = new OmegaRuntime({ providers: new ProviderRegistry().register(provider) });
