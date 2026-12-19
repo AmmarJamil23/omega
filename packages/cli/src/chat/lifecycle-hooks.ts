@@ -46,7 +46,6 @@ const DEFAULT_MAX_STOP_VETOES = 2;
 
 const STOP_VETO_COUNT_KEY = "omega.lifecycle-hooks.stop-veto-count";
 const STOP_VETO_REASON_KEY = "omega.lifecycle-hooks.stop-veto-reason";
-const SESSION_START_KEY = "omega.lifecycle-hooks.session-start";
 const USER_PROMPT_SUBMIT_KEY = "omega.lifecycle-hooks.user-prompt-submit";
 
 const FORBIDDEN_JSON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -1525,6 +1524,7 @@ export function createChatLifecycleHooksMiddleware(
 ): RuntimeMiddleware {
   const excluded = options.excludedAgentIds;
   const maxStopVetoes = Math.max(0, Math.trunc(options.maxStopVetoes ?? DEFAULT_MAX_STOP_VETOES));
+  let sessionStarted = false;
 
   return {
     name: "workspace-lifecycle-hooks",
@@ -1596,9 +1596,9 @@ export function createChatLifecycleHooksMiddleware(
         output: `${event} hook blocked this request: ${clampHookRefusalMessage(reason)}`
       });
 
-      if (!context.state.has(SESSION_START_KEY)) {
-        context.state.set(SESSION_START_KEY, true);
-        const result = await runWorkspaceLifecycleHooks({
+      if (!sessionStarted) {
+        sessionStarted = true;
+        const sessionStartResult = await runWorkspaceLifecycleHooks({
           workspaceRoot: options.workspaceRoot,
           event: "SessionStart",
           ...(options.env !== undefined ? { env: options.env } : {}),
@@ -1606,9 +1606,9 @@ export function createChatLifecycleHooksMiddleware(
           reason: "startup",
           ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
         });
-        if (result.blocked) return block("SessionStart", result.blockReason);
-        if (result.context !== undefined) {
-          hookContextMessages.push({ role: "system", content: `Context from SessionStart hook:\n${result.context}` });
+        if (sessionStartResult.blocked) return block("SessionStart", sessionStartResult.blockReason);
+        if (sessionStartResult.context !== undefined) {
+          hookContextMessages.push({ role: "system", content: `Context from SessionStart hook:\n${sessionStartResult.context}` });
         }
       }
 
