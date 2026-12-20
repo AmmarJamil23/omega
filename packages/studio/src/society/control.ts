@@ -29,7 +29,7 @@ interface ControlTarget {
 }
 
 function notSettled(status: string): StudioProtocolError {
-  return new StudioProtocolError("society_run_settled", `Society run is already ${status}`, 409, { status });
+  return new StudioProtocolError("run_not_steerable", `Society run is already ${status}`, 409, { status, settled: true });
 }
 
 function checkApprover(context: StudioRouteContext, actor: string): void {
