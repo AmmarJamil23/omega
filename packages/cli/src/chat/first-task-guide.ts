@@ -41,7 +41,10 @@ function extension(name: string): string {
 }
 
 /** Purely classify a bounded list of top-level entries. */
-export function censusWorkspaceEntries(entries: readonly WorkspaceEntry[], hasGit: boolean): WorkspaceCensus {
+export function censusWorkspaceEntries(
+  entries: readonly WorkspaceEntry[],
+  hasGit: boolean,
+): WorkspaceCensus {
   const files = entries.filter((entry) => entry.isFile && !entry.name.startsWith("."));
   let pdfs = 0;
   let spreadsheets = 0;
@@ -80,8 +83,11 @@ export function readWorkspaceCensus(workspace: string): WorkspaceCensus | undefi
 }
 
 /** A document/data folder is useful only when the census is complete and has no repository marker. */
-export function isDocumentWorkspace(census: WorkspaceCensus | undefined): census is WorkspaceCensus {
-  if (census === undefined || !census.complete || census.hasGit || census.totalFiles === 0) return false;
+export function isDocumentWorkspace(
+  census: WorkspaceCensus | undefined,
+): census is WorkspaceCensus {
+  if (census === undefined || !census.complete || census.hasGit || census.totalFiles === 0)
+    return false;
   const documentFiles = census.pdfs + census.spreadsheets + census.notes + census.images;
   return documentFiles / census.totalFiles >= 0.6;
 }
@@ -93,17 +99,20 @@ function countLabel(count: number, singular: string, plural = `${singular}s`): s
 /** Three short, reusable starter lines. Welcome and `/first-task` deliberately share this output. */
 export function firstTaskLines(census: WorkspaceCensus | undefined): readonly string[] {
   if (!isDocumentWorkspace(census)) return DEFAULT_FIRST_TASKS;
-  const pdfLine = census.pdfs > 0
-    ? `${countLabel(census.pdfs, "PDF")} → compare them in one table — shows the plan first`
-    : "documents → compare them in one table — shows the plan first";
-  const spreadsheetLine = census.spreadsheets > 0
-    ? `${countLabel(census.spreadsheets, "spreadsheet")} → merge + summary sheet — shows the plan first`
-    : "spreadsheets → merge + summary sheet — shows the plan first";
-  const notesLine = census.notes > 0
-    ? `${countLabel(census.notes, "note")} → turn them into a weekly report — shows the plan first`
-    : census.images > 0
-      ? `${countLabel(census.images, "image")} → make a visual brief — shows the plan first`
-      : "notes → turn them into a weekly report — shows the plan first";
+  const pdfLine =
+    census.pdfs > 0
+      ? `${countLabel(census.pdfs, "PDF")} → compare them in one table — shows the plan first`
+      : "documents → compare them in one table — shows the plan first";
+  const spreadsheetLine =
+    census.spreadsheets > 0
+      ? `${countLabel(census.spreadsheets, "spreadsheet")} → merge + summary sheet — shows the plan first`
+      : "spreadsheets → merge + summary sheet — shows the plan first";
+  const notesLine =
+    census.notes > 0
+      ? `${countLabel(census.notes, "note")} → turn them into a weekly report — shows the plan first`
+      : census.images > 0
+        ? `${countLabel(census.images, "image")} → make a visual brief — shows the plan first`
+        : "notes → turn them into a weekly report — shows the plan first";
   return [pdfLine, spreadsheetLine, notesLine];
 }
 

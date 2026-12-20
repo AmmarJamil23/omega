@@ -2,7 +2,9 @@ import { afterEach, expect, it } from "vitest";
 import { hasPrivateFilePermissions } from "./private-file-permissions.js";
 
 const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
-afterEach(() => { Object.defineProperty(process, "platform", platformDescriptor); });
+afterEach(() => {
+  Object.defineProperty(process, "platform", platformDescriptor);
+});
 
 it("enforces owner-only mode bits on POSIX hosts", () => {
   expect(hasPrivateFilePermissions(0o600)).toBe(true);

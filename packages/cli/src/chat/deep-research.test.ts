@@ -2,12 +2,20 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildDeepResearchPrompt, deepResearchSlug, writeDeepResearchBrief } from "./deep-research.js";
+import {
+  buildDeepResearchPrompt,
+  deepResearchSlug,
+  writeDeepResearchBrief,
+} from "./deep-research.js";
 
 const temporaryDirectories: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  await Promise.all(
+    temporaryDirectories
+      .splice(0)
+      .map((directory) => rm(directory, { recursive: true, force: true })),
+  );
 });
 
 describe("deep research brief", () => {
@@ -29,7 +37,8 @@ describe("deep research brief", () => {
     const receipt = await writeDeepResearchBrief({
       workspaceRoot,
       question: "What makes local research useful?",
-      result: "## Summary\nLocal reports are portable.\n\n## Findings\nSource: https://example.test\nAccessed: 2026-12-20"
+      result:
+        "## Summary\nLocal reports are portable.\n\n## Findings\nSource: https://example.test\nAccessed: 2026-12-20",
     });
     const file = await readFile(path.join(workspaceRoot, receipt.path), "utf8");
 
@@ -37,7 +46,7 @@ describe("deep research brief", () => {
       protocol: "omega-chat-deep-research/v0",
       status: "written-and-read-back",
       path: `research/${deepResearchSlug("What makes local research useful?")}.md`,
-      nonEmpty: true
+      nonEmpty: true,
     });
     expect(file).toContain("## Conflicts");
     expect(file).toContain("## Unresolved");

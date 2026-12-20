@@ -29,7 +29,7 @@ function record(overrides: Partial<SessionHandoffRecord> = {}): SessionHandoffRe
     prevHash: "genesis",
     hash: "hash",
     status: "pending",
-    ...overrides
+    ...overrides,
   };
 }
 
@@ -45,16 +45,31 @@ class FakeSandbox implements Sandbox {
   async run(command: SandboxRunCommand): Promise<SandboxCommandResult> {
     this.commands.push(command);
     if (command.command === "git" && command.args?.[0] === "rev-parse") return result(`${SHA}\n`);
-    if (command.command === "git" && command.args?.[0] === "diff" && command.args?.[1] === "--name-only") return result("src/parser.ts\nsrc/parser.test.ts\n");
-    if (command.command === "git" && command.args?.[0] === "diff") return result("diff --git a/src/parser.ts b/src/parser.ts\n+fixed\n");
-    if (command.command === "omega") return result('{"run":{"id":"run-42","status":"completed"}}\n');
+    if (
+      command.command === "git" &&
+      command.args?.[0] === "diff" &&
+      command.args?.[1] === "--name-only"
+    )
+      return result("src/parser.ts\nsrc/parser.test.ts\n");
+    if (command.command === "git" && command.args?.[0] === "diff")
+      return result("diff --git a/src/parser.ts b/src/parser.ts\n+fixed\n");
+    if (command.command === "omega")
+      return result('{"run":{"id":"run-42","status":"completed"}}\n');
     return result();
   }
 
-  async readFile(): Promise<string> { return ""; }
-  async writeFile(): Promise<void> { return undefined; }
-  async listFiles(): Promise<string[]> { return []; }
-  async dispose(): Promise<void> { this.disposed = true; }
+  async readFile(): Promise<string> {
+    return "";
+  }
+  async writeFile(): Promise<void> {
+    return undefined;
+  }
+  async listFiles(): Promise<string[]> {
+    return [];
+  }
+  async dispose(): Promise<void> {
+    this.disposed = true;
+  }
 }
 
 describe("hosted session handoff runner", () => {
@@ -62,7 +77,10 @@ describe("hosted session handoff runner", () => {
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-hosted-handoff-"));
     roots.push(workspaceRoot);
     const sandbox = new FakeSandbox();
-    const fire = createHostedSessionHandoffFire({ workspaceRoot, sandboxFactory: async () => sandbox });
+    const fire = createHostedSessionHandoffFire({
+      workspaceRoot,
+      sandboxFactory: async () => sandbox,
+    });
 
     const outcome = await fire(record());
 
@@ -72,15 +90,22 @@ describe("hosted session handoff runner", () => {
       baseSha: SHA,
       headSha: SHA,
       changedFiles: 2,
-      patchPath: ".omega/handoff-artifacts/handoff-1.patch"
+      patchPath: ".omega/handoff-artifacts/handoff-1.patch",
     });
-    expect(readFileSync(path.join(workspaceRoot, ".omega/handoff-artifacts/handoff-1.patch"), "utf8")).toContain("+fixed");
+    expect(
+      readFileSync(path.join(workspaceRoot, ".omega/handoff-artifacts/handoff-1.patch"), "utf8"),
+    ).toContain("+fixed");
     expect(sandbox.disposed).toBe(true);
-    expect(sandbox.commands).toEqual(expect.arrayContaining([
-      expect.objectContaining({ command: "git", args: ["fetch", "--depth=1", "origin", SHA] }),
-      expect.objectContaining({ command: "git", args: ["checkout", "--detach", SHA] }),
-      expect.objectContaining({ command: "omega", args: expect.arrayContaining(["run", "--input", "fix the parser", "--durable", "--json"]) })
-    ]));
+    expect(sandbox.commands).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ command: "git", args: ["fetch", "--depth=1", "origin", SHA] }),
+        expect.objectContaining({ command: "git", args: ["checkout", "--detach", SHA] }),
+        expect.objectContaining({
+          command: "omega",
+          args: expect.arrayContaining(["run", "--input", "fix the parser", "--durable", "--json"]),
+        }),
+      ]),
+    );
   });
 
   it("fails closed before creating a sandbox when checkout metadata is absent", async () => {
@@ -89,7 +114,10 @@ describe("hosted session handoff runner", () => {
     let created = false;
     const fire = createHostedSessionHandoffFire({
       workspaceRoot,
-      sandboxFactory: async () => { created = true; return new FakeSandbox(); }
+      sandboxFactory: async () => {
+        created = true;
+        return new FakeSandbox();
+      },
     });
 
     const missingMetadata = record();
@@ -105,8 +133,12 @@ describe("hosted session handoff runner", () => {
     roots.push(workspaceRoot);
     const sandbox = new FakeSandbox();
     const original = sandbox.run.bind(sandbox);
-    sandbox.run = async (command) => command.command === "omega" ? result("", 1) : original(command);
-    const fire = createHostedSessionHandoffFire({ workspaceRoot, sandboxFactory: async () => sandbox });
+    sandbox.run = async (command) =>
+      command.command === "omega" ? result("", 1) : original(command);
+    const fire = createHostedSessionHandoffFire({
+      workspaceRoot,
+      sandboxFactory: async () => sandbox,
+    });
 
     await expect(fire(record())).rejects.toThrow("omega run failed");
     expect(sandbox.disposed).toBe(true);

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createDefaultWebSearchTool, resolveSearchProvider, type SearchFetch } from "./web-search-providers.js";
+import {
+  createDefaultWebSearchTool,
+  resolveSearchProvider,
+  type SearchFetch,
+} from "./web-search-providers.js";
 
 describe("Context.dev web search provider", () => {
   it("resolves its key and normalizes web results", async () => {
@@ -19,27 +23,27 @@ describe("Context.dev web search provider", () => {
               {
                 url: "https://docs.context.dev/search/web",
                 title: "Search the web - Context.dev",
-                description: "Find web pages and narrow them by domain."
+                description: "Find web pages and narrow them by domain.",
               },
               {
                 url: "https://stripe.com/docs/webhooks",
                 title: "Webhooks",
-                highlights: ["Verify each signature.", "Reject stale timestamps."]
+                highlights: ["Verify each signature.", "Reject stale timestamps."],
               },
-              { title: "missing URL" }
-            ]
+              { title: "missing URL" },
+            ],
           };
         },
         async text() {
           return "";
-        }
+        },
       };
     };
 
     const resolved = resolveSearchProvider({
       env: { CONTEXT_API_KEY: "ctxt-test-key" },
       preferred: "context",
-      fetchImpl
+      fetchImpl,
     });
     expect(resolved.providerId).toBe("context");
     expect(resolved.port?.id).toBe("context");
@@ -48,7 +52,7 @@ describe("Context.dev web search provider", () => {
     const tool = createDefaultWebSearchTool({
       env: { CONTEXT_API_KEY: "ctxt-test-key" },
       preferred: "context",
-      fetchImpl
+      fetchImpl,
     });
     const out = (await tool.execute({ query: "webhook verification", count: 4 })) as {
       ok: boolean;
@@ -63,19 +67,19 @@ describe("Context.dev web search provider", () => {
     expect(seenBody).toEqual({
       query: "webhook verification",
       index: { id: "web" },
-      limit: 4
+      limit: 4,
     });
     expect(out.results).toEqual([
       {
         title: "Search the web - Context.dev",
         url: "https://docs.context.dev/search/web",
-        snippet: "Find web pages and narrow them by domain."
+        snippet: "Find web pages and narrow them by domain.",
       },
       {
         title: "Webhooks",
         url: "https://stripe.com/docs/webhooks",
-        snippet: "Verify each signature.\nReject stale timestamps."
-      }
+        snippet: "Verify each signature.\nReject stale timestamps.",
+      },
     ]);
   });
 
@@ -91,14 +95,14 @@ describe("Context.dev web search provider", () => {
         },
         async text() {
           return "";
-        }
+        },
       };
     };
 
     const provider = resolveSearchProvider({
       env: { CONTEXT_DEV_API_KEY: "ctxt-test-key" },
       preferred: "context",
-      fetchImpl
+      fetchImpl,
     }).port!;
     await provider.search("query", { count: 1000 });
     expect(JSON.parse(seenBody)).toMatchObject({ limit: 100 });
@@ -123,8 +127,8 @@ describe("Context.dev web search provider", () => {
         },
         async text() {
           return "internal details";
-        }
-      })
+        },
+      }),
     });
 
     const out = (await tool.execute({ query: "test" })) as { ok: boolean; error: string };

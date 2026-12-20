@@ -11,16 +11,26 @@ import {
 
 describe("first-task workspace census", () => {
   it("classifies document and data files without walking directories", () => {
-    const census = censusWorkspaceEntries([
-      { name: "budget.xlsx", isFile: true },
-      { name: "actuals.csv", isFile: true },
-      { name: "brief.pdf", isFile: true },
-      { name: "notes.md", isFile: true },
-      { name: "photos", isFile: false },
-      { name: ".hidden.csv", isFile: true },
-    ], false);
+    const census = censusWorkspaceEntries(
+      [
+        { name: "budget.xlsx", isFile: true },
+        { name: "actuals.csv", isFile: true },
+        { name: "brief.pdf", isFile: true },
+        { name: "notes.md", isFile: true },
+        { name: "photos", isFile: false },
+        { name: ".hidden.csv", isFile: true },
+      ],
+      false,
+    );
 
-    expect(census).toMatchObject({ totalFiles: 4, pdfs: 1, spreadsheets: 2, notes: 1, images: 0, hasGit: false });
+    expect(census).toMatchObject({
+      totalFiles: 4,
+      pdfs: 1,
+      spreadsheets: 2,
+      notes: 1,
+      images: 0,
+      hasGit: false,
+    });
     expect(isDocumentWorkspace(census)).toBe(true);
     expect(firstTaskLines(census)).toEqual([
       "1 PDF → compare them in one table — shows the plan first",
@@ -30,10 +40,13 @@ describe("first-task workspace census", () => {
   });
 
   it("describes images as images instead of calling them notes", () => {
-    const census = censusWorkspaceEntries([
-      { name: "one.png", isFile: true },
-      { name: "two.jpg", isFile: true },
-    ], false);
+    const census = censusWorkspaceEntries(
+      [
+        { name: "one.png", isFile: true },
+        { name: "two.jpg", isFile: true },
+      ],
+      false,
+    );
 
     expect(firstTaskLines(census)[2]).toBe("2 images → make a visual brief — shows the plan first");
   });

@@ -25,10 +25,16 @@ const STATUS: TuiStatus = {
 };
 
 const flat = (frame: string | undefined): string =>
-  (frame ?? "").replace(/[│╭╮╰╯─]/gu, " ").replace(/\s+/gu, " ").trim();
+  (frame ?? "")
+    .replace(/[│╭╮╰╯─]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
 const count = (text: string, needle: string): number => text.split(needle).length - 1;
 
-function controllerWithStatusPush(): { controller: ChatTuiController; push: (status: Partial<TuiStatus>) => void } {
+function controllerWithStatusPush(): {
+  controller: ChatTuiController;
+  push: (status: Partial<TuiStatus>) => void;
+} {
   const base = createMockTuiController({ schedule: () => {} });
   let handlers: TuiEventHandlers | undefined;
   return {
@@ -55,7 +61,11 @@ describe("claude-code chat-only onboarding copy", () => {
   it("starts with an honest chat-only welcome and no tool examples", async () => {
     const { controller } = controllerWithStatusPush();
     const { lastFrame } = render(
-      <ChatApp controller={controller} initialStatus={{ ...STATUS, providerId: "claude-code:opus-5-5" }} columns={110} />,
+      <ChatApp
+        controller={controller}
+        initialStatus={{ ...STATUS, providerId: "claude-code:opus-5-5" }}
+        columns={110}
+      />,
     );
 
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(BRANDING_TAGLINE_CHAT_ONLY));
@@ -67,7 +77,9 @@ describe("claude-code chat-only onboarding copy", () => {
 
   it("adds the switch note once when claude-code is selected after the welcome", async () => {
     const { controller, push } = controllerWithStatusPush();
-    const { lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
+    const { lastFrame } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={140} />,
+    );
 
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(BRANDING_TAGLINE));
     push({ providerId: "claude-code:opus-5-5" });
@@ -81,7 +93,11 @@ describe("claude-code chat-only onboarding copy", () => {
   it("keeps the normal welcome for other providers", async () => {
     const { controller } = controllerWithStatusPush();
     const { lastFrame } = render(
-      <ChatApp controller={controller} initialStatus={{ ...STATUS, providerId: "anthropic" }} columns={110} />,
+      <ChatApp
+        controller={controller}
+        initialStatus={{ ...STATUS, providerId: "anthropic" }}
+        columns={110}
+      />,
     );
 
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(BRANDING_TAGLINE));

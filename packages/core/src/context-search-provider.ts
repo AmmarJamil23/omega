@@ -5,12 +5,17 @@
  * adapter narrow: the provider owns transport and response normalization while
  * the shared web-search tool owns execution and error handling.
  */
-import { webRequestSignal, WEB_REQUEST_TIMEOUT_MS, type WebSearchPort, type WebSearchResult } from "./web-research.js";
+import {
+  webRequestSignal,
+  WEB_REQUEST_TIMEOUT_MS,
+  type WebSearchPort,
+  type WebSearchResult,
+} from "./web-research.js";
 import { linkedResults } from "./web-search-results.js";
 
 type ContextFetch = (
   input: string,
-  init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }
+  init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal },
 ) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }>;
 
 const CONTEXT_SEARCH_ENDPOINT = "https://api.context.dev/v1/search";
@@ -54,14 +59,14 @@ export function createContextSearchPort(options: {
         headers: {
           Accept: "application/json",
           Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({
           query: trimmed.slice(0, MAX_QUERY_CHARS),
           index: { id: "web" },
-          limit
+          limit,
         }),
-        ...webRequestSignal(timeoutMs)
+        ...webRequestSignal(timeoutMs),
       });
 
       if (!response.ok) {
@@ -72,15 +77,22 @@ export function createContextSearchPort(options: {
       const results: WebSearchResult[] = [];
       if (Array.isArray(payload?.results)) {
         for (const entry of payload.results) {
-          if (results.length >= limit || typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
+          if (
+            results.length >= limit ||
+            typeof entry !== "object" ||
+            entry === null ||
+            Array.isArray(entry)
+          )
+            continue;
           const record = entry as Record<string, unknown>;
           const url = typeof record.url === "string" ? record.url.trim() : "";
           if (url.length === 0) continue;
-          const title = typeof record.title === "string" && record.title.trim().length > 0 ? record.title : url;
+          const title =
+            typeof record.title === "string" && record.title.trim().length > 0 ? record.title : url;
           results.push({ title, url, snippet: resultSnippet(record) });
         }
       }
       return linkedResults(results, limit);
-    }
+    },
   };
 }

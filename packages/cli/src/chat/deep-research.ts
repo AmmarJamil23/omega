@@ -15,7 +15,10 @@ export interface DeepResearchFileReceipt {
 }
 
 /** The fixed contract shared by every local deep-research lane. */
-export function buildDeepResearchPrompt(question: string, accessDate = new Date().toISOString().slice(0, 10)): string {
+export function buildDeepResearchPrompt(
+  question: string,
+  accessDate = new Date().toISOString().slice(0, 10),
+): string {
   return [
     "Investigate the user's question as Omega's local deep-research analyst.",
     `Question: ${question.trim()}`,
@@ -32,7 +35,7 @@ export function buildDeepResearchPrompt(question: string, accessDate = new Date(
     "instead of silently choosing a side, and keep unanswered questions or missing evidence in Unresolved.",
     "Do not invent citations or claim to have accessed a source you did not inspect. Say 'None found' when a section",
     "has no entries. The brief must be useful on its own, concise enough to edit, and grounded in the evidence available",
-    "to this lane. Do not include a Markdown fence or commentary outside the brief."
+    "to this lane. Do not include a Markdown fence or commentary outside the brief.",
   ].join("\n");
 }
 
@@ -48,9 +51,12 @@ export function deepResearchSlug(question: string): string {
 }
 
 function ensureResearchBriefShape(question: string, result: string): string {
-  const body = result.trim().length > 0 ? result.trim() : "No research result was returned by the lane.";
+  const body =
+    result.trim().length > 0 ? result.trim() : "No research result was returned by the lane.";
   const title = body.startsWith("# ") ? body : `# Deep research: ${question.trim()}\n\n${body}`;
-  const missing = REQUIRED_SECTIONS.filter((section) => !new RegExp(`^#{1,6}\\s+${section}\\s*$`, "imu").test(title));
+  const missing = REQUIRED_SECTIONS.filter(
+    (section) => !new RegExp(`^#{1,6}\\s+${section}\\s*$`, "imu").test(title),
+  );
   return missing.length === 0
     ? `${title}\n`
     : `${title}\n\n${missing.map((section) => `## ${section}\nNone supplied by the researcher.`).join("\n\n")}\n`;
@@ -77,6 +83,6 @@ export async function writeDeepResearchBrief(input: {
     path: relativePath,
     bytes,
     readBackBytes: Buffer.byteLength(readBack, "utf8"),
-    nonEmpty: true
+    nonEmpty: true,
   };
 }

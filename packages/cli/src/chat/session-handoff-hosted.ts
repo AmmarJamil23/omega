@@ -1,15 +1,12 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Sandbox } from "@omega/core";
-import {
-  createDaytonaSandbox,
-  createE2BSandbox
-} from "@omega/sandbox-hosted-provider";
+import { createDaytonaSandbox, createE2BSandbox } from "@omega/sandbox-hosted-provider";
 import type {
   SessionHandoffArtifactRef,
   SessionHandoffFireOutcome,
   SessionHandoffHostedProvider,
-  SessionHandoffRecord
+  SessionHandoffRecord,
 } from "./session-handoff.js";
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/i;
@@ -40,8 +37,12 @@ interface CommandResult {
   readonly truncated?: boolean;
 }
 
-function providerFrom(options: HostedSessionHandoffRunnerOptions, record: SessionHandoffRecord): SessionHandoffHostedProvider {
-  const provider = record.hostedProvider ?? options.provider ?? process.env.OMEGA_OFFLOAD_PROVIDER ?? "e2b";
+function providerFrom(
+  options: HostedSessionHandoffRunnerOptions,
+  record: SessionHandoffRecord,
+): SessionHandoffHostedProvider {
+  const provider =
+    record.hostedProvider ?? options.provider ?? process.env.OMEGA_OFFLOAD_PROVIDER ?? "e2b";
   if (provider !== "e2b" && provider !== "daytona") {
     throw new Error(`Unsupported hosted handoff provider: ${provider}`);
   }
@@ -58,7 +59,12 @@ async function run(
   sandbox: Sandbox,
   command: string,
   args: readonly string[],
-  options: { readonly cwd?: string; readonly env?: Readonly<Record<string, string>>; readonly timeoutMs?: number; readonly maxOutputBytes?: number } = {}
+  options: {
+    readonly cwd?: string;
+    readonly env?: Readonly<Record<string, string>>;
+    readonly timeoutMs?: number;
+    readonly maxOutputBytes?: number;
+  } = {},
 ): Promise<CommandResult> {
   const result = await sandbox.run({
     command,
@@ -66,7 +72,7 @@ async function run(
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     ...(options.env === undefined ? {} : { env: { ...options.env } }),
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
-    ...(options.maxOutputBytes === undefined ? {} : { maxOutputBytes: options.maxOutputBytes })
+    ...(options.maxOutputBytes === undefined ? {} : { maxOutputBytes: options.maxOutputBytes }),
   });
   return result;
 }
@@ -75,11 +81,18 @@ async function runChecked(
   sandbox: Sandbox,
   command: string,
   args: readonly string[],
-  options: { readonly cwd?: string; readonly env?: Readonly<Record<string, string>>; readonly timeoutMs?: number; readonly maxOutputBytes?: number } = {}
+  options: {
+    readonly cwd?: string;
+    readonly env?: Readonly<Record<string, string>>;
+    readonly timeoutMs?: number;
+    readonly maxOutputBytes?: number;
+  } = {},
 ): Promise<CommandResult> {
   const result = await run(sandbox, command, args, options);
   if (result.exitCode !== 0 || result.timedOut || result.cancelled === true) {
-    throw new Error(`${command} ${args[0] ?? "command"} failed with exit code ${result.exitCode}${result.timedOut ? " (timed out)" : ""}`);
+    throw new Error(
+      `${command} ${args[0] ?? "command"} failed with exit code ${result.exitCode}${result.timedOut ? " (timed out)" : ""}`,
+    );
   }
   if (result.truncated === true) {
     throw new Error(`${command} ${args[0] ?? "command"} returned truncated output`);
@@ -90,7 +103,10 @@ async function runChecked(
 function runIdFromOutput(output: string, fallback: string): string {
   for (const line of output.split(/\r?\n/u).reverse()) {
     try {
-      const value = JSON.parse(line) as { readonly run?: { readonly id?: unknown }; readonly id?: unknown };
+      const value = JSON.parse(line) as {
+        readonly run?: { readonly id?: unknown };
+        readonly id?: unknown;
+      };
       const id = value.run?.id ?? value.id;
       if (typeof id === "string" && id.length > 0) return id;
     } catch {
@@ -104,7 +120,11 @@ function patchArtifactPath(workspaceRoot: string, recordId: string): string {
   return path.join(workspaceRoot, ".omega", "handoff-artifacts", `${recordId}.patch`);
 }
 
-async function persistPatch(workspaceRoot: string, recordId: string, patch: string): Promise<string> {
+async function persistPatch(
+  workspaceRoot: string,
+  recordId: string,
+  patch: string,
+): Promise<string> {
   const absolute = patchArtifactPath(workspaceRoot, recordId);
   await mkdir(path.dirname(absolute), { recursive: true, mode: 0o700 });
   await writeFile(absolute, patch, { encoding: "utf8", mode: 0o600 });
@@ -121,7 +141,11 @@ function repositoryUrl(record: SessionHandoffRecord): string {
   } catch {
     throw new Error("Hosted handoff has an invalid sealed repository URL");
   }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:" || parsed.username || parsed.password) {
+  if (
+    (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+    parsed.username ||
+    parsed.password
+  ) {
     throw new Error("Hosted handoff repository URL must be an HTTP(S) URL without credentials");
   }
   return parsed.toString();
@@ -146,8 +170,9 @@ function changedFileCount(output: string): number {
  * the sandbox before reporting completion. The patch is an artifact for `/merge-task` review; this
  * function never writes into the caller's repository and never merges.
  */
-export function createHostedSessionHandoffFire(options: HostedSessionHandoffRunnerOptions):
-  (record: SessionHandoffRecord) => Promise<SessionHandoffFireOutcome> {
+export function createHostedSessionHandoffFire(
+  options: HostedSessionHandoffRunnerOptions,
+): (record: SessionHandoffRecord) => Promise<SessionHandoffFireOutcome> {
   const sandboxFactory = options.sandboxFactory ?? defaultSandboxFactory;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxPatchBytes = options.maxPatchBytes ?? DEFAULT_PATCH_BYTES;
@@ -164,35 +189,57 @@ export function createHostedSessionHandoffFire(options: HostedSessionHandoffRunn
       sandbox = await sandboxFactory(provider);
       const repoDir = "handoff-repo";
       await runChecked(sandbox, "git", ["init", repoDir], { timeoutMs });
-      await runChecked(sandbox, "git", ["remote", "add", "origin", repository], { cwd: repoDir, timeoutMs });
-      await runChecked(sandbox, "git", ["fetch", "--depth=1", "origin", sha], { cwd: repoDir, timeoutMs });
+      await runChecked(sandbox, "git", ["remote", "add", "origin", repository], {
+        cwd: repoDir,
+        timeoutMs,
+      });
+      await runChecked(sandbox, "git", ["fetch", "--depth=1", "origin", sha], {
+        cwd: repoDir,
+        timeoutMs,
+      });
       await runChecked(sandbox, "git", ["checkout", "--detach", sha], { cwd: repoDir, timeoutMs });
-      const checkedOut = (await runChecked(sandbox, "git", ["rev-parse", "HEAD"], { cwd: repoDir, timeoutMs })).stdout.trim();
+      const checkedOut = (
+        await runChecked(sandbox, "git", ["rev-parse", "HEAD"], { cwd: repoDir, timeoutMs })
+      ).stdout.trim();
       if (checkedOut.toLowerCase() !== sha.toLowerCase()) {
         throw new Error("Hosted handoff checkout did not match the sealed commit SHA");
       }
 
       const omega = options.omegaCommand ?? "omega";
-      const omegaRun = await runChecked(sandbox, omega, [
-        "run", "--spec", "omega.agent.json", "--input", record.instruction,
-        "--durable", "--json", "--run-store", ".omega/handoff-runs.json"
-      ], {
-        cwd: repoDir,
-        ...(options.runEnv === undefined ? {} : { env: options.runEnv }),
-        timeoutMs,
-        maxOutputBytes: 2 * 1024 * 1024
-      });
+      const omegaRun = await runChecked(
+        sandbox,
+        omega,
+        [
+          "run",
+          "--spec",
+          "omega.agent.json",
+          "--input",
+          record.instruction,
+          "--durable",
+          "--json",
+          "--run-store",
+          ".omega/handoff-runs.json",
+        ],
+        {
+          cwd: repoDir,
+          ...(options.runEnv === undefined ? {} : { env: options.runEnv }),
+          timeoutMs,
+          maxOutputBytes: 2 * 1024 * 1024,
+        },
+      );
 
       const names = await runChecked(sandbox, "git", ["diff", "--name-only", sha, "--"], {
         cwd: repoDir,
         timeoutMs,
-        maxOutputBytes: Math.min(maxPatchBytes, 1 * 1024 * 1024)
+        maxOutputBytes: Math.min(maxPatchBytes, 1 * 1024 * 1024),
       });
-      const patch = (await runChecked(sandbox, "git", ["diff", "--binary", sha, "--"], {
-        cwd: repoDir,
-        timeoutMs,
-        maxOutputBytes: maxPatchBytes + 1
-      })).stdout;
+      const patch = (
+        await runChecked(sandbox, "git", ["diff", "--binary", sha, "--"], {
+          cwd: repoDir,
+          timeoutMs,
+          maxOutputBytes: maxPatchBytes + 1,
+        })
+      ).stdout;
       if (Buffer.byteLength(patch, "utf8") > maxPatchBytes) {
         throw new Error(`Hosted handoff patch exceeds the ${maxPatchBytes}-byte artifact limit`);
       }
@@ -204,7 +251,10 @@ export function createHostedSessionHandoffFire(options: HostedSessionHandoffRunn
         baseSha: sha,
         headSha: checkedOut,
         changedFiles: changedFileCount(names.stdout),
-        summary: patch.length === 0 ? "Hosted run completed with no working-tree changes." : `${changedFileCount(names.stdout)} file(s) changed in the hosted run.`
+        summary:
+          patch.length === 0
+            ? "Hosted run completed with no working-tree changes."
+            : `${changedFileCount(names.stdout)} file(s) changed in the hosted run.`,
       };
       return { status: "completed", runId, artifact };
     } finally {

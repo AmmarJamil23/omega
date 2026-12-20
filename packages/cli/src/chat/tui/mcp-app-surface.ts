@@ -19,15 +19,21 @@ export interface McpInteractiveViewServer {
 }
 
 function escapeScriptJson(value: unknown): string {
-  return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
 }
 
 function page(view: McpInteractiveView): string {
-  const resource = view.resourceText ?? "<!doctype html><html><body><p>This MCP App did not return an embeddable resource.</p></body></html>";
+  const resource =
+    view.resourceText ??
+    "<!doctype html><html><body><p>This MCP App did not return an embeddable resource.</p></body></html>";
   const init = {
     resourceUri: view.resourceUri,
     toolInput: view.input ?? {},
-    toolResult: view.result ?? {}
+    toolResult: view.result ?? {},
   };
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Interactive view</title><style>html,body{height:100%;margin:0}iframe{border:0;width:100%;height:100%;min-height:420px}</style></head><body><iframe id="app" title="Interactive MCP view" sandbox="allow-scripts"></iframe><script>
 const frame=document.getElementById("app");
@@ -50,20 +56,31 @@ window.addEventListener("message",event=>{
 }
 
 function validView(view: McpInteractiveView): boolean {
-  return view.resourceUri.startsWith("ui://") && view.resourceUri.length <= 2048 && (view.resourceText === undefined || view.resourceText.length <= 1_048_576);
+  return (
+    view.resourceUri.startsWith("ui://") &&
+    view.resourceUri.length <= 2048 &&
+    (view.resourceText === undefined || view.resourceText.length <= 1_048_576)
+  );
 }
 
-export async function startMcpInteractiveViewServer(view: McpInteractiveView): Promise<McpInteractiveViewServer> {
+export async function startMcpInteractiveViewServer(
+  view: McpInteractiveView,
+): Promise<McpInteractiveViewServer> {
   if (!validView(view)) throw new Error("Invalid MCP interactive view.");
   const token = randomBytes(TOKEN_LENGTH / 2).toString("base64url");
   const server: Server = createServer((request, response) => {
-    const send = (status: number, body: string, contentType = "text/plain; charset=utf-8"): void => {
+    const send = (
+      status: number,
+      body: string,
+      contentType = "text/plain; charset=utf-8",
+    ): void => {
       response.writeHead(status, {
         "content-type": contentType,
         "cache-control": "no-store",
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
-        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self' data:"
+        "content-security-policy":
+          "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self' data:",
       });
       response.end(body);
     };
@@ -89,7 +106,7 @@ export async function startMcpInteractiveViewServer(view: McpInteractiveView): P
   return {
     port,
     url: `http://127.0.0.1:${port}/mcp-app/${token}`,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve()))
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
 

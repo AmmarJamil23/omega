@@ -16,7 +16,7 @@ function toolCallBlockedNotice(tool: string | undefined, repeated: boolean): str
   return repeated
     ? `\nAlso asked to run ${name}; nothing ran.\n`
     : `\nThe model asked to run ${name}, but the claude-code backend can't run tools, so nothing ran. ` +
-      'To run it with tools, use `omega code-worker chat --provider claude-code --task "..."`.\n';
+        'To run it with tools, use `omega code-worker chat --provider claude-code --task "..."`.\n';
 }
 
 const BLOCKS = [
