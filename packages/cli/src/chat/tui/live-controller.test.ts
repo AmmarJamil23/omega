@@ -2268,6 +2268,32 @@ class DeterministicDraftNoExecutorProvider implements ModelProvider {
   }
 }
 
+class RejectThenSucceedProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  readonly seen: string[] = [];
+  private calls = 0;
+
+  private response(request: ModelRequest): ModelResponse {
+    if (isHarnessSkeptic(request) || request.agent.id === "chat-metacognition-monitor") {
+      return HARNESS_SKEPTIC_RESPONSE;
+    }
+    this.seen.push(JSON.stringify(request.messages));
+    this.calls += 1;
+    return { content: this.calls === 1 ? "FINAL ANSWER: 41 REJECTED_DRAFT_TOKEN" : "successor answer" };
+  }
+
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = this.response(request);
+    yield { kind: "model.stream.delta", content: response.content };
+    yield { kind: "model.stream.completed", response };
+  }
+
+  async generate(request: ModelRequest): Promise<ModelResponse> {
+    return this.response(request);
+  }
+}
+
 /** The executor prints one explicit value but the first deterministic revision keeps a stale draft.
  * The bounded tools-off reconciliation must notice the contradiction without auto-trusting it. */
 class MismatchedExecutorDraftProvider implements ModelProvider {
@@ -9091,6 +9117,57 @@ describe("live TUI controller (real runtime turn)", () => {
     // loop still recalls the run's terminal content as a system "[MEMORY CONTEXT]" note — runtime.ts
     // records it before the host gate runs; that is core's contract, not this transcript's.)
     expect(successor.filter((m) => m.role === "assistant").some((m) => JSON.stringify(m.content).includes("REJECTED_DRAFT_TOKEN"))).toBe(false);
+  }, 30000);
+
+  it("keeps a refused draft out of durable history and retains its failure card", async () => {
+    const sessionStore = new InMemoryDurableRunStore();
+    const provider = new RejectThenSucceedProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        sessionStore,
+        workspace: workspaceRoot,
+      },
+      args: [
+        "--model", "fixture",
+        "--session", "rejected-draft-session",
+        "--project", "workspace",
+        "--max-retries", "0",
+        "--no-society-auto",
+      ],
+      workspaceRoot,
+    });
+
+    await controller.start(c.handlers);
+    controller.submit(
+      "For this task, use current external facts when needed, verify them, then inspect all local files only when provided. How many minutes are in seven six-minute intervals? Calculate exactly.",
+    );
+    await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(1), { timeout: 15_000 });
+
+    const sessionRecord = async () => (await sessionStore.list()).find(
+      (record) => record.metadata?.chatSessionId === "rejected-draft-session",
+    );
+    await vi.waitFor(async () => {
+      const record = await sessionRecord();
+      expect(record).toBeDefined();
+      const transcript = restoreTranscript(record!);
+      expect(JSON.stringify(transcript)).not.toContain("REJECTED_DRAFT_TOKEN");
+      expect(transcript.some((message) => chatFailedTurnOf(message) !== undefined)).toBe(true);
+    }, { timeout: 10_000 });
+
+    controller.submit("follow up after the failed turn");
+    await vi.waitFor(() => expect(provider.seen.some((request) => request.includes("follow up after the failed turn"))).toBe(true), { timeout: 8_000 });
+    await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(2), { timeout: 8_000 });
+    await vi.waitFor(async () => {
+      const record = await sessionRecord();
+      expect(record).toBeDefined();
+      const transcript = restoreTranscript(record!);
+      expect(transcript.filter((message) => chatFailedTurnOf(message) !== undefined)).toHaveLength(1);
+      expect(JSON.stringify(transcript)).not.toContain("REJECTED_DRAFT_TOKEN");
+      expect(transcript.at(-1)?.content).toContain("successor answer");
+    }, { timeout: 10_000 });
   }, 30000);
 
   it("reconciles a stale exact-answer draft with a conflicting successful executor marker once", async () => {
@@ -17946,7 +18023,8 @@ describe("live TUI controller — turn ownership (adversarial findings 1/3/9/11/
     const assistantRows = successor.messages
       .filter((m) => m.role === "assistant")
       .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)));
-    expect(assistantRows.at(-1)).toBe(settledAssistant);
+    expect(assistantRows).toContain(settledAssistant);
+    expect(assistantRows.at(-1)).toContain("Turn failed: upstream stream reset mid-reply");
     expect(JSON.stringify(successor)).toContain("the turn failed before it finished");
   }, 30000);
 

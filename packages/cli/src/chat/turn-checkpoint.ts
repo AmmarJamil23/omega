@@ -134,8 +134,13 @@ export async function createFailedTurnRecord(
 }
 
 /** Turn a failure record into the assistant message persisted in a chat transcript. */
-export function failedTurnMessage(failedTurn: ChatFailedTurnRecord): Message {
-  const partial = failedTurn.partialText.length > 0 ? `\n\nPartial answer:\n${failedTurn.partialText}` : "";
+export function failedTurnMessage(
+  failedTurn: ChatFailedTurnRecord,
+  options: { readonly includePartialText?: boolean } = {},
+): Message {
+  const partial = options.includePartialText === false || failedTurn.partialText.length === 0
+    ? ""
+    : `\n\nPartial answer:\n${failedTurn.partialText}`;
   return {
     role: "assistant",
     content: `Turn failed: ${failedTurn.error}${partial}`,

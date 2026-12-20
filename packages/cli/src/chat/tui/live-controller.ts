@@ -9205,8 +9205,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       emitLifecycle("turn.accepted");
       const replyBeforeTurn = lastAssistantMessage;
       let turnError: unknown;
-      let failedTurnRecordPromise: Promise<Awaited<ReturnType<typeof createFailedTurnRecord>> | undefined> | undefined;
       let out: RunOutput | void = undefined;
+      let failedTurnRecordPromise: Promise<Awaited<ReturnType<typeof createFailedTurnRecord>> | undefined> | undefined;
+      let failedTurnDispositionResult: ReturnType<typeof turnFailureDisposition> | undefined;
+      let failedTurnHistoryMessage: Message | undefined;
       let turnUsageRecorded = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
@@ -12042,8 +12044,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           finalizeReleaseRuntimeWitness?.();
         } catch (err) {
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
+          const disposition = turnFailureDisposition({
+            error: err,
+            streamedText: turnAcc,
+            answerCommitted: turnAnswerCommitted,
+            streamHidden: candidateResolutionStreamBoundaryActive,
+          });
+          failedTurnDispositionResult = disposition;
           failedTurnRecordPromise = createFailedTurnRecord({
-            assistantContent: turnAcc,
+            assistantContent: disposition.salvagedReply,
             error: err,
             toolCalls: turnToolTraceMessages.flatMap((message) => message.toolCalls ?? []).map((call) => toToolCallRecord(call)),
             toolResults: [...turnToolTraceResults],
@@ -12120,12 +12129,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // joins model history with a cut-off marker, so UI and model context agree (the finally
             // below persists `history`). A draft the HOST refused is `discard`ed: it never settles as
             // an answer anywhere. See turn-failure-disposition.ts.
-            const disposition = turnFailureDisposition({
-              error: err,
-              streamedText: turnAcc,
-              answerCommitted: turnAnswerCommitted,
-              streamHidden: candidateResolutionStreamBoundaryActive,
-            });
             if (disposition.salvagedReply.length > 0) {
               appendHistory({ role: "assistant", content: disposition.salvagedReply }, { role: "system", content: TURN_FAILED_CUT_OFF_MARKER });
               lastAssistantMessage = disposition.salvagedReply;
@@ -12134,7 +12137,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               candidateResolutionStreamTail = "";
               candidateResolutionStreamHidden = false;
             }
-            h.onMessage({ id: `sys-${history.length}`, role: "system", text: controllerHeldAdmissionRefusal()?.message ?? hostOriginatedTurnFailureCard(err) ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }), liveStream: disposition.liveStream });
+            const failureCardText = controllerHeldAdmissionRefusal()?.message
+              ?? hostOriginatedTurnFailureCard(err)
+              ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries });
+            h.onMessage({ id: `sys-${history.length}`, role: "system", text: failureCardText, liveStream: disposition.liveStream });
+            // Reserve this turn's position before the async redaction finishes. The same object is
+            // later upgraded to the bounded failure card, so a successor cannot checkpoint a
+            // transcript that silently drops the failure while its evidence is still being built.
+            failedTurnHistoryMessage = { role: "assistant", content: failureCardText };
+            appendHistory(failedTurnHistoryMessage);
           }
         } finally {
           // Turn ownership (finding 3): a stale finally — the turn was interrupted, or a successor
@@ -12226,12 +12237,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const checkpointHistory = [...history];
               const checkpointUsage = currentUsageAccountingFn();
               const checkpointFailedTurnRecord = failedTurnRecordPromise;
+              const checkpointFailedTurnMessage = failedTurnHistoryMessage;
               postTurnSteps.push({
                 name: "the transcript checkpoint",
                 run: async () => {
                   if (checkpointFailedTurnRecord !== undefined) {
                     const failedTurn = await checkpointFailedTurnRecord;
-                    if (failedTurn !== undefined) checkpointHistory.push(failedTurnMessage(failedTurn));
+                    if (failedTurn !== undefined && checkpointFailedTurnMessage !== undefined) {
+                      // A folded transport failure already has its partial reply and cut-off marker
+                      // in history. Keep the partial text in the card metadata for evidence, but do
+                      // not print it a second time in the assistant row.
+                      Object.assign(checkpointFailedTurnMessage, failedTurnMessage(failedTurn, {
+                        includePartialText: failedTurnDispositionResult?.salvagedReply.length === 0,
+                      }));
+                      historyCharCount.replace(history);
+                    }
                   }
                   await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
                   assertControllerHeldAdmission();
