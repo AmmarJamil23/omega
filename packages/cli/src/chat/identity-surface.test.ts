@@ -38,7 +38,9 @@ describe("/identity", () => {
     await expect(registry.dispatch("/identity --yes --json", undefined)).resolves.toBe(true);
 
     const receipt = JSON.parse(out.text()).identity as { files: Array<{ path: string; status: string; written: boolean }> };
-    expect(receipt.files).toEqual(expect.arrayContaining(PERSONAL_IDENTITY_FILES.map((path) => ({ path, status: "created", written: true }))));
+    expect(receipt.files.map(({ path, status, written }) => ({ path, status, written }))).toEqual(
+      PERSONAL_IDENTITY_FILES.map((path) => ({ path, status: "created", written: true }))
+    );
     expect(fixture.files.get("SOUL.md")).toContain("# Soul");
     expect(fixture.files.get("IDENTITY.md")).toContain("# Identity");
     expect(fixture.files.get("USER.md")).toContain("# User");
