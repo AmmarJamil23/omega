@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { EchoModelProvider, LocalSandbox, type SandboxNetworkNoneHostInput, type SandboxNetworkNoneHostReport } from "@omega/core";
+import { EchoModelProvider, LocalSandbox, resolveSandboxNetworkConfinement, type SandboxNetworkNoneHostInput } from "@omega/core";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
@@ -73,16 +73,59 @@ const TOP_LEVEL_SETUP_APPLY_COMMAND = "omega setup --answers <json-or-file> --ap
 
 interface SetupSandboxBlock {
   readonly project: ChatProjectNetworkSandbox;
-  readonly report: SandboxNetworkNoneHostReport;
+  /** A safe, user-facing explanation of why the project's shell cannot be started. */
+  readonly summary: string;
+  readonly reason?: string;
+  readonly fix?: string;
 }
 
 /** The project sandbox must be runnable before setup can call any credential/backend combination ready. */
 function setupSandboxBlock(workspaceRoot: string, host?: SandboxNetworkNoneHostInput): SetupSandboxBlock | undefined {
   const project = chatProjectNetworkSandbox(workspaceRoot);
   if (project === undefined) return undefined;
+
+  // `network: "egress"` has a stricter Linux probe than `network: "none"` (it also needs
+  // `ip` and `setpriv` to bring up and then de-privilege the loopback bridge). Re-resolve
+  // the exact local policy here rather than using the network-none report as a proxy.
+  if (project.mode === "local" && project.network === "egress") {
+    try {
+      const plan = resolveSandboxNetworkConfinement({
+        network: project.network,
+        egressAllowlist: project.egressAllowlist ?? [],
+        ...(host?.platform === undefined ? {} : { platform: host.platform }),
+        ...(host?.hasExecutable === undefined ? {} : { hasExecutable: host.hasExecutable }),
+        ...(host?.probeNamespace === undefined ? {} : { probeNamespace: host.probeNamespace }),
+        ...(host?.probeEgressNamespace === undefined ? {} : { probeEgressNamespace: host.probeEgressNamespace })
+      });
+      if (plan.enforcement === "enforced") return undefined;
+      const reason = plan.reason ?? "no network confinement mechanism available";
+      return {
+        project,
+        summary: `network "egress": a local sandbox cannot enforce it on this host (${reason}), so its shell commands will be refused`,
+        reason,
+        ...(plan.fix === undefined ? {} : { fix: plan.fix })
+      };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "invalid local egress sandbox policy";
+      return {
+        project,
+        summary: "network \"egress\": this project's local sandbox policy is invalid, so its shell commands will be refused",
+        reason,
+        fix: "fix egressAllowlist in omega.agent.json"
+      };
+    }
+  }
+
   const report = chatNetworkNoneHost(host);
   const blocked = project.mode === "local" ? !report.enforceable : report.docker?.usable !== true;
-  return blocked ? { project, report } : undefined;
+  return blocked
+    ? {
+        project,
+        summary: report.summary,
+        ...(report.reason === undefined ? {} : { reason: report.reason }),
+        ...(report.fix === undefined ? {} : { fix: report.fix })
+      }
+    : undefined;
 }
 
 function formatSetupSandboxBlock(block: SetupSandboxBlock): string {
@@ -90,10 +133,10 @@ function formatSetupSandboxBlock(block: SetupSandboxBlock): string {
   const outcome = block.project.mode === "local"
     ? "this host cannot enforce that local network policy"
     : "that sandbox needs a usable Docker daemon on this host";
-  const fix = block.report.fix ?? "run omega doctor sandbox for the host-specific fix";
-  const fixLine = block.report.summary.includes("Fix:") ? "" : `  Fix: ${fix}.\n`;
+  const fix = block.fix ?? "run omega doctor sandbox for the host-specific fix";
+  const fixLine = block.summary.includes("Fix:") ? "" : `  Fix: ${fix}.\n`;
   return `✗ Not ready to chat: ${project}; ${outcome}.\n` +
-    `  Host report: ${block.report.summary}.\n` +
+    `  Host report: ${block.summary}.\n` +
     fixLine +
     "  Details: omega doctor sandbox\n";
 }
@@ -607,9 +650,9 @@ function buildSetupChatOnboardingReceipt(input: {
         file: input.sandboxBlock.project.file,
         mode: input.sandboxBlock.project.mode,
         network: input.sandboxBlock.project.network,
-        summary: input.sandboxBlock.report.summary,
-        ...(input.sandboxBlock.report.reason === undefined ? {} : { reason: input.sandboxBlock.report.reason }),
-        ...(input.sandboxBlock.report.fix === undefined ? {} : { fix: input.sandboxBlock.report.fix })
+        summary: input.sandboxBlock.summary,
+        ...(input.sandboxBlock.reason === undefined ? {} : { reason: input.sandboxBlock.reason }),
+        ...(input.sandboxBlock.fix === undefined ? {} : { fix: input.sandboxBlock.fix })
       }
     }),
     supportedVendors: VENDORS.map((vendor) => ({
@@ -807,9 +850,9 @@ async function runHeadlessChatSetup(args: readonly string[], io: AuthCommandIo):
       file: sandboxBlock.project.file,
       mode: sandboxBlock.project.mode,
       network: sandboxBlock.project.network,
-      summary: sandboxBlock.report.summary,
-      ...(sandboxBlock.report.reason === undefined ? {} : { reason: sandboxBlock.report.reason }),
-      ...(sandboxBlock.report.fix === undefined ? {} : { fix: sandboxBlock.report.fix })
+      summary: sandboxBlock.summary,
+      ...(sandboxBlock.reason === undefined ? {} : { reason: sandboxBlock.reason }),
+      ...(sandboxBlock.fix === undefined ? {} : { fix: sandboxBlock.fix })
     };
     if (json) {
       writeOut(io, `${JSON.stringify({ setupBootstrap: {

@@ -74,6 +74,8 @@ export interface ChatProjectNetworkSandbox {
   readonly file: string;
   readonly mode: "local" | "docker";
   readonly network: "none" | "egress";
+  /** The allowlist required to enforce a local `network: "egress"` sandbox. */
+  readonly egressAllowlist?: readonly string[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -111,8 +113,16 @@ export function chatProjectNetworkSandbox(workspaceRoot: string): ChatProjectNet
   if (!isRecord(sandbox)) return undefined;
   const mode = ownField(sandbox, "mode");
   const network = ownField(sandbox, "network");
+  const rawEgressAllowlist = ownField(sandbox, "egressAllowlist");
+  // Keep malformed egress policies as an empty list so setup can fail closed instead of
+  // treating a missing or non-array allowlist as an enforceable policy.
+  const egressAllowlist = network === "egress"
+    ? Array.isArray(rawEgressAllowlist) && rawEgressAllowlist.every((entry): entry is string => typeof entry === "string")
+      ? rawEgressAllowlist
+      : []
+    : undefined;
   if (network === "none" && (mode === "local" || mode === "docker")) return { file, mode, network };
-  if (network === "egress" && mode === "local") return { file, mode, network };
+  if (network === "egress" && mode === "local") return { file, mode, network, egressAllowlist: egressAllowlist! };
   return undefined;
 }
 
