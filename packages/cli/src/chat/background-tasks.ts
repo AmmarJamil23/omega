@@ -305,6 +305,36 @@ export function formatBackgroundStarted(
   ].join("\n");
 }
 
+/**
+ * Make process-exit behavior explicit before a live lane is detached. Running lanes cannot survive
+ * this process yet, so the durable record remains resumable and the next session gets a concrete
+ * command instead of an unexplained stale row.
+ */
+export function formatBackgroundExitNotice(
+  tasks: readonly Pick<ChatBackgroundTask, "id" | "target" | "task" | "status">[],
+  json: boolean
+): string {
+  const running = tasks.filter((task) => task.status === "running");
+  if (running.length === 0) return "";
+  if (json) {
+    return `${JSON.stringify({
+      backgroundExit: {
+        protocol: BACKGROUND_LANE_PROTOCOL,
+        action: "detach",
+        resumable: true,
+        tasks: running.map((task) => ({ id: task.id, agent: task.target, task: task.task, resume: `/resume-task ${task.id}` }))
+      }
+    })}\n`;
+  }
+  return [
+    "",
+    `  background ${running.length === 1 ? "lane" : "lanes"} still running: ${running.map((task) => task.id).join(", ")}`,
+    "  Exiting stops the live work; each lane stays saved and resumes as stale in the next session.",
+    ...running.map((task) => `    ${task.id} · ${truncateOneLine(task.task, 120)} · resume: /resume-task ${task.id}`),
+    ""
+  ].join("\n");
+}
+
 export function formatBackgroundTasks(
   tasks: readonly ChatBackgroundTask[],
   json: boolean,

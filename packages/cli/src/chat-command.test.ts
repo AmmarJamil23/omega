@@ -10843,6 +10843,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
       stdin: scriptedLines(["/background researcher hold the lane open", "/exit"])
     });
     expect(out.text()).toContain("background task bg-1 started");
+    expect(out.text()).toContain("background lane still running: bg-1");
+    expect(out.text()).toContain("resume: /resume-task bg-1");
     // The durable task record was NOT cancelled on exit: it stays resumable-as-stale next session
     // (the runtime-level detach test proves the lane's transport is aborted at this point).
     const record = (await sessionStore.list()).find((item) => item.metadata?.chatSessionId === "x-exit-detach");

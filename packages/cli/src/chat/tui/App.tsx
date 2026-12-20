@@ -131,6 +131,7 @@ import type { TuiManagedControlAction, TuiMessage } from "./types.js";
 import { allSlashCommandEntries, unlistedSlashTokens } from "./slash.js";
 import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from "./state.js";
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
+import { formatBackgroundExitNotice } from "../background-tasks.js";
 import { isFileWriterTool } from "./tool-diff-evidence.js";
 import { safeTuiError, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { signInFailureText } from "./sign-in-failure.js";
@@ -1757,6 +1758,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Read the epilogue before unmount; entry prints it after restoring the main screen.
   const exitEpilogue = (): readonly string[] => {
     const parts: string[] = [];
+    const runningBackgroundTasks = (controller.listProcesses?.() ?? [])
+      .filter((process) => process.kind === "background-task" && process.status === "running")
+      .map((process) => ({ id: process.id, target: "background", task: process.label, status: "running" as const }));
+    const backgroundExitNotice = formatBackgroundExitNotice(runningBackgroundTasks, false);
+    if (backgroundExitNotice.length > 0) {
+      parts.push(backgroundExitNotice);
+    }
       // W1-12 — exit epilogue: a paste-ready resume hint for the saved LIVE session (post-/resume·
       // /fork switch truth). Printed only when a real backend session was bound this process
       // (never for --demo/mock runs) AND a durable record with at least one saved turn exists —
