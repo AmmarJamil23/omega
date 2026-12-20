@@ -1,5 +1,35 @@
+import {
+  DEFAULT_SOCIETY_LARGE_SWARM_THRESHOLD,
+  renderSocietyLaunchCard,
+  societyLaunchNeedsExplicitConfirmation,
+  societyLaunchSpendCapFromBudgets,
+  validateSocietyLaunch,
+  type SocietyLaunchCardInput,
+  type SocietyLaunchDecision,
+  type SocietyLaunchSpendCap,
+  type SocietyLaunchTeam,
+} from "../../society/society-launch-card.js";
+import type { SocietyRunBudgetLimits } from "../../society/run-budget.js";
+
+export {
+  DEFAULT_SOCIETY_LARGE_SWARM_THRESHOLD,
+  renderSocietyLaunchCard,
+  societyLaunchNeedsExplicitConfirmation,
+  societyLaunchSpendCapFromBudgets,
+  validateSocietyLaunch,
+};
+export type { SocietyLaunchCardInput, SocietyLaunchDecision, SocietyLaunchSpendCap, SocietyLaunchTeam };
+
 export type TuiSocietyModeReceiptMode = "on" | "off" | "auto" | "elastic";
 export type TuiSocietyRoutingReceiptMode = "ON" | "OFF" | "AUTO" | "ELASTIC";
+
+/** Build the launch-card cap from the same limits the running society will enforce. */
+export function societyLaunchCapForTui(input: {
+  readonly runBudget?: SocietyRunBudgetLimits;
+  readonly hardBudgetUsd?: number;
+}): SocietyLaunchSpendCap | undefined {
+  return societyLaunchSpendCapFromBudgets(input);
+}
 
 export interface TuiSocietyRoutingReceiptInput {
   readonly mode: TuiSocietyRoutingReceiptMode;
