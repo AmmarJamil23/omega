@@ -284,6 +284,17 @@ function telegramPollTimeoutMs(timeoutSec: number): number {
   return Math.max(5_000, (timeoutSec + 5) * 1_000);
 }
 
+/** Fetch with a deadline whose timer is cleared when the request settles (important for a fast injected fetch in tests). */
+async function fetchTelegramWithTimeout(doFetch: typeof fetch, url: string, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => { controller.abort(); }, timeoutMs);
+  try {
+    return await doFetch(url, { redirect: "error", signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * One long-poll cycle: `getUpdates(offset, timeout)`, dispatch each parsed message, return the next offset.
  * Injected fetch → fully testable. THROWS when the Bot API answers `ok: false` (e.g. 409 Conflict from a
@@ -294,7 +305,7 @@ function telegramPollTimeoutMs(timeoutSec: number): number {
  */
 export async function pollTelegramOnce(deps: TelegramPollOnceDeps, dispatch: (e: MessageEvent) => Promise<void>): Promise<number> {
   const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${deps.offset}&timeout=${deps.timeoutSec}&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;
-  const res = await deps.fetch(url, { redirect: "error", signal: AbortSignal.timeout(telegramPollTimeoutMs(deps.timeoutSec)) });
+  const res = await fetchTelegramWithTimeout(deps.fetch, url, telegramPollTimeoutMs(deps.timeoutSec));
   const json = (await res.json()) as { ok?: boolean; result?: readonly TelegramUpdate[]; error_code?: number; description?: string };
   if (json.ok !== true) {
     throw new Error(`telegram getUpdates failed${json.error_code !== undefined ? ` (${json.error_code})` : ""}: ${json.description ?? "ok is not true"}`);
@@ -515,7 +526,7 @@ function concurrentPollCycle(deps: {
     const offset = inFlight.size > 0 ? Math.min(...inFlight.keys()) : next;
     for (const id of started) { if (id < offset) { started.delete(id); } }
     const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${offset}&timeout=${inFlight.size > 0 ? 0 : deps.timeoutSec}&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;
-    const res = await deps.fetch(url, { redirect: "error", signal: AbortSignal.timeout(telegramPollTimeoutMs(deps.timeoutSec)) });
+    const res = await fetchTelegramWithTimeout(deps.fetch, url, telegramPollTimeoutMs(deps.timeoutSec));
     const json = (await res.json()) as { ok?: boolean; result?: readonly TelegramUpdate[]; error_code?: number; description?: string };
     if (json.ok !== true) {
       throw new Error(`telegram getUpdates failed${json.error_code !== undefined ? ` (${json.error_code})` : ""}: ${json.description ?? "ok is not true"}`);
