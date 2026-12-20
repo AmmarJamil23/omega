@@ -837,21 +837,28 @@ export async function resolveConnectBackend(
   // default instead when the caller didn't ask for a specific model. Every other path keeps the
   // vendor's api-key default. Canonicalize a model-NAME shorthand (M7): `/model opus` →
   // `claude-opus-4-8`; canonical ids and unknown strings pass through untouched.
-  const configuredOAuthForModel = resolveOAuthProviderConfig(vendor, {
-    env,
-    ...(storedUsable?.meta?.oauthClientId !== undefined ? { clientId: storedUsable.meta.oauthClientId } : {}),
-    ...(storedUsable?.meta?.oauthAuthorizeUrl !== undefined && storedUsable.meta.oauthTokenUrl !== undefined
-      ? {
-          oauthEndpoints: {
-            authorizeUrl: storedUsable.meta.oauthAuthorizeUrl,
-            tokenUrl: storedUsable.meta.oauthTokenUrl,
-            ...(storedUsable.meta.oauthDeviceAuthorizationUrl !== undefined
-              ? { deviceAuthorizationUrl: storedUsable.meta.oauthDeviceAuthorizationUrl }
-              : {})
+  // Only the OAuth default model is read here. A vendor whose OAuth endpoints need more input (the
+  // Snowflake account) has no default to offer yet; the credential check below explains what is missing.
+  let configuredOAuthForModel: ReturnType<typeof resolveOAuthProviderConfig> | undefined;
+  try {
+    configuredOAuthForModel = resolveOAuthProviderConfig(vendor, {
+      env,
+      ...(storedUsable?.meta?.oauthClientId !== undefined ? { clientId: storedUsable.meta.oauthClientId } : {}),
+      ...(storedUsable?.meta?.oauthAuthorizeUrl !== undefined && storedUsable.meta.oauthTokenUrl !== undefined
+        ? {
+            oauthEndpoints: {
+              authorizeUrl: storedUsable.meta.oauthAuthorizeUrl,
+              tokenUrl: storedUsable.meta.oauthTokenUrl,
+              ...(storedUsable.meta.oauthDeviceAuthorizationUrl !== undefined
+                ? { deviceAuthorizationUrl: storedUsable.meta.oauthDeviceAuthorizationUrl }
+                : {})
+            }
           }
-        }
-      : {})
-  });
+        : {})
+    });
+  } catch {
+    configuredOAuthForModel = undefined;
+  }
   const model = canonicalizeModelAlias(
     vendor,
     explicitModel ?? configuredOAuthForModel?.defaultModel ?? defaultModelForVendor(vendor, storedUsable?.authMode)
@@ -901,7 +908,7 @@ export async function resolveConnectBackend(
   // Config-declared OAuth providers are intentionally not added to the built-in vendor table.
   // Their OAuth token still needs the same refresh-on-expiry / refresh-on-401 behavior, so the
   // direct Connect path handles a stored OAuth credential before capability-registry routing.
-  const configuredOAuth = resolveOAuthProviderConfig(vendor, {
+  const configuredOAuth = CONNECT_VENDORS.includes(vendor) ? undefined : resolveOAuthProviderConfig(vendor, {
     env,
     ...(storedUsable?.meta?.oauthClientId !== undefined ? { clientId: storedUsable.meta.oauthClientId } : {}),
     ...(storedUsable?.meta?.oauthAuthorizeUrl !== undefined && storedUsable.meta.oauthTokenUrl !== undefined
