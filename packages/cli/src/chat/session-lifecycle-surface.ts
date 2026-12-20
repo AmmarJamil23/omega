@@ -203,7 +203,7 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       const targetRecordId = liveSessionRecordId(input);
       const activeSessionId = liveSessionId(input);
       const prompts = input.history
-        .filter((message) => message.role === "user")
+        .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
         .map((message) => message.content)
         .filter((content) => content.length > 0);
       const removedMessages = input.history.length;

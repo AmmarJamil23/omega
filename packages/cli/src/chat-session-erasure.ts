@@ -164,7 +164,7 @@ export async function eraseChatSessions(
   });
   const stored = await storedRows(storePath);
   const prompts = records.flatMap((record) => restoreTranscript(record)
-    .filter((message) => message.role === "user")
+    .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
     .map((message) => message.content)
     .filter((content) => content.length > 0));
   fileTuiInputHistoryStore(tuiInputHistoryFilePath()).remove(prompts);

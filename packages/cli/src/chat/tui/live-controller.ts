@@ -7420,7 +7420,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const record = findChatSessionRecord(await session.sessionStore.list(), id, session.projectId, userId);
           if (record === undefined) return { ok: false, sessionId: id, reason: "not_found" };
           const prompts = restoreTranscript(record)
-            .filter((message) => message.role === "user")
+            .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
             .map((message) => message.content)
             .filter((content) => content.length > 0);
           const deleted = await deleteChatSessionRecord(session.sessionStore, record.id);

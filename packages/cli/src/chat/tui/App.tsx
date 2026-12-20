@@ -5184,20 +5184,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             resumeSessionInTui(id);
           }}
           onCancel={() => setSessionPickerOpen(false)}
-          onDelete={controller.deleteSession === undefined ? undefined : (id) => {
-            void controller.deleteSession!(id).then((result) => {
-              if (!result.ok) {
-                const note = result.reason === "current_session"
-                  ? "the current session cannot be deleted from the picker — use /delete confirm"
-                  : result.reason === "not_found"
-                    ? "that session is already gone"
-                    : "session deletion is unavailable";
-                dispatch({ type: "system", text: note });
-                return;
-              }
-              return controller.listSessions?.().then((next) => setSessions(next ?? []));
-            }).catch(() => dispatch({ type: "system", text: safeTuiError("TUI-SESSION-001", "Delete session") }));
-          }}
+          {...(controller.deleteSession !== undefined ? {
+            onDelete: (id: string) => {
+              void controller.deleteSession!(id).then((result) => {
+                if (!result.ok) {
+                  const note = result.reason === "current_session"
+                    ? "the current session cannot be deleted from the picker — use /delete confirm"
+                    : result.reason === "not_found"
+                      ? "that session is already gone"
+                      : "session deletion is unavailable";
+                  dispatch({ type: "system", text: note });
+                  return;
+                }
+                return controller.listSessions?.().then((next) => setSessions(next ?? []));
+              }).catch(() => dispatch({ type: "system", text: safeTuiError("TUI-SESSION-001", "Delete session") }));
+            }
+          } : {})}
         />
       ) : processPanelOpen ? (
         <Box flexDirection="column">

@@ -190,8 +190,8 @@ async function runRemove(
   const receipts = await eraseChatSessions(storePath, records, receiptDir, { reason: "session deletion", requestedBy: "omega sessions rm" });
   const prompts = records.flatMap((record) => restoreTranscript(record)
     .filter((message) => message.role === "user")
-    .map((message) => message.content)
-    .filter((content) => content.length > 0));
+    .map((message) => typeof message.content === "string" ? message.content : undefined)
+    .filter((content): content is string => content !== undefined && content.length > 0));
   fileTuiInputHistoryStore(tuiInputHistoryFilePath(ctx.env)).remove(prompts);
   const receipt = { ok: receipts.every((row) => row.verified), sessionId, removed: receipts.length, verified: receipts.filter((row) => row.verified).length };
   ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: receipt })}\n` : `deleted session ${sessionId} · ${receipt.verified}/${receipt.removed} verified\n`);
