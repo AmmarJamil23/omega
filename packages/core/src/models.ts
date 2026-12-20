@@ -8902,8 +8902,6 @@ interface PartialToolCall {
   custom?: boolean;
 }
 
-/** True when a Chat Completions message or delta carries non-empty reasoning in any of the three vendor fields. */
-
 /**
  * Extract display/telemetry reasoning text from any OpenAI-compatible Chat Completions reasoning
  * payload (`reasoning_content`, `reasoning`, or `reasoning_details` blocks) without mutating the

@@ -45,7 +45,28 @@ from harbor.models.trajectories import (
 from harbor.utils.trajectory_utils import compute_model_usage, format_trajectory_json
 
 OMEGA_NPM_PACKAGE = "@future-agi/omega"
-OMEGA_DEFAULT_VERSION = "1.6.0"
+
+
+def _resolve_default_omega_version() -> str:
+    env_version = os.environ.get("OMEGA_VERSION", "").strip()
+    if env_version:
+        return env_version
+    repo_root = Path(__file__).resolve().parents[2]
+    for candidate in (
+        repo_root / "packages" / "cli" / "package.json",
+        repo_root / "package.json",
+    ):
+        try:
+            data = json.loads(candidate.read_text(encoding="utf-8"))
+            version = data.get("version")
+            if isinstance(version, str) and version.strip():
+                return version.strip()
+        except Exception:
+            continue
+    return "0.0.0-dev"
+
+
+OMEGA_DEFAULT_VERSION = _resolve_default_omega_version()
 OMEGA_INSTALL_DIR = "/opt/omega"
 OMEGA_NODE_VERSION = "v22.23.3"
 ATIF_SCHEMA_VERSION = "ATIF-v1.6"
@@ -464,6 +485,7 @@ class OmegaHarborAgent(BaseInstalledAgent):
             "PATH": f"{OMEGA_INSTALL_DIR}/node/bin:{OMEGA_INSTALL_DIR}/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "OMEGA_TELEMETRY_DISABLED": "1",
             "OMEGA_HOME": "/tmp/hlb-omega-home",
+            "OMEGA_CHAT_STATE_DIR": "/tmp/hlb-omega-home",
             "NODE_OPTIONS": "--max-old-space-size=512",
         }
         provider, _ = _split_provider_model(self.model_name)

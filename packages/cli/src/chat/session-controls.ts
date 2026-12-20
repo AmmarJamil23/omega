@@ -824,9 +824,9 @@ export function resolveSessionStorePath(
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
   }
-  const omegaHome = env.OMEGA_HOME?.trim();
-  if (omegaHome !== undefined && omegaHome.length > 0) {
-    return path.join(path.resolve(omegaHome), "chat-sessions.json");
+  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
+  if (chatStateDir !== undefined && chatStateDir.length > 0) {
+    return path.join(path.resolve(chatStateDir), "chat-sessions.json");
   }
   return path.join(workspaceRoot, ".omega", "chat-sessions.json");
 }
@@ -843,9 +843,10 @@ export function resolveSessionStorePath(
 export function openChatSessionStore(
   args: readonly string[],
   workspaceRoot: string,
-  options: { readonly notify?: (line: string) => void } = {}
+  options: { readonly notify?: (line: string) => void } = {},
+  env: NodeJS.ProcessEnv = process.env
 ): DurableRunStore {
-  return new ChatSessionStoreV2(resolveSessionStorePath(args, workspaceRoot), options);
+  return new ChatSessionStoreV2(resolveSessionStorePath(args, workspaceRoot, env), options);
 }
 
 /** A typed, UI-friendly view of a persisted chat session (for the TUI session picker, SE1). */

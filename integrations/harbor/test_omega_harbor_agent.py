@@ -267,6 +267,7 @@ class _LocalSandboxEnvironment:
         proc_env["PATH"] = f"{self.shim_bin}:{os.environ.get('PATH', '')}"
         proc_env["HOME"] = str(self.workspace)
         proc_env["OMEGA_HOME"] = str(self.workspace / ".omega-home")
+        proc_env["OMEGA_CHAT_STATE_DIR"] = str(self.workspace / ".omega-home")
         proc = subprocess.run(
             ["bash", "-lc", rewritten],
             cwd=str(self.workspace),

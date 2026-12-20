@@ -1384,7 +1384,10 @@ async function runChatCommand(
   const sharedTraceSink = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
   const atifOutputPath = resolveAtifPath(args, chatEnv);
   const detectedCliVersion = cliVersion();
-  const atifCliVersion = detectedCliVersion !== "0.0.0-dev" ? detectedCliVersion : "1.5.0";
+  const envOmegaVersion = chatEnv.OMEGA_VERSION?.trim();
+  const atifCliVersion = detectedCliVersion !== "0.0.0-dev"
+    ? detectedCliVersion
+    : (envOmegaVersion !== undefined && envOmegaVersion.length > 0 ? envOmegaVersion : detectedCliVersion);
   const atifRecorder: AtifTrajectoryRecorder | undefined = atifOutputPath !== undefined
     ? createAtifTrajectoryRecorder({
         outputPath: atifOutputPath,
@@ -3396,7 +3399,7 @@ async function resolveContinueSessionArgs(
   }
   const json = hasFlag(args, "--json");
   const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
-  const sessionStore = io.sessionStore ?? openChatSessionStore(args, workspaceRoot);
+  const sessionStore = io.sessionStore ?? openChatSessionStore(args, workspaceRoot, {}, io.env ?? process.env);
   const projectId = resolveProjectId(args, workspaceRoot);
   let summaries: ReturnType<typeof chatSessionSummaries> = [];
   try {

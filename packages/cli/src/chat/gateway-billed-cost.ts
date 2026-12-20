@@ -518,14 +518,18 @@ export function createGatewayChatProvider(
     endpointId = "messages";
   } else {
     const apiMode = resolveOpenAIApiMode(env);
+    const explicitContextWindow = options?.contextWindow !== undefined
+      && Number.isSafeInteger(options.contextWindow)
+      && options.contextWindow > 0
+      ? options.contextWindow
+      : undefined;
     const envAliasContextWindow = !env.OMEGA_MODEL_CONTEXT_WINDOW?.trim() && env.OMEGA_CONTEXT_WINDOW?.trim()
       ? Number(env.OMEGA_CONTEXT_WINDOW.trim())
       : undefined;
     const configuredContextWindow = !env.OMEGA_MODEL_CONTEXT_WINDOW?.trim()
-      ? (envAliasContextWindow !== undefined && Number.isSafeInteger(envAliasContextWindow) && envAliasContextWindow > 0
-          ? envAliasContextWindow
-          : (options?.contextWindow !== undefined && Number.isSafeInteger(options.contextWindow) && options.contextWindow > 0
-              ? options.contextWindow
+      ? (explicitContextWindow
+          ?? (envAliasContextWindow !== undefined && Number.isSafeInteger(envAliasContextWindow) && envAliasContextWindow > 0
+              ? envAliasContextWindow
               : undefined))
       : undefined;
     const gatewayEnv = configuredContextWindow !== undefined

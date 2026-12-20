@@ -91,9 +91,9 @@ export function resolveChatForgedToolStorePath(
   if (value !== undefined && value.trim().length > 0 && !value.startsWith("--")) {
     return { path: path.resolve(workspaceRoot, value.trim()), explicit: true };
   }
-  const omegaHome = env.OMEGA_HOME?.trim();
-  if (omegaHome !== undefined && omegaHome.length > 0) {
-    return { path: path.join(path.resolve(omegaHome), CHAT_FORGED_TOOL_STORE_FILE), explicit: false };
+  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
+  if (chatStateDir !== undefined && chatStateDir.length > 0) {
+    return { path: path.join(path.resolve(chatStateDir), CHAT_FORGED_TOOL_STORE_FILE), explicit: false };
   }
   return { path: path.join(workspaceRoot, ".omega", CHAT_FORGED_TOOL_STORE_FILE), explicit: false };
 }
@@ -316,7 +316,7 @@ export function chatForgeStatusOf(forge: unknown): ChatForgeStatus | undefined {
 
 /** Build the chat's forge from its flags (module comment). Call it only when `--forge-tools` is on. */
 export function createChatForgeWiring(input: ChatForgeWiringInput): ChatForgeWiring {
-  const location = resolveChatForgedToolStorePath(input.args, input.workspaceRoot ?? process.cwd());
+  const location = resolveChatForgedToolStorePath(input.args, input.workspaceRoot ?? process.cwd(), input.env);
   // In a folder that is not trusted (reduced/undecided), withhold loading any forged-tool store — whether inside the
   // workspace or named via `--forged-tool-store` outside it — so nothing is restored, repaired or listed and no health
   // ledger is kept; tools this session forges are still saved beside any existing records.

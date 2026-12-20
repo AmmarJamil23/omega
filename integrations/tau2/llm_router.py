@@ -156,7 +156,7 @@ def _get_agent_endpoint_url() -> Optional[str]:
         return None
     if base.endswith("/chat/completions"):
         return base
-    return f"{base.rstrip("/")}/chat/completions"
+    return f"{base.rstrip('/')}/chat/completions"
 
 
 def _get_agent_key() -> str:
