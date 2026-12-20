@@ -2,8 +2,6 @@ import { execFile as nodeExecFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { DurableRunStore, JsonValue, LocalSandbox, SandboxRunCommand } from "@omega/core";
-import { openChatSessionStore } from "./session-controls.js";
-import { resolveProjectId } from "./agent-runtime.js";
 import type { ChatCommandIo } from "./types.js";
 import { launchFlagValue } from "./workspace-launch-flags.js";
 
@@ -136,6 +134,10 @@ export async function resolveWorkspaceRuntimeForLaunch(
   if (explicit !== undefined) return resolveWorkspaceRuntimeValue(explicit);
   const sessionId = launchFlagValue(args, "--session").value;
   if (sessionId === undefined) return { kind: "native" };
+  const [{ openChatSessionStore }, { resolveProjectId }] = await Promise.all([
+    import("./session-controls.js"),
+    import("./agent-runtime.js"),
+  ]);
   const store = io.sessionStore ?? openChatSessionStore(args, workspaceRoot);
   let restored: WorkspaceRuntime | undefined;
   try {
