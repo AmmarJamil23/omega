@@ -692,7 +692,7 @@ function formatAutoMemoryImport(result: AutoMemoryImportResult, json: boolean): 
     `  imported ${result.imported}/${result.scannedEntries} ${result.platform} memory entr${result.scannedEntries === 1 ? "y" : "ies"}`,
     `    read back    : ${result.readBack}`,
     `    skipped     : ${result.skipped.length} (${skipped})`,
-    "    status      : pending learned conventions; review with /memory",
+    "    status      : active learned conventions; inspect with /learned, undo one with /rollback <id>",
     "    safety      : local-only | write-gated | no secrets printed | no model | no network",
     ""
   ].join("\n");

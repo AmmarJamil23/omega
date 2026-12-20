@@ -138,14 +138,16 @@ export async function importAutoMemory(
         skipped.push({ sourceFile: file.displayPath, entry: index + 1, reason: "duplicate" });
         continue;
       }
+      // Active at once, as a learned convention: /learned lists it and /rollback <id> removes it.
       const metadata: JsonObject = {
         origin: "omega-auto-memory-import",
+        learned: true,
         import: {
           batchId,
           platform,
           sourceFile: file.displayPath,
           sourceDate,
-          status: "pending",
+          status: "active",
         },
         provenance: {
           protocol: "omega-memory-provenance/v0",
@@ -161,7 +163,7 @@ export async function importAutoMemory(
             workspaceId,
             agentId: "omega-chat",
             content,
-            tags: ["import", "learned-convention", "pending-review", platform],
+            tags: ["import", "convention", platform],
             kind: "procedural",
             importance: 0.6,
             metadata,

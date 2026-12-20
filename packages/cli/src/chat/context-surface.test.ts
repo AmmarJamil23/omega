@@ -6,7 +6,9 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { LOAD_PROMPT_MAX_LINES, type ChatPinnedContext } from "./context-files.js";
 import { createContextSlashCommands } from "./context-surface.js";
+import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import { CHAT_MANUAL_HANDOFF_COMMANDS } from "./handoff-command-paths.js";
+import { createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import type { ChatContextSnapshot } from "./status-formatters.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -917,9 +919,21 @@ describe("context chat surface", () => {
       expect(result.importMemory).toMatchObject({ imported: 2, readBack: 2, skipped: [], safety: { writeGate: true } });
       const records = await memory.list();
       expect(records).toHaveLength(2);
-      expect(records.every((record) => record.tags.includes("pending-review"))).toBe(true);
-      expect(records.every((record) => (record.metadata?.import as { status?: string } | undefined)?.status === "pending")).toBe(true);
+      expect(records.every((record) => (record.metadata?.import as { status?: string } | undefined)?.status === "active")).toBe(true);
       expect(records.every((record) => typeof (record.metadata?.import as { sourceFile?: unknown } | undefined)?.sourceFile === "string")).toBe(true);
+
+      // Active learned conventions: /learned lists them and /rollback <id> removes one.
+      const transparencyOut: string[] = [];
+      const transparency = new ChatSlashRegistry<void>().register(createMemoryTransparencySlashCommand<void>({
+        memory, projectId: fixtureContextSnapshot(root).projectId, sessionId: "session-1", agentId: CHAT_AGENT_ID, json: false,
+        io: { stdout: { write: (text: string) => { transparencyOut.push(text); return true; } } }
+      }));
+      await expect(transparency.dispatch("/learned --json", undefined)).resolves.toBe(true);
+      for (const record of records) expect(transparencyOut.join("")).toContain(record.id);
+      transparencyOut.length = 0;
+      await expect(transparency.dispatch(`/rollback ${records[0]!.id}`, undefined)).resolves.toBe(true);
+      expect(transparencyOut.join("")).not.toContain("cannot roll back");
+      expect((await memory.list()).map((record) => record.id)).toEqual([records[1]!.id]);
     } finally {
       rmSync(root, { recursive: true, force: true });
       rmSync(home, { recursive: true, force: true });
