@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type ReactElement } from "react";
 import type { SocietyBoardMember, SocietyBoardView, StudioSocietyFold, StudioSocietyMemberFold, StudioSocietyNodeFold } from "@omega/studio-protocol/client";
 import { memberStateWord, noRoleWord, nodeStatusWord, roleWord } from "./society-words.js";
 import { SocietyMemberTable } from "./SocietyMemberTable.js";
+import { SocietyReviewQueue } from "./SocietyReviewQueue.js";
 
 export interface SocietyCanvasProps {
   readonly fold: StudioSocietyFold;
@@ -60,6 +61,7 @@ export function SocietyCanvas({ fold, board, boardMembers, selectedMemberId, onS
             )}
           </div>
         )}
+      <SocietyReviewQueue fold={fold} />
     </div>
   );
 }

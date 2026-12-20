@@ -21,7 +21,7 @@
  */
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   createSocietyWorkDirectoryCopy,
@@ -41,6 +41,16 @@ import {
   type SocietyWorkDirectorySnapshot,
 } from "@omega/core";
 import type { ChatConfirmRequest } from "../chat/types.js";
+import {
+  applyAcceptedSocietyReviews,
+  createSocietyReviewQueue,
+  type SocietyEvent,
+  decideSocietyReviewEntry,
+  type SocietyReviewDiff,
+  type SocietyReviewEntry,
+  type SocietyReviewQueue,
+  type SocietyReviewVerdict,
+} from "./contract.js";
 import { cutForDisplay } from "../display-cut.js";
 
 /** Where a run's folder is made, relative to the workspace root. */
@@ -99,7 +109,12 @@ export interface SocietyMemberCopiesOutcome {
   readonly stagingRoot?: string;
   /** The one status line: in the final answer and the society status. */
   readonly status: string;
+  /** The per-member review decisions made after the run, when review was requested. */
+  readonly review?: SocietyReviewQueue;
 }
+
+export type SocietyMemberCopiesReviewHandler =
+  (queue: SocietyReviewQueue) => SocietyReviewQueue | Promise<SocietyReviewQueue>;
 
 /** A run's member copies, from {@link startSocietyMemberCopies}. */
 export interface SocietyMemberCopiesRun {
@@ -131,7 +146,9 @@ export interface SocietyMemberCopiesRun {
    */
   settle(input: {
     readonly reports: readonly SocietyWorkDirectoryReport[];
+    readonly events?: readonly SocietyEvent[];
     readonly confirm?: (request: ChatConfirmRequest) => Promise<boolean>;
+    readonly review?: SocietyMemberCopiesReviewHandler;
   }): Promise<SocietyMemberCopiesOutcome>;
   /** On an error: what stayed, in one status line. Nothing is applied. */
   abandon(error: unknown): Promise<SocietyMemberCopiesOutcome>;
@@ -284,6 +301,66 @@ function mergedCopiesOf(merges: readonly SocietyWorkDirectoryMerge[]): number {
   return merges.filter((merge) => merge.notMerged === undefined && (merge.merged.length > 0 || merge.conflicted.length > 0)).length;
 }
 
+function reviewDiffOf(merge: SocietyWorkDirectoryMerge): SocietyReviewDiff {
+  const added: string[] = [], changed: string[] = [], removed: string[] = [];
+  for (const change of merge.merged) {
+    if (change.change === "added") added.push(change.path);
+    else if (change.change === "deleted") removed.push(change.path);
+    else changed.push(change.path);
+  }
+  return {
+    added: added.sort(),
+    changed: changed.sort(),
+    removed: removed.sort(),
+    ...(merge.conflicted.length > 0 ? { conflicted: [...merge.conflicted].sort() } : {}),
+  };
+}
+
+function eventMemberId(event: SocietyEvent): string | undefined {
+  if (event.kind === "agent.start" || event.kind === "agent.delta" || event.kind === "agent.tool" || event.kind === "agent.end") return event.agentId;
+  if (event.kind === "check" || event.kind === "rollup") return event.memberId;
+  return undefined;
+}
+
+function verdictForMemberCopy(merge: SocietyWorkDirectoryMerge, events: readonly SocietyEvent[]): SocietyReviewVerdict {
+  if (merge.notMerged !== undefined || merge.failed !== undefined || merge.conflicted.length > 0) return "failed";
+  const memberEvents = events.filter((event) => eventMemberId(event) === merge.memberId);
+  if (memberEvents.some((event) => event.kind === "agent.end" && !event.ok)) return "failed";
+  const checks = memberEvents.filter((event): event is Extract<SocietyEvent, { readonly kind: "check" }> => event.kind === "check");
+  if (checks.some((event) => event.ok === false)) return "failed";
+  if (checks.some((event) => event.verified === false)) return "unverified";
+  if (checks.some((event) => event.ok === true && event.verified !== false)) return "verified";
+  return "unverified";
+}
+
+/** Builds the post-run queue from member-copy reports and check/rollup events. */
+export function societyMemberCopyReviewQueue(
+  reports: readonly SocietyWorkDirectoryReport[],
+  events: readonly SocietyEvent[] = [],
+): SocietyReviewQueue {
+  const rollups = new Map<string, string>();
+  for (const event of events) if (event.kind === "rollup") rollups.set(event.memberId ?? event.nodeId, event.summary);
+  const entries: SocietyReviewEntry[] = reports.flatMap((report) => report.merges.map((merge) => ({
+    id: `${merge.memberId}:${merge.subtaskId}:${merge.waveIndex}`,
+    memberId: merge.memberId,
+    nodeId: report.path,
+    subtaskId: merge.subtaskId,
+    verdict: verdictForMemberCopy(merge, events),
+    rollup: rollups.get(merge.memberId) ?? rollups.get(report.path) ?? "No rollup recorded.",
+    diff: reviewDiffOf(merge),
+    decision: "pending" as const,
+  })));
+  return createSocietyReviewQueue(entries);
+}
+
+/** Applies only rows the review queue accepted; rejected and pending rows are never handed to the merger. */
+export async function mergeAcceptedSocietyMemberCopies(
+  queue: SocietyReviewQueue,
+  merge: (entry: SocietyReviewEntry) => void | Promise<void>,
+): Promise<SocietyReviewQueue> {
+  return applyAcceptedSocietyReviews(queue, merge);
+}
+
 /**
  * Starts a run's member copies: makes `.omega/society-copies/<runId>` in the workspace, snapshots the workspace (Omega's
  * own `.omega` state is left out) and makes the staging copy at `<runDirectory>/root` with core's copy helper.
@@ -300,12 +377,14 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
   const teamsDirectory = path.join(runDirectory, "teams");
   const options = copyOptions(runDirectory);
   let startSnapshot: SocietyWorkDirectorySnapshot;
+  let base: SocietyWorkDirectoryCopy;
   let staging: SocietyWorkDirectoryCopy;
   await mkdir(membersDirectory, { recursive: true });
   try {
     await writeFile(path.join(runDirectory, ".git"), NO_REPOSITORY_GITFILE, { flag: "wx" });
     await mkdir(teamsDirectory, { recursive: true });
     startSnapshot = await snapshotSocietyWorkDirectory(workspaceRoot, options);
+    base = await placeCopy(await createSocietyWorkDirectoryCopy(startSnapshot, options), path.join(runDirectory, "base"));
     staging = await placeCopy(await createSocietyWorkDirectoryCopy(startSnapshot, options), path.join(runDirectory, "root"));
   } catch (error) {
     await rm(runDirectory, { recursive: true, force: true });
@@ -365,6 +444,31 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
 
   const stagedDiff = async (): Promise<SocietyStagedDiff> => diffOf(startSnapshot, await snapshotSocietyWorkDirectory(stagingRoot, options));
 
+  const restoreUnacceptedPaths = async (queue: SocietyReviewQueue): Promise<void> => {
+    const accepted = new Set(queue.entries.filter((entry) => entry.decision === "accepted").flatMap((entry) => [
+      ...entry.diff.added, ...entry.diff.changed, ...entry.diff.removed,
+    ]));
+    const unaccepted = new Set(queue.entries.filter((entry) => entry.decision !== "accepted").flatMap((entry) => [
+      ...entry.diff.added, ...entry.diff.changed, ...entry.diff.removed,
+    ]));
+    for (const relative of unaccepted) {
+      if (accepted.has(relative)) continue;
+      const destination = path.resolve(stagingRoot, relative);
+      const root = path.resolve(stagingRoot);
+      if (destination !== root && !destination.startsWith(`${root}${path.sep}`)) continue;
+      await rm(destination, { recursive: true, force: true });
+      const source = path.resolve(base.path, relative);
+      const baseRoot = path.resolve(base.path);
+      if (source === baseRoot || !source.startsWith(`${baseRoot}${path.sep}`)) continue;
+      try {
+        await mkdir(path.dirname(destination), { recursive: true });
+        await cp(source, destination, { recursive: true, force: true, dereference: false });
+      } catch {
+        // An added path was not present at run start; removing it above is the desired restoration.
+      }
+    }
+  };
+
   const conflictsOf = (reports: readonly SocietyWorkDirectoryReport[]): SocietyMemberCopiesConflict[] => [
     ...reports.flatMap((report) => report.conflicts.filter((conflict) => conflict.resolved !== true).map((conflict) => ({ conflict, folder: report.conflictsDirectory }))),
     ...teamConflicts.map((conflict) => ({ conflict, folder: teamConflictsDirectory })),
@@ -421,30 +525,43 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       return { workDirectory: folder.path, memberWorkDirectories: { parentDirectory: folder.members } };
     },
     stagedDiff,
-    settle: async ({ reports, confirm }) => {
+    settle: async ({ reports, events = [], confirm, review }) => {
       // A team the tree grew after the root's own turn settles before the run ends: its work comes back here.
       for (const [nodeId, folder] of folders) if (folder.path === stagingRoot) await mergeSettledTeamsInto(nodeId);
       await removeTeams();
       const conflicts = conflictsOf(reports);
       const mergedCopies = reports.reduce((sum, report) => sum + mergedCopiesOf(report.merges), 0) + mergedCopiesOf(teamMerges);
       const diff = await stagedDiff();
+      const baseReview = societyMemberCopyReviewQueue(reports, events);
+      let reviewQueue = baseReview;
+      if (review !== undefined) {
+        try { reviewQueue = await review(baseReview); } catch { reviewQueue = baseReview; }
+      } else if (confirm !== undefined) {
+        try {
+          const accepted = (await confirm(societyMemberCopiesApprovalRequest({ run, diff, conflicts, mergedCopies }))) === true;
+          for (const entry of baseReview.entries) reviewQueue = decideSocietyReviewEntry(reviewQueue, entry.id, accepted ? "accepted" : "rejected");
+        } catch {
+          for (const entry of baseReview.entries) reviewQueue = decideSocietyReviewEntry(reviewQueue, entry.id, "rejected");
+        }
+      }
       const keptLine = (why: string): string => `${why}; your tree is as it was, and the staged copy is kept at ${stagingRoot}.`;
       if (diffSize(diff) === 0 && conflicts.length === 0) {
         await removeSocietyWorkDirectoryCopy(staging);
         await rm(runDirectory, { recursive: true, force: true });
-        return { runId, mergedCopies, diff, conflicts, asked: false, approved: false, applied: [], heldBack: [],
+        return { runId, mergedCopies, diff, conflicts, asked: false, approved: false, applied: [], heldBack: [], review: reviewQueue,
           status: `${mergeLine(mergedCopies, conflicts)} No file changed, so nothing was applied.` };
       }
-      const request = societyMemberCopiesApprovalRequest({ run, diff, conflicts, mergedCopies });
-      let approved = false;
-      if (confirm !== undefined) {
-        try { approved = (await confirm(request)) === true; } catch { approved = false; }
-      }
+      const approved = review === undefined
+        ? confirm !== undefined && reviewQueue.entries.every((entry) => entry.decision === "accepted")
+        : reviewQueue.entries.some((entry) => entry.decision === "accepted");
       if (!approved) {
-        const why = confirm === undefined ? "Not applied: nobody could answer the change card" : "Not applied: the change card was declined";
-        return { runId, mergedCopies, diff, conflicts, asked: confirm !== undefined, approved: false, applied: [], heldBack: [],
-          kept: runDirectory, stagingRoot, status: `${mergeLine(mergedCopies, conflicts)} ${keptLine(why)}` };
+        const why = review === undefined && confirm === undefined ? "Not applied: nobody could answer the change card" : "Not applied: the review was declined";
+        return { runId, mergedCopies, diff, conflicts, asked: confirm !== undefined || review !== undefined, approved: false, applied: [], heldBack: [],
+          kept: runDirectory, stagingRoot, review: reviewQueue, status: `${mergeLine(mergedCopies, conflicts)} ${keptLine(why)}` };
       }
+      // Rebuild the staging view from the run-start copy for rows the review left pending or rejected. The normal
+      // all-accepted path stays byte-for-byte identical to the existing member-copies merge.
+      if (review !== undefined) await restoreUnacceptedPaths(reviewQueue);
       // Core's merge of the staged copy into the user's tree: a path the user changed during the run is held back.
       const applied = await mergeSocietyWorkDirectoryCopies({
         snapshot: startSnapshot,
@@ -467,7 +584,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
           ? `Applied ${plural(appliedPaths.length, "file", "files")} to your tree; ${heldBack.join(", ")} changed in your tree during the run, so ${heldBack.length === 1 ? "it was" : "they were"} not applied, and the staged copy is kept at ${stagingRoot}.`
           : `Applied ${plural(appliedPaths.length, "file", "files")} to your tree${keep ? `; the run's folder is kept at ${runDirectory}` : ""}.`;
       return { runId, mergedCopies, diff, conflicts, asked: true, approved: failed === undefined, applied: appliedPaths, heldBack,
-        ...(keep ? { kept: runDirectory, stagingRoot } : {}), status: `${mergeLine(mergedCopies, conflicts)} ${appliedLine}` };
+        ...(keep ? { kept: runDirectory, stagingRoot } : {}), review: reviewQueue, status: `${mergeLine(mergedCopies, conflicts)} ${appliedLine}` };
     },
     abandon: async (error) => {
       await removeTeams().catch(() => undefined);
