@@ -107,7 +107,7 @@ async function skillList(args: readonly string[], out: Pick<NodeJS.WriteStream, 
 
 async function skillLock(args: readonly string[], io: SkillCommandIo, out: Pick<NodeJS.WriteStream, "write">, err: Pick<NodeJS.WriteStream, "write">): Promise<number> {
   try {
-    const result = await writeSkillLock({ workspaceRoot: io.cwd ?? process.cwd(), env: io.env ?? process.env });
+    const result = await writeSkillLock({ workspaceRoot: io.cwd ?? process.cwd() });
     if (hasFlag(args, "--json")) {
       out.write(`${JSON.stringify({ version: 2, file: result.file, skills: result.skills, skipped: result.skipped }, null, 2)}\n`);
     } else {

@@ -305,9 +305,10 @@ export interface SkillLockWriteResult {
 }
 
 /** Record the current project skill folders in a v2 lock. */
-export async function writeSkillLock(options: { readonly workspaceRoot: string; readonly env?: NodeJS.ProcessEnv }): Promise<SkillLockWriteResult> {
+export async function writeSkillLock(options: { readonly workspaceRoot: string }): Promise<SkillLockWriteResult> {
   const workspaceRoot = path.resolve(options.workspaceRoot);
-  const discovered = await discoverSkillFiles({ workspaceRoot, env: options.env ?? {}, projectAllowed: true, ignoreLock: true });
+  // A project lock must never copy a user's ambient skill paths into a repository file.
+  const discovered = await discoverSkillFiles({ workspaceRoot, env: {}, projectAllowed: true, ignoreLock: true });
   const skills: Record<string, SkillLockEntry> = {};
   for (const entry of discovered.entries) {
     const skillFile = path.resolve(workspaceRoot, entry.source);
