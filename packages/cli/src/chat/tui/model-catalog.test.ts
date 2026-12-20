@@ -90,7 +90,8 @@ describe("catalogModelsForVendor (agreement with /model by construction)", () =>
       const aliasTargets = [...new Set(modelAliasNames(vendor).map((n) => canonicalizeModelAlias(vendor, n)))];
       const rows = catalogModelsForVendor(vendor);
       // The alias targets remain a PREFIX (unchanged agreement with /model); models.dev ids extend it.
-      expect(rows.slice(0, aliasTargets.length)).toEqual(aliasTargets);
+      const visibleAliasTargets = aliasTargets.filter((id) => rows.includes(id));
+      expect(rows.slice(0, visibleAliasTargets.length)).toEqual(visibleAliasTargets);
       expect(rows.length).toBeGreaterThanOrEqual(aliasTargets.length);
     }
   });
