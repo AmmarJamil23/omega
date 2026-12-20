@@ -38,7 +38,7 @@ import type { McpSupervisorSink } from "./mcp-supervisor.js";
 /**
  * The LIVE tool-name prefix core gives a server's bridged tools. The bridge asks for
  * `${server.name}_` but core's `normalizeMcpToolName` rewrites every character outside
- * `[A-Za-z0-9_.-]` to `_` on the FINAL name (REVIEW-23: server "café" bridges tools as
+ * `[A-Za-z0-9_.-]` to `_` on the FINAL name (server "café" bridges tools as
  * `caf__<tool>`, not `café_<tool>`), so every prefix match against live tool names must use this
  * normalized form — raw-name matching silently misses exotic server names.
  */
@@ -46,7 +46,7 @@ export function mcpServerToolPrefix(serverName: string): string {
   return `${serverName.replace(/[^A-Za-z0-9_.-]/g, "_")}_`;
 }
 
-// REVIEW-10 — the execution-layer truth behind `/mcp disable`. The core app registry only ever
+// the execution-layer truth behind `/mcp disable`. The core app registry only ever
 // ADDS tool definitions (`registerToolIfMissing`), so splicing a disabled server's tools out of
 // the live array hides the SCHEMA but leaves the ORIGINAL executors reachable when the model
 // replays a tool name it remembers from earlier turns. This module-level gate closes that hole
@@ -58,7 +58,7 @@ const disabledMcpServersLive = new Set<string>();
 const liveMcpExecutors = new Map<string, ToolDefinition["execute"]>();
 const liveMcpAvailability = new Map<string, NonNullable<ToolDefinition["isAvailable"]>>();
 const liveMcpStdioTools = new Map<string, { client: McpStdioClient; bridgedNames: readonly (readonly [string, string])[] }>();
-// W2-07 — the per-TOOL sibling of the server gate above, keyed by the bridged (prefixed) tool
+// the per-TOOL sibling of the server gate above, keyed by the bridged (prefixed) tool
 // name: when a re-bridge runs with a tool newly deselected, the tool's schema is dropped but the
 // ORIGINAL executor is still reachable through a stale registry closure — this set makes that
 // closure refuse at call time. A bridge that selects the tool again clears the mark.
@@ -67,7 +67,7 @@ const deselectedMcpToolsLive = new Set<string>();
 const mcpServerLiveKey = (serverName: string): string => serverName.trim().toLowerCase();
 const mcpToolLiveKey = (bridgedToolName: string): string => bridgedToolName.trim().toLowerCase();
 
-// W3-03 — the supervision back-channel. A bridged tool executor runs inside core's `McpStdioClient`,
+// the supervision back-channel. A bridged tool executor runs inside core's `McpStdioClient`,
 // which throws a distinctive transport error when the live child died / stopped answering. When the
 // live controller registers a sink, the guard reports those specific throws so the supervisor counts
 // a mid-session death as a real strike (→ degraded → breaker). Default undefined ⇒ byte-identical old
@@ -158,7 +158,7 @@ export function isMcpServerDisabledLive(serverName: string): boolean {
   return disabledMcpServersLive.has(mcpServerLiveKey(serverName));
 }
 
-// W3-01 — mid-session re-auth signalling. When a bridged tool hits a 401, the reauth wrapper (below)
+// mid-session re-auth signalling. When a bridged tool hits a 401, the reauth wrapper (below)
 // converts it to a `needs_reauth` result AND pings the live controller so the HUD prints the note.
 // Fired ONCE per server per session (deduped here) to avoid spamming a re-auth line on a retry loop;
 // a successful (re-)bridge of that server clears the mark so a fresh login re-arms the note.
@@ -221,7 +221,7 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
       if (isMcpServerDisabledLive(serverName)) {
         throw new Error(`MCP server "${serverName}" is disabled — /mcp enable ${serverName} re-loads it.`);
       }
-      // W2-07 — a tool deselected by a later re-bridge refuses here even though this closure was
+      // a tool deselected by a later re-bridge refuses here even though this closure was
       // registered while it was still selected (same stale-closure hole as the server gate).
       if (deselectedMcpToolsLive.has(mcpToolLiveKey(tool.name))) {
         throw new Error(
@@ -233,7 +233,7 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
       if (mcpRuntimeFailureSink === undefined) {
         return run(input, context);
       }
-      // W3-03 — supervised dispatch: a live-transport throw (child died) is reported as a strike, then
+      // supervised dispatch: a live-transport throw (child died) is reported as a strike, then
       // rethrown unchanged so the model still sees the original tool error.
       let result: ReturnType<ToolDefinition["execute"]>;
       try {
@@ -251,7 +251,7 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
 }
 
 /**
- * W3-01 — wrap one bridged tool so a mid-session 401 (or an explicit OAuth token-invalid signal)
+ * wrap one bridged tool so a mid-session 401 (or an explicit OAuth token-invalid signal)
  * becomes a STRUCTURED `needs_reauth` tool result instead of an error the model retries. A 401 also
  * pings the live controller (once per server) to surface the HUD re-auth note. Any non-auth error is
  * rethrown UNCHANGED — so the supervisor's transport-strike detection and the model's normal
@@ -281,11 +281,11 @@ function wrapMcpReauth(serverName: string, tool: ToolDefinition): ToolDefinition
   };
 }
 
-/** Bridge-time options beyond the io seam (REVIEW-33: which surface prints the failure hints). */
+/** Bridge-time options beyond the io seam (which surface prints the failure hints). */
 export interface ChatMcpBridgeOptions {
   readonly hintSurface?: McpFailureHintSurface;
   /**
-   * W3-03 — the process supervisor. Every non-disabled server bridged here is one real spawn attempt,
+   * the process supervisor. Every non-disabled server bridged here is one real spawn attempt,
    * so the bridge reports its outcome (attempt → ready/failure) to the supervisor and REFUSES to spawn
    * a server whose circuit breaker is still open (`canRetry` false). Absent ⇒ unsupervised (startup
    * bridge inside the tool runtime), which the live controller seeds from the returned diagnostics.
@@ -297,7 +297,7 @@ export interface ChatMcpBridgeOptions {
    * the child's pipes holding the event loop open.
    */
   readonly onClient?: (client: McpClient) => void;
-  /** Per-server startup wait; production defaults to five seconds. */
+  /** Per-server startup wait; production defaults to the MCP clients' 30-second request timeout. */
   readonly startupTimeoutMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
@@ -320,14 +320,14 @@ export interface ChatMcpBridgeDiagnostic {
   readonly toolNames: readonly string[];
   readonly note: string;
   readonly error?: string;
-  /** W1-16 — why the bridge failed, in the auth-state taxonomy (only set when status is "unavailable"). */
+  /** why the bridge failed, in the auth-state taxonomy (only set when status is "unavailable"). */
   readonly failure?: McpFailureKind;
-  /** W2-07 — raw tool names the per-tool selection kept OUT of this session (only set when non-empty). */
+  /** raw tool names the per-tool selection kept OUT of this session (only set when non-empty). */
   readonly deselectedToolNames?: readonly string[];
 }
 
 /**
- * W2-07 — the raw server-reported tool name a bridged definition was imported from. Core keeps it
+ * the raw server-reported tool name a bridged definition was imported from. Core keeps it
  * in `annotations.metadata.mcpName`; the normalized-prefix strip is the fallback so selection
  * still matches if that metadata shape ever changes. Selection config stores RAW names (exactly
  * what the probe printed), never the normalized bridged names.
@@ -341,7 +341,8 @@ function rawMcpToolName(tool: ToolDefinition, serverName: string): string {
   return tool.name.startsWith(prefix) ? tool.name.slice(prefix.length) : tool.name;
 }
 
-const MCP_BRIDGE_STARTUP_BUDGET_MS = 5_000;
+// Keep startup aligned with the MCP clients' default request timeout.
+const MCP_BRIDGE_STARTUP_BUDGET_MS = 30_000;
 
 interface ChatMcpServerBridgeImported {
   readonly kind: "imported";
@@ -399,13 +400,14 @@ async function bridgeChatMcpServer(
   openedClients: McpClient[],
   storedSecretNamesCache: { value?: ReadonlySet<string> }
 ): Promise<ChatMcpServerBridgeOutcome> {
-  const transport = server.url ? "http" as const : "stdio" as const;
+  const serverUrl = ownField(server, "url");
+  const transport = serverUrl ? "http" as const : "stdio" as const;
   const trusted = server.trusted === true;
-  // W1-08 — disabled means no spawn, probe, or failure diagnostic. The config remains available to re-enable.
+  // disabled means no spawn, probe, or failure diagnostic. The config remains available to re-enable.
   if (server.enabled === false) {
     return { kind: "disabled", note: `  · ${server.name} disabled (config kept) — /mcp enable ${server.name}` };
   }
-  // W3-03 — the circuit breaker bites before client creation, so a refused retry does not spawn anything.
+  // the circuit breaker bites before client creation, so a refused retry does not spawn anything.
   if (options.supervisor !== undefined && !options.supervisor.canRetry(server.name)) {
     const note = `  · ${server.name} circuit breaker open — spawn refused this attempt; see tooling_status / /processes for the cooldown`;
     return {
@@ -435,7 +437,7 @@ async function bridgeChatMcpServer(
       trusted,
       options.startupTimeoutMs ?? MCP_BRIDGE_STARTUP_BUDGET_MS
     );
-    // W2-07 — selection keeps deselected schemas and executors out of this bridge. Stale closures
+    // selection keeps deselected schemas and executors out of this bridge. Stale closures
     // from an earlier bridge are handled by the live gate synchronized below.
     const selected = imported.filter((tool) => isMcpToolSelected(server, rawMcpToolName(tool, server.name)));
     const deselected = imported.filter((tool) => !selected.includes(tool));
@@ -445,7 +447,7 @@ async function bridgeChatMcpServer(
     } else {
       liveMcpStdioTools.delete(key);
     }
-    // REVIEW-10 — a successful re-bridge lifts the live-disable and installs fresh executors.
+    // a successful re-bridge lifts the live-disable and installs fresh executors.
     disabledMcpServersLive.delete(key);
     clearMcpReauthNoticeFor(server.name);
     for (const tool of deselected) deselectedMcpToolsLive.add(mcpToolLiveKey(tool.name));
@@ -487,7 +489,7 @@ async function bridgeChatMcpServer(
       {
         name: server.name,
         ...(server.command !== undefined ? { command: server.command } : {}),
-        ...(server.url !== undefined ? { url: server.url } : {}),
+        ...(serverUrl !== undefined ? { url: serverUrl } : {}),
         placeholderEnvKeys: mcpPlaceholderEnvKeys(server.env),
         ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {})
       },
