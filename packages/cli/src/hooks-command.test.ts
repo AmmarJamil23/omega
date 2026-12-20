@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { hooksCommand } from "./hooks-command.js";
+import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 
 function capture() {
   let out = "";
@@ -34,12 +35,14 @@ describe("omega hooks CLI", () => {
     expect(addCode).toBe(0);
     expect(JSON.parse(added.out())).toMatchObject({ ok: true, hook: { name: "guard-danger", matcher: "danger_*" } });
     expect(await readFile(path.join(workspace, ".omega", "hooks.json"), "utf8")).toContain("guard-danger");
+    const env = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? workspace, OMEGA_HOME: path.join(workspace, ".omega-home") };
+    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "hooks-command-test", env });
 
     const tested = capture();
     const testCode = await hooksCommand(["test", "PreToolUse", "--tool", "danger_rm", "--json"], {
       ...tested.io,
       workspace,
-      env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? workspace }
+      env
     });
     expect(testCode).toBe(0);
     const result = JSON.parse(tested.out()) as {

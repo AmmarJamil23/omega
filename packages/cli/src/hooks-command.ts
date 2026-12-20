@@ -120,7 +120,6 @@ async function testCommand(args: readonly string[], io: Required<Pick<HooksComma
   const result = await runWorkspaceLifecycleHooks({
     workspaceRoot: io.workspace,
     env: io.env,
-    trusted: true,
     event,
     ...(valueAfter(args, "--tool") !== undefined ? { toolName: valueAfter(args, "--tool") } : {}),
     ...(valueAfter(args, "--reason") !== undefined ? { reason: valueAfter(args, "--reason") } : {}),
