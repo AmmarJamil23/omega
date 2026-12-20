@@ -774,8 +774,9 @@ function mcpScopeChallenge(error: unknown): readonly string[] | undefined {
   return undefined;
 }
 
-// Scope tokens printed into a command line: RFC 6749 scope characters without quotes, backslashes or shell syntax.
-const PRINTABLE_MCP_SCOPE = /^[A-Za-z0-9._:/+=@,~-]{1,200}$/u;
+// Scope tokens printed into a command line: RFC 6749 scope characters without quotes, backslashes or shell syntax,
+// starting with a letter or digit so a server-sent token can never read as another flag.
+const PRINTABLE_MCP_SCOPE = /^[A-Za-z0-9][A-Za-z0-9._:/+=@,~-]{0,199}$/u;
 
 /** The `needs_reauth` result for a call refused for a missing scope: names the scopes and the sign-in that grants them. */
 function buildMcpScopeSignInResult(server: string, scopes: readonly string[], detail: string): ReturnType<typeof buildMcpNeedsReauthResult> {

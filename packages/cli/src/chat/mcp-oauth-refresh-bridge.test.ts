@@ -219,6 +219,25 @@ describe("MCP OAuth refresh through the bridge", () => {
     expect(mcpSignInScopes(server.name, env, [])).toContain("notes:write");
   });
 
+  it("prints only plain scope tokens from a challenge into the sign-in command", async () => {
+    const server = oauthServer();
+    await login(server, env, { expiresInSeconds: 3600, refresh: true });
+    const network = stubNetwork(() => refreshed("r1"));
+    network.accepted.add(needle("access", "login"));
+    const granted = globalThis.fetch;
+    vi.stubGlobal("fetch", (async (input: string | URL | Request, init?: RequestInit) => {
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) as { method?: string } : {};
+      if (body.method !== "tools/call") return await granted(input, init);
+      return new Response("forbidden", {
+        status: 403,
+        headers: { "www-authenticate": 'Bearer error="insufficient_scope", scope="--paste notes:write $(id) -x"' }
+      });
+    }) as typeof fetch);
+    const loaded = await loadChatMcpTools([server], { env });
+    const result = await loaded.tools[0]!.execute({}, {} as never);
+    expect(result).toMatchObject({ status: "needs_reauth", action: "omega mcp login notes --oauth-scope notes:write" });
+  });
+
   it("after a scope challenge, a later tool error that mentions 403 surfaces as that tool error", async () => {
     const server = oauthServer();
     await login(server, env, { expiresInSeconds: 3600, refresh: true });
