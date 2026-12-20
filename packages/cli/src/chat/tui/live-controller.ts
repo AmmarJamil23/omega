@@ -81,6 +81,7 @@ import type { ChatSessionCost, ChatTurnRequests, TurnUsageTokens } from "../turn
 import { addChatTurnCost, chatCacheStatus, chatModelPrice, chatRouteListPriced, countTurnRequest, priceChatTurn, recordChatCacheUsage } from "../turn-cost.js";
 import { previewInputCost as estimateInputPreview } from "../input-cost-preview.js";
 import { createChatSessionSpend, formatSocietyBudgetStops, mergeTurnUsage, type ChatSessionSpend } from "../turn-cost.js";
+import { mergeGatewayRunTallies } from "../gateway-billed-cost.js";
 import { routeBilling } from "../../providers/resolve-selection.js";
 import { createChatOmegaRuntime, type ChatRuntimeCapabilityManifest } from "../omega-runtime.js";
 import { chatPromptCacheOptions } from "../prompt-cache-options.js";
@@ -2819,6 +2820,8 @@ function mergeReportedTurnUsage(
       merged[field] = (typeof left === "number" ? left : 0) + (typeof right === "number" ? right : 0);
     }
   }
+  // A gateway turn is priced by its runs' billed calls, looked up by usage object: keep them on the merge.
+  mergeGatewayRunTallies(merged, first, second);
   return merged as ReportedTurnUsage;
 }
 
@@ -10809,6 +10812,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 : sameReportedTurnUsage(errorUsage, observedUsage)
                   ? errorUsage
                   : mergeReportedTurnUsage(observedUsage, errorUsage);
+              // The failed run's billed gateway calls are keyed by its error; price this pass by them.
+              if (passUsage !== undefined) mergeGatewayRunTallies(passUsage, error);
               physicalPassUsage = mergeReportedTurnUsage(physicalPassUsage, passUsage);
               throw error;
             } finally {

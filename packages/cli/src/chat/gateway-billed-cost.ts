@@ -241,10 +241,36 @@ const tallyByRunUsage = new WeakMap<object, GatewayRunTally>();
  */
 export async function withGatewayRunBilling<T>(run: () => Promise<T>): Promise<T> {
   const tally: GatewayRunTally = { calls: [] };
-  const output = await runTallies.run(tally, run);
+  let output: T;
+  try {
+    output = await runTallies.run(tally, run);
+  } catch (error) {
+    // A failed run's answered calls were still billed: key them by the error, for mergeGatewayRunTallies.
+    if (error !== null && typeof error === "object") tallyByRunUsage.set(error, tally);
+    throw error;
+  }
   const usage = (output as { readonly usage?: unknown } | undefined)?.usage;
   if (usage !== null && typeof usage === "object") tallyByRunUsage.set(usage, tally);
   return output;
+}
+
+/**
+ * Key `target`, a usage built by merging several runs' usages (a recovered turn's passes) or kept from a failed run,
+ * by the gateway calls of every source: a run's `usage`, or the error a failed run threw (or its cause).
+ */
+export function mergeGatewayRunTallies(target: object, ...sources: readonly unknown[]): void {
+  const calls = sources.flatMap((source) => gatewayRunTallyOf(source)?.calls ?? []);
+  if (calls.length > 0) tallyByRunUsage.set(target, { calls });
+}
+
+function gatewayRunTallyOf(source: unknown): GatewayRunTally | undefined {
+  let entry = source;
+  for (let depth = 0; depth < 4 && entry !== null && typeof entry === "object"; depth += 1) {
+    const tally = tallyByRunUsage.get(entry);
+    if (tally !== undefined) return tally;
+    entry = (entry as { readonly cause?: unknown }).cause;
+  }
+  return undefined;
 }
 
 /**
