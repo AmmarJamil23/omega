@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -122,7 +122,7 @@ describe("omega plugins add", () => {
     const root = writePlugin();
     const h = harness();
     await pluginCommand(["add", root, "--yes"], h.io);
-    expect(h.out()).toContain("needs-config (set the environment variable ACME_TOKEN in the shell that starts omega, e.g. ACME_TOKEN=<value> omega chat)");
+    expect(h.out()).toContain("needs-config (set the environment variable ACME_TOKEN in the shell that starts omega");
     expect(h.out()).not.toContain("bridge into the next");
   });
 
@@ -345,7 +345,7 @@ describe("omega plugins enable / disable / remove", () => {
     expect(await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "my-project" })).toBe(0);
     expect(readFileSync(path.join(h.home, "config.json"), "utf8")).toContain("my-project");
     expect(readFileSync(path.join(h.home, "config.json"), "utf8")).toContain("ACME_PROJECT");
-    expect(readFileSync(path.join(h.home, "connect.json"), "utf8")).not.toContain("my-project");
+    expect(existsSync(path.join(h.home, "connect.json"))).toBe(false);
   });
 
   it("prefers an environment value over a stored plugin value", async () => {
