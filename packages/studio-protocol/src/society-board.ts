@@ -5,6 +5,7 @@ export type { SocietyBoardEvent, SocietyBoardEventMetadata } from "./society.js"
 export const SOCIETY_BOARD_PROTOCOL = "omega-society-board/v1" as const;
 export const SOCIETY_BOARD_LINE_CAP = 12;
 export const SOCIETY_BOARD_STALL_AFTER_MS = 120_000;
+export const SOCIETY_BOARD_NO_PROGRESS_ALARM_AFTER_MS = 600_000;
 
 export type SocietyBoardStatus =
   | "running"
@@ -19,6 +20,18 @@ export type SocietyBoardStatus =
   | "abandoned";
 export type SocietyBoardNeed = "failed" | "awaiting_approval" | "over_budget" | "stalled";
 export type SocietyBoardGroupBy = "node" | "status" | "role";
+
+export interface SocietyBoardAlarm {
+  readonly kind: "no_progress";
+  readonly since: string;
+  readonly at: string;
+  readonly elapsedMs: number;
+  readonly reason: string;
+}
+
+export interface SocietyBoardControl {
+  readonly hold: (reason?: string) => void;
+}
 
 export interface SocietyBoardLine {
   readonly kind: "delegated" | "progress" | "completed" | "approval" | "control";
@@ -83,6 +96,7 @@ export interface SocietyBoardView {
   readonly totalRows: number;
   readonly hasMore: boolean;
   readonly offset: number;
+  readonly swarmAlarm: SocietyBoardAlarm | null;
   readonly rollups: {
     readonly byNode: readonly SocietyBoardRollup[];
     readonly byRole: readonly SocietyBoardRollup[];
@@ -103,8 +117,14 @@ export interface SocietyBoardModelOptions {
   readonly clock?: () => number;
   readonly now?: () => number;
   readonly stallAfterMs?: number;
+  readonly noProgressAlarmAfterMs?: number;
   readonly lineCap?: number;
   readonly spendCapUsd?: number;
+  /** Called once when a no-progress episode crosses the alarm threshold. */
+  readonly onSwarmAlarm?: (alarm: SocietyBoardAlarm) => void;
+  /** When enabled, the first alarm holds admission through the supplied control seam. */
+  readonly autoHoldOnNoProgress?: boolean;
+  readonly control?: SocietyBoardControl;
 }
 
 interface MutableMember {
@@ -136,12 +156,15 @@ export interface SocietyBoardSnapshot {
   readonly version: 1;
   readonly options: {
     readonly stallAfterMs: number;
+    readonly noProgressAlarmAfterMs?: number;
     readonly lineCap: number;
     readonly spendCapUsd: number | null;
   };
   readonly order: readonly string[];
   readonly members: readonly SnapshotMember[];
   readonly needsYou: readonly string[];
+  readonly lastProgressAt?: string | null;
+  readonly swarmAlarm?: SocietyBoardAlarm | null;
   readonly sequenceByRun: readonly (readonly [string, number])[];
   readonly totals: {
     readonly startedAt: string | null;
@@ -289,6 +312,27 @@ function validCap(value: number | undefined, fallback: number): number {
   return value !== undefined && Number.isFinite(value) && value >= 0 ? Math.floor(value) : fallback;
 }
 
+function durationLabel(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1_000));
+  if (seconds % 60 !== 0) return `${seconds} seconds`;
+  const minutes = seconds / 60;
+  if (minutes % 60 !== 0) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  const hours = minutes / 60;
+  return `${hours} hour${hours === 1 ? "" : "s"}`;
+}
+
+function isProgressEvent(kind: string): boolean {
+  const normalized = kind.toLowerCase();
+  return (
+    normalized === "agent.task.progress" ||
+    normalized.endsWith("task.progress") ||
+    normalized.endsWith("member.delta") ||
+    normalized === "agent.task.completed" ||
+    normalized.endsWith("task.completed") ||
+    normalized.endsWith("member.completed")
+  );
+}
+
 /**
  * An incremental, browser-safe fold of the canonical society stream.
  *
@@ -304,10 +348,16 @@ export class SocietyBoardModel {
   private readonly roleStatusCounts = new Map<string, number>();
   private readonly sequenceByRun = new Map<string, number>();
   private readonly clock: () => number;
+  private readonly onSwarmAlarm: ((alarm: SocietyBoardAlarm) => void) | undefined;
+  private readonly autoHoldOnNoProgress: boolean;
+  private readonly control: SocietyBoardControl | undefined;
   private stallAfterMs: number;
+  private noProgressAlarmAfterMs: number;
   private lineCap: number;
   private spendCapUsd: number | null;
   private startedAt: string | null = null;
+  private lastProgressAtMs: number | null = null;
+  private swarmAlarmState: SocietyBoardAlarm | null = null;
   private totalTokens = 0;
   private totalUsd = 0;
   private done = 0;
@@ -315,7 +365,14 @@ export class SocietyBoardModel {
 
   public constructor(options: SocietyBoardModelOptions = {}) {
     this.clock = options.clock ?? options.now ?? Date.now;
+    this.onSwarmAlarm = options.onSwarmAlarm;
+    this.autoHoldOnNoProgress = options.autoHoldOnNoProgress === true;
+    this.control = options.control;
     this.stallAfterMs = validCap(options.stallAfterMs, SOCIETY_BOARD_STALL_AFTER_MS);
+    this.noProgressAlarmAfterMs = validCap(
+      options.noProgressAlarmAfterMs,
+      SOCIETY_BOARD_NO_PROGRESS_ALARM_AFTER_MS,
+    );
     this.lineCap = validCap(options.lineCap, SOCIETY_BOARD_LINE_CAP);
     this.spendCapUsd =
       options.spendCapUsd !== undefined && Number.isFinite(options.spendCapUsd)
@@ -342,8 +399,13 @@ export class SocietyBoardModel {
   }
 
   public get totals(): SocietyBoardTotals {
-    this.updateStalls();
+    this.updateWatchdog();
     return this.currentTotals();
+  }
+
+  public get swarmAlarm(): SocietyBoardAlarm | null {
+    this.updateWatchdog();
+    return this.swarmAlarmState;
   }
 
   public apply(event: SocietyBoardEvent): this {
@@ -354,6 +416,11 @@ export class SocietyBoardModel {
     const metadata = event.metadata;
     const time = eventTime(event, this.clock());
     if (this.startedAt === null || time.ms < Date.parse(this.startedAt)) this.startedAt = time.iso;
+    if (this.lastProgressAtMs === null) this.lastProgressAtMs = time.ms;
+    if (isProgressEvent(event.kind)) {
+      this.lastProgressAtMs = time.ms;
+      this.swarmAlarmState = null;
+    }
     this.updateSpendCap(metadata);
 
     const memberId = metadataText(metadata, "memberId", "agentId", "taskId");
@@ -460,8 +527,49 @@ export class SocietyBoardModel {
     }
   }
 
+  /** Evaluate member stalls and the swarm-wide no-progress alarm at a caller-chosen clock instant. */
+  public updateWatchdog(now = this.clock()): SocietyBoardAlarm | null {
+    this.updateStalls(now);
+    const active = [...this.membersById.values()].some(
+      (member) =>
+        member.status === "running" || member.status === "stalled" || member.status === "stopping",
+    );
+    if (!active || this.lastProgressAtMs === null) {
+      this.swarmAlarmState = null;
+      return null;
+    }
+    const elapsedMs = now - this.lastProgressAtMs;
+    if (elapsedMs < this.noProgressAlarmAfterMs) {
+      this.swarmAlarmState = null;
+      return null;
+    }
+    if (this.swarmAlarmState !== null) return this.swarmAlarmState;
+
+    const alarm: SocietyBoardAlarm = {
+      kind: "no_progress",
+      since: new Date(this.lastProgressAtMs).toISOString(),
+      at: new Date(now).toISOString(),
+      elapsedMs,
+      reason: `no member made progress for ${durationLabel(this.noProgressAlarmAfterMs)}`,
+    };
+    this.swarmAlarmState = alarm;
+    try {
+      this.onSwarmAlarm?.(alarm);
+    } catch {
+      // An alarm observer is diagnostic; it must not make board replay fail.
+    }
+    if (this.autoHoldOnNoProgress) {
+      try {
+        this.control?.hold(alarm.reason);
+      } catch {
+        // A control adapter is best effort; the alarm remains visible to the operator.
+      }
+    }
+    return alarm;
+  }
+
   public view(options: SocietyBoardViewOptions = {}): SocietyBoardView {
-    this.updateStalls();
+    const swarmAlarm = this.updateWatchdog();
     const offset = Math.max(0, Math.floor(options.offset ?? 0));
     const limit =
       options.rows === undefined ? this.order.length : Math.max(0, Math.floor(options.rows));
@@ -482,6 +590,7 @@ export class SocietyBoardModel {
       totalRows,
       hasMore: offset + rows.length < totalRows,
       offset,
+      swarmAlarm,
       rollups: {
         byNode: buildRollups(this.membersById.values(), "node"),
         byRole: buildRollups(this.membersById.values(), "role"),
@@ -493,12 +602,13 @@ export class SocietyBoardModel {
   }
 
   public snapshot(): SocietyBoardSnapshot {
-    this.updateStalls();
+    const swarmAlarm = this.updateWatchdog();
     return {
       protocol: SOCIETY_BOARD_PROTOCOL,
       version: 1,
       options: {
         stallAfterMs: this.stallAfterMs,
+        noProgressAlarmAfterMs: this.noProgressAlarmAfterMs,
         lineCap: this.lineCap,
         spendCapUsd: this.spendCapUsd,
       },
@@ -510,6 +620,9 @@ export class SocietyBoardModel {
         return [{ ...clone, needsYouReasons: [...member.needs] }];
       }),
       needsYou: [...this.needsYouIds],
+      lastProgressAt:
+        this.lastProgressAtMs === null ? null : new Date(this.lastProgressAtMs).toISOString(),
+      swarmAlarm,
       sequenceByRun: [...this.sequenceByRun],
       totals: {
         startedAt: this.startedAt,
@@ -533,9 +646,19 @@ export class SocietyBoardModel {
     this.roleStatusCounts.clear();
     this.sequenceByRun.clear();
     this.stallAfterMs = validCap(snapshot.options.stallAfterMs, SOCIETY_BOARD_STALL_AFTER_MS);
+    this.noProgressAlarmAfterMs = validCap(
+      snapshot.options.noProgressAlarmAfterMs,
+      SOCIETY_BOARD_NO_PROGRESS_ALARM_AFTER_MS,
+    );
     this.lineCap = validCap(snapshot.options.lineCap, SOCIETY_BOARD_LINE_CAP);
     this.spendCapUsd = snapshot.options.spendCapUsd;
     this.startedAt = snapshot.totals.startedAt;
+    const restoredProgressAt =
+      snapshot.lastProgressAt === null || snapshot.lastProgressAt === undefined
+        ? NaN
+        : Date.parse(snapshot.lastProgressAt);
+    this.lastProgressAtMs = Number.isFinite(restoredProgressAt) ? restoredProgressAt : null;
+    this.swarmAlarmState = snapshot.swarmAlarm ?? null;
     this.totalTokens = snapshot.totals.tokens;
     this.totalUsd = snapshot.totals.usd;
     this.done = snapshot.totals.done;
