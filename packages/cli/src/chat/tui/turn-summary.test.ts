@@ -93,7 +93,7 @@ describe("formatToolOnlyTurnSummary", () => {
   });
 
   it("keeps an unclassified successful tool useful", () => {
-    expect(formatToolOnlyTurnSummary([{ name: "web_search", ok: true }])).toBe("completed 1 tool.");
+    expect(formatToolOnlyTurnSummary([{ name: "web_search", ok: true }])).toBe("Completed 1 tool.");
   });
 });
 
