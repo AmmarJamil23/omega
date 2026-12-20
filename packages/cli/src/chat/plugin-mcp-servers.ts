@@ -13,6 +13,7 @@ import path from "node:path";
 import { resolveOmegaPluginMcpServers, type OmegaPluginSkip } from "@omega/core";
 
 import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
+import { resolvePluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
 
 export interface PluginMcpServersResult {
@@ -51,6 +52,7 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
     if (registry.plugins.length === 0) return EMPTY_PLUGIN_MCP_SERVERS;
     const resolution = resolveOmegaPluginMcpServers(registry.plugins, {
       env: env as Record<string, string | undefined>,
+      configOf: (plugin) => resolvePluginSettings(plugin, env).values,
       omegaVersion: omegaCliVersion(),
       // The install-time approval binds HERE. A plugin whose files no longer digest to the fingerprint
       // the operator approved is not started, and the reason reaches the startup notes.

@@ -73,6 +73,8 @@ export type OmegaPluginAvailability =
 
 export interface OmegaPluginAvailabilityOptions {
   readonly env: Readonly<Record<string, string | undefined>>;
+  /** Resolve persisted plugin settings for one plugin. Environment values remain the fallback. */
+  readonly configOf?: (plugin: InstalledOmegaPlugin) => Readonly<Record<string, string | undefined>>;
   readonly omegaVersion: string;
   /**
    * Re-digest of the plugin on disk, injected so this module stays pure. When ABSENT, integrity is not
@@ -109,10 +111,11 @@ export function resolveOmegaPluginAvailability(
   if (!satisfiesOmegaEngine(range, options.omegaVersion)) {
     return { status: "engine-mismatch", required: range, actual: options.omegaVersion };
   }
+  const config = options.configOf?.(plugin) ?? options.env;
   const missing = plugin.manifest.config
     .filter((entry) => entry.required)
     .map((entry) => entry.name)
-    .filter((name) => (options.env[name] ?? "").trim().length === 0);
+    .filter((name) => (config[name] ?? "").trim().length === 0);
   if (missing.length > 0) return { status: "needs-config", missing };
   return { status: "available" };
 }
@@ -127,12 +130,12 @@ export function describeOmegaPluginAvailability(availability: OmegaPluginAvailab
     case "engine-mismatch":
       return `engine-mismatch (needs omega ${availability.required}, running ${availability.actual})`;
     case "needs-config": {
-      // Plugin config is read from environment variables, not from an omega setting, so say so and show
-      // how: an operator otherwise goes looking for a `plugins config` command that does not exist.
+      // Environment values remain a supported override, but enabled plugins can also collect these
+      // names once and keep them in the appropriate Omega store.
       const names = availability.missing;
       const noun = names.length === 1 ? "the environment variable" : "the environment variables";
       const example = names.map((name) => `${name}=<value>`).join(" ");
-      return `needs-config (set ${noun} ${names.join(", ")} in the shell that starts omega, e.g. ${example} omega chat)`;
+      return `needs-config (set ${noun} ${names.join(", ")} in the shell that starts omega, e.g. ${example} omega chat, or run omega plugins enable <id> to save them)`;
     }
     case "drifted":
       return (
@@ -215,7 +218,8 @@ export function resolveOmegaPluginMcpServers(
       continue;
     }
     const config: Record<string, string | undefined> = {};
-    for (const entry of plugin.manifest.config) config[entry.name] = options.env[entry.name];
+    const configured = options.configOf?.(plugin) ?? options.env;
+    for (const entry of plugin.manifest.config) config[entry.name] = configured[entry.name];
     const resolve = (value: string): string =>
       resolveOmegaPluginPlaceholders(value, { pluginRoot: plugin.root, config });
 

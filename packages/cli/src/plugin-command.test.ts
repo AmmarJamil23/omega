@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -122,7 +122,7 @@ describe("omega plugins add", () => {
     const root = writePlugin();
     const h = harness();
     await pluginCommand(["add", root, "--yes"], h.io);
-    expect(h.out()).toContain("needs-config (set the environment variable ACME_TOKEN in the shell that starts omega, e.g. ACME_TOKEN=<value> omega chat)");
+    expect(h.out()).toContain("needs-config (set the environment variable ACME_TOKEN in the shell that starts omega");
     expect(h.out()).not.toContain("bridge into the next");
   });
 
@@ -311,6 +311,57 @@ describe("omega plugins enable / disable / remove", () => {
     expect(readPluginRegistry(h.env).plugins[0]?.enabled).toBe(false);
     expect(await pluginCommand(["enable", "acme.wordcount"], h.io)).toBe(0);
     expect(readPluginRegistry(h.env).plugins[0]?.enabled).toBe(true);
+  });
+
+  it("prompts once on enable, stores the secret, and reports only its source", async () => {
+    const root = writePlugin();
+    const h = harness();
+    await pluginCommand(["add", root, "--yes", "--disabled"], h.io);
+    const secret = "persisted-plugin-secret-value";
+    expect(await pluginCommand(["enable", "acme.wordcount"], {
+      ...h.io,
+      prompt: async () => secret
+    })).toBe(0);
+    expect(readPluginRegistry(h.env).plugins[0]?.enabled).toBe(true);
+    expect(readFileSync(path.join(h.home, "connect.json"), "utf8")).toContain(secret);
+
+    let json = "";
+    await pluginCommand(["inspect", "acme.wordcount", "--json"], { ...h.io, stdout: (chunk: string) => { json += chunk; } });
+    expect(json).not.toContain(secret);
+    const payload = JSON.parse(json) as { config: { name: string; source: string }[]; resolvedServers: unknown[] };
+    expect(payload.config.find((entry) => entry.name === "ACME_TOKEN")?.source).toBe("store");
+    expect(payload.resolvedServers).toHaveLength(1);
+  });
+
+  it("stores non-secret settings in config, not the credential store", async () => {
+    const root = writePlugin({
+      config: [{ name: "ACME_PROJECT", description: "project", required: true, secret: false }],
+      contributes: {
+        mcpServers: [{ name: "wordcount", command: "node", args: ["./server.mjs"], env: { ACME_PROJECT: "${config:ACME_PROJECT}" } }]
+      }
+    });
+    const h = harness();
+    await pluginCommand(["add", root, "--yes", "--disabled"], h.io);
+    expect(await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "my-project" })).toBe(0);
+    expect(readFileSync(path.join(h.home, "config.json"), "utf8")).toContain("my-project");
+    expect(readFileSync(path.join(h.home, "config.json"), "utf8")).toContain("ACME_PROJECT");
+    expect(existsSync(path.join(h.home, "connect.json"))).toBe(false);
+  });
+
+  it("prefers an environment value over a stored plugin value", async () => {
+    const root = writePlugin();
+    const h = harness();
+    await pluginCommand(["add", root, "--yes", "--disabled"], h.io);
+    await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "stored-plugin-secret-value" });
+    let json = "";
+    await pluginCommand(["inspect", "acme.wordcount", "--json"], {
+      ...h.io,
+      env: { ...h.env, ACME_TOKEN: "environment-secret-value" },
+      stdout: (chunk: string) => { json += chunk; }
+    });
+    expect(JSON.parse(json).config[0].source).toBe("env");
+    expect(json).not.toContain("environment-secret-value");
+    expect(json).not.toContain("stored-plugin-secret-value");
   });
 
   it("removes the registry entry and leaves the directory on disk", async () => {
