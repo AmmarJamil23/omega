@@ -200,6 +200,28 @@ describe("Omega VS Code / Cursor Extension", () => {
     expect(mock.writtenFiles.get("/workspace/demo/src/app.ts")).toBe("export const greeting = 'hello omega';\n");
   });
 
+  it("attaches only the selected range with source line metadata", () => {
+    const mock = createMockVsCode("/workspace/demo");
+    const { client } = wireInMemoryAcp();
+    const ext = activateWithApi(mock.vscode, { extensionPath: "/ext", subscriptions: [] }, { acpClient: client });
+    const editor = mock.vscode.window.activeTextEditor;
+    if (editor === undefined) throw new Error("mock editor missing");
+    Object.defineProperty(editor, "selection", {
+      value: { isEmpty: false, start: { line: 2 }, end: { line: 4 } },
+      configurable: true
+    });
+
+    const attached = mock.registeredCommands.get("omega.attachSelection")?.();
+    expect(attached).toMatchObject({
+      label: "src/app.ts:3-5",
+      text: "export const greeting = 'hello';\n",
+      startLine: 3,
+      endLine: 5
+    });
+    expect(ext.chatProvider.attachSelection()).toBeDefined();
+    expect(renderChatWebviewHtml("nonce")).toContain('type: "attachSelection"');
+  });
+
   it("refuses diff writes escaping the workspace root and supports rejectDiff", async () => {
     const mock = createMockVsCode("/workspace/demo");
     const provider = new OmegaDiffProvider(mock.vscode, "/workspace/demo");
@@ -288,6 +310,7 @@ describe("Omega VS Code / Cursor Extension", () => {
     for (const cmd of [
       "omega.openChat",
       "omega.attachActiveFile",
+      "omega.attachSelection",
       "omega.newSession",
       "omega.cancelTurn",
       "omega.previewDiff",
