@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
@@ -310,7 +311,7 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
     const trajectory = build();
     const outPath = options.outputPath;
     mkdirSync(dirname(outPath), { recursive: true });
-    const tmpPath = `${outPath}.tmp.${process.pid}.${Date.now()}`;
+    const tmpPath = `${outPath}.tmp.${process.pid}.${randomUUID()}`;
     writeFileSync(tmpPath, `${JSON.stringify(trajectory, null, 2)}\n`, "utf8");
     renameSync(tmpPath, outPath);
   };

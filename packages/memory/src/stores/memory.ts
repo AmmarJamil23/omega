@@ -506,7 +506,10 @@ async function resolveMemoryEmbeddingSearchOptions(
         ? embedTextsBatched(embedder, missing.map((record) => memoryRecordEmbeddingText(record)), "document")
         : Promise.resolve([] as readonly MemoryEmbedding[])
     ]);
-  } catch {
+  } catch (error) {
+    if (typeof error === "object" && error !== null && (error as { code?: unknown }).code === "MEMORY_EMBEDDING_FAILED") {
+      throw error;
+    }
     // Graceful degradation on transient embedder outage: keep lexical/BM25 and graph recall live rather than returning zero memories.
     return undefined;
   }
@@ -588,7 +591,10 @@ async function resolveMemoryGistSearchOptions(
         missing.map((entry) => entry.text),
         "document"
       );
-    } catch {
+    } catch (error) {
+      if (typeof error === "object" && error !== null && (error as { code?: unknown }).code === "MEMORY_EMBEDDING_FAILED") {
+        throw error;
+      }
       return undefined;
     }
     for (let i = 0; i < missing.length; i += 1) {
@@ -3569,7 +3575,8 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       const verdict: MemoryCertifiedWindowReport = {};
       const liveRecords = epoch !== this.mutationEpoch ? records.filter((record) => this.records.get(record.id) === record) : records;
       // The reply gate protects the caller's result window, not the wider selection pool this pass scores.
-      const deferTurnNeighbours = selecting && memoryTurnNeighboursRadius(query.retrieval) !== undefined;
+      const isRecap = ownDataTrue(ownField(query, "retrieval"), "sessionSummaries") && sessionSummaryIndex(query.text, ownField(query, "sessionId")) !== undefined;
+      const deferTurnNeighbours = selecting && !isRecap && memoryTurnNeighboursRadius(query.retrieval) !== undefined;
       const rankQuery: MemoryQuery = (() => {
         if (!deferTurnNeighbours || query.retrieval === undefined) return { ...query, limit: depth };
         const { turnNeighbours: _omitTurnNeighbours, ...restRetrieval } = query.retrieval;
@@ -3609,7 +3616,8 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     // A ranking that leaned on a support removed since is fenced, not trimmed.
     if (!memorySidecarsLive(sidecars, this.records, query)) return [];
     let finalSelected = selected;
-    const postRadius = selecting ? memoryTurnNeighboursRadius(query.retrieval) : undefined;
+    const isRecap = ownDataTrue(ownField(query, "retrieval"), "sessionSummaries") && sessionSummaryIndex(query.text, ownField(query, "sessionId")) !== undefined;
+    const postRadius = selecting && !isRecap ? memoryTurnNeighboursRadius(query.retrieval) : undefined;
     if (postRadius !== undefined && finalSelected.length > 0) {
       const liveVisible = Array.from(this.records.values()).filter((r) => matchesMemoryQuery(r, query));
       const expanded = expandMemoryTurnNeighbours(finalSelected, liveVisible, postRadius, (row) => row);

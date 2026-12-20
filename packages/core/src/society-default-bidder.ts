@@ -39,7 +39,10 @@ function stem(word: string): string {
       break;
     }
   }
-  if (/\d+$/.test(w)) return w;
+  if (w.length > 0) {
+    const last = w.charCodeAt(w.length - 1);
+    if (last >= 48 && last <= 57) return w;
+  }
   return w.length > 6 ? w.slice(0, 6) : w;
 }
 
