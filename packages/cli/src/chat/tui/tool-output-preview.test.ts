@@ -129,6 +129,32 @@ describe("previewToolResult — never a raw JSON wall", () => {
     expect(Object.values(receipt).some((value) => typeof value === "string" && value.includes("…(truncated)"))).toBe(true);
   });
 
+  it("keeps a map prefix when large keys follow a large sibling", () => {
+    const counts = Object.fromEntries(
+      Array.from({ length: 128 }, (_, index) => [`/workspace/results/${"x".repeat(120)}-${index}`, index]),
+    );
+    const preview = previewToolResult(toolResult("mcp_result", { stdout: "x".repeat(45_000), counts }));
+
+    const receipt = JSON.parse(preview.raw ?? "") as { counts?: Record<string, unknown> };
+    const kept = Object.keys(receipt.counts ?? {}).filter((key) => key !== "…");
+    expect(kept.length).toBeGreaterThan(0);
+    expect(receipt.counts?.[kept[0] ?? ""]).toBe(0);
+  });
+
+  it("marks a truncated array after nested objects instead of emitting empty objects", () => {
+    const results = Array.from({ length: 120 }, (_, index) => ({
+      title: `Result ${index}`,
+      snippet: "x".repeat(700),
+    }));
+    const preview = previewToolResult(toolResult("mcp_result", { results }));
+
+    const receipt = JSON.parse(preview.raw ?? "") as { results?: unknown[] };
+    expect(receipt.results?.some((item) => item === "…(truncated)")).toBe(true);
+    expect(receipt.results?.some((item) => {
+      return typeof item === "object" && item !== null && Object.keys(item).length === 0;
+    })).toBe(false);
+  });
+
   it("condenses a large non-status receipt instead of dumping the envelope", () => {
     const results = Array.from({ length: 40 }, (_, i) => ({
       title: `Result number ${i} about the thing you searched for`,
