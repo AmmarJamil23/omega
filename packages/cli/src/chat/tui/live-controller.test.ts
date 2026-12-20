@@ -17282,6 +17282,23 @@ class NarrateToolEmptyFinalProvider implements ModelProvider {
   }
 }
 
+class EmptyFinalNoWorkProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    if (isHarnessSkeptic(request)) {
+      yield { kind: "model.stream.completed", response: HARNESS_SKEPTIC_RESPONSE };
+      return;
+    }
+    yield { kind: "model.stream.completed", response: { content: "" } };
+  }
+
+  async generate(request: ModelRequest): Promise<{ content: string }> {
+    return isHarnessSkeptic(request) ? HARNESS_SKEPTIC_RESPONSE : { content: "" };
+  }
+}
+
 describe("live TUI controller — runtime-authoritative final answer", () => {
   const STATUS: TuiStatus = {
     model: "fixture", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0,
@@ -17328,7 +17345,7 @@ describe("live TUI controller — runtime-authoritative final answer", () => {
     }
   }, 30000);
 
-  it("reports a missing final answer instead of completing with pre-tool narration", async () => {
+  it("summarizes successful tool-only work instead of failing on an empty final response", async () => {
     const events: TuiEvent[] = [];
     let controller: ReturnType<typeof createLiveTuiController>;
     const handlers: TuiEventHandlers = {
@@ -17337,7 +17354,7 @@ describe("live TUI controller — runtime-authoritative final answer", () => {
       onStreamEnd: () => events.push({ type: "streamEnd" }),
       onTool: (tool) => events.push({ type: "tool", tool }),
       onThinking: () => {},
-      onStatus: () => {},
+      onStatus: (status) => events.push({ type: "status", status }),
       onApproval: (request) => controller.resolveApproval(request.id, "once"),
       onModelOptions: () => {},
       onExit: () => {},
@@ -17358,9 +17375,39 @@ describe("live TUI controller — runtime-authoritative final answer", () => {
     );
     const toolIndex = rows.findIndex((row) => row === "tool:terminal_exec");
     expect(toolIndex, `rows: ${rows.join(" | ")}`).toBeGreaterThanOrEqual(0);
-    expect(rows.slice(toolIndex + 1).some((row) => row.startsWith("assistant:"))).toBe(false);
-    expect(rows.some((row) => row.startsWith("assistant:I'll inspect this first."))).toBe(true);
-    expect(rows.some((row) => row.includes("TUI-TURN-001"))).toBe(true);
+    expect(rows.some((row) => row === "assistant:Ran 1 command.")).toBe(true);
+    expect(rows.some((row) => row.startsWith("assistant:I'll inspect this first."))).toBe(false);
+    expect(rows.some((row) => row.includes("TUI-TURN-001"))).toBe(false);
+    expect(events.some((event) => event.type === "status" && event.status.settledTurn === true)).toBe(true);
+  }, 30000);
+
+  it("still fails when an empty final response did no successful work", async () => {
+    const events: TuiEvent[] = [];
+    let controller: ReturnType<typeof createLiveTuiController>;
+    const handlers: TuiEventHandlers = {
+      onMessage: (message) => events.push({ type: "message", message }),
+      onStreamDelta: (text) => events.push({ type: "streamDelta", text }),
+      onStreamEnd: () => events.push({ type: "streamEnd" }),
+      onTool: (tool) => events.push({ type: "tool", tool }),
+      onThinking: () => {},
+      onStatus: (status) => events.push({ type: "status", status }),
+      onApproval: (request) => controller.resolveApproval(request.id, "once"),
+      onModelOptions: () => {},
+      onExit: () => {},
+    };
+    controller = createLiveTuiController({
+      io: { provider: new EmptyFinalNoWorkProvider(), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      args: ["--model", "fixture"],
+      workspaceRoot: process.cwd(),
+    });
+    await controller.start(handlers);
+    controller.submit("do nothing");
+    await vi.waitFor(() => expect(events.some((event) => event.type === "streamEnd")).toBe(true), { timeout: 8_000 });
+
+    const messages = events.filter((event): event is Extract<TuiEvent, { type: "message" }> => event.type === "message");
+    expect(messages.some((event) => event.message.text.includes("TUI-TURN-001"))).toBe(true);
+    expect(messages.some((event) => event.message.role === "assistant")).toBe(false);
+    expect(events.some((event) => event.type === "status" && event.status.settledTurn === true)).toBe(false);
   }, 30000);
 });
 

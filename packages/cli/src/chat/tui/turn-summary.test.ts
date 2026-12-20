@@ -4,6 +4,7 @@ import { isFileWriterTool } from "./tool-diff-evidence.js";
 import {
   formatTurnDuration,
   formatWorkedSeparator,
+  formatToolOnlyTurnSummary,
   formatTokenCount,
   formatCostUsd,
   formatExitStats,
@@ -73,6 +74,26 @@ describe("formatWorkedSeparator", () => {
   it("always ends with the verbose receipt hint", () => {
     const line = formatWorkedSeparator({ elapsedMs: 20_000, tools: 2, agents: 0 });
     expect(line?.includes(VERBOSE_RECEIPT_HINT)).toBe(true);
+  });
+});
+
+describe("formatToolOnlyTurnSummary", () => {
+  it("summarizes successful edits and commands without exposing tool names", () => {
+    expect(formatToolOnlyTurnSummary([
+      { name: "edit_file", ok: true },
+      { name: "society:file_write", ok: true },
+      { name: "terminal_exec", ok: true },
+      { name: "elastic:terminal_exec", ok: true },
+      { name: "terminal_exec", ok: false },
+    ])).toBe("Edited 2 files, ran 2 commands.");
+  });
+
+  it("returns no summary when every tool failed", () => {
+    expect(formatToolOnlyTurnSummary([{ name: "terminal_exec", ok: false }])).toBeUndefined();
+  });
+
+  it("keeps an unclassified successful tool useful", () => {
+    expect(formatToolOnlyTurnSummary([{ name: "web_search", ok: true }])).toBe("completed 1 tool.");
   });
 });
 
