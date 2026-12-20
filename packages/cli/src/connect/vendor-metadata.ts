@@ -11,8 +11,11 @@ export interface VendorProfile {
   readonly label: string;
   readonly defaultModel: string;
   readonly apiKeyEnv: string;
-  /** Vertex uses the Google Cloud ADC file/token flow rather than an API key. */
-  readonly authKind?: "adc";
+  /**
+   * Vertex uses the Google Cloud ADC file/token flow rather than an API key; a subscription vendor signs in
+   * only with its OAuth login, so no API-key environment variable makes it ready.
+   */
+  readonly authKind?: "adc" | "subscription";
   /** Additional API-key env var aliases checked after `apiKeyEnv` (e.g. `ANTHROPIC_AUTH_TOKEN`). */
   readonly apiKeyEnvAliases?: readonly string[];
   readonly modelEnv: string;
@@ -49,6 +52,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     apiKeyEnv: "OPENAI_API_KEY",
     modelEnv: "OMEGA_OPENAI_MODEL",
     kind: "openai-responses",
+    authKind: "subscription",
     aliases: ["chatgpt-subscription"]
   },
   google: {
@@ -428,7 +432,7 @@ export function vendorForBackend(backend: string | undefined): ConnectVendor | u
 /** All API-key env var names accepted for `vendor`, primary first. */
 export function vendorApiKeyEnvNames(vendor: ConnectVendor): readonly string[] {
   const profile = VENDOR_PROFILES[vendor];
-  if (profile === undefined) return [];
+  if (profile === undefined || profile.authKind === "subscription") return [];
   return profile.apiKeyEnvAliases !== undefined && profile.apiKeyEnvAliases.length > 0
     ? [profile.apiKeyEnv, ...profile.apiKeyEnvAliases]
     : [profile.apiKeyEnv];

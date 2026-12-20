@@ -236,21 +236,26 @@ describe("the /login --json catalogue names the Anthropic commands for what they
     return parseJsonOutput(surface.out) as { readonly auth: Record<string, any> };
   }
 
-  it("oauth lists the 9 direct Connect OAuth vendors, plus gateway, reuse, Console key sign-in, and Claude Code route check", () => {
+  it("oauth lists every direct Connect OAuth vendor, plus gateway, reuse, Console key sign-in, and Claude Code route check", () => {
     const { auth } = loginReceipt();
     expect(auth.commands.oauth).toContain("omega auth login --anthropic --oauth");
     expect(auth.commands.oauth).toEqual([
       "omega auth login --anthropic --oauth",
       "omega auth login --openai --oauth",
+      "omega auth login --openai-chatgpt --oauth",
+      "omega auth login --google --oauth",
+      "omega auth login --vertex --adc",
       "omega auth login --github-copilot --oauth",
+      "omega auth login --openrouter --oauth",
       "omega auth login --xai --oauth",
-      "omega auth login --opencode --oauth",
-      "omega auth login --huggingface --oauth",
+      "omega auth login --gitlab --oauth",
       "omega auth login --qwen --oauth",
       "omega auth login --moonshot --oauth",
-      "omega auth login --openrouter --oauth",
-      "omega auth login --google --oauth",
-      "omega auth login --gitlab --oauth"
+      "omega auth login --huggingface --oauth",
+      "omega auth login --opencode --oauth",
+      "omega auth login --snowflake-cortex --oauth --account <account>",
+      "omega auth login --digitalocean --oauth",
+      "omega auth login --poe --oauth"
     ]);
     expect(auth.commands.gateway).toBe("omega login --api-key <key> --gateway-url <url>");
     expect(auth.commands.reuse).toEqual([

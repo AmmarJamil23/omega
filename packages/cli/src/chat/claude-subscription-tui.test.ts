@@ -48,7 +48,9 @@ describe("chat TUI login and Claude", () => {
   });
 
   it("/import agents names Claude Code reuse via /login", () => {
-    expect(foundLoginHint("claude-code")).toBe("login available (reuse via /login)");
+    expect(foundLoginHint("claude-code")).toBe(
+      "Claude subscription: existing Claude Code login can be reused read-only via /login (or runs through omega code-worker chat --provider claude-code)"
+    );
     expect(foundLoginHint("codex")).toBe("login available (reuse via /login)");
   });
 

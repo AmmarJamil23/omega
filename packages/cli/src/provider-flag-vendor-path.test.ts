@@ -33,6 +33,9 @@ const REPO = path.resolve(SRC, "..", "..", "..");
 const STAND_IN_KEY = ["stand", "in", "key", "for", "setup"].join("-");
 const VENDOR_KEYS = [...new Set([...Object.values(API_KEY_ENV), "OPENAI_API_KEY", "GOOGLE_API_KEY", "OMEGA_MODEL_API_KEY", "OMEGA_MODEL_BASE_URL", "OPENAI_BASE_URL", "OMEGA_PROVIDERS_FILE", "OMEGA_CHAT_LIVE", "OLLAMA_HOST", "OLLAMA_MODEL", "LMSTUDIO_MODEL"])];
 const KEYED = CONNECT_VENDORS.filter((vendor) => !LOCAL_SERVER_VENDORS.includes(vendor));
+// Azure and Snowflake Cortex also need the user's resource or account before a stored key can be used, so
+// `omega login <vendor> --api-key` stores the key and then exits 1 naming the missing setting.
+const NEEDS_ENDPOINT = ["azure", "snowflake-cortex"];
 
 // ---- the network guard: stand-in DNS and a recording listener on 127.0.0.1 ----------------------------------------
 const attempts: string[] = [];
@@ -235,7 +238,7 @@ describe("lead ruling 410 Q1: omega setup and omega connect --provider <a vendor
     expect(existsSync(path.join(home, ".omega", "connect.json"))).toBe(false);
   }, 60_000);
 
-  it.each(KEYED)("the command the refusal names stores the key (omega login %s --api-key --key <stand-in>), and then --provider reports the vendor ready", async (vendor) => {
+  it.each(KEYED.filter((vendor) => !NEEDS_ENDPOINT.includes(vendor)))("the command the refusal names stores the key (omega login %s --api-key --key <stand-in>), and then --provider reports the vendor ready", async (vendor) => {
     const login = await omega(["login", vendor, "--api-key", "--key", STAND_IN_KEY]);
     expect([login.exit, login.network]).toEqual([0, []]);
     expect(login.stdout).toContain(`Stored ${vendor} API key`);

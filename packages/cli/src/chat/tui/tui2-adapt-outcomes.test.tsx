@@ -46,13 +46,13 @@ describe("TUI2 adaptation: supported auth surface", () => {
   it("a detected Codex store does not claim a newly detected editor login", async () => {
     const { stdin, lastFrame } = mount(controller()); await menu(stdin, lastFrame);
     expect(lastFrame() ?? "").toContain("1. Use an API key");
-    expect(lastFrame() ?? "").toContain("2. Sign in with a subscription / OAuth");
-    expect(lastFrame() ?? "").toContain("3. Sign in to the Anthropic Console");
-    expect(lastFrame() ?? "").toContain("4. Future AGI AI Gateway");
-    expect(lastFrame() ?? "").toContain("Reuse existing login");
-    expect(lastFrame() ?? "").not.toContain("Continue with your");
+    expect(lastFrame() ?? "").toContain("2. Continue with your ChatGPT (Codex) login");
+    expect(lastFrame() ?? "").toContain("3. Sign in with a subscription / OAuth");
+    expect(lastFrame() ?? "").toContain("4. Sign in to the Anthropic Console");
+    expect(lastFrame() ?? "").toContain("5. Future AGI AI Gateway");
+    expect(lastFrame() ?? "").not.toMatch(/Continue with your (GitHub )?Copilot/);
   });
-  for (const choice of ["1", "3"]) it(`demo refuses menu choice ${choice} before calling anything or opening key entry`, async () => {
+  for (const choice of ["1", "4"]) it(`demo refuses menu choice ${choice} before calling anything or opening key entry`, async () => {
     const demo = createDemoTuiController({ schedule: (fn) => fn() });
     const calls: string[] = [];
     const wrapped: ChatTuiController = { ...demo,
@@ -93,9 +93,8 @@ describe("TUI2 adaptation: Codex-only read boundary and truthful guidance", () =
     const readCodex = vi.fn(async () => ({ ok: false as const, reason: "synthetic miss" }));
     await reuseExistingLogin({ readCodex, setCredential: async () => {} }); expect(readCodex).toHaveBeenCalledOnce();
   });
-  it("Codex scan guidance names the shell route, never menu reuse", () => {
-    expect(foundLoginHint("codex")).toContain("/login does not reuse it");
-    expect(foundLoginHint("codex")).toContain("omega auth login --openai --reuse imports it");
+  it("Codex scan guidance names the /login reuse route", () => {
+    expect(foundLoginHint("codex")).toBe("login available (reuse via /login)");
     const text = importAgentsScanText([{ id: "codex", displayName: "Codex", installed: true, configDir: "/synthetic/codex", warnings: [], importable: { credentials: "present", mcpServers: 0, mcpServerNames: [], instructions: [], subagents: 0 } }], {});
     expect(text).toContain("pick a model via /model."); expect(text).not.toContain("Reuse existing login");
   });

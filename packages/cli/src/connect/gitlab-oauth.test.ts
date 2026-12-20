@@ -83,6 +83,7 @@ describe("GitLab Duo OAuth", () => {
         stdout: { write: () => true },
         stderr: { write: () => true },
         fetch: fetchImpl,
+        openBrowser: () => {},
         autoCallback: (url) => ({
           code: "browser-code",
           state: new URL(url).searchParams.get("state") ?? "",

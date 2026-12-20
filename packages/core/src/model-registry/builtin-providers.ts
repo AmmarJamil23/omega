@@ -377,6 +377,16 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     oauthLabel: "OpenCode Console (Device OAuth)"
   },
   {
+    id: "digitalocean",
+    label: "DigitalOcean GenAI",
+    baseUrl: "https://inference.do-ai.run/v1",
+    defaultModel: "openai-gpt-oss-120b",
+    apiKeyEnv: "DIGITALOCEAN_ACCESS_TOKEN",
+    modelEnv: "OMEGA_DIGITALOCEAN_MODEL",
+    aliases: ["do-genai", "do-ai"],
+    oauthLabel: "DigitalOcean GenAI (OAuth)"
+  },
+  {
     id: "gitlab",
     label: "GitLab Duo / Agent Platform",
     baseUrl: "https://cloud.gitlab.com/ai/v1/proxy/openai/v1",

@@ -1612,7 +1612,9 @@ function buildProvider(
       return new StructuredResponsesProvider({
         id: model,
         model,
-        baseUrl: vendor === "openai-chatgpt" ? "https://api.openai.com/v1" : "https://chatgpt.com/backend-api/codex",
+        ...(vendor === "openai-chatgpt"
+          ? { baseUrl: "https://api.openai.com/v1" }
+          : { baseUrl: "https://chatgpt.com/backend-api/codex" }),
         // fetchWithRefresh injects the live token at egress. Keep raw OAuth material out of the
         // provider's enumerable options so backend diagnostics/inspection cannot disclose it.
         apiKey: "omega-managed-oauth",

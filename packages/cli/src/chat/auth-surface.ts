@@ -192,7 +192,13 @@ export function buildAuthReceipt(
         "omega auth login --anthropic --api-key",
         "omega auth login --openai --api-key"
       ],
-      oauth: CONNECT_OAUTH_VENDORS.map((vendor) => `omega auth login --${vendor} --oauth`),
+      oauth: CONNECT_OAUTH_VENDORS.map((vendor) =>
+        vendor === "vertex"
+          ? "omega auth login --vertex --adc"
+          : vendor === "snowflake-cortex"
+            ? "omega auth login --snowflake-cortex --oauth --account <account>"
+            : `omega auth login --${vendor} --oauth`
+      ),
       gateway: "omega login --api-key <key> --gateway-url <url>",
       reuse: [
         "omega auth login --openai --reuse",

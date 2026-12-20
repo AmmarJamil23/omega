@@ -438,12 +438,12 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
     expect(switched).toEqual([]);
     expect(lastFrame() ?? "").toContain("session started with claude-code");
 
-    // Same recovery path for direct OAuth vendors (row 2 -> row 2 ChatGPT / Codex).
+    // Same recovery path for direct OAuth vendors (row 2 -> row 3 ChatGPT / Codex, after native Anthropic).
     await submitSlashLine(stdin, lastFrame, "/login");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Sign in with a subscription / OAuth"));
     stdin.write("2");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("ChatGPT (OpenAI)"));
-    stdin.write("2");
+    stdin.write("3");
     await vi.waitFor(() => expect(retried).toEqual(["claude-code", "openai"]));
     expect(switched).toEqual([]);
     expect(lastFrame() ?? "").toContain("session started with openai");

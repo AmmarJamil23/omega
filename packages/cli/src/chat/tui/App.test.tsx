@@ -583,11 +583,11 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter opens the login menu"));
     stdin.write("\r"); // a letter only ARMS on this screen (it may be the first letter of a sentence)
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("1. Use an API key"));
-    expect(lastFrame() ?? "").toContain("2. Sign in with a subscription / OAuth");
-    expect(lastFrame() ?? "").toContain("3. Sign in to the Anthropic Console");
-    expect(lastFrame() ?? "").toContain("4. Future AGI AI Gateway");
-    expect(lastFrame() ?? "").toContain("5. Reuse existing login");
-    expect(lastFrame() ?? "").not.toContain("Continue with your");
+    expect(lastFrame() ?? "").toContain("2. Continue with your ChatGPT (Codex) login");
+    expect(lastFrame() ?? "").toContain("3. Sign in with a subscription / OAuth");
+    expect(lastFrame() ?? "").toContain("4. Sign in to the Anthropic Console");
+    expect(lastFrame() ?? "").toContain("5. Future AGI AI Gateway");
+    expect(lastFrame() ?? "").not.toMatch(/Continue with your (GitHub )?Copilot/);
     await settleInkInput();
     stdin.write("1");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter an API key"));
