@@ -1433,6 +1433,7 @@ export function createChatSlashComposition(
       json: input.json,
       getStatus: input.getProjectInstructionStatus,
       reload: input.reloadProjectInstructions,
+      getLearnedSkillRows: input.learnedSkillRows,
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
     },
     handoff: {
