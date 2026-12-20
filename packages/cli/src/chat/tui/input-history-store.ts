@@ -31,6 +31,8 @@ export interface TuiInputHistoryStore {
   readonly load: () => readonly string[];
   /** Record one submitted line. Empty lines and consecutive duplicates are skipped. */
   readonly append: (line: string) => void;
+  /** Remove every stored entry matching one of the supplied prompts. */
+  readonly remove: (lines: readonly string[]) => number;
 }
 
 /** The durable history file, honoring `OMEGA_HOME` like the rest of the config system. */
@@ -150,6 +152,40 @@ export function fileTuiInputHistoryStore(
         // fail-soft: in-session history keeps working; only durability is lost
       }
     },
+    remove: (lines) => {
+      const doomed = new Set(lines.filter((line) => line.length > 0));
+      if (doomed.size === 0) return 0;
+      try {
+        if (!existsSync(filePath)) return 0;
+        const raw = readFileSync(filePath, "utf8");
+        const kept: string[] = [];
+        let removed = 0;
+        for (const line of raw.split("\n")) {
+          if (line.trim().length === 0) continue;
+          try {
+            const parsed: unknown = JSON.parse(line);
+            const text = parsed !== null && typeof parsed === "object" ? (parsed as { text?: unknown }).text : undefined;
+            if (typeof text === "string" && doomed.has(text)) {
+              removed += 1;
+              continue;
+            }
+          } catch {
+            // Keep corrupt lines; deletion must not destroy unrelated history.
+          }
+          kept.push(line);
+        }
+        if (removed > 0) {
+          writeFileSync(filePath, kept.length > 0 ? `${kept.join("\n")}\n` : "", { mode: 0o600 });
+          lineCount = kept.length;
+          byteCount = Buffer.byteLength(kept.length > 0 ? `${kept.join("\n")}\n` : "", "utf8");
+          last = parseInputHistoryJsonl(kept.join("\n"), cap, maxEntryBytes).at(-1);
+          primed = true;
+        }
+        return removed;
+      } catch {
+        return 0;
+      }
+    },
   };
 }
 
@@ -170,6 +206,12 @@ export function memoryTuiInputHistoryStore(
         return;
       }
       entries = [...entries, line].slice(-cap);
+    },
+    remove: (lines) => {
+      const doomed = new Set(lines.filter((line) => line.length > 0));
+      const before = entries.length;
+      entries = entries.filter((entry) => !doomed.has(entry));
+      return before - entries.length;
     },
   };
 }

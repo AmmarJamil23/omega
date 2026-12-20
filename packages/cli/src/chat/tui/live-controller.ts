@@ -662,6 +662,8 @@ import {
   type ChatSessionSummary,
   type ChatUsageAccounting
 } from "../session-controls.js";
+import { deleteChatSessionRecord } from "../session-store-v2.js";
+import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./input-history-store.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "../session-switch.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
@@ -696,7 +698,9 @@ import type {
   TuiOnboardingCompletion,
   TuiShutdownResult,
   TuiSocietyRoutingMode,
-  TuiStatus
+  TuiStatus,
+  TuiSessionDeletedEvent,
+  TuiSessionDeletionResult
 } from "./types.js";
 import { safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { applyTuiDisplayPreferences } from "./display-preferences.js";
@@ -4332,6 +4336,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return [];
     }
   };
+  const sessionDeletedListeners = new Set<(event: TuiSessionDeletedEvent) => void>();
+  const notifySessionDeleted = (event: TuiSessionDeletedEvent): void => {
+    for (const listener of sessionDeletedListeners) listener(event);
+  };
+  let deleteSessionFn: (id: string) => Promise<TuiSessionDeletionResult> = async (id) => ({ ok: false, sessionId: id, reason: "unsupported" });
   // A session's persisted transcript as TUI messages (SE1b). Bound once start() runs.
   let loadTranscriptFn: (id: string) => Promise<readonly TuiMessage[]> = async () => [];
   // Per-tool-call args preview captured at call time, so the settled card can show command + output (ST2b).
@@ -7400,11 +7409,25 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         listSessionsFn = async () => chatSessionSummaries(await session.sessionStore.list(), session.projectId, currentSessionId(), userId);
         // Resume reload (SE1b): a session's persisted transcript as TUI messages.
         loadTranscriptFn = async (id: string) => {
-          const record = findChatSessionRecord(await session.sessionStore.list(), id, undefined, userId);
+          const record = findChatSessionRecord(await session.sessionStore.list(), id, session.projectId, userId);
           if (record === undefined) { return []; }
           // the same repaint as a startup resume: a `/compact` summary is a labelled summary
           // row (its stored text kept as is), not a user bubble; steering rows stay hidden.
           return resumedTranscriptMessages(restoreTranscript(record));
+        };
+        deleteSessionFn = async (id: string): Promise<TuiSessionDeletionResult> => {
+          if (id === currentSessionId()) return { ok: false, sessionId: id, reason: "current_session" };
+          const record = findChatSessionRecord(await session.sessionStore.list(), id, session.projectId, userId);
+          if (record === undefined) return { ok: false, sessionId: id, reason: "not_found" };
+          const prompts = restoreTranscript(record)
+            .filter((message) => message.role === "user")
+            .map((message) => message.content)
+            .filter((content) => content.length > 0);
+          const deleted = await deleteChatSessionRecord(session.sessionStore, record.id);
+          if (!deleted) return { ok: false, sessionId: id, reason: "unsupported" };
+          fileTuiInputHistoryStore(tuiInputHistoryFilePath(options.io.env ?? process.env)).remove(prompts);
+          notifySessionDeleted({ sessionId: id, prompts });
+          return { ok: true, sessionId: id };
         };
         // GATE-CMP-008 — the launch spend caps. `chatCommand` routes an interactive launch here and
         // returns early, ~500 lines above the line-mode `new ChatSentinel({ tokenBudget, costBudgetUsd })`,
@@ -7851,6 +7874,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           onClearEditUndoStack: () => { structuredEditUndoTrimmed = 0; },
           ...(omega.rewindCheckpoints !== undefined ? { rewindCheckpoints: omega.rewindCheckpoints } : {}),
           invalidateContextLedger: () => { contextLedger.invalidateReportedPromptTokens(); },
+          onSessionDeleted: notifySessionDeleted,
           onRewind: ({ remainingTurns, filesRestored }) => {
             // SC-001 — pop stale undo entries from rewound turns so subsequent `/undo` operates on
             // the previous intact turn rather than failing against Turn N's already-reverted diff.
@@ -14056,6 +14080,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     async listSessions() {
       return listSessionsFn();
+    },
+    async deleteSession(id: string) {
+      return deleteSessionFn(id);
+    },
+    subscribeSessionDeleted(listener) {
+      sessionDeletedListeners.add(listener);
+      return () => { sessionDeletedListeners.delete(listener); };
     },
     currentSessionId: () => currentSessionId(), // the live view (`omega sessions --live`) names the session
 
