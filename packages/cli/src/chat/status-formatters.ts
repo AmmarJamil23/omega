@@ -3793,12 +3793,34 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
   ].join("\n");
 }
 
+export interface ChatHookStatusRow {
+  readonly event: string;
+  readonly name: string;
+  readonly matcher: string;
+  readonly enabled: boolean;
+  readonly skipReason?: string;
+}
+
 export function formatHooksStatus(input: {
   readonly json: boolean;
   readonly preactionDeny: boolean;
   readonly approvals: readonly string[];
   readonly extraReadDirs: readonly string[];
   readonly statusline: boolean;
+  readonly workspaceRoot?: string;
+  readonly hooks?: readonly ChatHookStatusRow[];
+  readonly skipped?: string;
+  readonly lastAudit?: {
+    readonly event: string;
+    readonly blocked: boolean;
+    readonly hooksExecuted: number;
+    readonly lastOutcome?: {
+      readonly outcome: string;
+      readonly elapsedMs: number;
+      readonly decision?: string;
+      readonly reason?: string;
+    };
+  };
   readonly color?: boolean;
   readonly width?: number;
 }): string {
@@ -3819,6 +3841,10 @@ export function formatHooksStatus(input: {
     sessionApprovals: input.approvals,
     extraReadDirs: input.extraReadDirs,
     statusline: input.statusline,
+    workspace: input.workspaceRoot,
+    hooks: input.hooks ?? [],
+    ...(input.skipped !== undefined ? { skipped: input.skipped } : {}),
+    ...(input.lastAudit !== undefined ? { lastAudit: input.lastAudit } : {}),
     posture,
     surfaces,
     safety: {
@@ -3846,6 +3872,14 @@ export function formatHooksStatus(input: {
     styledKv(s, "approvals", input.approvals.length > 0 ? input.approvals.join(", ") : s.muted("none"), kw),
     styledKv(s, "extra read dirs", input.extraReadDirs.length > 0 ? input.extraReadDirs.join(", ") : s.muted("none"), kw),
     styledKv(s, "statusline", onOff(s, input.statusline), kw),
+    ...(input.workspaceRoot !== undefined ? [styledKv(s, "workspace", s.muted(input.workspaceRoot), kw)] : []),
+    ...(input.skipped !== undefined ? [styledKv(s, "workspace hooks", s.warn(`skipped · ${input.skipped}`), kw)] : []),
+    ...(input.lastAudit?.lastOutcome !== undefined
+      ? [styledKv(s, "last decision", `${input.lastAudit.lastOutcome.outcome} · ${input.lastAudit.lastOutcome.elapsedMs}ms${input.lastAudit.lastOutcome.reason !== undefined ? ` · ${input.lastAudit.lastOutcome.reason}` : ""}`, kw)]
+      : []),
+    ...(input.hooks !== undefined && input.hooks.length > 0
+      ? ["", ...input.hooks.map((hook) => `    ${s.accent(hook.name)}  ${s.muted(hook.event)}  ${s.muted(hook.matcher)}  ${hook.enabled ? s.success("enabled") : s.muted("disabled")}${hook.skipReason !== undefined ? `  ${s.warn(`skipped · ${hook.skipReason}`)}` : ""}`)]
+      : ["", `    ${s.muted("No workspace hooks configured.")}`]),
     "",
     ...surfaces.map((row) => formatPostureRowStyled(row, s)),
     ""
