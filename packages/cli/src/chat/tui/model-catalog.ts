@@ -204,7 +204,11 @@ export function modelRowsForVendor(
     const check = checkManagedModelPolicy(managed.settings, id, vendor);
     return check.allowed ? undefined : check.reason;
   };
-  return modelsForVendor(vendor, defaultModel, authMode).map((id) => {
+  const modelIds = modelsForVendor(vendor, defaultModel, authMode);
+  const fallbackReplacement = modelIds.find((candidate) =>
+    !isCustomModelEntry(candidate) && !isDeprecatedModel(vendor, candidate),
+  );
+  return modelIds.map((id) => {
     const policyReason = isCustomModelEntry(id) ? undefined : managedPolicyReason(id);
     if (isCustomModelEntry(id)) {
       return { id, custom: true };
@@ -213,13 +217,18 @@ export function modelRowsForVendor(
     // A rate is known only when the table carries this exact id; there is no family or prefix guess.
     const priced = Object.hasOwn(rateTable, id);
     const modelLifecycle = lifecycle[id];
+    const replacement = modelLifecycle?.status === "deprecated"
+      ? (modelLifecycle.replacement ?? fallbackReplacement)
+      : modelLifecycle?.replacement;
     return {
       id,
       custom: false,
       ...(cost !== undefined ? { cost } : {}),
       ...(isNewCatalogModel(vendor, id, now) ? { isNew: true as const } : {}),
       ...(priced ? {} : { priceUnknown: true as const }),
-      ...(modelLifecycle !== undefined ? { lifecycle: modelLifecycle } : {}),
+      ...(modelLifecycle !== undefined
+        ? { lifecycle: { ...modelLifecycle, ...(replacement !== undefined ? { replacement } : {}) } }
+        : {}),
       ...(policyReason !== undefined ? { managedPolicyReason: policyReason } : {})
     };
   });

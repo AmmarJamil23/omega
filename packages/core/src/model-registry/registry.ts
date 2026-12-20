@@ -243,9 +243,10 @@ export class ModelRegistry {
     const layers = this.modelLayers(provider.id, modelId);
     const lifecycle = layers.find((layer) => layer.status !== undefined);
     if (lifecycle?.status === "deprecated" && options.allowDeprecated !== true) {
-      const replacement = lifecycle.replacement === undefined
+      const suggestedReplacement = lifecycle.replacement ?? this.listModelIds(provider.id)[0];
+      const replacement = suggestedReplacement === undefined
         ? "a current model"
-        : `"${lifecycle.replacement}"`;
+        : `"${suggestedReplacement}"`;
       return {
         ok: false,
         code: "model_retired",
