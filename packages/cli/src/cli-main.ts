@@ -659,6 +659,7 @@ import {
 let { memoryCommand } = {} as typeof import("./memory-command.js");
 let { mcpCommand } = {} as typeof import("./mcp-command.js");
 let { pluginCommand } = {} as typeof import("./plugin-command.js");
+let { hooksCommand } = {} as typeof import("./hooks-command.js");
 import { RUNS_COMMAND_USAGE, runsCommand } from "./runs-command.js";
 import { cliUnknownProviderError, createCliModelProvider, parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 let { learningCommand } = {} as typeof import("./learning-command.js");
@@ -1433,6 +1434,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 
   if (command === "plugins" || command === "plugin") {
     ({ pluginCommand } = await import("./plugin-command.js")); process.exitCode = await pluginCommand(args.slice(1));
+    return;
+  }
+
+  if (command === "hooks") {
+    ({ hooksCommand } = await import("./hooks-command.js")); process.exitCode = await hooksCommand(args.slice(1));
     return;
   }
 
