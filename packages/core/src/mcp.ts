@@ -43,6 +43,13 @@ export interface McpClientInfo {
  * locale variables, and their Windows equivalents) plus what `env` grants. Host secrets are not
  * inherited.
  */
+export interface McpStdioSpawnRequest {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly cwd?: string;
+  readonly env: NodeJS.ProcessEnv;
+}
+
 export interface McpStdioClientOptions {
   /** Executable that starts the server, for example `npx` or `node`. */
   readonly command: string;
@@ -52,6 +59,10 @@ export interface McpStdioClientOptions {
   readonly cwd?: string;
   /** Explicit child environment grants, added to a fixed minimal execution environment. */
   readonly env?: Record<string, string>;
+  /** Optional process launcher, used by callers that add an OS-level confinement boundary. */
+  readonly spawn?: (request: McpStdioSpawnRequest) => Promise<ChildProcessWithoutNullStreams>;
+  /** Called when this client closes so an external process boundary can release resources. */
+  readonly dispose?: () => Promise<void> | void;
   /**
    * MCP protocol version sent in `initialize`.
    *
@@ -1586,6 +1597,7 @@ export class McpStdioClient implements McpClient {
    */
   async close(): Promise<void> {
     if (!this.child) {
+      await this.options.dispose?.();
       return;
     }
 
@@ -1602,6 +1614,7 @@ export class McpStdioClient implements McpClient {
     this.rejectAll(new Error("MCP stdio client closed."));
     // Embedder abort listeners may synchronously reconnect; old requests must already be settled.
     this.abortElicitations(child);
+    await this.options.dispose?.();
   }
 
   private async connect(): Promise<void> {
@@ -1613,7 +1626,7 @@ export class McpStdioClient implements McpClient {
     }
 
     this.connecting = (async () => {
-      this.start(); rememberMcpStdioSpawnEnv(this.child, this.options.env);
+      await this.start(); rememberMcpStdioSpawnEnv(this.child, this.options.env);
       const child = this.child;
       const initialized = await this.requestRaw("initialize", {
         protocolVersion: this.protocolVersion,
@@ -1647,7 +1660,7 @@ export class McpStdioClient implements McpClient {
     }
   }
 
-  private start(): void {
+  private async start(): Promise<void> {
     if (this.child) {
       return;
     }
@@ -1658,7 +1671,14 @@ export class McpStdioClient implements McpClient {
       // MCP servers are third-party code. Never expose the daemon's ambient credentials.
       env: buildMcpStdioEnvironment(this.options.env)
     };
-    const child = spawn(this.options.command, [...(this.options.args ?? [])], spawnOptions);
+    const child = this.options.spawn !== undefined
+      ? await this.options.spawn({
+          command: this.options.command,
+          args: [...(this.options.args ?? [])],
+          ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
+          env: spawnOptions.env ?? {}
+        })
+      : spawn(this.options.command, [...(this.options.args ?? [])], spawnOptions);
     this.child = child;
     this.stdoutBuffer = "";
 

@@ -82,6 +82,8 @@ export interface ManagedModePolicy {
 
 export interface ManagedSandboxPolicy {
   readonly confineShell?: SandboxShellConfinementMode;
+  /** Force installed plugin stdio servers through LocalSandbox, including manifest opt-outs. */
+  readonly confineMcp?: boolean;
   readonly network?: SandboxNetworkPolicy;
   readonly egressAllowlist?: readonly string[];
 }
@@ -389,10 +391,12 @@ export function parseManagedSettingsObject(raw: unknown): {
       rawConfine === "auto" || rawConfine === "required" || rawConfine === "off"
         ? rawConfine
         : undefined;
+    const confineMcp = readBool(rawSandbox, "confineMcp");
     const network = normalizeSandboxNetworkPolicy(readString(rawSandbox, "network"));
     const egressAllowlist = readStringArray(rawSandbox, "egressAllowlist");
     sandbox = {
       ...(confineShell !== undefined ? { confineShell } : {}),
+      ...(confineMcp !== undefined ? { confineMcp } : {}),
       ...(network !== undefined ? { network } : {}),
       ...(egressAllowlist !== undefined ? { egressAllowlist } : {}),
     };
@@ -616,11 +620,13 @@ function mergeManagedSettingsRestrictive(
     extra.sandbox ? ownField(extra.sandbox, "network") : undefined,
   );
   const sbxConfine = stricterConfine(base.sandbox?.confineShell, extra.sandbox?.confineShell);
+  const sbxConfineMcp = base.sandbox?.confineMcp === true || extra.sandbox?.confineMcp === true ? true : undefined;
   const sbxEgress = intersectStrings(base.sandbox?.egressAllowlist, extra.sandbox?.egressAllowlist);
   const sandbox: ManagedSandboxPolicy | undefined =
-    sbxNet !== undefined || sbxConfine !== undefined || sbxEgress !== undefined
+    sbxNet !== undefined || sbxConfine !== undefined || sbxConfineMcp !== undefined || sbxEgress !== undefined
       ? {
           ...(sbxConfine !== undefined ? { confineShell: sbxConfine } : {}),
+          ...(sbxConfineMcp !== undefined ? { confineMcp: sbxConfineMcp } : {}),
           ...(sbxNet !== undefined ? { network: sbxNet } : {}),
           ...(sbxEgress !== undefined ? { egressAllowlist: sbxEgress } : {}),
         }

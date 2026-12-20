@@ -163,6 +163,10 @@ export interface ResolvedOmegaPluginMcpServer {
   readonly trusted: false;
   readonly enabled: true;
   readonly enabledTools?: readonly string[];
+  /** Hosts this stdio server may reach through Omega's egress proxy; absent means no network. */
+  readonly network?: readonly string[];
+  /** Opt out of the LocalSandbox for this server; managed policy can force confinement back on. */
+  readonly confine?: boolean;
 }
 
 export type OmegaPluginSkipReason =
@@ -258,7 +262,9 @@ export function resolveOmegaPluginMcpServers(
         ...(Object.keys(headers).length > 0 ? { headers } : {}),
         trusted: false,
         enabled: true,
-        ...(contribution.tools !== undefined ? { enabledTools: contribution.tools } : {})
+        ...(contribution.tools !== undefined ? { enabledTools: contribution.tools } : {}),
+        ...(contribution.network !== undefined ? { network: contribution.network } : {}),
+        ...(contribution.confine !== undefined ? { confine: contribution.confine } : {})
       });
     }
   }

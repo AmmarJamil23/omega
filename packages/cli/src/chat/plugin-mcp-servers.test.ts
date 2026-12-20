@@ -64,14 +64,15 @@ describe("pluginMcpServers", () => {
       readRegistry: () => registryOf(installed()), integrityOf: intact
     });
     expect(result.contributed).toEqual(["acme.wordcount"]);
-    expect(result.servers[0]).toEqual({
+    expect(result.servers[0]).toMatchObject({
       name: "acme.wordcount.wordcount",
       command: "node",
       args: [path.resolve("/plugins/acme", "./server.mjs")],
       env: { ACME_TOKEN: "t" },
       trusted: false,
       enabled: true,
-      pluginId: "acme.wordcount"
+      pluginId: "acme.wordcount",
+      pluginSandbox: { confine: true, network: [] }
     });
   });
 
@@ -131,6 +132,23 @@ describe("mergePluginMcpServers", () => {
       readRegistry: () => registryOf(installed()), integrityOf: intact
     });
     expect(merged.servers.every((server) => server.trusted === false)).toBe(true);
+  });
+
+  it("projects the plugin stdio sandbox declaration into an isolated state path", () => {
+    const plugin = installed({
+      contributes: {
+        mcpServers: [{ name: "wordcount", command: "node", args: ["./server.mjs"], env: { ACME_TOKEN: "${config:ACME_TOKEN}" }, network: ["api.example.com"], confine: false }]
+      }
+    });
+    const result = pluginMcpServers({
+      env: { ACME_TOKEN: "t", OMEGA_HOME: "/omega-home" } as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(plugin), integrityOf: intact
+    });
+    expect(result.servers[0]?.pluginSandbox).toMatchObject({
+      network: ["api.example.com"],
+      confine: false,
+      root: "/omega-home/mcp-state/acme.wordcount.wordcount"
+    });
   });
 });
 

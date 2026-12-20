@@ -39,6 +39,23 @@ describe("parseOmegaPluginManifest", () => {
     expect(manifest.unsupportedContributions).toEqual([]);
   });
 
+  it("parses the stdio sandbox declaration and rejects invalid egress hosts", () => {
+    const manifest = parseOk({
+      ...valid,
+      contributes: {
+        mcpServers: [{ name: "wordcount", command: "node", args: [], network: ["api.example.com", "*.cdn.example"], confine: false }]
+      }
+    });
+    expect(manifest.contributes.mcpServers[0]?.network).toEqual(["api.example.com", "*.cdn.example"]);
+    expect(manifest.contributes.mcpServers[0]?.confine).toBe(false);
+
+    const invalid = parseOmegaPluginManifest({
+      ...valid,
+      contributes: { mcpServers: [{ name: "wordcount", command: "node", args: [], network: ["http://example.com"] }] }
+    });
+    expect(invalid.ok).toBe(false);
+  });
+
   it("rejects an unnamespaced id so a plugin can never collide with an operator server name", () => {
     const parsed = parseOmegaPluginManifest({ ...valid, id: "wordcount" });
     expect(parsed.ok).toBe(false);
