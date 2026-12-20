@@ -101,7 +101,7 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
-import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
+import { chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, singleTurnInput } from "./chat-command/launch-args.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
 import {
   CHAT_HARD_BUDGET_EXIT_CODE,
@@ -702,6 +702,7 @@ async function runChatCommand(
     chatVendor,
     keylessFallback
   } = startup.runtime;
+  const pluginDirectories = pluginDirectoriesFromChatArgs(args, workspaceRoot);
   // `model` is the session's model: the id the backend resolved (`claude-fable-5-1` for `--model fable`), which prices turns;
   // `requestedModel` keeps the name typed for it. Turns route through `activeProviderId`, so an echo session can show a name it never registers.
   let { model, activeProviderId } = startup.runtime;
@@ -914,6 +915,7 @@ async function runChatCommand(
         provider: reasoningProvider, browserConfirm: () => (request) => requestChatConfirmation(promptIo, isTty && !json, request), // read when asked: the prompt is built after the runtime
         config,
         workspaceRoot,
+        ...(pluginDirectories.length > 0 ? { pluginDirectories } : {}),
         io,
         json,
         isTty,
@@ -1299,7 +1301,7 @@ async function runChatCommand(
     ...realtimeTools,
     ...safetyTools,
     ...componentTools,
-  ], io.env ?? process.env)); const learnedSkills = await loadLiveLearnedSkillSet({ workspaceRoot, env: io.env ?? process.env, off: hasFlag(args, "--no-learned-skills"), ...(json ? {} : { note: (text: string) => writeOut(io, text) }) }); tools.push(...learnedSkills.registeredTools); toolRuntime.addSearchableTools(learnedSkills.registeredTools); const oneShotWorkspaceTransactions = oneShot ? createSafeWorkspaceTransactions(workspaceRoot) : undefined; if (oneShotWorkspaceTransactions !== undefined) { const snapshotTool = createWorkspaceSnapshotTool(oneShotWorkspaceTransactions); tools.push(snapshotTool); toolRuntime.addSearchableTools([snapshotTool]); } // SW-TOOLS-11 + CLTH transactional workspace checkpoints
+  ], io.env ?? process.env)); const learnedSkills = await loadLiveLearnedSkillSet({ workspaceRoot, pluginRoots: pluginDirectories, env: io.env ?? process.env, off: hasFlag(args, "--no-learned-skills"), ...(json ? {} : { note: (text: string) => writeOut(io, text) }) }); tools.push(...learnedSkills.registeredTools); toolRuntime.addSearchableTools(learnedSkills.registeredTools); const oneShotWorkspaceTransactions = oneShot ? createSafeWorkspaceTransactions(workspaceRoot) : undefined; if (oneShotWorkspaceTransactions !== undefined) { const snapshotTool = createWorkspaceSnapshotTool(oneShotWorkspaceTransactions); tools.push(snapshotTool); toolRuntime.addSearchableTools([snapshotTool]); } // SW-TOOLS-11 + CLTH transactional workspace checkpoints
 
   // Phase 3C protection: an interactive confirmation gate for destructive/irreversible commands,
   // wired through the runtime's DESIGNED tool-approval seam (`approveTool` on `createOmega`). The

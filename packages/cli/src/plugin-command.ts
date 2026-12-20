@@ -11,7 +11,7 @@
  *     the same availability rule connectors use for an unconfigured provider.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
 
@@ -44,6 +44,8 @@ export const OMEGA_PLUGINS_LIST_PROTOCOL = "omega-plugins-list/v1" as const;
 export const OMEGA_PLUGINS_ADD_PROTOCOL = "omega-plugins-add/v1" as const;
 export const OMEGA_PLUGINS_INSPECT_PROTOCOL = "omega-plugins-inspect/v1" as const;
 export const OMEGA_PLUGINS_VERIFY_PROTOCOL = "omega-plugins-verify/v1" as const;
+export const OMEGA_PLUGINS_NEW_PROTOCOL = "omega-plugins-new/v1" as const;
+export const OMEGA_PLUGINS_VALIDATE_PROTOCOL = "omega-plugins-validate/v1" as const;
 
 export interface PluginCommandIo {
   readonly stdout?: (text: string) => void;
@@ -60,6 +62,8 @@ export interface PluginCommandIo {
 const ADD_FLAGS = ["--yes", "--disabled", "--json"] as const;
 const READ_FLAGS = ["--json"] as const;
 const VERIFY_FLAGS = ["--json", "--repin"] as const;
+const NEW_FLAGS = ["--json"] as const;
+const VALIDATE_FLAGS = ["--json"] as const;
 const TOGGLE_FLAGS: readonly string[] = [];
 
 function unknownFlags(args: readonly string[], known: readonly string[]): string[] {
@@ -98,6 +102,8 @@ function usage(): string {
     "",
     "  omega plugins list [--json]               installed plugins and whether each can run right now",
     "  omega plugins add <dir> [--yes] [--json]  install from a directory containing omega.plugin.json",
+    "  omega plugins new <publisher.name> [dir]  scaffold a manifest, example MCP server and skill",
+    "  omega plugins validate <dir> [--json]     parse and lint a plugin without installing it",
     "  omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims",
     "  omega plugins verify [<id>] [--json] [--repin]  re-digest the plugin on disk and report drift;",
     "                                            --repin re-records a pre-dist/ fingerprint that still matches",
@@ -130,6 +136,8 @@ export async function pluginCommand(args: readonly string[], io: PluginCommandIo
     return listPlugins(sub === undefined ? [] : rest, io, out);
   }
   if (sub === "add" || sub === "install") return addPlugin(rest, io, out);
+  if (sub === "new" || sub === "create") return newPlugin(rest, io, out);
+  if (sub === "validate" || sub === "check") return validatePlugin(rest, io, out);
   if (sub === "inspect" || sub === "get") return inspectPlugin(rest, io, out);
   if (sub === "verify") return verifyPlugins(rest, io, out);
   if (sub === "enable" || sub === "disable") return togglePlugin(sub === "enable", rest, io, out);
@@ -181,6 +189,88 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
     }
   }
   out("\n");
+  return 0;
+}
+
+const PLUGIN_ID = /^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]+)+$/u;
+
+function pluginScaffoldManifest(id: string): string {
+  const name = id.split(".").at(-1)!.replace(/[-_]+/gu, " ").replace(/\b\w/gu, (letter) => letter.toUpperCase());
+  return `${JSON.stringify({
+    manifest: "omega-plugin/v1",
+    id,
+    name,
+    version: "0.1.0",
+    description: "An Omega plugin.",
+    engines: { omega: "^1.0.0" },
+    contributes: { mcpServers: [{ name: "example", command: "node", args: ["./server.mjs"] }] }
+  }, null, 2)}\n`;
+}
+
+function newPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {
+  const unknown = unknownFlags(args, NEW_FLAGS);
+  if (unknown.length > 0) {
+    out(`Nothing was scaffolded: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. Supported: ${NEW_FLAGS.join(", ")}\n`);
+    return 2;
+  }
+  const values = positional(args);
+  const id = values[0];
+  if (id === undefined || !PLUGIN_ID.test(id)) {
+    out("Usage: omega plugins new <publisher.name> [dir]\nThe id must be namespaced, for example acme.my-plugin.\n");
+    return 2;
+  }
+  if (values.length > 2) {
+    out("Usage: omega plugins new <publisher.name> [dir]\n");
+    return 2;
+  }
+  const root = path.resolve(io.cwd ?? process.cwd(), values[1] ?? id);
+  if (existsSync(root)) {
+    out(`Nothing was scaffolded: ${maskEchoedSpan(root)} already exists.\n`);
+    return 1;
+  }
+  try {
+    mkdirSync(path.join(root, "skills", "example"), { recursive: true, mode: 0o755 });
+    writeFileSync(path.join(root, "omega.plugin.json"), pluginScaffoldManifest(id), { mode: 0o644 });
+    writeFileSync(path.join(root, "server.mjs"), "// Replace this file with your MCP server. It runs out of process during omega chat.\n", { mode: 0o644 });
+    writeFileSync(path.join(root, "skills", "example", "SKILL.md"), "---\nname: example\ndescription: Explain what this plugin does.\n---\nDescribe the plugin's workflow here. This text is guidance only.\n", { mode: 0o644 });
+  } catch (error) {
+    out(`Nothing was scaffolded: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
+  if (args.includes("--json")) {
+    out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_NEW_PROTOCOL, created: true, id, root })}\n`);
+  } else {
+    out(`Created plugin scaffold ${id} at ${root}.\nValidate it with: omega plugins validate ${root}\n`);
+  }
+  return 0;
+}
+
+function validatePlugin(args: readonly string[], _io: PluginCommandIo, out: (t: string) => void): number {
+  const unknown = unknownFlags(args, VALIDATE_FLAGS);
+  if (unknown.length > 0) {
+    out(`Nothing was validated: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. Supported: ${VALIDATE_FLAGS.join(", ")}\n`);
+    return 2;
+  }
+  const target = positional(args)[0];
+  if (target === undefined || positional(args).length > 1) {
+    out("Usage: omega plugins validate <dir> [--json]\n");
+    return 2;
+  }
+  const root = path.resolve(_io.cwd ?? process.cwd(), target);
+  const loaded = loadPluginFromDirectory(root);
+  if (!loaded.ok) {
+    if (args.includes("--json")) out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_VALIDATE_PROTOCOL, valid: false, root, errors: loaded.errors })}\n`);
+    else {
+      out(`Invalid plugin at ${root}:\n`);
+      for (const error of loaded.errors) out(`  - ${maskEchoedSpan(error)}\n`);
+    }
+    return 1;
+  }
+  if (args.includes("--json")) {
+    out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_VALIDATE_PROTOCOL, valid: true, root, id: loaded.manifest.id, version: loaded.manifest.version, servers: loaded.manifest.contributes.mcpServers.map((server) => `${loaded.manifest.id}.${server.name}`) })}\n`);
+  } else {
+    out(`Valid plugin ${loaded.manifest.id}@${loaded.manifest.version} at ${root}.\n`);
+  }
   return 0;
 }
 
