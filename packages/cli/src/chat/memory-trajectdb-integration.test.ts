@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { InMemoryMemoryStore } from "@omega/core";
+import {
+  distillProceduralPlaybook,
+  extractUtilityMetrics,
+  InMemoryMemoryStore,
+  recordActionEpisode,
+  saveProceduralPlaybook
+} from "@omega/core";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { createDreamSlashCommand } from "./dream-slash-command.js";
 import {
@@ -160,6 +166,73 @@ describe("Living Memory + Dreaming + TrajectDB end-to-end synergy", () => {
     expect(coordinator.telemetry().dreamReady).toBe(false);
     expect(trajectDb.getStatus().totalTrajectories).toBe(1);
     expect(trajectDb.listRecent(1)[0]!.goal).toContain("Living Memory dream consolidation");
+  });
+
+  it("records recalled playbook outcomes and keeps lifecycle state through /dream", async () => {
+    const memory = new InMemoryMemoryStore({ tenancy: "multi-tenant" });
+    const tenant = { scope: "workspace" as const, workspaceId: "proj-playbooks", agentId: "omega-chat" };
+    const episode = await recordActionEpisode(memory, tenant, {
+      episodeId: "episode-playbook",
+      goal: "Deploy the worker safely",
+      actions: [{ tool: "shell", argsSummary: "deploy-worker", status: "ok" }],
+      resolution: "Deploy the worker and check its health.",
+      outcome: "success"
+    });
+    const playbook = distillProceduralPlaybook([episode.episode], { slug: "deploy-worker" });
+    expect(playbook).toBeDefined();
+    const saved = await saveProceduralPlaybook(memory, tenant, playbook!);
+    const coordinator = createLivingMemoryCoordinator({
+      memory,
+      projectId: tenant.workspaceId,
+      agentId: tenant.agentId,
+      dreamStateDir: makeTempDir("omega-playbook-dream-")
+    });
+
+    coordinator.recordRecall(1, [saved.record.id]);
+    const captured = await coordinator.captureTaskEpisode({
+      goal: "Deploy the worker safely",
+      status: "completed",
+      verifyVerdict: "pass",
+      toolsUsed: ["shell"],
+      filesChanged: ["deploy-worker.sh"],
+      recalledPlaybookIds: [saved.record.id],
+      sessionId: "session-playbook"
+    });
+    expect(captured.captured).toBe(true);
+
+    const afterPass = (await memory.list()).find((record) => record.id === saved.record.id);
+    expect(afterPass).toBeDefined();
+    expect(extractUtilityMetrics(afterPass!).recalledCount).toBe(1);
+    expect(extractUtilityMetrics(afterPass!).helpedCount).toBe(1);
+    expect(extractUtilityMetrics(afterPass!).status).toBe("verified");
+
+    coordinator.recordRecall(1, [saved.record.id]);
+    const failed = await coordinator.captureTaskEpisode({
+      goal: "Deploy the worker safely",
+      status: "completed",
+      verifyVerdict: "fail",
+      toolsUsed: ["shell"],
+      filesChanged: ["deploy-worker.sh"],
+      recalledPlaybookIds: [saved.record.id],
+      sessionId: "session-playbook-2"
+    });
+    expect(failed.captured).toBe(true);
+    const afterFail = (await memory.list()).find((record) => record.id === saved.record.id);
+    expect(extractUtilityMetrics(afterFail!).failedAfterRecallCount).toBe(1);
+
+    const dreamOut = captureIo();
+    const dreamRegistry = new ChatSlashRegistry<undefined>();
+    dreamRegistry.register(createDreamSlashCommand({
+      memory,
+      json: false,
+      io: { stdout: dreamOut.stdout },
+      stateDir: makeTempDir("omega-playbook-dream-state-"),
+      onDreamComplete: (receipt) => coordinator.observeDreamCycle(receipt)
+    }));
+    await dreamRegistry.dispatch("/dream", undefined);
+
+    const afterDream = (await memory.list()).find((record) => record.id === saved.record.id);
+    expect(extractUtilityMetrics(afterDream!).status).toBe("verified");
   });
 
   it("renders Living Memory & MCP Smart Routing readouts cleanly in TUI status tool cards", () => {
