@@ -10266,6 +10266,8 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega chat --worktree <name>   start the chat in a git worktree of this repo (made on first use, reopened after)
   omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
   omega sessions --live [--json]   list the chat sessions running on this machine (state, cost, pending approvals)
+  omega sessions inspect <session-id> [--workspace <dir>] [--json]
+  omega sessions message <session-id> --text <message> [--workspace <dir>] [--json]
   omega web [--backend echo|gateway|<vendor> [--model <id>]] [--port <n>]   (local web chat GUI)
   omega completions <bash|zsh|fish>   print a shell completion script (omega completions install for setup)
   omega completions install [shell]   per-shell instructions for loading that script
@@ -10274,6 +10276,8 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega mcp list | get <name> | remove <name> | connect <name> | add-json <name> '{…}'
   omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
+  omega plugins new <publisher.name> [dir]   (scaffold a manifest, example MCP server and skill)
+  omega plugins validate <dir> [--json]   (parse and lint a plugin without installing it)
   omega ide [status|connect|context|diff|disconnect|acp] [--json]   (connect to a local editor bridge or run ACP)
   omega acp [--echo-test]   (start the bundled Agent Client Protocol stdio server)
   omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run)
@@ -10296,6 +10300,8 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega subscribe [--plan <tier>] [--offline] [--json]
   omega theme [list|set <name>|reset] [--json]
 ${renderFamilyReference(FEATURES_COMMANDS)}
+  omega config reset <key|--all> [--project|--local|--user] [--json]
+  omega config undo [--json]
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [--json]
   omega evolve status [--state <evolution-state.json>] [--json]
