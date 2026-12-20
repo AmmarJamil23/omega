@@ -305,32 +305,22 @@ export async function buildWorkspaceMap(
   sandbox: LocalSandbox,
   queryInput?: string
 ): Promise<ChatWorkspaceMap> {
-  const query = normalizeWorkspaceMapQuery(queryInput);
-  // A focused query is an explicit request to search the workspace, not just the first page of the
-  // default map. Keep the unfiltered map cheap, but do not make a late file invisible to /map --query.
-  const collectLimit = query === undefined ? WORKSPACE_MAP_COLLECT_LIMIT : Number.POSITIVE_INFINITY;
-  const entries = await collectWorkspaceMapEntries(sandbox, ".", 0, [], collectLimit);
+  const entries = await collectWorkspaceMapEntries(sandbox, ".", 0, []);
   const filtered = entries.slice(0, WORKSPACE_MAP_MAX_ENTRIES);
   const sources = new Map<string, string>();
-  const { symbols, omitted } = await collectWorkspaceSymbols(
-    sandbox,
-    query === undefined ? filtered : entries,
-    query,
-    query === undefined ? undefined : sources
-  );
+  const { symbols, omitted } = await collectWorkspaceSymbols(sandbox, filtered, queryInput?.trim() ? sources : undefined);
+  const query = normalizeWorkspaceMapQuery(queryInput);
   const matchedEntries = query !== undefined
-    ? rankWorkspaceMapEntries(entries, query).slice(0, WORKSPACE_MAP_MAX_ENTRIES)
+    ? rankWorkspaceMapEntries(filtered, query).slice(0, WORKSPACE_MAP_MAX_ENTRIES)
     : filtered;
   const matchedSymbols = query !== undefined
     ? rankWorkspaceMapSymbols(symbols, query).slice(0, WORKSPACE_MAP_MAX_SYMBOLS)
     : symbols;
-  const entryOmitted = entries.length > matchedEntries.length
+  const entryOmitted = entries.length > filtered.length
     ? [{
         kind: "entry-limit" as const,
-        reason: query === undefined
-          ? "workspace map entry list capped; use /ls <dir> for details"
-          : "workspace map query searched the full inventory; result list capped to the best matches",
-        count: entries.length - matchedEntries.length
+        reason: "workspace map entry list capped; use /ls <dir> for details",
+        count: entries.length - filtered.length
       }]
     : [];
   const allOmitted = [...entryOmitted, ...omitted];
@@ -344,7 +334,7 @@ export async function buildWorkspaceMap(
           query: {
             input: query.input,
             normalized: query.normalized,
-            totalEntries: entries.length,
+            totalEntries: filtered.length,
             totalSymbols: symbols.length,
             matchedEntries: matchedEntries.length,
             matchedSymbols: matchedSymbols.length
@@ -500,10 +490,9 @@ async function collectWorkspaceMapEntries(
   sandbox: LocalSandbox,
   dir: string,
   depth: number,
-  out: string[],
-  collectLimit = WORKSPACE_MAP_COLLECT_LIMIT
+  out: string[]
 ): Promise<string[]> {
-  if (depth > 4 || out.length >= collectLimit) {
+  if (depth > 4 || out.length >= WORKSPACE_MAP_COLLECT_LIMIT) {
     return out;
   }
   let entries: string[];
@@ -518,12 +507,12 @@ async function collectWorkspaceMapEntries(
       continue;
     }
     out.push(rel);
-    if (out.length >= collectLimit) {
+    if (out.length >= WORKSPACE_MAP_COLLECT_LIMIT) {
       break;
     }
     try {
       await sandbox.listFiles(rel);
-      await collectWorkspaceMapEntries(sandbox, rel, depth + 1, out, collectLimit);
+      await collectWorkspaceMapEntries(sandbox, rel, depth + 1, out);
     } catch {
       // File, not directory (or inaccessible); already recorded.
     }
@@ -534,7 +523,6 @@ async function collectWorkspaceMapEntries(
 async function collectWorkspaceSymbols(
   sandbox: LocalSandbox,
   entries: readonly string[],
-  query?: { readonly normalized: string },
   sources?: Map<string, string>
 ): Promise<{ readonly symbols: readonly ChatWorkspaceSymbol[]; readonly omitted: readonly ChatWorkspaceMapOmission[] }> {
   const symbols: ChatWorkspaceSymbol[] = [];
@@ -546,7 +534,7 @@ async function collectWorkspaceSymbols(
     if (language === undefined) {
       continue;
     }
-    if (query === undefined && symbolFiles >= WORKSPACE_MAP_MAX_SYMBOL_FILES) {
+    if (symbolFiles >= WORKSPACE_MAP_MAX_SYMBOL_FILES) {
       symbolFileLimitOmitted += 1;
       continue;
     }
@@ -567,7 +555,7 @@ async function collectWorkspaceSymbols(
     }
     sources?.set(entry, raw);
     for (const symbol of extractWorkspaceSymbols(entry, language, raw)) {
-      if (query === undefined && symbols.length >= WORKSPACE_MAP_MAX_SYMBOLS) {
+      if (symbols.length >= WORKSPACE_MAP_MAX_SYMBOLS) {
         omitted.push({
           kind: "symbol-limit",
           reason: "workspace symbol list capped; narrow with /ls and @file line ranges",
