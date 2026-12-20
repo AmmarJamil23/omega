@@ -155,9 +155,8 @@ describe("workflow guide surface", () => {
       })
     });
     expect(out.text()).toContain("workflow: first-task");
-    expect(out.text()).toContain("review loop    /diff --json -> omega-chat-diff-review/v0");
-    expect(out.text()).toContain("write gate     file writes are apply/reject reviewed before landing");
-    expect(out.text()).toContain("recover        /undo --json -> /redo --json");
+    expect(out.text()).toContain("starter tasks:");
+    expect(out.text()).toContain("documents → compare them in one table — shows the plan first");
     const acceptanceLine = lines.find((line) => line.startsWith("{\"workflowGuide\":") && line.includes("\"id\":\"m1-acceptance\""));
     expect(acceptanceLine, "an /acceptance JSON guide was emitted").toBeDefined();
     const acceptance = JSON.parse(acceptanceLine!) as {
