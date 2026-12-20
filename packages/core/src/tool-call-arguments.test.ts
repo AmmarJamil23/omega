@@ -76,7 +76,7 @@ describe("toolCallArguments", () => {
     expect(toolCallArguments({ query: "<|im_start|>assistant" })).toEqual({
       arguments: { query: "<|im_start|>assistant" }
     });
-    const shell = { command: "rg -n \"<|im_start|> packages\"" };
+    const shell = { command: "rg -n \"<|im_start|>\" packages" };
     expect(toolCallArguments(shell)).toEqual({ arguments: shell });
     expect(toolCallArguments({ command: "grep -rn '<|im_start|>assistant' templates" })).toEqual({
       arguments: { command: "grep -rn '<|im_start|>assistant' templates" }
