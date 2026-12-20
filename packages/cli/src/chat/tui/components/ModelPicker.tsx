@@ -415,6 +415,11 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
                 {row.cost !== undefined ? <Text color={theme.muted}>{`  ${row.cost.label}`}</Text> : null}
                 {row.isNew === true ? <Text color={theme.accent}>{"  new"}</Text> : null}
                 {row.priceUnknown === true && (row.isNew === true || usageVolume !== undefined) ? <Text color={theme.dim}>{"  price unknown"}</Text> : null}
+                {row.lifecycle !== undefined && row.lifecycle.status !== "stable" ? (
+                  <Text color={row.lifecycle.status === "deprecated" ? theme.warn : theme.dim}>
+                    {`  ${row.lifecycle.status}${row.lifecycle.lastUpdated !== undefined ? ` (${row.lifecycle.lastUpdated})` : ""}${row.lifecycle.replacement !== undefined ? ` → ${row.lifecycle.replacement}` : ""}`}
+                  </Text>
+                ) : null}
                 {row.managedPolicyReason !== undefined ? <Text color={theme.warn}>{`  blocked: ${row.managedPolicyReason}`}</Text> : null}
                 {isCurrent ? <Text color={theme.success}>{"  ● current"}</Text> : null}
               </Text>
@@ -499,6 +504,19 @@ export function connectProviderRowLabel(options: readonly TuiModelOption[]): str
  * "price unknown" when no rate is known and a price would otherwise be expected (a new row, or any row while
  * costs are shown). Never a guessed figure.
  */
-export function modelRowNote(row: { readonly isNew?: boolean; readonly priceUnknown?: boolean; readonly managedPolicyReason?: string }, showingCosts: boolean): string {
-  return `${row.isNew === true ? "  new" : ""}${row.priceUnknown === true && (row.isNew === true || showingCosts) ? "  price unknown" : ""}${row.managedPolicyReason !== undefined ? `  blocked: ${row.managedPolicyReason}` : ""}`;
+export function modelRowNote(row: {
+  readonly isNew?: boolean;
+  readonly priceUnknown?: boolean;
+  readonly lifecycle?: {
+    readonly status: "stable" | "beta" | "alpha" | "deprecated";
+    readonly lastUpdated?: string;
+    readonly replacement?: string;
+  };
+  readonly managedPolicyReason?: string;
+}, showingCosts: boolean): string {
+  const lifecycle = row.lifecycle;
+  const lifecycleNote = lifecycle === undefined || lifecycle.status === "stable"
+    ? ""
+    : `  ${lifecycle.status}${lifecycle.lastUpdated !== undefined ? ` (${lifecycle.lastUpdated})` : ""}${lifecycle.replacement !== undefined ? ` → ${lifecycle.replacement}` : ""}`;
+  return `${row.isNew === true ? "  new" : ""}${row.priceUnknown === true && (row.isNew === true || showingCosts) ? "  price unknown" : ""}${lifecycleNote}${row.managedPolicyReason !== undefined ? `  blocked: ${row.managedPolicyReason}` : ""}`;
 }
