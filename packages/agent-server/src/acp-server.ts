@@ -16,6 +16,7 @@
 
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { lstat, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
@@ -39,6 +40,9 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
+  type Sandbox,
+  type SandboxBoundedDirectoryListing,
+  type SandboxDirectoryEntry,
   type ToolCall,
   type ToolDefinition,
   type ToolExecutionContext,
@@ -269,6 +273,8 @@ const ownField = (value: unknown, key: PropertyKey): unknown =>
 
 interface AcpWorkspaceToolkit {
   readonly sandbox: LocalSandbox;
+  /** The sandbox the tools see: every path is canonicalised and checked before {@link sandbox} is touched. */
+  readonly guardedSandbox: Sandbox;
   readonly registry: ToolRegistry;
   readonly schemas: ReturnType<ToolRegistry["schemas"]>;
 }
@@ -297,31 +303,199 @@ function acpRelativePath(root: string, input: string): string {
   return path.relative(root, resolved) || ".";
 }
 
+/**
+ * The name a filesystem may actually open for `segment`, for comparison only: case- and width-folded (macOS and
+ * Windows ignore case by default), without the trailing dots and spaces Windows drops, and without an NTFS stream
+ * suffix (`credentials.json::$DATA` opens `credentials.json`). Folding only ever widens what counts as protected.
+ */
+function acpComparableSegment(segment: string): string {
+  return segment.normalize("NFKC").toLowerCase().split(":")[0]!.replace(/[. ]+$/u, "");
+}
+
 function acpSensitiveRelativePath(relative: string): boolean {
   const segments = relative.replace(/\\/gu, "/").split("/").filter(Boolean);
-  return segments.some((segment) =>
-    segment === ".git" || segment === ".ssh" || segment === ".omega" || segment === "secrets" ||
-    /^\.env/u.test(segment) || ACP_SENSITIVE_FILE_NAMES.has(segment)
-  );
+  return segments.some((raw) => {
+    const segment = acpComparableSegment(raw);
+    return segment === ".git" || segment === ".ssh" || segment === ".omega" || segment === "secrets" ||
+      segment.startsWith(".env") || ACP_SENSITIVE_FILE_NAMES.has(segment);
+  });
+}
+
+const ACP_CASE_INSENSITIVE_PATHS = process.platform === "darwin" || process.platform === "win32";
+
+function acpComparablePath(value: string): string {
+  return ACP_CASE_INSENSITIVE_PATHS ? value.normalize("NFKC").toLowerCase() : value;
+}
+
+/** `entry` with every existing component resolved through symlinks; best effort, for the protected-root list. */
+function acpCanonicalProtectedRoot(entry: string): string {
+  const missing: string[] = [];
+  let current = entry;
+  for (;;) {
+    try {
+      return path.join(realpathSync.native(current), ...missing.reverse());
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return entry;
+      missing.push(path.basename(current));
+      current = parent;
+    }
+  }
 }
 
 function acpProtectedRoots(root: string, forbiddenPaths: readonly string[]): readonly string[] {
+  // Both spellings of each protected root: as configured, and through symlinks, because the paths checked
+  // against this list are canonical ones.
   return forbiddenPaths
     .map((entry) => path.resolve(root, entry))
+    .flatMap((entry) => [entry, acpCanonicalProtectedRoot(entry)])
     .filter((entry, index, entries) => acpPathInside(root, entry) && entries.indexOf(entry) === index);
 }
 
-function acpIsProtectedPath(root: string, input: string, protectedRoots: readonly string[]): boolean {
-  const relative = acpRelativePath(root, input);
+function acpIsProtectedRelative(root: string, relative: string, protectedRoots: readonly string[]): boolean {
   if (acpSensitiveRelativePath(relative)) return true;
-  const resolved = path.resolve(root, relative);
-  return protectedRoots.some((protectedRoot) =>
-    resolved === protectedRoot || resolved.startsWith(`${protectedRoot}${path.sep}`)
-  );
+  const resolved = acpComparablePath(path.resolve(root, relative));
+  return protectedRoots.some((entry) => {
+    const protectedRoot = acpComparablePath(entry);
+    return resolved === protectedRoot || resolved.startsWith(`${protectedRoot}${path.sep}`);
+  });
+}
+
+/** Lexical check only: cheap early refusal and listing filter. {@link acpResolveWorkspacePath} is the real guard. */
+function acpIsProtectedPath(root: string, input: string, protectedRoots: readonly string[]): boolean {
+  return acpIsProtectedRelative(root, acpRelativePath(root, input), protectedRoots);
 }
 
 function acpPathError(input: string): Error {
   return new Error(`ACP read-only workspace tool refuses protected path: ${input}`);
+}
+
+function acpErrorCode(error: unknown): unknown {
+  return error !== null && typeof error === "object" ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
+}
+
+const acpMissingPathCode = (code: unknown): boolean => code === "ENOENT" || code === "ENOTDIR";
+
+/**
+ * `absolute` with every symlink resolved. A path that does not exist yet resolves through its nearest existing
+ * ancestor plus the missing names, which cannot be links. Fails closed: a component that exists but cannot be
+ * resolved (a dangling link, a loop, a permission error) throws instead of being guessed at.
+ */
+async function acpCanonicalPath(absolute: string): Promise<string> {
+  const missing: string[] = [];
+  let current = absolute;
+  for (;;) {
+    try {
+      return path.join(await realpath(current), ...missing.reverse());
+    } catch (error) {
+      if (!acpMissingPathCode(acpErrorCode(error))) throw error;
+    }
+    let present = true;
+    try {
+      await lstat(current);
+    } catch (error) {
+      if (!acpMissingPathCode(acpErrorCode(error))) throw error;
+      present = false;
+    }
+    if (present) throw new Error("ACP workspace path is a link whose target cannot be resolved.");
+    const parent = path.dirname(current);
+    if (parent === current) throw new Error("ACP workspace path has no existing ancestor.");
+    missing.push(path.basename(current));
+    current = parent;
+  }
+}
+
+/**
+ * The one path guard for ACP workspace access. Every name-based protection runs on the path as asked AND on its
+ * canonical form (all symlinks resolved, on every component), so a link with an ordinary name cannot reach a
+ * protected file or directory. Returns the canonical root-relative path, which is what the sandbox then opens.
+ * Any error while resolving refuses the path.
+ */
+async function acpResolveWorkspacePath(root: string, input: string, protectedRoots: readonly string[]): Promise<string> {
+  const lexical = acpRelativePath(root, input);
+  if (acpIsProtectedRelative(root, lexical, protectedRoots)) throw acpPathError(input);
+  let canonical: string;
+  try {
+    canonical = await acpCanonicalPath(path.resolve(root, lexical));
+  } catch {
+    throw acpPathError(input);
+  }
+  if (!acpPathInside(root, canonical)) throw new Error(`Sandbox path escapes root through symlink: ${input}`);
+  const relative = path.relative(root, canonical) || ".";
+  if (acpIsProtectedRelative(root, relative, protectedRoots)) throw acpPathError(input);
+  return relative;
+}
+
+type AcpPathGuard = (input: string) => Promise<string>;
+
+async function acpVisibleEntries<T>(
+  guard: AcpPathGuard,
+  directory: string,
+  entries: readonly T[],
+  nameOf: (entry: T) => string
+): Promise<T[]> {
+  const visible: T[] = [];
+  for (const entry of entries) {
+    try {
+      await guard(directory === "." ? nameOf(entry) : path.join(directory, nameOf(entry)));
+      visible.push(entry);
+    } catch {
+      // A protected or unresolvable entry is left out entirely, name included.
+    }
+  }
+  return visible;
+}
+
+/**
+ * The sandbox ACP tools run against. Each read, listing and suggestion first goes through {@link AcpPathGuard} and
+ * then reaches the inner sandbox under the canonical path it checked; entries and suggestions that the guard
+ * refuses are dropped. Writes, deletes and commands are not available at all.
+ */
+function createAcpGuardedSandbox(inner: LocalSandbox, guard: AcpPathGuard): Sandbox {
+  const refuse = async (): Promise<never> => {
+    throw new Error("ACP read-only workspace sandbox does not write, delete, or run commands.");
+  };
+  return {
+    mode: inner.mode,
+    run: refuse,
+    writeFile: refuse,
+    async readFile(filePath) {
+      return inner.readFile(await guard(filePath));
+    },
+    async readFileBytes(filePath, maxBytes) {
+      return inner.readFileBytes(await guard(filePath), maxBytes);
+    },
+    async listFiles(dirPath) {
+      const directory = await guard(dirPath);
+      return acpVisibleEntries(guard, directory, await inner.listFiles(directory), (name) => name);
+    },
+    async listEntries(dirPath, options) {
+      const directory = await guard(dirPath);
+      return acpVisibleEntries(guard, directory, await inner.listEntries(directory, options), (entry) => entry.name);
+    },
+    async listEntriesBounded(dirPath, options): Promise<SandboxBoundedDirectoryListing> {
+      const directory = await guard(dirPath);
+      const listing = await inner.listEntriesBounded(directory, options);
+      const entries: SandboxDirectoryEntry[] = await acpVisibleEntries(guard, directory, listing.entries, (entry) => entry.name);
+      const hidden = listing.entries.length - entries.length;
+      return {
+        ...listing,
+        entries,
+        enumeratedEntries: Math.max(0, listing.enumeratedEntries - hidden),
+        ...(listing.totalEntries !== undefined ? { totalEntries: Math.max(0, listing.totalEntries - hidden) } : {})
+      };
+    },
+    async suggestReadPaths(filePath) {
+      const suggestions = await inner.suggestReadPaths(await guard(filePath));
+      return acpVisibleEntries(guard, ".", suggestions, (suggestion) => suggestion);
+    },
+    async realPath(filePath) {
+      return inner.realPath(await guard(filePath));
+    },
+    async dispose() {
+      await inner.dispose();
+    }
+  };
 }
 
 async function acpSearchFiles(
@@ -486,16 +660,13 @@ async function executeAcpGrep(
   } as JsonValue;
 }
 
-function wrapAcpWorkspaceTool(tool: ToolDefinition, root: string, forbiddenPaths: readonly string[]): ToolDefinition {
-  const protectedRoots = acpProtectedRoots(root, forbiddenPaths);
+function wrapAcpWorkspaceTool(tool: ToolDefinition, root: string, protectedRoots: readonly string[]): ToolDefinition {
   const execute = tool.execute.bind(tool);
   return {
     ...tool,
     async execute(input, context): Promise<JsonValue> {
       const requestedPath = input["path"];
-      if (typeof requestedPath === "string" && acpIsProtectedPath(root, requestedPath, protectedRoots)) {
-        throw acpPathError(requestedPath);
-      }
+      if (typeof requestedPath === "string") await acpResolveWorkspacePath(root, requestedPath, protectedRoots);
       if (tool.name === "grep") return executeAcpGrep(input, context, root, protectedRoots);
       if (tool.name === "find_files") return executeAcpFindFiles(input, context, root, protectedRoots);
       const result = await execute(input, context);
@@ -508,7 +679,8 @@ function createAcpWorkspaceToolkit(
   cwd: string,
   env: Readonly<Record<string, string | undefined>> = process.env
 ): AcpWorkspaceToolkit {
-  const root = realpathSync(cwd);
+  // The native realpath, so the root is spelled exactly like the canonical paths the guard compares with it.
+  const root = realpathSync.native(cwd);
   const configuredHome = env["HOME"]?.trim();
   const homeDirectories = new Set([os.homedir()]);
   if (configuredHome !== undefined && path.isAbsolute(configuredHome)) homeDirectories.add(path.resolve(configuredHome));
@@ -539,16 +711,18 @@ function createAcpWorkspaceToolkit(
   const personalTools = createCorePersonalTools();
   const searchTools = createBaselineBashTools({ cwd: ".", allowNetwork: false });
   const available = new Map([...personalTools, ...searchTools].map((tool) => [tool.name, tool]));
+  const protectedRoots = acpProtectedRoots(root, forbiddenPaths);
   const selected = ACP_READ_ONLY_WORKSPACE_TOOL_NAMES.map((name) => {
     const tool = available.get(name);
     if (tool === undefined || ownField(tool.annotations, "readOnly") !== true || tool.mutating === true) {
       throw new Error(`ACP read-only workspace tool is not governed as read-only: ${name}`);
     }
-    return wrapAcpWorkspaceTool(tool, root, forbiddenPaths);
+    return wrapAcpWorkspaceTool(tool, root, protectedRoots);
   });
   const registry = new ToolRegistry({ validateInput: true });
   for (const tool of selected) registry.register(tool);
-  return { sandbox, registry, schemas: registry.schemas([...ACP_READ_ONLY_WORKSPACE_TOOL_NAMES]) };
+  const guardedSandbox = createAcpGuardedSandbox(sandbox, (input) => acpResolveWorkspacePath(root, input, protectedRoots));
+  return { sandbox, guardedSandbox, registry, schemas: registry.schemas([...ACP_READ_ONLY_WORKSPACE_TOOL_NAMES]) };
 }
 
 function acpToolKind(name: string): "read" | "edit" | "delete" | "execute" | "search" | "think" | "other" {
@@ -898,7 +1072,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
           traceId: `acp:${ctx.session.sessionId}`,
           agent: acpAgentSpec,
           sessionId: ctx.session.sessionId,
-          sandbox: workspace.sandbox,
+          sandbox: workspace.guardedSandbox,
           signal: ctx.signal,
           remember: async () => {
             throw new Error("ACP read-only workspace tools cannot write memory.");

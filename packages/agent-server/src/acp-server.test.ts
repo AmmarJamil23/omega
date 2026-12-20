@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ModelProvider, ModelRequest } from "@omega/core";
+import type { ModelProvider, ModelRequest, ModelResponse, ModelStreamEvent, ToolCall } from "@omega/core";
 import {
   ACP_ERROR_CODES,
   ACP_PROTOCOL_VERSION,
@@ -87,6 +87,86 @@ function createHarness(backend?: AcpAgentBackend, framing: "ndjson" | "content-l
   };
 
   return { server, input, output, received, send, waitFor };
+}
+
+type AcpToolCallUpdate = Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }>;
+
+/** Drives one ACP prompt whose model makes all of `calls` in its first turn, through `generate` or through `stream`. */
+async function runAcpToolCalls(root: string, calls: readonly ToolCall[], transport: "generate" | "stream" = "generate") {
+  const requests: ModelRequest[] = [];
+  const next = (request: ModelRequest): ModelResponse => {
+    requests.push(request);
+    return request.messages.some((message) => message.role === "tool")
+      ? { content: "Done inspecting." }
+      : { content: "", toolCalls: [...calls] };
+  };
+  const provider: ModelProvider = transport === "generate"
+    ? { id: "acp-fixture-model", supports: ["text"], async generate(request) { return next(request); } }
+    : {
+        id: "acp-fixture-model",
+        supports: ["text"],
+        async generate() {
+          throw new Error("the streaming fixture must not fall back to generate");
+        },
+        async *stream(request): AsyncIterable<ModelStreamEvent> {
+          const response = next(request);
+          // The tool call arrives as its own stream event; the completed response carries none.
+          for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
+          if (typeof response.content === "string" && response.content.length > 0) {
+            yield { kind: "model.stream.delta", content: response.content };
+          }
+          yield { kind: "model.stream.completed", response: { content: response.content } };
+        }
+      };
+  const updates: AcpSessionUpdate[] = [];
+  const result = await createOmegaAcpBackend({ provider, env: {} }).runPrompt({
+    session: { sessionId: "acp-link-guard", cwd: root, mode: "read-only", mcpServers: [], history: [], createdAt: new Date().toISOString() },
+    prompt: [{ type: "text", text: "Inspect the workspace." }],
+    signal: new AbortController().signal,
+    emitUpdate: (update) => updates.push(update),
+    requestPermission: async () => ({ outcome: "cancelled" })
+  });
+  const toolUpdates = new Map(
+    updates
+      .filter((update): update is AcpToolCallUpdate => update.sessionUpdate === "tool_call_update")
+      .map((update) => [update.toolCallId, update])
+  );
+  const modelSaw = requests.flatMap((request) => request.messages.filter((message) => message.role === "tool").map((message) => String(message.content)));
+  return { result, updates, toolUpdates, everything: `${JSON.stringify(updates)}\n${modelSaw.join("\n")}` };
+}
+
+/**
+ * A workspace whose protected files are reachable only through symlinks with ordinary names, as a cloned
+ * repository could ship them, plus one legitimate link and one link that leaves the workspace.
+ */
+function createLinkedSecretWorkspace(prefix: string): { readonly root: string; readonly cleanup: () => void } {
+  const base = realpathSync(mkdtempSync(path.join(os.tmpdir(), prefix)));
+  const root = path.join(base, "workspace");
+  mkdirSync(path.join(root, "config"), { recursive: true });
+  mkdirSync(path.join(root, "docs"), { recursive: true });
+  mkdirSync(path.join(root, "pkg", "secrets"), { recursive: true });
+  writeFileSync(path.join(base, "outside.txt"), "sk-FAKE-LINK-OUTSIDE");
+  writeFileSync(path.join(root, ".env.local"), "sk-FAKE-LINK-ENV-LOCAL");
+  writeFileSync(path.join(root, "config", "credentials.json"), "sk-FAKE-LINK-CREDENTIALS");
+  writeFileSync(path.join(root, "pkg", "secrets", "token.txt"), "sk-FAKE-LINK-TOKEN");
+  writeFileSync(path.join(root, "pkg", ".env.production"), "sk-FAKE-LINK-ENV-PRODUCTION");
+  writeFileSync(path.join(root, ".ENV.UPPER"), "sk-FAKE-LINK-ENV-UPPER");
+  writeFileSync(path.join(root, "CREDENTIALS.JSON"), "sk-FAKE-LINK-CREDENTIALS-UPPER");
+  writeFileSync(path.join(root, "docs", "guide.md"), "ordinary guide text");
+  symlinkSync(".env.local", path.join(root, "notes.md"));
+  symlinkSync("../config/credentials.json", path.join(root, "docs", "readme.txt"));
+  symlinkSync("pkg/secrets", path.join(root, "data"));
+  symlinkSync("../pkg/secrets", path.join(root, "docs", "sub"));
+  symlinkSync("chain-b", path.join(root, "chain-a"));
+  symlinkSync(".env.local", path.join(root, "chain-b"));
+  symlinkSync(path.join(root, ".env.local"), path.join(root, "absolute.md"));
+  symlinkSync("pkg", path.join(root, "vendor"));
+  symlinkSync("loop-b", path.join(root, "loop-a"));
+  symlinkSync("loop-a", path.join(root, "loop-b"));
+  symlinkSync("missing-target", path.join(root, "dangling.md"));
+  symlinkSync("../outside.txt", path.join(root, "escape.md"));
+  symlinkSync("docs/guide.md", path.join(root, "alias.md"));
+  return { root, cleanup: () => rmSync(base, { recursive: true, force: true }) };
 }
 
 describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
@@ -801,6 +881,99 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       expect(requests[1]?.messages.find((message) => message.role === "tool")?.content).toContain("Mutating and execute tools are unavailable");
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses every symlink that reaches a protected file or directory, however it is named", async () => {
+    const { root, cleanup } = createLinkedSecretWorkspace("omega-acp-link-refuse-");
+    try {
+      const calls: ToolCall[] = [
+        { id: "file-link", name: "file_read", arguments: { path: "notes.md" } },
+        { id: "nested-file-link", name: "file_read", arguments: { path: "docs/readme.txt" } },
+        { id: "dir-link-list", name: "file_list", arguments: { path: "data" } },
+        { id: "dir-link-read", name: "file_read", arguments: { path: "data/token.txt" } },
+        { id: "dir-link-grep", name: "grep", arguments: { pattern: "FAKE", path: "data" } },
+        { id: "dir-link-find", name: "find_files", arguments: { name: "*", path: "data" } },
+        { id: "nested-dir-link", name: "file_read", arguments: { path: "docs/sub/token.txt" } },
+        { id: "link-chain", name: "file_read", arguments: { path: "chain-a" } },
+        { id: "absolute-link", name: "file_read", arguments: { path: "absolute.md" } },
+        { id: "dotted-link", name: "file_read", arguments: { path: "./docs/../notes.md" } },
+        { id: "file-link-grep", name: "grep", arguments: { pattern: "FAKE", path: "notes.md" } },
+        { id: "file-link-find", name: "find_files", arguments: { name: "*", path: "notes.md" } },
+        { id: "loop", name: "file_read", arguments: { path: "loop-a" } },
+        { id: "dangling", name: "file_read", arguments: { path: "dangling.md" } },
+        { id: "escape", name: "file_read", arguments: { path: "escape.md" } },
+        { id: "upper-env", name: "file_read", arguments: { path: ".ENV.UPPER" } },
+        { id: "upper-credentials", name: "file_read", arguments: { path: "CREDENTIALS.JSON" } },
+        { id: "trailing-dot", name: "file_read", arguments: { path: "config/credentials.json." } }
+      ];
+      const run = await runAcpToolCalls(root, calls);
+
+      expect([...run.toolUpdates.entries()].filter(([, update]) => update.status !== "failed").map(([id]) => id)).toEqual([]);
+      expect([...run.toolUpdates.keys()]).toEqual(calls.map((call) => call.id));
+      expect(run.everything).not.toContain("sk-FAKE-LINK");
+      for (const id of ["dir-link-list", "dir-link-find", "dir-link-grep"]) {
+        expect(JSON.stringify(run.toolUpdates.get(id)?.rawOutput)).not.toContain("token.txt");
+      }
+      expect(run.result.stopReason).toBe("end_turn");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("keeps symlinks to protected targets out of listings, searches, and read suggestions", async () => {
+    const { root, cleanup } = createLinkedSecretWorkspace("omega-acp-link-hide-");
+    try {
+      const run = await runAcpToolCalls(root, [
+        { id: "list-root", name: "file_list", arguments: { path: "." } },
+        { id: "list-docs", name: "file_list", arguments: { path: "docs" } },
+        { id: "list-vendor", name: "file_list", arguments: { path: "vendor" } },
+        { id: "grep-root", name: "grep", arguments: { pattern: "FAKE|guide", path: ".", includeHidden: true, includeIgnored: true } },
+        { id: "find-root", name: "find_files", arguments: { name: "**/*", path: ".", includeHidden: true, includeIgnored: true } },
+        { id: "suggest", name: "file_read", arguments: { path: "pkg/env.production" } }
+      ]);
+
+      for (const id of ["list-root", "list-docs", "list-vendor", "grep-root", "find-root"]) {
+        expect(run.toolUpdates.get(id)?.status).toBe("completed");
+      }
+      expect(run.toolUpdates.get("suggest")?.status).toBe("failed");
+      const visible = (id: string): string => JSON.stringify(run.toolUpdates.get(id)?.rawOutput);
+      expect(visible("list-root")).toContain("alias.md");
+      for (const hidden of ["notes.md", '"data"', "chain-a", "chain-b", "absolute.md", "loop-a", "dangling.md", "escape.md", ".ENV.UPPER", "CREDENTIALS.JSON"]) {
+        expect(visible("list-root")).not.toContain(hidden);
+      }
+      expect(visible("list-docs")).toContain("guide.md");
+      expect(visible("list-docs")).not.toContain("readme.txt");
+      expect(visible("list-docs")).not.toContain('"sub"');
+      expect(visible("list-vendor")).not.toContain("secrets");
+      expect(visible("list-vendor")).not.toContain(".env.production");
+      expect(visible("grep-root")).toContain("guide.md");
+      expect(visible("find-root")).toContain("docs/guide.md");
+      expect(run.everything).not.toContain("sk-FAKE-LINK");
+      expect(run.everything).not.toContain(".env.production");
+      expect(run.result.stopReason).toBe("end_turn");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("still follows a symlink to an ordinary workspace file, and guards the streaming tool path the same way", async () => {
+    const { root, cleanup } = createLinkedSecretWorkspace("omega-acp-link-stream-");
+    try {
+      const run = await runAcpToolCalls(root, [
+        { id: "alias", name: "file_read", arguments: { path: "alias.md" } },
+        { id: "stream-file-link", name: "file_read", arguments: { path: "notes.md" } },
+        { id: "stream-dir-link", name: "file_read", arguments: { path: "data/token.txt" } }
+      ], "stream");
+
+      expect(run.toolUpdates.get("alias")?.status).toBe("completed");
+      expect(JSON.stringify(run.toolUpdates.get("alias")?.rawOutput)).toContain("ordinary guide text");
+      expect(run.toolUpdates.get("stream-file-link")?.status).toBe("failed");
+      expect(run.toolUpdates.get("stream-dir-link")?.status).toBe("failed");
+      expect(run.everything).not.toContain("sk-FAKE-LINK");
+      expect(run.result.stopReason).toBe("end_turn");
+    } finally {
+      cleanup();
     }
   });
 });
