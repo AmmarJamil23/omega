@@ -17257,7 +17257,7 @@ class NarrateToolEmptyFinalProvider implements ModelProvider {
   readonly supports = ["text"] as const;
 
   private call(): ToolCall {
-    return { id: "empty-final-tool", name: "file_read" as ToolCall["name"], arguments: { path: "package.json" } };
+    return { id: "empty-final-tool", name: "terminal_exec" as ToolCall["name"], arguments: { command: "echo", args: ["ok"] } };
   }
 
   private response(request: ModelRequest): { content: string; toolCalls?: ToolCall[] } {
@@ -17279,23 +17279,6 @@ class NarrateToolEmptyFinalProvider implements ModelProvider {
 
   async generate(request: ModelRequest): Promise<{ content: string; toolCalls?: ToolCall[] }> {
     return this.response(request);
-  }
-}
-
-class EmptyFinalNoWorkProvider implements ModelProvider {
-  readonly id = "fixture";
-  readonly supports = ["text"] as const;
-
-  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
-    if (isHarnessSkeptic(request)) {
-      yield { kind: "model.stream.completed", response: HARNESS_SKEPTIC_RESPONSE };
-      return;
-    }
-    yield { kind: "model.stream.completed", response: { content: "" } };
-  }
-
-  async generate(request: ModelRequest): Promise<{ content: string }> {
-    return isHarnessSkeptic(request) ? HARNESS_SKEPTIC_RESPONSE : { content: "" };
   }
 }
 
@@ -17345,7 +17328,7 @@ describe("live TUI controller — runtime-authoritative final answer", () => {
     }
   }, 30000);
 
-  it("summarizes successful tool-only work instead of failing on an empty final response", async () => {
+  it("reports a missing final answer instead of completing with pre-tool narration", async () => {
     const events: TuiEvent[] = [];
     let controller: ReturnType<typeof createLiveTuiController>;
     const handlers: TuiEventHandlers = {
@@ -17354,71 +17337,30 @@ describe("live TUI controller — runtime-authoritative final answer", () => {
       onStreamEnd: () => events.push({ type: "streamEnd" }),
       onTool: (tool) => events.push({ type: "tool", tool }),
       onThinking: () => {},
-      onStatus: (status) => events.push({ type: "status", status }),
+      onStatus: () => {},
       onApproval: (request) => controller.resolveApproval(request.id, "once"),
       onModelOptions: () => {},
       onExit: () => {},
     };
     controller = createLiveTuiController({
-      io: {
-        provider: new NarrateToolEmptyFinalProvider(),
-        memory: new InMemoryMemoryStore(),
-        workspace: process.cwd(),
-        env: {
-          ...process.env,
-          OMEGA_TUI_SIM_HARD_ISOLATION: "1",
-          OMEGA_TUI_SIM_ALLOWED_TOOLS: JSON.stringify(["file_read"]),
-          OMEGA_TUI_SIM_ALLOWED_BROWSER_ORIGINS: "[]",
-          OMEGA_TUI_SIM_SANDBOX_ENV: "{}",
-          OMEGA_TUI_SIM_SANDBOX_IMAGE: "omega-test-sandbox:latest",
-        },
-      },
+      io: { provider: new NarrateToolEmptyFinalProvider(), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
       args: ["--model", "fixture"],
       workspaceRoot: process.cwd(),
-      hardIsolationPreflight: preflightedDockerIsolation,
     });
     await controller.start(handlers);
     controller.submit("inspect it");
-    await vi.waitFor(() => expect(events.some((event) => event.type === "streamEnd")).toBe(true), { timeout: 30_000 });
+    await vi.waitFor(() => expect(events.some((event) => event.type === "streamEnd")).toBe(true), { timeout: 8_000 });
 
     let state = initialTuiState(STATUS, false);
     for (const event of events) state = applyTuiEvent(state, event);
     const rows = state.messages.map((message) =>
       message.role === "tool" ? `tool:${message.tool?.name}` : `${message.role}:${message.text}`
     );
-    const toolIndex = rows.findIndex((row) => row === "tool:file_read");
+    const toolIndex = rows.findIndex((row) => row === "tool:terminal_exec");
     expect(toolIndex, `rows: ${rows.join(" | ")}`).toBeGreaterThanOrEqual(0);
-    expect(rows.some((row) => row === "assistant:Read 1 file."), `rows: ${rows.join(" | ")}`).toBe(true);
-    expect(rows.some((row) => row.startsWith("assistant:I'll inspect this first."))).toBe(false);
-    expect(rows.some((row) => row.includes("TUI-TURN-001"))).toBe(false);
-  }, 30000);
-
-  it("still fails when an empty final response did no successful work", async () => {
-    const events: TuiEvent[] = [];
-    let controller: ReturnType<typeof createLiveTuiController>;
-    const handlers: TuiEventHandlers = {
-      onMessage: (message) => events.push({ type: "message", message }),
-      onStreamDelta: (text) => events.push({ type: "streamDelta", text }),
-      onStreamEnd: () => events.push({ type: "streamEnd" }),
-      onTool: (tool) => events.push({ type: "tool", tool }),
-      onThinking: () => {},
-      onStatus: (status) => events.push({ type: "status", status }),
-      onApproval: (request) => controller.resolveApproval(request.id, "once"),
-      onModelOptions: () => {},
-      onExit: () => {},
-    };
-    controller = createLiveTuiController({
-      io: { provider: new EmptyFinalNoWorkProvider(), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
-      args: ["--model", "fixture"],
-      workspaceRoot: process.cwd(),
-    });
-    await controller.start(handlers);
-    controller.submit("do nothing");
-    await vi.waitFor(() => expect(events.some((event) => event.type === "streamEnd")).toBe(true), { timeout: 8_000 });
-
-    const messages = events.filter((event): event is Extract<TuiEvent, { type: "message" }> => event.type === "message");
-    expect(messages.some((event) => event.message.text.includes("TUI-TURN-001"))).toBe(true);
-    expect(messages.some((event) => event.message.role === "assistant")).toBe(false);
+    expect(rows.slice(toolIndex + 1).some((row) => row.startsWith("assistant:"))).toBe(false);
+    expect(rows.some((row) => row.startsWith("assistant:I'll inspect this first."))).toBe(true);
+    expect(rows.some((row) => row.includes("TUI-TURN-001"))).toBe(true);
   }, 30000);
 });
 
