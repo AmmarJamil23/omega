@@ -294,7 +294,13 @@ function rewindSession(session: AcpSessionRecord, turnsToRemove: number): AcpRew
   const before = session.history.length;
   let removedTurns = 0;
   while (removedTurns < turnsToRemove) {
-    const userIndex = session.history.findLastIndex((turn) => turn.role === "user");
+    let userIndex = -1;
+    for (let index = session.history.length - 1; index >= 0; index -= 1) {
+      if (session.history[index]?.role === "user") {
+        userIndex = index;
+        break;
+      }
+    }
     if (userIndex < 0) break;
     session.history.splice(userIndex);
     removedTurns += 1;
