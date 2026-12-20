@@ -20,8 +20,8 @@ const RECEIPT_KEY_FILE = "session-receipt-signing.key";
 const DEFAULT_RECEIPT_FILE = ".omega/session-receipt.json";
 
 type ReceiptIo = {
-  readonly stdout?: Pick<NodeJS.WriteStream, "write">;
-  readonly stderr?: Pick<NodeJS.WriteStream, "write">;
+  readonly stdout?: { write(chunk: string): boolean | void };
+  readonly stderr?: { write(chunk: string): boolean | void };
   readonly env?: NodeJS.ProcessEnv;
   readonly cwd?: string;
 };
