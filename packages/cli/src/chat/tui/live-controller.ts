@@ -5636,7 +5636,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       : instrumentTuiReleaseProviderOperations(rateLimitedProvider, releaseRuntimeObservation);
     // Gate each physical attempt, inside transport retries, and every provider-bound organ.
     // Modify only the fresh reasoning wrapper; its existing metadata/capability projection is unchanged.
-    const reasoningProvider = decorateReasoningProvider(observedProvider);
+    const reasoningProvider = decorateReasoningProvider(rateLimitedProvider);
     const generate = reasoningProvider.generate;
     reasoningProvider.generate = async (request) => {
       assertControllerHeldAdmission();
