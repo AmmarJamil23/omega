@@ -451,13 +451,14 @@ export async function saveProceduralPlaybook(
   const existingRecords = await scoped.list(resolved.scope);
   for (const rec of existingRecords) {
     const existing = extractPlaybookFromRecord(rec);
-    if (existing !== undefined && existing.fingerprint === cleanPlaybook.fingerprint) {
+    if (existing !== undefined && (existing.fingerprint === cleanPlaybook.fingerprint || existing.slug === cleanPlaybook.slug)) {
+      const sameFingerprint = existing.fingerprint === cleanPlaybook.fingerprint;
       const mergedProvenanceIds = dedupeStrings([
         ...existing.provenanceEpisodeIds,
         ...cleanPlaybook.provenanceEpisodeIds
       ]);
       const provenanceChanged = mergedProvenanceIds.length > existing.provenanceEpisodeIds.length;
-      if (!provenanceChanged) {
+      if (sameFingerprint && !provenanceChanged) {
         return {
           protocol: OMEGA_LIVING_SKILL_DISTILLER_PROTOCOL,
           record: rec,
@@ -467,11 +468,19 @@ export async function saveProceduralPlaybook(
           redactedFindingCount
         };
       }
-      const updatedPlaybook: ProceduralPlaybook = {
-        ...existing,
-        provenanceEpisodeIds: mergedProvenanceIds,
-        updatedAt: nowIso
-      };
+      const updatedPlaybook: ProceduralPlaybook = sameFingerprint
+        ? {
+            ...existing,
+            provenanceEpisodeIds: mergedProvenanceIds,
+            updatedAt: nowIso
+          }
+        : {
+            ...cleanPlaybook,
+            recordId: rec.id,
+            provenanceEpisodeIds: mergedProvenanceIds,
+            createdAt: existing.createdAt,
+            updatedAt: nowIso
+          };
       const prevIngest =
         rec.metadata?.["ingest"] !== null &&
         typeof rec.metadata?.["ingest"] === "object" &&
@@ -503,6 +512,8 @@ export async function saveProceduralPlaybook(
           rec.id,
           {
             content: renderPlaybookRecordContent(updatedPlaybook),
+            tags: Array.from(new Set([PROCEDURAL_PLAYBOOK_TAG, ...updatedPlaybook.tags])),
+            importance: Math.max(0.65, Math.min(0.95, updatedPlaybook.confidence)),
             metadata: nextMeta
           },
           { identity: resolved.identity }
@@ -513,7 +524,7 @@ export async function saveProceduralPlaybook(
             record: updatedRecord,
             playbook: { ...updatedPlaybook, recordId: updatedRecord.id },
             deduplicated: true,
-            mergedProvenance: true,
+            mergedProvenance: provenanceChanged,
             redactedFindingCount
           };
         }

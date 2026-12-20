@@ -90,6 +90,33 @@ describe("Procedural Playbook & SKILL.md Distiller", () => {
     expect(parsed.body).toContain("ep-nodenext-1");
   });
 
+  it("updates an existing playbook when a later candidate has the same slug", async () => {
+    const store = new InMemoryMemoryStore({ tenancy: "multi-tenant" });
+    const firstEpisode = await recordActionEpisode(store, TENANT, {
+      episodeId: "ep-same-slug-1",
+      goal: "Deploy service",
+      actions: [{ tool: "deploy_v1", status: "ok" }],
+      outcome: "success"
+    });
+    const secondEpisode = await recordActionEpisode(store, TENANT, {
+      episodeId: "ep-same-slug-2",
+      goal: "Verify service",
+      actions: [{ tool: "health_check_v2", status: "ok" }],
+      outcome: "success"
+    });
+    const first = distillProceduralPlaybook([firstEpisode.episode], { slug: "service-playbook" });
+    const second = distillProceduralPlaybook([secondEpisode.episode], { slug: "service-playbook" });
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+
+    await saveProceduralPlaybook(store, TENANT, first!);
+    const updated = await saveProceduralPlaybook(store, TENANT, second!);
+
+    expect(updated.deduplicated).toBe(true);
+    expect(updated.playbook.steps).toEqual(["Run health_check_v2"]);
+    expect(await listProceduralPlaybooks(store, TENANT)).toHaveLength(1);
+  });
+
   it("skips low-scoring unrecovered failures without distorting procedural memory", async () => {
     const store = new InMemoryMemoryStore({ tenancy: "multi-tenant" });
     const ep = await recordActionEpisode(store, TENANT, {
