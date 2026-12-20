@@ -33,8 +33,9 @@ afterEach(async () => { await rm(directory, { recursive: true, force: true }); }
  * Only path resolution and the surrounding CLI/TUI options are supplied by this fixture. This
  * avoids starting the UI, providers, MCP or any credential store. At BASE neither initializer
  * imports an admission wrapper, so these tests exercise its real unscreened FileMemoryStore.
- * The new import is discovered from source, not statically imported: RED has no missing-module
- * failure. This is a source-bound composition witness, not an end-to-end chat launch.
+ * The composition and admission imports are discovered from source, not statically imported: RED
+ * has no missing-module failure. This is a source-bound composition witness, not an end-to-end chat
+ * launch.
  */
 async function composedStore(surface: "line" | "tui"): Promise<FileMemoryStore> {
   const sourceUrl = new URL(surface === "line" ? "../chat-command.ts" : "./tui/live-controller.ts", import.meta.url);
@@ -43,7 +44,9 @@ async function composedStore(surface: "line" | "tui"): Promise<FileMemoryStore> 
   const matches: ts.Expression[] = [];
   function visit(node: ts.Node): void {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name &&
-        node.initializer !== undefined && node.initializer.getText(source).includes("new FileMemoryStore(")) {
+        node.initializer !== undefined &&
+        (node.initializer.getText(source).includes("createChatMemoryStore(") ||
+          node.initializer.getText(source).includes("new FileMemoryStore("))) {
       matches.push(node.initializer);
     }
     ts.forEachChild(node, visit);
@@ -59,7 +62,8 @@ async function composedStore(surface: "line" | "tui"): Promise<FileMemoryStore> 
   };
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
-        !statement.moduleSpecifier.text.endsWith("/known-credential-memory.js")) continue;
+        (!statement.moduleSpecifier.text.endsWith("/known-credential-memory.js") &&
+          !statement.moduleSpecifier.text.endsWith("/chat-memory-policy.js"))) continue;
     const url = new URL(statement.moduleSpecifier.text.replace(/\.js$/, ".ts"), sourceUrl).href;
     const module = await import(/* @vite-ignore */ url) as Record<string, unknown>;
     const names = statement.importClause?.namedBindings;
