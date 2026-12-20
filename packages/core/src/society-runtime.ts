@@ -1998,6 +1998,8 @@ export interface SocietyRuntimeOptions {
    * this context for each owning node.
    */
   readonly memberTaskLifecycle?: SocietyRuntimeMemberTaskLifecycle;
+  /** Host control callbacks for the private abort controller of each member task. */
+  readonly memberTaskControl?: SocietyRuntimeMemberTaskControl;
   /**
    * LIVE per-agent event hook (additive; default-undefined ⇒ byte-identical). Fired as each member is
    * ASSIGNED a subtask and when it COMPLETES — the per-agent stream the recursive tree's `onEvent` lacked
@@ -2038,6 +2040,16 @@ export interface SocietyRuntimeMemberTaskLifecycle {
   readonly beforeTask?: (input: SocietyMemberTaskLifecycleInput) => void | Promise<void>;
   /** Awaited after each member task reaches a terminal state. */
   readonly afterTask?: (input: SocietyMemberTaskTerminalLifecycleInput) => void | Promise<void>;
+}
+
+/** Runtime seam for the tree's per-member stop and abandonment controls. */
+export interface SocietyRuntimeMemberTaskControl {
+  /** Register a task's private abort callback after its lifecycle start boundary. */
+  readonly register: (input: SocietyMemberTaskLifecycleInput, abort: (reason?: unknown) => void) => void;
+  /** Remove the callback after the task's execution lifecycle ends. */
+  readonly unregister: (input: SocietyMemberTaskLifecycleInput) => void;
+  /** Report a worker that ignored cancellation past the bounded drain grace period. */
+  readonly abandoned: (input: SocietyMemberTaskLifecycleInput) => void;
 }
 
 /**
@@ -6363,12 +6375,16 @@ export async function runSociety(
           executionSettled,
           markExecutionSettled,
         });
+        if (memberTaskInput !== undefined) {
+          options.memberTaskControl?.register(memberTaskInput, (reason) => memberAbortController.abort(reason));
+        }
 
         // DURABLE DISPATCH (opt-in): produce this subtask onto the durable queue and lease it back BEFORE the
         // in-process worker runs, so the lease is held across execution (real coordination, not a shadow copy).
         // No lease, no run: a refused subtask fails with the reason and its member is never reached.
         const durableAdmission = durableProduceAndLease(subtaskId, assignee);
         if (durableAdmission?.kind === "refused") {
+          if (memberTaskInput !== undefined) options.memberTaskControl?.unregister(memberTaskInput);
           memberExecutionControls.delete(subtaskId);
           subtaskCompletionMap.delete(subtaskId);
           markExecutionSettled();
@@ -6434,6 +6450,7 @@ export async function runSociety(
             if (!drained) {
               abandonedSubtaskIds.add(subtaskId);
               prog.failReason = `${prog.failReason}; worker did not honor cancellation within ${SOCIETY_ABORT_DRAIN_MS}ms (abandoned)`;
+              if (memberTaskInput !== undefined) options.memberTaskControl?.abandoned(memberTaskInput);
             }
             if (memberTaskInput !== undefined) {
               await settleMemberTask(
@@ -6455,6 +6472,7 @@ export async function runSociety(
             });
           }
         } finally {
+          if (memberTaskInput !== undefined) options.memberTaskControl?.unregister(memberTaskInput);
           memberExecutionControls.delete(subtaskId);
           // Abort may reject the completion tail. Its dispatched lease must still
           // settle from the canonical progress state rather than remain leased.
