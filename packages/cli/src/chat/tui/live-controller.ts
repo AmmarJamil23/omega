@@ -698,7 +698,7 @@ import type {
   TuiShutdownResult,
   TuiSocietyRoutingMode,
   TuiStatus,
-  type TuiTool
+  TuiTool
 } from "./types.js";
 import { safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { applyTuiDisplayPreferences } from "./display-preferences.js";

@@ -80,14 +80,16 @@ function artifactFromJson(value: unknown): StoredToolOutputArtifact | undefined 
     (row.state !== "ok" && row.state !== "failed" && row.state !== "queued" && row.state !== "running") ||
     typeof row.outputPath !== "string"
   ) return undefined;
+  const output = typeof row.output === "string" ? capCardText(row.output) : undefined;
+  const raw = typeof row.raw === "string" ? capCardText(row.raw) : undefined;
   return {
     artifactId: row.artifactId,
     name: row.name,
     state: row.state,
     outputPath: row.outputPath,
     ...(typeof row.detail === "string" ? { detail: row.detail } : {}),
-    ...(typeof row.output === "string" ? { output: capCardText(row.output) } : {}),
-    ...(typeof row.raw === "string" ? { raw: capCardText(row.raw) } : {}),
+    ...(output !== undefined ? { output } : {}),
+    ...(raw !== undefined ? { raw } : {}),
     ...(typeof row.summary === "string" ? { summary: row.summary } : {}),
     ...(typeof row.elapsedMs === "number" ? { elapsedMs: row.elapsedMs } : {}),
     ...(typeof row.turn === "number" ? { turn: row.turn } : {})
