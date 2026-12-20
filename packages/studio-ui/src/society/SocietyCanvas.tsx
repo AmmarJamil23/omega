@@ -8,6 +8,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactElement, type Ref
 import type { StudioSocietyFold, StudioSocietyMemberFold, StudioSocietyNodeFold } from "@omega/studio-protocol/client";
 import { borderPoint, centre, type Box } from "../handoffs/route-geometry.js";
 import { memberStateWord, noRoleWord, nodeStatusWord, roleWord } from "./society-words.js";
+import { SocietyReviewQueue } from "./SocietyReviewQueue.js";
 
 export interface SocietyCanvasProps {
   readonly fold: StudioSocietyFold;
@@ -58,6 +59,7 @@ export function SocietyCanvas({ fold, selectedMemberId, onSelect, empty }: Socie
             </svg>
           </div>
         )}
+      <SocietyReviewQueue fold={fold} />
     </div>
   );
 }

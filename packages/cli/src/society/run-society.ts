@@ -603,6 +603,8 @@ export interface SocietyRunOptions {
    * nobody can approve, so nothing is applied and the staging copy is kept.
    */
   readonly confirmMemberCopies?: (request: ChatConfirmRequest) => Promise<boolean>;
+  /** Optional post-run queue editor. Bulk operations must be implemented by accepting verified rows only. */
+  readonly reviewMemberCopies?: SocietyMemberCopiesReviewHandler;
 }
 
 /** `memberCopies`, merged into the `SocietyResult` declared above (declared here so the cited lines keep their numbers). */
@@ -650,11 +652,12 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
     throw new Error(`member copies could not copy the workspace, so the society did not run and nothing changed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   });
   let tree: SocietyTreeResult | undefined;
+  const events: SocietyEvent[] = [];
   const inner: SocietyRunOptions = { ...opts };
   memberCopiesBindings.set(inner, { copies, observe: (result) => { tree = result; } });
   let result: SocietyResult;
   try {
-    result = await runSociety(task, inner, emit);
+    result = await runSociety(task, inner, (event) => { events.push(event); emit(event); });
   } catch (error) {
     const outcome = await copies.abandon(error);
     if (error instanceof Error) {
@@ -667,7 +670,9 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
   try {
     outcome = await copies.settle({
       reports: tree !== undefined ? societyTreeWorkDirectoryReports(tree.rootResult) : [],
+      events,
       ...(opts.confirmMemberCopies !== undefined ? { confirm: opts.confirmMemberCopies } : {}),
+      ...(opts.reviewMemberCopies !== undefined ? { review: opts.reviewMemberCopies } : {}),
     });
   } catch (error) {
     // The diff or the apply failed (the staged copy over core's copy limits, for example): nothing more is applied, and
@@ -679,4 +684,4 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
 
 // Imports for the opt-in member copies, at the end so the lines above do not move.
 import type { ChatConfirmRequest } from "../chat/types.js";
-import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesRun } from "./member-copies.js";
+import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesReviewHandler, type SocietyMemberCopiesRun } from "./member-copies.js";
