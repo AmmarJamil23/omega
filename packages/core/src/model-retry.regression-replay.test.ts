@@ -42,7 +42,7 @@ describe("T0 R4 bounded transport replay", () => {
   });
 
   it("R4 explicitly pre-dispatch TLS failure retries once and completes", async () => {
-    const tls = Object.assign(new Error("fixture pre-dispatch TLS"), { code: "ERR_TLS_CERT_ALTNAME_INVALID", replaySafe: true });
+    const tls = Object.assign(new Error("fixture pre-dispatch TLS"), { code: "ERR_TLS_HANDSHAKE_TIMEOUT", replaySafe: true });
     let calls = 0;
     const waits: number[] = [];
     const provider = createRetryingModelProvider(physical(async () => { if (++calls === 1) throw tls; return completed(); }), {
