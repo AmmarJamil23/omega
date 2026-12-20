@@ -938,7 +938,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setInsufficientCredits({
         balanceUsd: balMatch ? Number(balMatch[1]) : 0,
         requiredUsd: reqMatch ? Number(reqMatch[1]) : 0,
-        topUpUrl: urlMatch?.[1] ?? gatewayAuth?.topUpUrl ?? "https://app.futureagi.com/billing/credits",
+        topUpUrl: urlMatch?.[1] ?? gatewayAuth?.topUpUrl ?? FUTURE_AGI_TOPUP_URL,
         message: last.text
       });
     }
