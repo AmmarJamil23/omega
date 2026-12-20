@@ -720,6 +720,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     liveStreamStoreRef.current = createLiveStreamStore();
   }
   const liveStreamStore = liveStreamStoreRef.current;
+  // Fullscreen scrolling must remeasure when the live block grows: it is an external store, so the
+  // memoized live region can otherwise relayout without rerunning the transcript's layout effect.
+  useSyncExternalStore(liveStreamStore.subscribe, liveStreamStore.getSnapshot);
   // F2 — a `/word …` line the registry did not know, put back in the composer; while the draft is
   // still exactly this text, the Composer offers (and Enter performs) "send it as a message".
   const [messageDraft, setMessageDraft] = useState<string | undefined>(undefined);
