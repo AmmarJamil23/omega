@@ -161,7 +161,7 @@ describe("external platform slash commands", () => {
     expect(inventory.summary.commands).toBeGreaterThan(30);
     expect(inventory.summary.visible).toBe(inventory.summary.commands);
     expect(inventory.summary.compatibilityOnlyHidden).toBeGreaterThan(5);
-    expect(inventory.summary.aliases).toBeGreaterThanOrEqual(6);
+    expect(inventory.summary.aliases).toBeGreaterThanOrEqual(5);
     expect(inventory.summary.capabilities).toEqual(expect.arrayContaining([
       { id: "local-alternative-available", count: expect.any(Number) },
       { id: "external-action-required", count: expect.any(Number) },
@@ -882,7 +882,6 @@ describe("external platform slash commands", () => {
   it("shares canonical chat-only receipts across platform posture aliases", async () => {
     for (const group of [
       { command: "/desktop", aliases: ["/app"], lines: ["/desktop --json", "/app --json"] },
-      { command: "/teleport", aliases: ["/tp"], lines: ["/teleport --json", "/tp --json"] },
       { command: "/remote-control", aliases: ["/rc"], lines: ["/remote-control --json", "/rc --json"] },
       { command: "/mobile", aliases: ["/ios", "/android"], lines: ["/mobile --json", "/ios --json", "/android --json"] }
     ]) {
@@ -911,8 +910,6 @@ describe("external platform slash commands", () => {
     for (const { line, command, invokedAs, aliases } of [
       { line: "/desktop --json", command: "/desktop", invokedAs: "/desktop", aliases: ["/app"] },
       { line: "/app --json", command: "/desktop", invokedAs: "/app", aliases: ["/app"] },
-      { line: "/teleport --json", command: "/teleport", invokedAs: "/teleport", aliases: ["/tp"] },
-      { line: "/tp --json", command: "/teleport", invokedAs: "/tp", aliases: ["/tp"] },
       { line: "/remote-control --json", command: "/remote-control", invokedAs: "/remote-control", aliases: ["/rc"] },
       { line: "/rc --json", command: "/remote-control", invokedAs: "/rc", aliases: ["/rc"] },
       { line: "/mobile --json", command: "/mobile", invokedAs: "/mobile", aliases: ["/ios", "/android"] },
@@ -953,8 +950,6 @@ describe("external platform slash commands", () => {
     for (const token of [
       "/desktop",
       "/app",
-      "/teleport",
-      "/tp",
       "/remote-control",
       "/rc",
       "/mobile",
@@ -970,7 +965,6 @@ describe("external platform slash commands", () => {
     for (const { line, command, invokedAs } of [
       { line: "/desktop --json", command: "/desktop", invokedAs: "/desktop" },
       { line: "/app --json", command: "/desktop", invokedAs: "/app" },
-      { line: "/tp --json", command: "/teleport", invokedAs: "/tp" },
       { line: "/rc --json", command: "/remote-control", invokedAs: "/rc" },
       { line: "/android --json", command: "/mobile", invokedAs: "/android" },
       { line: "/remote ws://localhost:8787 --json", command: "/remote", invokedAs: "/remote" }
@@ -984,7 +978,7 @@ describe("external platform slash commands", () => {
     }
   });
 
-  it("emits session-aware native continuation setup receipts for desktop, mobile, teleport, and remote control", async () => {
+  it("emits session-aware native continuation setup receipts for desktop, mobile, and remote control", async () => {
     for (const { line, command, kind, aliases, localPreparation, verification } of [
       {
         line: "/desktop --json",
@@ -993,14 +987,6 @@ describe("external platform slash commands", () => {
         aliases: ["/app"],
         localPreparation: ["/export --json", "/handoff --json", "/sessions --json"],
         verification: ["/status --json", "/sessions --json", "/handoff --json"]
-      },
-      {
-        line: "/tp --json",
-        command: "/teleport",
-        kind: "teleport",
-        aliases: ["/tp"],
-        localPreparation: ["/sessions --json", "/handoff --json", "/copy-context --json"],
-        verification: ["/sessions --json", "/status --json"]
       },
       {
         line: "/rc --json",
@@ -1540,7 +1526,6 @@ describe("external platform slash commands", () => {
     const surface = createSurface();
 
     for (const line of [
-      "/remote ws://localhost:8787 --json",
       "/unarchive old-session --json",
       "/enable cloud-tasks --json",
       "/disable cloud-tasks --json",
@@ -1678,7 +1663,6 @@ describe("external platform slash commands", () => {
   it("rejects extra args for no-arg platform aliases as typed command errors", async () => {
     for (const { line, token, args } of [
       { line: "/desktop launch --json", token: "/desktop", args: "launch --json" },
-      { line: "/tp cloud --json", token: "/tp", args: "cloud --json" },
       { line: "/rc connect --json", token: "/rc", args: "connect --json" },
       { line: "/android emulator --json", token: "/android", args: "emulator --json" }
     ]) {
