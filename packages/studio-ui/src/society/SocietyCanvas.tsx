@@ -24,10 +24,19 @@ export function SocietyCanvas({ fold, selectedMemberId, onSelect, empty }: Socie
   const plane = useRef<HTMLDivElement>(null);
   const lines = useMessageLines(plane, fold, selectedMemberId);
   const nodes = [...fold.nodes].sort((a, b) => (a.nodeId === fold.rootNodeId ? -1 : b.nodeId === fold.rootNodeId ? 1 : a.firstFrame - b.firstFrame));
+  const needsYou = fold.members.filter((member) => member.tasks.failed > 0);
   const blank = fold.nodes.length === 0 && fold.members.length === 0;
   return (
     <div className="canvas society-canvas" data-testid="society-canvas" data-society={fold.society ?? ""} data-frames={fold.frames}
       data-events={fold.events} data-contiguous={fold.contiguous} role="region" aria-label="Society">
+      {needsYou.length > 0 && (
+        <aside className="society-needs-you" data-testid="society-needs-you" aria-label="Needs you">
+          <strong>Needs you</strong>
+          <ul>{needsYou.map((member) => (
+            <li key={member.memberId}><button type="button" onClick={() => onSelect(member.memberId)}>{member.name ?? member.memberId}</button></li>
+          ))}</ul>
+        </aside>
+      )}
       {blank
         ? <p className="canvas-empty">{empty}</p>
         : (

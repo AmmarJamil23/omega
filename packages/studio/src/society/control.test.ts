@@ -1,0 +1,81 @@
+import { PassThrough } from "node:stream";
+import type { IncomingMessage } from "node:http";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StudioReceiptLog } from "../receipts/receipt-log.js";
+import type { StudioRouteContext } from "../routes/route.js";
+import { societyControlRoutes } from "./control.js";
+
+const runView = vi.hoisted(() => ({ status: "running" as string }));
+vi.mock("../threads/run-views.js", () => ({ readRunView: vi.fn(async () => runView) }));
+
+const memberRoute = societyControlRoutes[0]!;
+const swarmRoute = societyControlRoutes[1]!;
+let receipts: StudioReceiptLog;
+
+afterEach(() => receipts.close());
+beforeEach(async () => {
+  runView.status = "running";
+  receipts = await StudioReceiptLog.open(":memory:", () => new Date("2026-12-20T00:00:00.000Z"));
+});
+
+function context(route: typeof memberRoute | typeof swarmRoute, body: object, approvers = ["local"]): {
+  context: StudioRouteContext;
+  response: { status?: number; value?: unknown; headers?: Record<string, string> };
+  pending: Promise<void>;
+} {
+  const req = new PassThrough() as unknown as IncomingMessage;
+  req.headers = {};
+  req.rawHeaders = [];
+  const response: { status?: number; value?: unknown; headers?: Record<string, string> } = {};
+  const state = {
+    identity: { mode: "dev" }, societyApprovers: approvers, maxBodyBytes: 10_000,
+    controls: { receipts },
+    devStore: { clock: () => new Date("2026-12-20T00:00:00.000Z"), records: { threads: { linkOf: async () => ({ threadId: "thread-1" }) } } },
+    dev: { societyControl: vi.fn(async (request: Record<string, unknown>) => ({ ...request, status: request.action === "steer" ? "queued" : "delivered" })) }
+  };
+  const params = route === memberRoute ? { runId: "run-1", taskId: "member-1" } : { runId: "run-1" };
+  const routeContext = {
+    req, res: {} as never, url: new URL("http://localhost/studio/v1"), params,
+    state, reply: { json: (status: number, value: unknown, headers?: Record<string, string>) => { response.status = status; response.value = value; response.headers = headers; } }
+  } as unknown as StudioRouteContext;
+  const pending = route.handle(routeContext) as Promise<void>;
+  req.end(JSON.stringify(body));
+  return { context: routeContext, response, pending };
+}
+
+async function call(route: typeof memberRoute | typeof swarmRoute, body: object, approvers?: string[]): Promise<{ response: { status?: number; value?: unknown; headers?: Record<string, string> }; state: StudioRouteContext["state"] }> {
+  const made = context(route, body, approvers);
+  await made.pending;
+  return { response: made.response, state: made.context.state };
+}
+
+describe("society control routes", () => {
+  it("forwards every action and writes a chained receipt without steer plaintext", async () => {
+    for (const [route, body] of [
+      [memberRoute, { action: "pause" }], [memberRoute, { action: "resume" }], [memberRoute, { action: "stop" }],
+      [memberRoute, { action: "steer", note: "secret steer note" }], [swarmRoute, { action: "hold" }], [swarmRoute, { action: "release" }]
+    ] as const) {
+      await call(route, body);
+    }
+    const listed = await receipts.list();
+    expect(listed.receipts).toHaveLength(6);
+    expect(JSON.stringify(listed.receipts)).not.toContain("secret steer note");
+    expect(listed.receipts.find((receipt) => receipt.action === "society.control")?.detail).toMatchObject({ noteLength: 17 });
+    expect((await receipts.verify()).ok).toBe(true);
+  });
+
+  it("refuses a caller outside the named approver list", async () => {
+    const made = context(memberRoute, { action: "pause" }, ["operator"]);
+    await expect(made.pending).rejects.toMatchObject({ status: 403 });
+    expect(made.response.status).toBeUndefined();
+    expect((await receipts.list()).receipts).toHaveLength(0);
+  });
+
+  it("returns 409 for a settled society", async () => {
+    runView.status = "succeeded";
+    const made = context(swarmRoute, { action: "hold" });
+    await expect(made.pending).rejects.toMatchObject({ status: 409 });
+    expect((await receipts.list()).receipts).toHaveLength(0);
+  });
+});
+

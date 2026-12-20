@@ -25,7 +25,9 @@ const SOCIETY: FoldedKind<StudioSocietyFrame, ReturnType<typeof foldStudioSociet
   scrubber: (frames, fold, position, live, replaying, onScrub, onReplay, onStopReplay) => (
     <SocietyScrubber frames={frames} fold={fold} position={position} live={live} replaying={replaying} onScrub={onScrub} onReplay={onReplay} onStopReplay={onStopReplay} />
   ),
-  panel: (memberId, fold, position, tab, selectTab, close) => <SocietyPanel memberId={memberId} fold={fold} position={position} tab={tab} selectTab={selectTab} close={close} />
+  panel: (memberId, fold, position, tab, selectTab, close, runId) => (
+    <SocietyPanel memberId={memberId} fold={fold} position={position} tab={tab} selectTab={selectTab} close={close} runId={runId} />
+  )
 };
 
 export function SocietyEntryView(props: EntryViewProps): ReactElement {

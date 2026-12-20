@@ -52,7 +52,7 @@ export interface FoldedKind<Item, Fold> {
     onScrub: (to: number) => void, onReplay: () => void, onStopReplay: () => void
   ) => ReactElement;
   readonly panel: (
-    id: string, fold: Fold, position: number, tab: PanelTab | undefined, selectTab: (tab: PanelTab) => void, close: () => void
+    id: string, fold: Fold, position: number, tab: PanelTab | undefined, selectTab: (tab: PanelTab) => void, close: () => void, runId?: string
   ) => ReactElement;
 }
 
@@ -173,7 +173,7 @@ export function FoldedEntryView<Item, Fold>({ route, entryId, navigate, onThread
         <InputPanel selection={selection} entryId={entryId} graph={undefined} runId={runId} run={model} stepIndex={undefined} tab={route.tab}
           selectTab={(tab) => go(withTab(route, tab))} readOnly={blocked !== undefined} onRun={startRun} runNote={runNote} close={closePanel} />
       )}
-      {selection?.kind === "node" && view.panel(selection.nodeId, shown, position, route.tab, (tab) => go(withTab(route, tab)), closePanel)}
+      {selection?.kind === "node" && view.panel(selection.nodeId, shown, position, route.tab, (tab) => go(withTab(route, tab)), closePanel, runId)}
       {help && <ShortcutsSheet close={() => setHelp(false)} />}
       {optionsOpen && (
         <RunOptionsSheet value={runOptions} close={() => setOptionsOpen(false)} onDone={(next) => { setRunOptions(next); setOptionsOpen(false); }} />
