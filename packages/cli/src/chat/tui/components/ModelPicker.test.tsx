@@ -393,7 +393,7 @@ describe("ModelPicker opens on the current model; Enter on it keeps it (F31)", (
     const row = highlighted(lastFrame() ?? "");
     expect(row).toContain("gpt-4.1");
     expect(row).toContain("● current");
-    expect(row).not.toContain("gpt-5.5");
+    expect(row).toContain("→ gpt-5.5");
   });
 
   it("Enter on the model list as it opened keeps the current model: onKeep, never onSelectModel", async () => {
