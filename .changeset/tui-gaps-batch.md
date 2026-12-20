@@ -35,3 +35,9 @@ Added: `RuntimeMiddleware.editsArguments` lets middleware declare that it leaves
 - Settled managed conversations are restored after a restart.
 - Ctrl-V and `/paste` read the clipboard on native Windows.
 - `omega personal` help says personal hosting is hosted-only and points to `omega gateway`.
+
+Upgrade: code that switches over `AgentMailboxGuardCode` handles three new codes, `agent_mailbox_peer_not_allowed`, `agent_mailbox_caller_required` and `agent_mailbox_caller_mismatch`, which a policy-protected session raises for an unlisted peer edge or a missing or mismatched caller.
+
+<!-- api-compatible: @omega/core#RunShellJobs.persistent - a RunShellJobs comes from createRunShellJobs, which sets the new field; no API took a caller-built table before this change, so every existing caller still type-checks -->
+<!-- api-compatible: @omega/core#RunShellJobs.poll - a RunShellJobs comes from createRunShellJobs, which implements the new method; no API took a caller-built table before this change, so every existing caller still type-checks -->
+<!-- api-compatible: @omega/core#RunShellJobs.stop - a RunShellJobs comes from createRunShellJobs, which implements the new method; no API took a caller-built table before this change, so every existing caller still type-checks -->
