@@ -15,6 +15,22 @@ import { resolveDefaultEmbedder } from "../model-resolver.js";
 import type { ChatMemoryBackendConfig } from "./config.js";
 
 const DEFAULT_KIND: MemoryKind = "working";
+const CONNECTOR_METHODS = [
+  "describe",
+  "createBlock",
+  "updateBlock",
+  "listBlocks",
+  "attachBlock",
+  "detachBlock",
+  "createLink",
+  "deleteLink",
+  "listLinks",
+  "listOperations",
+  "project",
+  "snapshot",
+  "exportSnapshot",
+  "restoreSnapshot",
+] as const;
 
 export interface ChatMemoryBackendStatus {
   readonly type: "file";
@@ -76,6 +92,18 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
           },
         }]
       : routes;
+    // Blocks, links, snapshots, and the audit log are still anchored to the existing catch-all
+    // store. Preserve those optional connector capabilities so enabling record routes does not
+    // make existing `/memory` and memory-block behavior disappear.
+    const target = defaultStore as unknown as Record<string, unknown>;
+    for (const methodName of CONNECTOR_METHODS) {
+      const method = target[methodName];
+      if (typeof method !== "function") continue;
+      Object.defineProperty(this, methodName, {
+        value: (...args: readonly unknown[]) => method.apply(defaultStore, args),
+        enumerable: false,
+      });
+    }
   }
 
   getBackendStatuses(): readonly ChatMemoryBackendStatus[] {
