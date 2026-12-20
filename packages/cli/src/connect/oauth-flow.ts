@@ -36,7 +36,7 @@ export interface OAuthTokenResult {
 }
 
 /** Selected OAuth flow variant for a login attempt. */
-export type OAuthFlowVariant = "browser" | OAuthHeadlessMode | "local-cli";
+export type OAuthFlowVariant = "browser" | OAuthHeadlessMode;
 
 /**
  * Detect whether the current process is running in a headless environment (SSH, CI, container, or
@@ -107,7 +107,6 @@ export function resolveOAuthFlowVariant(
     readonly hasContainerMarker?: boolean;
   } = {}
 ): OAuthFlowVariant {
-  if (provider.localCli !== undefined) return "local-cli";
   const headlessMode: OAuthHeadlessMode =
     provider.headlessMode ?? (provider.deviceAuthorizationUrl !== undefined ? "device-code" : "code-paste");
   if (provider.supportsBrowserPkce === false) {

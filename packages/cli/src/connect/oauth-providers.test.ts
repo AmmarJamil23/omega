@@ -59,7 +59,6 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (direct OAuth providers)", () => {
       "openai",
       "openai-chatgpt",
       "google",
-      "antigravity",
       "vertex",
       "github-copilot",
       "openrouter",
@@ -91,11 +90,9 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (direct OAuth providers)", () => {
       expect(cfg, `${vendor} config missing`).toBeDefined();
       expect(cfg!.vendor).toBe(vendor);
       expect(cfg!.clientId.length).toBeGreaterThan(0);
-      expect(cfg!.termsNotice?.length ?? 0).toBeGreaterThan(20);
-      // Local-CLI sign-ins (Antigravity's agy) own their OAuth endpoints; Omega never calls them.
-      if (cfg!.localCli !== undefined) continue;
       expect(cfg!.authorizeUrl).toMatch(/^https:\/\//);
       expect(cfg!.tokenUrl).toMatch(/^https:\/\//);
+      expect(cfg!.termsNotice?.length ?? 0).toBeGreaterThan(20);
       if (vendor !== "google") {
         // Guardrail: non-installed-app providers never embed client secrets.
         expect(Object.keys(cfg!)).not.toContain("clientSecret");
@@ -106,7 +103,6 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (direct OAuth providers)", () => {
   it("builds valid S256 PKCE authorize URLs for every registered OAuth provider", () => {
     for (const vendor of CONNECT_OAUTH_VENDORS) {
       const cfg = CONNECT_OAUTH_PROVIDERS[vendor]!;
-      if (cfg.localCli !== undefined) continue;
       const pkce = generatePkce();
       const redirect = cfg.redirectUri ?? "http://127.0.0.1:41234/callback";
       const url = new URL(buildAuthorizeUrl(cfg, redirect, pkce));
@@ -929,8 +925,8 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
       if (vendor !== "azure") expect(entry.termsNotice).toBe(oauthTermsNoticeForVendor(vendor));
       const methods = providerSignInMethods(vendor);
       expect(methods.some((m) => m.kind === "oauth")).toBe(true);
-      // Vertex (gcloud ADC) and Antigravity (local agy CLI) take no API key.
-      expect(methods.some((m) => m.kind === "api-key")).toBe(vendor !== "vertex" && vendor !== "antigravity");
+      // Vertex (gcloud ADC) takes no API key.
+      expect(methods.some((m) => m.kind === "api-key")).toBe(vendor !== "vertex");
       expect(methods.some((m) => m.kind === "gateway")).toBe(true);
     }
 

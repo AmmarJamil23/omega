@@ -77,7 +77,7 @@ export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
   {
     method: "oauth",
     label: "Sign in with a subscription / OAuth",
-    hint: "Claude Pro/Max, Claude Code (Pro/Max), ChatGPT subscription, ChatGPT/Codex, Google Antigravity, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, Google Vertex AI, GitLab Duo, Snowflake Cortex, Poe, Azure CLI"
+    hint: "Claude Pro/Max, Claude Code (Pro/Max), ChatGPT subscription, ChatGPT/Codex, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, Google Vertex AI, GitLab Duo, Snowflake Cortex, Poe, Azure CLI"
   },
   {
     method: "browser-anthropic",

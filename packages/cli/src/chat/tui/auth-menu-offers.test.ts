@@ -6,22 +6,6 @@ import {
   vendorToOAuthMethod,
 } from "./auth-menu-offers.js";
 
-describe("Google Antigravity sign-in menu", () => {
-  it("offers the official agy subscription route", () => {
-    const entry = OAUTH_PROVIDER_MENU_ENTRIES.find(
-      (candidate) => candidate.vendor === "antigravity",
-    );
-    expect(entry).toMatchObject({
-      method: "oauth-antigravity",
-      label: "Google Antigravity (subscription)",
-    });
-    expect(oauthMethodToVendor("oauth-antigravity")).toBe("antigravity");
-    expect(providerSignInMethods("antigravity")[0]).toMatchObject({
-      command: "omega auth login --antigravity --oauth",
-    });
-  });
-});
-
 describe("Azure CLI sign-in menu", () => {
   it("offers Azure OpenAI / AI Services through the official Azure CLI path", () => {
     expect(vendorToOAuthMethod("azure")).toBe("oauth-azure");

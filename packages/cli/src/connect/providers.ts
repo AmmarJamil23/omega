@@ -105,8 +105,6 @@ export interface ConnectOAuthProviderConfig {
   readonly registrationUrl?: string;
   /** True when the provider supports an enterprise host override (`--enterprise-url`, `GH_HOST`, or `GITLAB_INSTANCE_URL`). */
   readonly supportsEnterpriseHost?: boolean;
-  /** Sign-in is owned by an installed official CLI rather than an OAuth endpoint. */
-  readonly localCli?: "agy";
   /** Short plan / program badge displayed in `/login` and docs. */
   readonly planLabel?: string;
   /** Vendor-specific terms notice shown ONLY for this vendor before OAuth sign-in. */
@@ -411,24 +409,6 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     caveat:
       "This route uses Google's Code Assist service and your Google subscription limits; use `omega login google --api-key` for Gemini API billing."
   },
-  antigravity: {
-    vendor: "antigravity",
-    label: "Google Antigravity (subscription)",
-    clientId: "agy-cli",
-    authorizeUrl: "agy://local/authorize",
-    tokenUrl: "agy://local/token",
-    scopes: [],
-    headlessMode: "code-paste",
-    defaultFlow: "browser",
-    supportsBrowserPkce: false,
-    resultAuthMode: "apiKey",
-    planLabel: "Google Antigravity (subscription)",
-    termsNotice:
-      "Sign in with Google Antigravity runs the official agy CLI with your Google Antigravity subscription. " +
-      "Usage follows the subscription plan and limits on the Google account signed in to agy.",
-    localCli: "agy",
-    confidence: "high"
-  },
   vertex: {
     vendor: "vertex",
     label: "Google Vertex AI (gcloud ADC)",
@@ -513,7 +493,6 @@ export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "openai",
   "openai-chatgpt",
   "google",
-  "antigravity",
   "vertex",
   "github-copilot",
   "openrouter",

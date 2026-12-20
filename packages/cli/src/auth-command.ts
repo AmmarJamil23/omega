@@ -42,15 +42,6 @@ import {
 } from "./connect/oauth-flow.js";
 import { readAzureCliCredential } from "./connect/azure-cli.js";
 import { readClaudeCodeCredential, readCodexCredential, readCopilotAppsCredential, readGeminiCredential, readOpenCodeCredential, readQwenCredential } from "./connect/foreign-readers.js";
-import {
-  ANTIGRAVITY_BACKEND,
-  ANTIGRAVITY_DEFAULT_MODEL,
-  antigravityStatusLine,
-  antigravitySubscriptionRoute,
-  probeAntigravityAuthStatus,
-  type AntigravityAuthStatus,
-  type AntigravityBinaryLookup
-} from "./auth-antigravity-routes.js";
 import { resolveGoogleAdcCredential } from "./connect/vertex-adc.js";
 import type { ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
 import {
@@ -127,12 +118,6 @@ export interface AuthCommandIo {
   readonly probeClaudeCodeAuth?: () => Promise<ClaudeCodeAuthStatus>;
   /** Launches `claude auth login --claudeai` (tests inject a fixed answer). */
   readonly runClaudeCodeLogin?: () => Promise<RunClaudeCodeLoginResult>;
-  /** Finds the official Antigravity CLI without reading its credentials. */
-  readonly locateAntigravity?: () => AntigravityBinaryLookup;
-  /** Probes `agy models`; tests inject a fixed answer. */
-  readonly probeAntigravityAuth?: () => Promise<AntigravityAuthStatus>;
-  /** Launches the official `agy` sign-in; tests inject a fixed answer. */
-  readonly runAntigravityLogin?: () => Promise<{ readonly ok: boolean; readonly status: AntigravityAuthStatus; readonly reason?: string }>;
 }
 
 const VENDORS: readonly ConnectVendor[] = [...CONNECT_VENDORS, "vertex"];
@@ -478,18 +463,6 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
       : hasFlag(args, "--oauth") || implicitOAuth
         ? "--oauth"
         : undefined;
-  if (explicitVendor === "antigravity" && (explicitMethod === undefined || explicitMethod === "--oauth" || explicitMethod === "--reuse")) {
-    const env = io.env ?? process.env;
-    const store = io.store ?? new OmegaConnectStore({ env });
-    return await runAntigravityLoginAndPersist(
-      io,
-      store,
-      env,
-      hasFlag(args, "--default") || hasFlag(args, "--set-default"),
-      hasFlag(args, "--accept-subscription-terms"),
-      hasFlag(args, "--yes")
-    );
-  }
   if (explicitVendor === "anthropic" && explicitMethod === undefined) {
     // `omega login claude`: the Anthropic Console, for a metered API key.
     const env = io.env ?? process.env;
@@ -508,7 +481,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
       ? "--api-key"
       : explicitVendor === "azure"
         ? "--reuse"
-        : (explicitVendor === "github-copilot" || explicitVendor === "opencode" || explicitVendor === "openai-chatgpt" || explicitVendor === "antigravity" || explicitVendor === "gitlab")
+        : (explicitVendor === "github-copilot" || explicitVendor === "opencode" || explicitVendor === "openai-chatgpt" || explicitVendor === "gitlab")
           ? "--oauth"
           : "--api-key");
     const enterpriseUrl = valueAfter(args, "--enterprise-url");
@@ -657,50 +630,6 @@ function vendorMaybe(args: readonly string[]): ConnectVendor | undefined {
   return resolved.kind === "vendor" ? resolved.vendor : undefined;
 }
 
-function antigravityRouteContext(io: AuthCommandIo, env: NodeJS.ProcessEnv) {
-  const effectiveIsTty = io.isTty ?? (io.prompt === undefined ? Boolean(process.stdin.isTTY) : false);
-  return {
-    out: (text: string) => writeOut(io, text),
-    err: (text: string) => writeErr(io, text),
-    env,
-    isTty: effectiveIsTty,
-    ...(io.locateAntigravity !== undefined ? { locateAntigravity: io.locateAntigravity } : {}),
-    ...(io.probeAntigravityAuth !== undefined ? { probeAntigravityAuth: io.probeAntigravityAuth } : {}),
-    ...(io.runAntigravityLogin !== undefined ? { runAntigravityLogin: io.runAntigravityLogin } : {})
-  };
-}
-
-async function runAntigravityLoginAndPersist(
-  io: AuthCommandIo,
-  store: OmegaConnectStore,
-  env: NodeJS.ProcessEnv,
-  setDefault: boolean,
-  acceptSubscriptionTerms = false,
-  yesPassed = false
-): Promise<number> {
-  const provider = CONNECT_OAUTH_PROVIDERS.antigravity;
-  if (provider !== undefined && !(await ensureTosAcknowledged(io, store, io.prompt ?? readLine, {
-    vendor: "antigravity",
-    noticeText: provider.termsNotice ?? "",
-    acceptSubscriptionTerms,
-    yesPassed
-  }))) {
-    return 1;
-  }
-  const code = await antigravitySubscriptionRoute(antigravityRouteContext(io, env));
-  if (code === 0) {
-    await store.setCredential({
-      vendor: "antigravity",
-      authMode: "apiKey",
-      secret: new RedactedSecret("agy-managed", "antigravity-local-cli"),
-      source: "login",
-      meta: { authOwner: "agy" }
-    });
-    persistDefaultUserChatBackend(store.dir, ANTIGRAVITY_BACKEND, ANTIGRAVITY_DEFAULT_MODEL, { onlyIfUnset: !setDefault });
-  }
-  return code;
-}
-
 function loginHelp(): string {
   return [
     "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key <value>] [--resource <name>] [--device | --headless | --browser] [--enterprise-url <url>] [--account <account>] [--accept-subscription-terms] [--yes]",
@@ -709,14 +638,12 @@ function loginHelp(): string {
     "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker",
     "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)",
     "  3) OpenAI API key",
-    "  4) Sign in with OAuth / subscription — Claude Pro/Max, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, Antigravity, Vertex AI, GitLab Duo, Snowflake Cortex, Poe",
+    "  4) Sign in with OAuth / subscription — Claude Pro/Max, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, Vertex AI, GitLab Duo, Snowflake Cortex, Poe",
     "  5) Other vendor API key — any supported model provider",
     "",
     "  omega login [--device | --api-key <key>] [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json; default: device-code)\n  omega login --provider <id> [--api-key <k> | --oauth | --device] [--base-url <url>]  multi-provider keyring login",
     "  omega login claude        open the Anthropic Console's API-keys page, then paste the key (hidden prompt)",
     "  omega login claude --oauth",
-    "  omega login antigravity --oauth",
-    "                            signs in through the official local agy CLI; Omega stores no token",
     "  omega login --reuse",
     "                            Claude subscription via your own local Claude Code (`claude auth status` / `claude auth login`);",
     "                            reads and stores no Claude token; ready for `omega chat --backend claude-code`",
@@ -815,14 +742,6 @@ async function authStatus(
       status: claudeStatus
     })
   );
-  const antigravityStatus = io.probeAntigravityAuth !== undefined
-    ? await io.probeAntigravityAuth()
-    : await probeAntigravityAuthStatus({ env });
-  writeOut(io, antigravityStatusLine({
-    env,
-    ...(io.locateAntigravity !== undefined ? { locateAntigravity: io.locateAntigravity } : {}),
-    status: antigravityStatus
-  }));
   return 0;
 }
 
@@ -962,15 +881,6 @@ async function authLogin(
     hasFlag(rest, "--browser") ||
     valueAfter(rest, "--enterprise-url") !== undefined ||
     valueAfter(rest, "--account") !== undefined;
-  if (vendor === "antigravity" && (hasFlag(rest, "--reuse") || wantsOAuth || (!hasFlag(rest, "--api-key") && valueAfter(rest, "--key") === undefined))) {
-    return await runAntigravityLoginAndPersist(
-      io,
-      store,
-      env,
-      hasFlag(rest, "--default") || hasFlag(rest, "--set-default")
-    );
-  }
-
   // `--reuse` imports the selected vendor's existing CLI login read-only. Keep the historical
   // no-vendor form as the local Claude Code route; explicit `--anthropic --reuse` is the import.
   if (hasFlag(rest, "--reuse") && resolveVendorArgument(rest).kind === "none") {
@@ -1354,28 +1264,6 @@ async function oauthLogin(
     }))
   ) {
     return 1;
-  }
-  if (provider.localCli === "agy") {
-    const result = await antigravitySubscriptionRoute({
-      out: (text) => writeOut(io, text),
-      err: (text) => writeErr(io, text),
-      env,
-      isTty: io.isTty ?? (io.prompt === undefined ? Boolean(process.stdin.isTTY) : false),
-      ...(io.locateAntigravity !== undefined ? { locateAntigravity: io.locateAntigravity } : {}),
-      ...(io.probeAntigravityAuth !== undefined ? { probeAntigravityAuth: io.probeAntigravityAuth } : {}),
-      ...(io.runAntigravityLogin !== undefined ? { runAntigravityLogin: io.runAntigravityLogin } : {})
-    });
-    if (result === 0) {
-      await store.setCredential({
-        vendor: "antigravity",
-        authMode: "apiKey",
-        secret: new RedactedSecret("agy-managed", "antigravity-local-cli"),
-        source: "login",
-        meta: { authOwner: "agy" }
-      });
-      persistDefaultUserChatBackend(store.dir, ANTIGRAVITY_BACKEND, ANTIGRAVITY_DEFAULT_MODEL, { onlyIfUnset: true });
-    }
-    return result;
   }
   if (isPlaceholderOAuthClientId(provider)) { writeErr(io, placeholderOAuthClientIdRefusal(provider, vendor)); return 2; } // STEP 3: never send a placeholder client ID upstream.
   if (provider.caveat) {

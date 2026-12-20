@@ -46,7 +46,7 @@ export type ConnectVendor =
   | "telnyx"
   | "apertis"
   | "doubleword"
-  | "github-copilot" | "opencode" | "antigravity"
+  | "github-copilot" | "opencode"
   | "vertex" | "azure" | "gitlab" | "snowflake-cortex" | "digitalocean";
 
 const CONNECT_VENDOR_IDS = [
@@ -85,7 +85,7 @@ const CONNECT_VENDOR_IDS = [
   "telnyx",
   "apertis",
   "doubleword",
-  "github-copilot", "opencode", "antigravity",
+  "github-copilot", "opencode",
   "vertex", "azure", "gitlab", "snowflake-cortex", "digitalocean"
 ] as const satisfies readonly ConnectVendor[];
 
