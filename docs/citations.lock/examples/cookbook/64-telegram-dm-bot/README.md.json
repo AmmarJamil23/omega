@@ -35,7 +35,7 @@
       "packages/cli/src/gateway/gateway-sessions.ts:35": [{ "text": "if (isDirectMessage(source)) return gatewaySessionId(source.platform, source.chatId);", "sha": "76a60b10c3b6" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:147-148": [{ "text": "export const GATEWAY_SLASH_REFUSAL =", "sha": "f48477958800" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:25-27": [{ "text": "export function gatewaySessionId(platform: string, operatorId: string): string {", "sha": "b38dd8b1d83e" }],
-      "packages/cli/src/gateway/gateway-turn-policy.ts:34-40": [{ "text": "export function gatewayControllerArgs(args: readonly string[], stableSessionId: string, freshSessionId?: string): string[] {", "sha": "f2315ec00678" }],
+      "packages/cli/src/gateway/gateway-turn-policy.ts:34-41": [{ "text": "export function gatewayControllerArgs(args: readonly string[], stableSessionId: string, freshSessionId?: string): string[] {", "sha": "c7b51dd525e8" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:67-107": [{ "text": "export function gatewaySenderArgs(", "sha": "f65dcd772223" }],
       "packages/gateway/src/adapters/telegram.ts:351": [{ "text": "const backoffMs = options.errorBackoffMs ?? 1000;", "sha": "e2b13e2bf451" }],
       "packages/gateway/src/adapters/telegram.ts:367-385": [{ "text": "const loop = async (): Promise<void> => {", "sha": "6459c2bb5688" }, { "text": "const loop = async (): Promise<void> => {", "sha": "6459c2bb5688" }],

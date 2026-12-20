@@ -102,7 +102,7 @@ const CITES = [
   ["cookbook", "the slash command refusal", "packages/cli/src/gateway/gateway-sessions.ts:205-207", "if (opts.slashCommandReply !== undefined"],
   ["cookbook", "the slash command refusal", "packages/cli/src/gateway/gateway-command.ts:140", "...(operator === undefined ? { slashCommandReply: GATEWAY_SLASH_REFUSAL }"],
   ["cookbook", "the slash command refusal", "packages/cli/src/gateway/gateway-turn-policy.ts:147-148", "export const GATEWAY_SLASH_REFUSAL"],
-  ["cookbook", "`--new-session` (", "packages/cli/src/gateway/gateway-turn-policy.ts:34-40", "export function gatewayControllerArgs("],
+  ["cookbook", "`--new-session` (", "packages/cli/src/gateway/gateway-turn-policy.ts:34-41", "export function gatewayControllerArgs("],
   ["cookbook", "The test checks each reply, the refusal, the requests", "examples/cookbook/64-telegram-dm-bot/index.test.mjs:65-108", "test(\"two members of one group get separate conversations"],
   ["cookbook", "The refusals (", "packages/cli/src/gateway/gateway-command.ts:55-60", "if (config.allowAll) {"],
   ["cookbook", "The refusals (", "packages/cli/src/gateway/gateway-command.ts:102-108", "const errors = [...config.errors"],
