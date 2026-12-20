@@ -12,6 +12,7 @@ import {
   resolveCustomProviderBackend
 } from "./custom-providers.js";
 import { CONNECT_VENDORS } from "../connect/backend.js";
+import { loadCustomProviders as loadProvidersFile } from "./custom-providers/load.js";
 
 const RESERVED = new Set(["anthropic", "openai", "google"]);
 
@@ -106,13 +107,13 @@ describe("loadCustomProviders (fail-soft)", () => {
       const env = { OMEGA_PROVIDERS_FILE: file };
       const good = JSON.stringify({ providers: [valid] });
       writeFileSync(file, good);
-      expect(loadCustomProviders(env).map((provider) => provider.id)).toEqual(["local-llama"]);
+      expect(loadProvidersFile(env).map((provider) => provider.id)).toEqual(["local-llama"]);
       const recovery = `${file}.last-known-good`;
       expect(readFileSync(recovery, "utf8")).toBe(good);
 
       writeFileSync(file, "{not json");
       const notices: string[] = [];
-      expect(loadCustomProviders(env, undefined, (line) => notices.push(line))).toEqual([]);
+      expect(loadProvidersFile(env, undefined, (line) => notices.push(line))).toEqual([]);
       const quarantined = readdirSync(dir).find((name) => name.startsWith("providers.json.corrupt-"));
       expect(quarantined).toBeDefined();
       expect(readFileSync(path.join(dir, quarantined!), "utf8")).toBe("{not json");
