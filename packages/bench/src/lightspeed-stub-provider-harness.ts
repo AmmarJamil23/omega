@@ -1,6 +1,5 @@
-import { writeFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { realpathSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import type { JsonObject, Message, ModelProvider, ModelRequest, ModelResponse, ModelToolSchema, ToolCall } from "@omega/core";
 
 export const LIGHTSPEED_HARNESS_LABEL = "deterministic stub-provider session; no live model calls";
@@ -397,7 +396,7 @@ function parseArgs(argv: readonly string[]): { readonly turns: number; readonly 
   return { turns, ...(out === undefined ? {} : { out }) };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] !== undefined && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) {
   const options = parseArgs(process.argv.slice(2));
   const report = await runLightspeedHarness(options);
   printLightspeedReport(report);
