@@ -1231,8 +1231,9 @@ describe("external platform slash commands", () => {
       edges: [{ id: "input-final", source: "input", target: "final" }]
     }));
 
+    const workspace = mkdtempSync(path.join(os.tmpdir(), "omega-team-workspace-"));
     const surface = createSurface(false, undefined, {
-      workspaceRoot: home,
+      workspaceRoot: workspace,
       env: { HOME: home, OMEGA_HOME: home }
     });
     await expect(surface.registry.dispatch("/team-onboarding --json", undefined)).resolves.toBe(true);
