@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { currentGitBranch, resetGitBranchCacheForTests } from "./git-branch.js";
+import { currentGitBranch, currentGitBranchAsync, resetGitBranchCacheForTests } from "./git-branch.js";
 
 describe("currentGitBranch", () => {
   beforeEach(() => {
@@ -42,5 +42,11 @@ describe("currentGitBranch", () => {
     const read = vi.fn().mockImplementation((root: string) => (root === "/a" ? "main" : "dev"));
     expect(currentGitBranch("/a", () => 0, read)).toBe("main");
     expect(currentGitBranch("/b", () => 0, read)).toBe("dev");
+  });
+
+  it("resolves through the async reader and fails soft on rejection", async () => {
+    const read = vi.fn().mockResolvedValue("main");
+    await expect(currentGitBranchAsync("/repo", read)).resolves.toBe("main");
+    await expect(currentGitBranchAsync("/repo", async () => { throw new Error("git unavailable"); })).resolves.toBeUndefined();
   });
 });

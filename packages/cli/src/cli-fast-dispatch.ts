@@ -309,13 +309,30 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
     ) {
       hardenIntrinsicsFast();
       const { shouldStepAsideForChatFastBoot } = await import("./user-data-migration-probe.js");
-      if (shouldStepAsideForChatFastBoot(rest, process.env, process.cwd())) {
-        return false;
+      if (!shouldStepAsideForChatFastBoot(rest, process.env, process.cwd())) {
+        const { tryRunFastChatTui } = await import("./chat/tui/fast-boot.js");
+        if (await tryRunFastChatTui(rest)) return true;
       }
-      const { tryRunFastChatTui } = await import("./chat/tui/fast-boot.js");
-      return await tryRunFastChatTui(rest);
     }
-    return false;
+
+    // Preserve cli-main's automatic user-data migration before handing launch to chat-command.
+    // Import chat directly instead of loading cli-main's full command graph before chat preflight.
+    hardenIntrinsicsFast();
+    if (!rest.includes("--help") && !rest.includes("-h")) {
+      const [{ ensureOmegaUserDataMigrated }, { resolveChatWorkspaceFlag }] = await Promise.all([
+        import("./user-data-migration.js"),
+        import("./user-data-migration-probe.js"),
+      ]);
+      await ensureOmegaUserDataMigrated({
+        env: process.env,
+        workspaceRoot: resolveChatWorkspaceFlag(rest, process.cwd()),
+        notice: (line) => process.stderr.write(`${line}\n`),
+      });
+    }
+
+    const { chatCommand } = await import("./chat-command.js");
+    process.exitCode = await chatCommand(rest);
+    return true;
   }
 
   return false;

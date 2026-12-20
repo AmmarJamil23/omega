@@ -326,9 +326,10 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
       Object.defineProperty(process.stdout, "isTTY", { value: origStdoutTty, configurable: true });
     }
 
-    expect(handled).toBe(false);
+    expect(handled).toBe(true);
+    expect(process.exitCode).toBe(2);
 
-    // Full path refuses unknown backend saved in the active profile with exit 2.
+    // Direct chat dispatch refuses unknown backend saved in the active profile with exit 2.
     const outChunks: string[] = [];
     try {
       const code = await chatCommand(["--workspace", ws], {
