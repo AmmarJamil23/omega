@@ -312,7 +312,7 @@ describe("chat agent runtime helpers", () => {
     expect(userStore).toMatch(/^\/home\/alice\/\.omega\/memory\/chat-user-[0-9a-f]{24}\.json$/);
     expect(resolveMemoryStorePath(userArgs, "/work/two", profileEnv)).toBe(userStore);
     expect(resolveMemoryStorePath(["--user", "bob"], "/work/one", profileEnv)).not.toBe(userStore);
-    expect(resolveMemoryStorePath(userArgs, "/work/one", profileEnv)).not.toContain("alice");
+    expect(path.basename(userStore)).not.toContain("alice");
     expect(resolveProjectId(userArgs, "/work/one")).toMatch(/^one-[0-9a-f]{12}$/);
     expect(resolveProjectId(userArgs, "/work/one")).not.toBe(resolveProjectId(userArgs, "/work/two"));
   });
