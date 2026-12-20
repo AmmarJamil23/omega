@@ -81,11 +81,19 @@ export function chatForgeDirectoryPosture(input: { readonly workspaceRoot: strin
 }
 
 /** `--forged-tool-store <path>` (relative to the workspace), else `<workspace>/.omega/forged-tools.json`. */
-export function resolveChatForgedToolStorePath(args: readonly string[], workspaceRoot: string): { readonly path: string; readonly explicit: boolean } {
+export function resolveChatForgedToolStorePath(
+  args: readonly string[],
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env
+): { readonly path: string; readonly explicit: boolean } {
   const at = args.indexOf("--forged-tool-store");
   const value = at >= 0 ? args[at + 1] : undefined;
   if (value !== undefined && value.trim().length > 0 && !value.startsWith("--")) {
     return { path: path.resolve(workspaceRoot, value.trim()), explicit: true };
+  }
+  const omegaHome = env.OMEGA_HOME?.trim();
+  if (omegaHome !== undefined && omegaHome.length > 0) {
+    return { path: path.join(path.resolve(omegaHome), CHAT_FORGED_TOOL_STORE_FILE), explicit: false };
   }
   return { path: path.join(workspaceRoot, ".omega", CHAT_FORGED_TOOL_STORE_FILE), explicit: false };
 }

@@ -815,10 +815,18 @@ function metadataString(metadata: JsonObject | undefined, key: string): string |
   return typeof value === "string" ? value : undefined;
 }
 
-export function resolveSessionStorePath(args: readonly string[], workspaceRoot: string): string {
+export function resolveSessionStorePath(
+  args: readonly string[],
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
   const override = valueAfter(args, "--session-store");
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
+  }
+  const omegaHome = env.OMEGA_HOME?.trim();
+  if (omegaHome !== undefined && omegaHome.length > 0) {
+    return path.join(path.resolve(omegaHome), "chat-sessions.json");
   }
   return path.join(workspaceRoot, ".omega", "chat-sessions.json");
 }

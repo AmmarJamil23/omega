@@ -39,6 +39,7 @@ function stem(word: string): string {
       break;
     }
   }
+  if (/\d+$/.test(w)) return w;
   return w.length > 6 ? w.slice(0, 6) : w;
 }
 

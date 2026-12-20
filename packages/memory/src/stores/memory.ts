@@ -497,12 +497,19 @@ async function resolveMemoryEmbeddingSearchOptions(
   // IT COSTS NO EXTRA LATENCY. The two calls are independent and run CONCURRENTLY, so a cold store
   // still waits one round trip's worth of wall clock; what it adds is one request, and only when the
   // index is cold. A warm store makes exactly one call, for the query, as it did before.
-  const [queryEmbedded, embedded] = await Promise.all([
-    embedTextsBatched(embedder, [query.text], "query"),
-    missing.length > 0
-      ? embedTextsBatched(embedder, missing.map((record) => memoryRecordEmbeddingText(record)), "document")
-      : Promise.resolve([] as readonly MemoryEmbedding[])
-  ]);
+  let queryEmbedded: readonly MemoryEmbedding[];
+  let embedded: readonly MemoryEmbedding[];
+  try {
+    [queryEmbedded, embedded] = await Promise.all([
+      embedTextsBatched(embedder, [query.text], "query"),
+      missing.length > 0
+        ? embedTextsBatched(embedder, missing.map((record) => memoryRecordEmbeddingText(record)), "document")
+        : Promise.resolve([] as readonly MemoryEmbedding[])
+    ]);
+  } catch {
+    // Graceful degradation on transient embedder outage: keep lexical/BM25 and graph recall live rather than returning zero memories.
+    return undefined;
+  }
   const queryEmbedding = queryEmbedded[0]?.vector ?? [];
   for (let i = 0; i < missing.length; i += 1) {
     const record = missing[i];
@@ -574,11 +581,16 @@ async function resolveMemoryGistSearchOptions(
     missing.push({ record, text, cache: supports === null });
   }
   if (missing.length > 0) {
-    const embedded = await embedTextsBatched(
-      embedder,
-      missing.map((entry) => entry.text),
-      "document"
-    );
+    let embedded: readonly MemoryEmbedding[];
+    try {
+      embedded = await embedTextsBatched(
+        embedder,
+        missing.map((entry) => entry.text),
+        "document"
+      );
+    } catch {
+      return undefined;
+    }
     for (let i = 0; i < missing.length; i += 1) {
       const entry = missing[i];
       const result = embedded[i];
@@ -1051,7 +1063,7 @@ async function applyLegacyAnswerTimeSelection(
     const completion = selectMemoryCandidates<MemorySearchResult>(activeSelector, {
       query: query.text, limit, dispatchRetry,
       ...(query.retrieval?.mode !== "exact" && Object.getOwnPropertyDescriptor(ownField(query, "retrieval") ?? {}, "queryCenteredWindow")?.value === true ? { queryCenteredWindow: true } : {}),
-      ...(ownField(query, "asOf")?.validTime === undefined ? {} : { referenceDate: ownField(query, "asOf")!.validTime })
+      ...(ownField(query, "asOf")?.validTime !== undefined ? { referenceDate: ownField(query, "asOf")!.validTime } : typeof ownField(query, "now") === "string" && ownField(query, "now")!.trim().length > 0 ? { referenceDate: ownField(query, "now")! } : {})
     }, freshRanked.map((result, index) => ({
       id: memorySelectionLabel(index),
       candidate: { id: memorySelectionLabel(index), ref: result.record.id, content: result.record.content,
@@ -1100,7 +1112,7 @@ async function applyAnswerTimeSelection(
     const completion = selectMemoryCandidates<MemorySearchResult>(activeSelector, {
       query: query.text, limit, dispatchRetry,
       ...(query.retrieval?.mode !== "exact" && Object.getOwnPropertyDescriptor(ownField(query, "retrieval") ?? {}, "queryCenteredWindow")?.value === true ? { queryCenteredWindow: true } : {}),
-      ...(ownField(query, "asOf")?.validTime === undefined ? {} : { referenceDate: ownField(query, "asOf")!.validTime })
+      ...(ownField(query, "asOf")?.validTime !== undefined ? { referenceDate: ownField(query, "asOf")!.validTime } : typeof ownField(query, "now") === "string" && ownField(query, "now")!.trim().length > 0 ? { referenceDate: ownField(query, "now")! } : {})
     }, freshRanked.map((result, index) => {
       const evidence = memoryEvidenceFields(result.record);
       const timestamp = evidence.sourceTimestamp ?? contextPackEventTime(result.record);
@@ -3557,8 +3569,14 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       const verdict: MemoryCertifiedWindowReport = {};
       const liveRecords = epoch !== this.mutationEpoch ? records.filter((record) => this.records.get(record.id) === record) : records;
       // The reply gate protects the caller's result window, not the wider selection pool this pass scores.
+      const deferTurnNeighbours = selecting && memoryTurnNeighboursRadius(query.retrieval) !== undefined;
+      const rankQuery: MemoryQuery = (() => {
+        if (!deferTurnNeighbours || query.retrieval === undefined) return { ...query, limit: depth };
+        const { turnNeighbours: _omitTurnNeighbours, ...restRetrieval } = query.retrieval;
+        return { ...query, limit: depth, retrieval: restRetrieval };
+      })();
       const ranked = withReplyGateWindow(query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT,
-        () => searchMemoryRecordsWithSidecars(liveRecords, { ...query, limit: depth }, caller, embeddingNow, graph, lexical, gist, discovery,
+        () => searchMemoryRecordsWithSidecars(liveRecords, rankQuery, caller, embeddingNow, graph, lexical, gist, discovery,
           query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, factKey, (selecting || epoch !== this.mutationEpoch) ? undefined : verdict, pickQuery === query ? undefined : pickQuery.limit, memoryRecapTenancyOf(query, this.tenancy)));
       return { ranked, sidecars, verdict };
     };
@@ -3590,7 +3608,17 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
         && row.selection.error === undefined)) return [];
     // A ranking that leaned on a support removed since is fenced, not trimmed.
     if (!memorySidecarsLive(sidecars, this.records, query)) return [];
-    return projectMemorySidecarResults(liveMemorySearchResults(selected, this.records, query, pickQuery !== query), this.records, query);
+    let finalSelected = selected;
+    const postRadius = selecting ? memoryTurnNeighboursRadius(query.retrieval) : undefined;
+    if (postRadius !== undefined && finalSelected.length > 0) {
+      const liveVisible = Array.from(this.records.values()).filter((r) => matchesMemoryQuery(r, query));
+      const expanded = expandMemoryTurnNeighbours(finalSelected, liveVisible, postRadius, (row) => row);
+      const anchorIds = new Set(finalSelected.map((r) => r.record.id));
+      const maxPostTotal = finalSelected.length + Math.min(4, finalSelected.length);
+      const extras = expanded.filter((r) => !anchorIds.has(r.record.id)).slice(0, Math.max(0, maxPostTotal - finalSelected.length));
+      finalSelected = [...finalSelected, ...extras];
+    }
+    return projectMemorySidecarResults(liveMemorySearchResults(finalSelected, this.records, query, pickQuery !== query), this.records, query);
   }
 
   /**

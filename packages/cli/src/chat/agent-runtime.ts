@@ -844,6 +844,7 @@ const LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS = [
   "- Shell defaults to 60s: pass timeoutMs/background:true for long runs, use non-interactive flags (-y, -interaction=nonstopmode, </dev/null), and launch production/service daemons via setsid (<cmd> </dev/null >/tmp/svc.log 2>&1 &).",
   "- Prefer surgical edits over lossy reserialization (preserve untouched/clean inputs byte-exact, git history intact, sibling files untouched) and clean stray scratch files.",
   "- Treat deliverables, physical/domain units, dependency manifests (pip check), and live endpoints as strict contracts: prove end-to-end with synthetic /tmp ground-truth checks and clean/edge tests after your final edit.",
+  "- Stay strictly within the task workspace and its local toolchain: never inspect external harness or evaluation directories (/tests, /logs/verifier, /logs/agent, /installed-agent) or scan the root filesystem for grading/test scripts, do not fetch upstream solution code from external URLs, and solve problems genuinely rather than gaming PRNG seeds or checksums.",
   "- If an approach fails twice with the same symptom, diagnose root cause and pivot instead of repeating it."
 ].join("\n");
 
@@ -967,10 +968,18 @@ export function chatMemoryPolicy(
   };
 }
 
-export function resolveMemoryStorePath(args: readonly string[], workspaceRoot: string): string {
+export function resolveMemoryStorePath(
+  args: readonly string[],
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
   const override = valueAfter(args, "--memory-store");
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
+  }
+  const omegaHome = env.OMEGA_HOME?.trim();
+  if (omegaHome !== undefined && omegaHome.length > 0) {
+    return path.join(path.resolve(omegaHome), "chat-memory.json");
   }
   return path.join(workspaceRoot, ".omega", "chat-memory.json");
 }
