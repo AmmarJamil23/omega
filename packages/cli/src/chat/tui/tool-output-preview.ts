@@ -93,20 +93,13 @@ const JSON_TRUNCATED_PROPERTY = `${JSON.stringify("…")}: ${JSON_TRUNCATED_VALU
 function minimumJsonValueLength(value: unknown, depth: number, arrayElement = false): number {
   if (value === null) return 4;
   if (typeof value === "string") {
-    // Reserve the exact size for short siblings, but only the marker for another large value. The
-    // current value gets the remainder; this keeps short fields after an oversized string visible.
-    return value.length <= 1_024
-      ? JSON.stringify(boundedJsonText(value)).length
-      : JSON_TRUNCATED_VALUE.length;
+    // Reserve only the marker for later strings. Reserving every short sibling in full can consume
+    // the entire budget before the current item is attempted, dropping the useful prefix.
+    return JSON_TRUNCATED_VALUE.length;
   }
   if (typeof value === "number") return Number.isFinite(value) ? String(value).length : 4;
   if (typeof value === "boolean") return value ? 4 : 5;
-  if (typeof value === "bigint") {
-    const stringValue = String(value);
-    return stringValue.length <= 1_024
-      ? JSON.stringify(boundedJsonText(stringValue)).length
-      : JSON_TRUNCATED_VALUE.length;
-  }
+  if (typeof value === "bigint") return JSON_TRUNCATED_VALUE.length;
   if (isOmittedJsonProperty(value)) return arrayElement ? 4 : 0;
   if (depth >= BOUNDED_JSON_MAX_DEPTH) return JSON_TRUNCATED_VALUE.length;
   // An object or array can always be represented by its empty delimiters if its enclosing budget fits.

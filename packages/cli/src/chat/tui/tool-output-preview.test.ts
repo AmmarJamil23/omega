@@ -104,6 +104,31 @@ describe("previewToolResult — never a raw JSON wall", () => {
     expect(receipt.exitCode).toBe(1);
   });
 
+  it("keeps an array prefix when many short strings approach the receipt budget", () => {
+    const lines = Array.from({ length: 128 }, (_, index) => `line-${index}-${"x".repeat(590)}`);
+    const preview = previewToolResult(toolResult("mcp_result", { lines }));
+
+    const receipt = JSON.parse(preview.raw ?? "") as { lines?: unknown[] };
+    expect(Array.isArray(receipt.lines)).toBe(true);
+    const kept = receipt.lines?.filter((line) => typeof line === "string" && line !== "…(truncated)") ?? [];
+    expect(kept.length).toBeGreaterThan(0);
+    expect(receipt.lines?.[0]).toEqual(expect.stringContaining("line-0-"));
+    expect(receipt.lines?.at(-1)).toBe("…(truncated)");
+  });
+
+  it("keeps an object prefix when many short strings approach the receipt budget", () => {
+    const content = Object.fromEntries(
+      Array.from({ length: 100 }, (_, index) => [`key${index}`, "x".repeat(1_000)]),
+    );
+    const preview = previewToolResult(toolResult("mcp_result", content));
+
+    const receipt = JSON.parse(preview.raw ?? "") as Record<string, unknown>;
+    const kept = Object.keys(receipt);
+    expect(kept.length).toBe(100);
+    expect(receipt.key0).toEqual(expect.stringContaining("x"));
+    expect(Object.values(receipt).some((value) => typeof value === "string" && value.includes("…(truncated)"))).toBe(true);
+  });
+
   it("condenses a large non-status receipt instead of dumping the envelope", () => {
     const results = Array.from({ length: 40 }, (_, i) => ({
       title: `Result number ${i} about the thing you searched for`,
