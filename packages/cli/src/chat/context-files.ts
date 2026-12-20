@@ -25,6 +25,9 @@ const WORKSPACE_INDEX_MAX_ENTRIES = 10_000;
 const WORKSPACE_INDEX_MAX_DEPTH = 5;
 const WORKSPACE_INDEX_MAX_FILE_BYTES = 2 * 1024 * 1024;
 const WORKSPACE_INDEX_MAX_TOTAL_READ_BYTES = 64 * 1024 * 1024;
+const WORKSPACE_INDEX_MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
+const WORKSPACE_INDEX_MAX_PATH_CHARS = 1_024;
+const WORKSPACE_INDEX_DIRECTORY_DEADLINE_MS = 1_000;
 const WORKSPACE_INDEX_MAX_SYMBOL_FILES = 240;
 const WORKSPACE_INDEX_MAX_SYMBOLS = 1_200;
 export const LOAD_PROMPT_MAX_LINES = 2_000;
@@ -366,6 +369,13 @@ interface WorkspaceSnapshotOptions {
   readonly signal?: AbortSignal;
 }
 
+class WorkspaceIndexTooLargeError extends Error {
+  constructor() {
+    super("Workspace inventory state is too large to load safely.");
+    this.name = "WorkspaceIndexTooLargeError";
+  }
+}
+
 const workspaceInventories = new WeakMap<object, WorkspaceInventory>();
 const activeWorkspaceInventories = new Set<WorkspaceInventory>();
 
@@ -407,7 +417,21 @@ async function readWorkspaceIndexFromDisk(filePath: string): Promise<string> {
   if (!fileStat.isFile() || fileStat.isSymbolicLink()) {
     throw new Error("Workspace inventory state file is not a real regular file.");
   }
+  if (fileStat.size > WORKSPACE_INDEX_MAX_DOCUMENT_BYTES) throw new WorkspaceIndexTooLargeError();
   return readFileFromDisk(filePath, "utf8");
+}
+
+async function readWorkspaceIndexFromSandbox(sandbox: Sandbox): Promise<string> {
+  if (typeof sandbox.readFileBytes === "function") {
+    const bytes = await sandbox.readFileBytes(WORKSPACE_INDEX_FILE, WORKSPACE_INDEX_MAX_DOCUMENT_BYTES + 1);
+    if (bytes.byteLength > WORKSPACE_INDEX_MAX_DOCUMENT_BYTES) throw new WorkspaceIndexTooLargeError();
+    return Buffer.from(bytes).toString("utf8");
+  }
+  const content = await sandbox.readFile(WORKSPACE_INDEX_FILE);
+  if (Buffer.byteLength(content, "utf8") > WORKSPACE_INDEX_MAX_DOCUMENT_BYTES) {
+    throw new WorkspaceIndexTooLargeError();
+  }
+  return content;
 }
 
 async function readWorkspaceIndex(sandbox: Sandbox): Promise<string> {
@@ -420,8 +444,9 @@ async function readWorkspaceIndex(sandbox: Sandbox): Promise<string> {
     }
   }
   try {
-    return await sandbox.readFile(WORKSPACE_INDEX_FILE);
+    return await readWorkspaceIndexFromSandbox(sandbox);
   } catch (error) {
+    if (error instanceof WorkspaceIndexTooLargeError) throw error;
     if (root === undefined) throw error;
     return readWorkspaceIndexFromDisk(path.join(root, WORKSPACE_INDEX_FILE));
   }
@@ -444,6 +469,9 @@ async function prepareWorkspaceIndexDirectory(sandbox: Sandbox): Promise<void> {
 }
 
 async function writeWorkspaceIndex(sandbox: Sandbox, content: string): Promise<void> {
+  if (Buffer.byteLength(content, "utf8") > WORKSPACE_INDEX_MAX_DOCUMENT_BYTES) {
+    throw new WorkspaceIndexTooLargeError();
+  }
   const root = workspaceStateRoot(sandbox);
   if (root !== undefined) {
     try {
@@ -485,7 +513,7 @@ async function writeWorkspaceIndex(sandbox: Sandbox, content: string): Promise<v
 }
 
 function validWorkspaceIndexPath(candidate: unknown): candidate is string {
-  if (typeof candidate !== "string" || candidate.length === 0 || candidate.includes("\0")) return false;
+  if (typeof candidate !== "string" || candidate.length === 0 || candidate.length > WORKSPACE_INDEX_MAX_PATH_CHARS || candidate.includes("\0")) return false;
   const normalized = candidate.replace(/\\/g, "/");
   return normalized.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
 }
@@ -494,8 +522,10 @@ function validWorkspaceIndexSymbol(value: unknown): value is ChatWorkspaceSymbol
   if (value === null || typeof value !== "object") return false;
   const symbol = value as Partial<ChatWorkspaceSymbol>;
   return typeof symbol.path === "string" && typeof symbol.language === "string" &&
+    symbol.path.length <= WORKSPACE_INDEX_MAX_PATH_CHARS && symbol.language.length <= 32 &&
     (symbol.kind === "class" || symbol.kind === "function" || symbol.kind === "method" || symbol.kind === "type" || symbol.kind === "interface" || symbol.kind === "const") &&
-    typeof symbol.name === "string" && Number.isSafeInteger(symbol.line) && typeof symbol.signature === "string";
+    typeof symbol.name === "string" && symbol.name.length <= 256 && typeof symbol.line === "number" && Number.isSafeInteger(symbol.line) && symbol.line > 0 &&
+    typeof symbol.signature === "string" && symbol.signature.length <= 256 && validWorkspaceIndexPath(symbol.path);
 }
 
 function validWorkspaceIndexEntry(value: unknown): value is WorkspaceIndexEntry {
@@ -504,7 +534,12 @@ function validWorkspaceIndexEntry(value: unknown): value is WorkspaceIndexEntry 
   return validWorkspaceIndexPath(entry.path) &&
     (entry.kind === "file" || entry.kind === "directory" || entry.kind === "symlink" || entry.kind === "other") &&
     typeof entry.ignored === "boolean" &&
-    (entry.symbols === undefined || (Array.isArray(entry.symbols) && entry.symbols.every(validWorkspaceIndexSymbol)));
+    (entry.size === undefined || (Number.isSafeInteger(entry.size) && entry.size >= 0)) &&
+    (entry.modifiedAt === undefined || (typeof entry.modifiedAt === "string" && entry.modifiedAt.length <= 64)) &&
+    (entry.hash === undefined || (typeof entry.hash === "string" && entry.hash.length <= 96)) &&
+    (entry.symbolOmission === undefined || entry.symbolOmission === "large-file" || entry.symbolOmission === "symbol-file-limit" || entry.symbolOmission === "symbol-limit") &&
+    (entry.symbols === undefined || (Array.isArray(entry.symbols) && entry.symbols.length <= WORKSPACE_INDEX_MAX_SYMBOLS &&
+      entry.symbols.every((symbol) => validWorkspaceIndexSymbol(symbol) && symbol.path === entry.path)));
 }
 
 function validWorkspaceScanStats(value: unknown): value is WorkspaceScanStats {
@@ -529,13 +564,31 @@ function workspaceChildPath(parent: string, name: string): string {
   return parent === "." ? name : `${parent}/${name}`;
 }
 
-async function listWorkspaceDirectory(sandbox: Sandbox, dir: string): Promise<readonly SandboxDirectoryEntry[]> {
+async function listWorkspaceDirectory(
+  sandbox: Sandbox,
+  dir: string,
+  maxEntries: number
+): Promise<{ readonly entries: readonly SandboxDirectoryEntry[]; readonly complete: boolean }> {
+  if (typeof sandbox.listEntriesBounded === "function") {
+    const listing = await sandbox.listEntriesBounded(dir, {
+      maxEntries,
+      maxFileMetadataEntries: maxEntries,
+      deadlineAtMs: Date.now() + WORKSPACE_INDEX_DIRECTORY_DEADLINE_MS
+    });
+    return {
+      entries: [...listing.entries].sort((left, right) => left.name.localeCompare(right.name)),
+      complete: listing.complete && !listing.truncated
+    };
+  }
   if (typeof sandbox.listEntries === "function") {
-    return [...await sandbox.listEntries(dir)].sort((left, right) => left.name.localeCompare(right.name));
+    const entries = [...await sandbox.listEntries(dir, { maxFileMetadataEntries: maxEntries })]
+      .sort((left, right) => left.name.localeCompare(right.name));
+    return { entries, complete: entries.length <= maxEntries };
   }
   const names = [...await sandbox.listFiles(dir)].sort((left, right) => left.localeCompare(right));
+  const complete = names.length <= maxEntries;
   const entries: SandboxDirectoryEntry[] = [];
-  for (const name of names) {
+  for (const name of names.slice(0, maxEntries)) {
     const child = workspaceChildPath(dir, name);
     let kind: SandboxDirectoryEntry["kind"] = "file";
     try {
@@ -546,7 +599,7 @@ async function listWorkspaceDirectory(sandbox: Sandbox, dir: string): Promise<re
     }
     entries.push({ name, kind });
   }
-  return entries;
+  return { entries, complete };
 }
 
 function hashWorkspaceBytes(bytes: Uint8Array): string {
@@ -662,7 +715,7 @@ class WorkspaceInventory {
       const parsed: unknown = JSON.parse(await readWorkspaceIndex(this.sandbox));
       if (parsed === null || typeof parsed !== "object") return;
       const document = parsed as Partial<WorkspaceIndexDocument>;
-      if (document.protocol !== WORKSPACE_INDEX_PROTOCOL || !Array.isArray(document.entries)) return;
+      if (document.protocol !== WORKSPACE_INDEX_PROTOCOL || !Array.isArray(document.entries) || document.entries.length > WORKSPACE_INDEX_MAX_ENTRIES) return;
       const validEntries = document.entries.filter(validWorkspaceIndexEntry);
       this.entries = new Map(validEntries.map((entry) => [entry.path, entry]));
       this.indexedAt = typeof document.indexedAt === "string" ? document.indexedAt : undefined;
@@ -710,8 +763,10 @@ class WorkspaceInventory {
     let totalReadBytes = 0;
     let changedPaths = 0;
     let truncated = false;
+    let scanIncomplete = false;
     let symbolFiles = 0;
     let symbolCount = 0;
+    const observedPaths = new Set<string>();
     const checkCancelled = (): void => {
       if (signal?.aborted) throw new DOMException("Workspace inventory scan cancelled", "AbortError");
     };
@@ -721,8 +776,18 @@ class WorkspaceInventory {
       const current = stack.shift()!;
       let children: readonly SandboxDirectoryEntry[];
       try {
-        children = await listWorkspaceDirectory(this.sandbox, current.dir);
+        const listing = await listWorkspaceDirectory(
+          this.sandbox,
+          current.dir,
+          Math.max(1, WORKSPACE_INDEX_MAX_ENTRIES - next.size)
+        );
+        children = listing.entries;
+        if (!listing.complete) {
+          scanIncomplete = true;
+          truncated = true;
+        }
       } catch {
+        scanIncomplete = true;
         continue;
       }
       for (const child of children) {
@@ -732,6 +797,12 @@ class WorkspaceInventory {
           break;
         }
         const relativePath = workspaceChildPath(current.dir, child.name);
+        if (!validWorkspaceIndexPath(relativePath)) {
+          scanIncomplete = true;
+          truncated = true;
+          continue;
+        }
+        observedPaths.add(relativePath);
         const ignored = !isWorkspaceMapAutoContextPath(relativePath);
         const entry: WorkspaceIndexEntry = {
           path: relativePath,
@@ -784,6 +855,7 @@ class WorkspaceInventory {
           }
         } catch {
           // Keep metadata for a file that disappeared or is unreadable; the next session will retry it.
+          scanIncomplete = true;
         }
         next.set(relativePath, indexed);
         if (totalReadBytes >= WORKSPACE_INDEX_MAX_TOTAL_READ_BYTES) {
@@ -795,24 +867,35 @@ class WorkspaceInventory {
     }
 
     const indexedAt = new Date().toISOString();
-    const removedPaths = [...previous.keys()].filter((candidate) => !next.has(candidate)).length;
-    this.entries = next;
+    if (scanIncomplete || truncated) {
+      // Never turn an incomplete listing, permission error, or read budget into a false deletion.
+      // Retain entries that were not observed so the next scan can reconcile them safely.
+      for (const [candidate, entry] of previous) {
+        if (!observedPaths.has(candidate) && !next.has(candidate)) next.set(candidate, entry);
+      }
+    }
+    const boundedEntries = [...next.values()]
+      .sort((left, right) => left.path.localeCompare(right.path))
+      .slice(0, WORKSPACE_INDEX_MAX_ENTRIES);
+    const bounded = new Map(boundedEntries.map((entry) => [entry.path, entry]));
+    const removedPaths = scanIncomplete || truncated ? 0 : [...previous.keys()].filter((candidate) => !bounded.has(candidate)).length;
+    this.entries = bounded;
     this.indexedAt = indexedAt;
-    this.truncated = truncated;
+    this.truncated = truncated || scanIncomplete;
     this.stats = {
-      scannedEntries: next.size,
+      scannedEntries: bounded.size,
       changedPaths,
       removedPaths,
       ignoredPaths: this.countIgnored(),
-      truncated
+      truncated: this.truncated
     };
     this.hasPersistentIndex = this.persistent;
     if (this.persistent) {
       const document: WorkspaceIndexDocument = {
         protocol: WORKSPACE_INDEX_PROTOCOL,
         indexedAt,
-        entries: [...next.values()].sort((left, right) => left.path.localeCompare(right.path)),
-        truncated,
+        entries: [...bounded.values()],
+        truncated: this.truncated,
         scan: this.stats
       };
       try {
@@ -869,14 +952,22 @@ async function workspaceSourcesFromInventory(
   let symbolFiles = 0;
   for (const entry of entries) {
     if (entry.ignored || entry.kind !== "file" || languageForPath(entry.path) === undefined) continue;
-    let raw: string;
+    let raw: string | undefined;
     try {
-      raw = await sandbox.readFile(entry.path);
+      if (typeof sandbox.readFileBytes === "function") {
+        const bytes = await sandbox.readFileBytes(entry.path, WORKSPACE_MAP_MAX_SYMBOL_FILE_CHARS + 1);
+        if (bytes.length <= WORKSPACE_MAP_MAX_SYMBOL_FILE_CHARS && !bytes.includes(0)) {
+          raw = Buffer.from(bytes).toString("utf8");
+        }
+      } else {
+        const candidate = await sandbox.readFile(entry.path);
+        if (candidate.length <= WORKSPACE_MAP_MAX_SYMBOL_FILE_CHARS && !candidate.includes("\0")) raw = candidate;
+      }
     } catch {
       continue;
     }
     symbolFiles += 1;
-    if (raw.length <= WORKSPACE_MAP_MAX_SYMBOL_FILE_CHARS) sources.set(entry.path, raw);
+    if (raw !== undefined) sources.set(entry.path, raw);
     if (symbolFiles >= WORKSPACE_MAP_MAX_SYMBOL_FILES) break;
   }
   return sources;
@@ -889,7 +980,7 @@ async function workspaceMapFromInventory(
 ): Promise<ChatWorkspaceMap> {
   const allEntries = snapshot.entries.filter((entry) => !entry.ignored).map((entry) => entry.path);
   const filtered = allEntries.slice(0, WORKSPACE_MAP_MAX_ENTRIES);
-  const symbols = snapshot.entries.flatMap((entry) => entry.symbols ?? []);
+  const symbols = snapshot.entries.filter((entry) => !entry.ignored).flatMap((entry) => entry.symbols ?? []);
   const query = normalizeWorkspaceMapQuery(queryInput);
   const matchedEntries = query !== undefined
     ? rankWorkspaceMapEntries(filtered, query).slice(0, WORKSPACE_MAP_MAX_ENTRIES)

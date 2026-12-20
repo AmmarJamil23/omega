@@ -68,7 +68,9 @@ describe("persistent workspace inventory", () => {
         return changedReadBytes(filePath, maxBytes);
       };
       await buildWorkspaceMap(changedSandbox);
-      expect(changedReads).toEqual(["src/keep.ts"]);
+      expect(changedReads.filter((filePath) => !filePath.startsWith(".omega/")).sort()).toEqual([
+        "src/keep.ts",
+      ]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -140,6 +142,139 @@ describe("persistent workspace inventory", () => {
       await buildWorkspaceMap(sandbox);
       const map = await buildWorkspaceMap(sandbox, "alpha");
       expect(map.impact?.incoming.map((reference) => reference.path)).toEqual(["src/caller.ts"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not expose symbols from ignored persisted entries", async () => {
+    const { root, sandbox } = fixture();
+    try {
+      mkdirSync(path.join(root, ".omega"), { recursive: true });
+      writeFileSync(
+        path.join(root, ".omega", "workspace-index.json"),
+        JSON.stringify({
+          protocol: "omega-workspace-inventory/v1",
+          indexedAt: new Date().toISOString(),
+          entries: [
+            {
+              path: ".private.ts",
+              kind: "file",
+              ignored: true,
+              symbols: [
+                {
+                  path: ".private.ts",
+                  language: "typescript",
+                  kind: "function",
+                  name: "privateSymbol",
+                  line: 1,
+                  signature: "function privateSymbol() {}",
+                },
+              ],
+            },
+          ],
+          truncated: false,
+          scan: {
+            scannedEntries: 1,
+            changedPaths: 0,
+            removedPaths: 0,
+            ignoredPaths: 1,
+            truncated: false,
+          },
+        }),
+        "utf8",
+      );
+      const map = await buildWorkspaceMap(sandbox, "private", { waitForInventory: false });
+      expect(map.symbols.map((symbol) => symbol.name)).not.toContain("privateSymbol");
+      await buildWorkspaceMap(sandbox);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects an entry with more symbols than the persisted bound", async () => {
+    const { root, sandbox } = fixture();
+    try {
+      mkdirSync(path.join(root, ".omega"), { recursive: true });
+      const symbols = Array.from({ length: 1_201 }, (_, index) => ({
+        path: "src/keep.ts",
+        language: "typescript",
+        kind: "function",
+        name: `poisoned${index}`,
+        line: index + 1,
+        signature: "function poisoned() {}",
+      }));
+      writeFileSync(
+        path.join(root, ".omega", "workspace-index.json"),
+        JSON.stringify({
+          protocol: "omega-workspace-inventory/v1",
+          indexedAt: new Date().toISOString(),
+          entries: [{ path: "src/keep.ts", kind: "file", ignored: false, symbols }],
+          truncated: false,
+          scan: {
+            scannedEntries: 1,
+            changedPaths: 0,
+            removedPaths: 0,
+            ignoredPaths: 0,
+            truncated: false,
+          },
+        }),
+        "utf8",
+      );
+      const map = await buildWorkspaceMap(sandbox, undefined, { waitForInventory: false });
+      expect(map.symbols.map((symbol) => symbol.name)).not.toContain("poisoned0");
+      await buildWorkspaceMap(sandbox);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("retains prior paths when a directory listing is truncated", async () => {
+    const { root, sandbox } = fixture();
+    try {
+      mkdirSync(path.join(root, ".omega"), { recursive: true });
+      writeFileSync(
+        path.join(root, ".omega", "workspace-index.json"),
+        JSON.stringify({
+          protocol: "omega-workspace-inventory/v1",
+          indexedAt: new Date().toISOString(),
+          entries: [
+            {
+              path: "src/previous.ts",
+              kind: "file",
+              ignored: false,
+              size: 1,
+              modifiedAt: new Date().toISOString(),
+              hash: "sha256:" + "0".repeat(64),
+            },
+          ],
+          truncated: false,
+          scan: {
+            scannedEntries: 1,
+            changedPaths: 0,
+            removedPaths: 0,
+            ignoredPaths: 0,
+            truncated: false,
+          },
+        }),
+        "utf8",
+      );
+      const originalList = sandbox.listEntriesBounded.bind(sandbox);
+      sandbox.listEntriesBounded = async (dirPath, options) => {
+        if (dirPath === ".") {
+          return {
+            entries: [{ name: "src", kind: "directory" }],
+            complete: false,
+            truncated: true,
+            enumeratedEntries: 1,
+            stopReason: "deadline",
+          };
+        }
+        return originalList(dirPath, options);
+      };
+      const map = await buildWorkspaceMap(sandbox);
+      expect(map.entries).toContain("src/previous.ts");
+      expect(map.inventory?.truncated).toBe(true);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
