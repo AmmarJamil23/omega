@@ -5,8 +5,11 @@ export interface ChatToolTimeoutPolicy {
   readonly toolTimeoutMs?: number;
   readonly toolTimeoutMsByTool?: Readonly<Record<string, number>>;
   readonly toolMaxTimeoutMs?: number;
+  readonly toolMaxTimeoutMsByTool?: Readonly<Record<string, number>>;
   readonly mcpTimeoutMs?: number;
   readonly mcpTimeoutMsByServer?: Readonly<Record<string, number>>;
+  readonly mcpMaxTimeoutMs?: number;
+  readonly mcpMaxTimeoutMsByServer?: Readonly<Record<string, number>>;
 }
 
 function positiveTimeoutFlag(args: readonly string[], flag: string): number | undefined {
@@ -36,11 +39,15 @@ export function resolveChatToolTimeoutPolicy(
   const explicitMax = positiveTimeoutFlag(args, "--tool-max-timeout-ms") ?? config.toolMaxTimeoutMs;
   const toolMaxTimeoutMs = explicitMax ?? toolTimeoutMs;
   const mcpTimeoutMs = positiveTimeoutFlag(args, "--mcp-timeout-ms") ?? config.mcpTimeoutMs;
+  const mcpMaxTimeoutMs = positiveTimeoutFlag(args, "--mcp-max-timeout-ms") ?? config.mcpMaxTimeoutMs;
   return {
     ...(toolTimeoutMs !== undefined ? { toolTimeoutMs } : {}),
     ...(config.toolTimeoutMsByTool !== undefined ? { toolTimeoutMsByTool: config.toolTimeoutMsByTool } : {}),
     ...(toolMaxTimeoutMs !== undefined ? { toolMaxTimeoutMs } : {}),
+    ...(config.toolMaxTimeoutMsByTool !== undefined ? { toolMaxTimeoutMsByTool: config.toolMaxTimeoutMsByTool } : {}),
     ...(mcpTimeoutMs !== undefined ? { mcpTimeoutMs } : {}),
-    ...(config.mcpTimeoutMsByServer !== undefined ? { mcpTimeoutMsByServer: config.mcpTimeoutMsByServer } : {})
+    ...(config.mcpTimeoutMsByServer !== undefined ? { mcpTimeoutMsByServer: config.mcpTimeoutMsByServer } : {}),
+    ...(mcpMaxTimeoutMs !== undefined ? { mcpMaxTimeoutMs } : {}),
+    ...(config.mcpMaxTimeoutMsByServer !== undefined ? { mcpMaxTimeoutMsByServer: config.mcpMaxTimeoutMsByServer } : {})
   };
 }

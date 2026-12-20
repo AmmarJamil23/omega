@@ -147,6 +147,8 @@ export interface NestedRuntimeCallControls {
   readonly timeoutMsForTool?: (name: string) => number | undefined;
   /** Hard ceiling for this call, including tool annotations and model requests. */
   readonly maxTimeoutMs?: number;
+  /** Optional per-tool hard ceiling, used before the runtime-wide ceiling. */
+  readonly maxTimeoutMsForTool?: (name: string) => number | undefined;
   /** Human-readable timeout setting name for failed results. */
   readonly timeoutSource?: string;
   /** The run's `toolCallLimits` counter: an inner call counts like a call from the model. */
@@ -247,13 +249,14 @@ export async function runNestedRuntimeToolCall(
   // run either: the outer call would be journaled as resumable with the nested call's state and rerun from its start.
   const { suspended: _outerSuspension, ...nestedContext } = context;
   const nestedTimeoutMs = controls.timeoutMsForTool?.(tool.name) ?? controls.timeoutMs;
+  const nestedMaxTimeoutMs = controls.maxTimeoutMsForTool?.(tool.name) ?? controls.maxTimeoutMs;
   const executeTool = (runArguments: JsonObject) => registry.execute(
     tool.name,
     { ...runArguments, callId: call.id },
     nestedContext,
     {
       ...(nestedTimeoutMs === undefined ? {} : { timeoutMs: nestedTimeoutMs }),
-      ...(controls.maxTimeoutMs === undefined ? {} : { maxTimeoutMs: controls.maxTimeoutMs }),
+      ...(nestedMaxTimeoutMs === undefined ? {} : { maxTimeoutMs: nestedMaxTimeoutMs }),
       ...(controls.timeoutSource === undefined ? {} : { timeoutSource: controls.timeoutSource })
     }
   ).catch((error: unknown): ToolResult => {

@@ -1364,7 +1364,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       onClient: (client) => { openMcpClients.add(client); },
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {}),
       ...(toolTimeoutPolicy.mcpTimeoutMs !== undefined ? { timeoutMs: toolTimeoutPolicy.mcpTimeoutMs } : {}),
-      ...(toolTimeoutPolicy.mcpTimeoutMsByServer !== undefined ? { timeoutMsByServer: toolTimeoutPolicy.mcpTimeoutMsByServer } : {})
+      ...(toolTimeoutPolicy.mcpTimeoutMsByServer !== undefined ? { timeoutMsByServer: toolTimeoutPolicy.mcpTimeoutMsByServer } : {}),
+      ...(toolTimeoutPolicy.mcpMaxTimeoutMs !== undefined ? { maxTimeoutMs: toolTimeoutPolicy.mcpMaxTimeoutMs } : {}),
+      ...(toolTimeoutPolicy.mcpMaxTimeoutMsByServer !== undefined ? { maxTimeoutMsByServer: toolTimeoutPolicy.mcpMaxTimeoutMsByServer } : {})
     }
   );
   if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins));

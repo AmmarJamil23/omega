@@ -5,8 +5,11 @@ const config = {
   toolTimeoutMs: 12_000,
   toolMaxTimeoutMs: 20_000,
   toolTimeoutMsByTool: { web_fetch: 8_000 },
+  toolMaxTimeoutMsByTool: { web_fetch: 9_000 },
   mcpTimeoutMs: 7_000,
-  mcpTimeoutMsByServer: { docs: 4_000 }
+  mcpTimeoutMsByServer: { docs: 4_000 },
+  mcpMaxTimeoutMs: 6_000,
+  mcpMaxTimeoutMsByServer: { docs: 5_000 }
 };
 
 describe("chat tool timeout policy", () => {
@@ -19,8 +22,11 @@ describe("chat tool timeout policy", () => {
       toolTimeoutMs: 5_000,
       toolTimeoutMsByTool: { web_fetch: 8_000 },
       toolMaxTimeoutMs: 9_000,
+      toolMaxTimeoutMsByTool: { web_fetch: 9_000 },
       mcpTimeoutMs: 3_000,
-      mcpTimeoutMsByServer: { docs: 4_000 }
+      mcpTimeoutMsByServer: { docs: 4_000 },
+      mcpMaxTimeoutMs: 6_000,
+      mcpMaxTimeoutMsByServer: { docs: 5_000 }
     });
   });
 

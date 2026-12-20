@@ -88,6 +88,7 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly toolTimeoutMs?: number;
   readonly toolTimeoutMsByTool?: Readonly<Record<string, number>>;
   readonly toolMaxTimeoutMs?: number;
+  readonly toolMaxTimeoutMsByTool?: Readonly<Record<string, number>>;
   /**
    * Tools the operator enabled explicitly (MCP servers, forged tools, simulator fixtures). The default
    * core tool surface always sends them; every other non-core tool in `tools` is deferred.
@@ -1328,6 +1329,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     ...(options.toolTimeoutMs !== undefined ? { toolTimeoutMs: options.toolTimeoutMs } : {}),
     ...(options.toolTimeoutMsByTool !== undefined ? { toolTimeoutMsByTool: options.toolTimeoutMsByTool } : {}),
     ...(options.toolMaxTimeoutMs !== undefined ? { toolMaxTimeoutMs: options.toolMaxTimeoutMs } : {}),
+    ...(options.toolMaxTimeoutMsByTool !== undefined ? { toolMaxTimeoutMsByTool: options.toolMaxTimeoutMsByTool } : {}),
     ...(options.unboundedTurns === true ? { unboundedTurns: true } : {}),
     ...(CHAT_ALPHA_PARITY_COST_OPTIONS.compactTurnHints ? { compactTurnHints: true } : {}),
     toolConcurrency: CHAT_ALPHA_PARITY_PROFILE.toolConcurrency,

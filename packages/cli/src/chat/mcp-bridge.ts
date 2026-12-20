@@ -303,6 +303,10 @@ export interface ChatMcpBridgeOptions {
   readonly timeoutMs?: number;
   /** Per-server MCP request timeout overrides. */
   readonly timeoutMsByServer?: Readonly<Record<string, number>>;
+  /** Hard ceiling for MCP requests. */
+  readonly maxTimeoutMs?: number;
+  /** Per-server MCP request timeout ceilings. */
+  readonly maxTimeoutMsByServer?: Readonly<Record<string, number>>;
 }
 
 export interface ChatMcpBridgeResult {
@@ -388,9 +392,15 @@ export async function loadChatMcpTools(
   // Stored-secret NAMES (never values), read lazily on the first failure — classification only.
   let storedSecretNamesCache: ReadonlySet<string> | undefined;
   for (const configuredServer of activeServers) {
-    const timeoutMs = configuredServer.timeoutMs
+    const maxTimeoutMs = configuredServer.maxTimeoutMs
+      ?? options.maxTimeoutMsByServer?.[configuredServer.name]
+      ?? options.maxTimeoutMs;
+    const requestedTimeoutMs = configuredServer.timeoutMs
       ?? options.timeoutMsByServer?.[configuredServer.name]
       ?? options.timeoutMs;
+    const timeoutMs = maxTimeoutMs === undefined
+      ? requestedTimeoutMs
+      : Math.min(requestedTimeoutMs ?? maxTimeoutMs, maxTimeoutMs);
     const server = timeoutMs === undefined ? configuredServer : { ...configuredServer, timeoutMs };
     // W1-08 — a disabled server (`omega mcp disable` / `/mcp disable`) is skipped entirely at startup:
     // no spawn, no probe, no diagnostic-as-failure ("disabled ≠ failed"). Config kept; the note names
