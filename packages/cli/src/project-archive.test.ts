@@ -18,7 +18,12 @@ const session = (workspace: string) => ({
     model: "echo",
     skills: ["private-skill"],
   },
-  input: { input: "", sessionId: "session-1", userId: "alice", workspaceId: path.basename(workspace) },
+  input: {
+    input: "",
+    sessionId: "session-1",
+    userId: "alice",
+    workspaceId: path.basename(workspace),
+  },
   status: "running",
   sessionId: "session-1",
   traceId: "trace-1",
