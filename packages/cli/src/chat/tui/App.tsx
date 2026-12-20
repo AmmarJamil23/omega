@@ -5699,7 +5699,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // OMEGA-QA-003 — the footer advertises ⌃S only when a steer would actually register.
           modelTurnSteerable={steerController?.canSteerNow?.() ?? true}
           answeringQuestion={slashQuestion !== undefined}
-          maskedInput={modelRegistrySlash.pendingMasked()}
           draftStore={composerDraft}
           uncontrolledDraft={slashQuestion === undefined}
           value={slashAnswer?.draft ?? ""}

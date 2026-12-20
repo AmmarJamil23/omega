@@ -190,16 +190,30 @@ describe("inline prompts", () => {
     expect(lines.at(-1)).toBe("Cancelled — nothing was changed.");
   });
 
-  it("rotates an account through masked input and private stdin", async () => {
-    const { slash, lines, runs, privateInputs } = harness();
+  it("rotates an account through the masked overlay, never the composer, and private stdin", async () => {
+    const { slash, lines, runs, secretPrompts, privateInputs } = harness();
     slash.start(["providers", "rotate", "acct_openai_demo"]);
-    expect(slash.pendingMasked()).toBe(true);
-    slash.answer("new-secret-key");
+    expect(secretPrompts).toHaveLength(1);
+    expect(secretPrompts[0]).toContain("New API key");
+    // While the overlay holds the key, a composer line is not taken as the answer.
+    expect(slash.answer("typed-in-composer")).toBe(true);
+    expect(slash.submitSecret("new-secret-key")).toBe(true);
     await flush();
     expect(slash.pending()).toBe(false);
     expect(runs).toEqual([["providers", "rotate", "acct_openai_demo", "--key-stdin", "<stdin:new-secret-key>"]]);
     expect(privateInputs).toEqual(["new-secret-key"]);
     expect(lines.join("\n")).not.toContain("new-secret-key");
+  });
+
+  it("asks for the account first, then opens the masked overlay for its new key", async () => {
+    const { slash, runs, secretPrompts } = harness();
+    slash.start(["providers", "rotate"]);
+    expect(secretPrompts).toHaveLength(0);
+    slash.answer("acct_openai_demo");
+    expect(secretPrompts).toHaveLength(1);
+    slash.submitSecret("next-secret-key");
+    await flush();
+    expect(runs).toEqual([["providers", "rotate", "acct_openai_demo", "--key-stdin", "<stdin:next-secret-key>"]]);
   });
 
   it("runs complete forms at once", () => {
