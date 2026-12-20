@@ -168,10 +168,12 @@ describe("telegram long-poll ingress: long runs", () => {
   it("retries startup network failures and keeps the cause visible", async () => {
     let attempts = 0;
     const statuses: Array<{ state: string; error?: string }> = [];
-    const fetch = (async () => {
-      attempts += 1;
-      if (attempts === 1) { throw new Error("ENOTFOUND"); }
-      return { json: async () => ({ ok: true }) };
+    const fetch = (async (url: string) => {
+      if (String(url).includes("getMe")) {
+        attempts += 1;
+        if (attempts === 1) { throw new Error("ENOTFOUND"); }
+      }
+      return { json: async () => ({ ok: true, result: [] }) };
     }) as unknown as typeof globalThis.fetch;
     const poller = createTelegramPoller({
       botToken: BOT, runner: createGatewayRunner({ brain: { async runTurn() { return "x"; } }, authorize: () => true }), fetch,
