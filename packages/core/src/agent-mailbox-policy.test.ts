@@ -140,6 +140,56 @@ describe.each(stores)("agent mailbox session policy is enforced (%s store)", (_n
   });
 });
 
+describe.each(stores)("agent mailbox peer-edge policy is enforced (%s store)", (_name, makeStore) => {
+  const peerPolicy = { allowedPeerEdges: [{ fromId: lead.id, toId: worker.id }] } as const;
+
+  it("requires the caller identity and admits only the listed sender-to-recipient edge", async () => {
+    const store = await makeStore();
+    const session = await open(store, peerPolicy);
+    await expect(send(store, session.id, "missing-caller")).rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+    await expect(store.appendDelivery({
+      id: "wrong-recipient",
+      sessionId: session.id,
+      message: { from: lead, to: { id: "agent:observer", kind: "agent" }, intent: "delegation", content: "no" }
+    }, { caller: lead })).rejects.toMatchObject({ code: "agent_mailbox_peer_not_allowed" });
+    await expect(store.appendDelivery({
+      id: "wrong-sender",
+      sessionId: session.id,
+      message: { from: { id: "agent:observer", kind: "agent" }, to: worker, intent: "delegation", content: "no" }
+    }, { caller: { id: "agent:observer" } })).rejects.toMatchObject({ code: "agent_mailbox_peer_not_allowed" });
+    await expect(send(store, session.id, "allowed").then(() => undefined)).rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+    const allowed = await store.appendDelivery({
+      id: "allowed",
+      sessionId: session.id,
+      message: { from: lead, to: worker, intent: "delegation", content: "yes" }
+    }, { caller: lead });
+    expect(allowed.id).toBe("allowed");
+  });
+
+  it("requires claim and acknowledgement callers to match their asserted identities", async () => {
+    const store = await makeStore();
+    const session = await open(store, peerPolicy);
+    await store.appendDelivery({
+      id: "identity",
+      sessionId: session.id,
+      message: { from: lead, to: worker, intent: "delegation", content: "work" }
+    }, { caller: lead });
+    await expect(store.claimNextDelivery({ sessionId: session.id, toId: worker.id }, worker))
+      .rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+    await expect(store.claimNextDelivery({ sessionId: session.id, toId: worker.id }, worker, { caller: lead }))
+      .rejects.toMatchObject({ code: "agent_mailbox_caller_mismatch" });
+    const claimed = await store.claimNextDelivery({ sessionId: session.id, toId: worker.id }, worker, { caller: worker });
+    await expect(store.acknowledgeDelivery(claimed!.id, { by: worker, status: "handled" }))
+      .rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+    await expect(store.acknowledgeDelivery(claimed!.id, { by: worker, status: "handled" }, { caller: lead }))
+      .rejects.toMatchObject({ code: "agent_mailbox_caller_mismatch" });
+    await expect(store.acknowledgeDelivery(claimed!.id, { by: { id: "agent:observer" }, status: "handled" }, { caller: { id: "agent:observer" } }))
+      .rejects.toMatchObject({ code: "agent_mailbox_peer_not_allowed" });
+    await expect(store.acknowledgeDelivery(claimed!.id, { by: worker, status: "handled" }, { caller: worker }))
+      .resolves.toMatchObject({ status: "acknowledged" });
+  });
+});
+
 describe("agent mailbox session policy values", () => {
   it("refuses a policy value no store could enforce", () => {
     const input = { objective: "x", participants: [{ endpoint: lead, role: "main" as const }] };
