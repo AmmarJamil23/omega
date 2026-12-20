@@ -351,6 +351,7 @@ describe("foreign plugin adapters", () => {
     mkdirSync(path.join(root, "commands"), { recursive: true });
     mkdirSync(path.join(root, "agents"), { recursive: true });
     mkdirSync(path.join(root, "hooks"), { recursive: true });
+    mkdirSync(path.join(root, "mods"), { recursive: true });
     writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "Review Tools", version: "1.0.0", description: "Review helpers" }));
     writeFileSync(path.join(root, ".mcp.json"), JSON.stringify({ mcpServers: { review: { command: "node", args: ["server.mjs"], env: { REVIEW_TOKEN: "${REVIEW_TOKEN}" } } } }));
     writeFileSync(path.join(root, "server.mjs"), "// MCP server\n");
@@ -365,6 +366,7 @@ describe("foreign plugin adapters", () => {
     expect(plugin?.manifest.compatibility).toMatchObject({ source: "claude-code", grade: "partial", imported: ["mcpServers", "skills", "commands", "agents"] });
     expect(h.out()).toContain("compatibility grade: partial");
     expect(h.out()).toContain("Not loaded: hooks/hooks.json");
+    expect(h.out()).toContain("Not loaded: mods");
   });
 
   it("accepts Codex and Gemini extension manifests without requiring an Omega manifest", async () => {

@@ -166,6 +166,25 @@ function externalVersion(source: ExternalPluginSource): string {
   return version !== undefined && SEMVER.test(version) ? version : "0.0.0";
 }
 
+function unsupportedContributions(root: string, source: ExternalPluginSource, paths: ReturnType<typeof contributionPaths>): Array<{ contribution: string; path: string; reason: string }> {
+  const entries: Array<{ contribution: string; path: string; reason: string }> = [];
+  const seen = new Set<string>();
+  const add = (contribution: string, relativePath: string, reason: string): void => {
+    if (seen.has(contribution)) return;
+    seen.add(contribution);
+    entries.push({ contribution, path: relativePath, reason });
+  };
+  if (paths.hooks || source.raw.hooks !== undefined) add("hooks", "hooks/hooks.json", "Omega does not execute imported lifecycle hooks until their trust adapter is available");
+  if (paths.context) add("context", nonEmptyString(source.raw.contextFileName) ?? "context", "Gemini context files have no direct Omega skill or instruction equivalent");
+  const unsupported = ["mods", "monitors", "bin", "lsp", "providers", "ui"] as const;
+  for (const contribution of unsupported) {
+    if (source.raw[contribution] !== undefined || existsSync(path.join(root, contribution))) {
+      add(contribution, contribution, `Omega has no ${contribution} adapter; it was not loaded`);
+    }
+  }
+  return entries;
+}
+
 /**
  * Convert a foreign manifest into Omega's governed manifest. MCP is the only executable contribution
  * that is copied into the native manifest; text contributions are recorded with a compatibility grade
@@ -179,10 +198,7 @@ export function adaptExternalPlugin(root: string, source: ExternalPluginSource =
   const paths = contributionPaths(root, source);
   const mcp = adaptMcpServers(source, root);
   const imported = ["mcpServers", ...(paths.skills ? ["skills"] : []), ...(paths.commands ? ["commands"] : []), ...(paths.agents ? ["agents"] : [])];
-  const notLoaded = [
-    ...(paths.hooks ? [{ contribution: "hooks", path: "hooks/hooks.json", reason: "Omega does not execute imported lifecycle hooks until their trust adapter is available" }] : []),
-    ...(paths.context ? [{ contribution: "context", path: nonEmptyString(source.raw.contextFileName) ?? "context", reason: "Gemini context files have no direct Omega skill or instruction equivalent" }] : [])
-  ];
+  const notLoaded = unsupportedContributions(root, source, paths);
   const compatibility = {
     source: source.format,
     grade: notLoaded.length === 0 ? "full" as const : "partial" as const,
