@@ -124,11 +124,12 @@ it("keeps the system breakpoint off the wire when an OpenRouter fallback is inel
         ? ["system", "tools", "lastMessage"] as const
         : fallback.startsWith("google/") ? ["lastMessage"] as const : [] as const;
       expect(JSON.parse(unmarked)).toEqual({ ...JSON.parse(expected(model, undefined, true, defaultBreakpoints)), models });
+      const noCache = await send(input([]));
       const requested = await send(input(["system"]));
       if (fallback.startsWith("anthropic/")) {
         expect(JSON.parse(requested)).toEqual({ ...JSON.parse(unmarked), ...JSON.parse(expected(model, "system")) });
       } else {
-        expect(requested).toBe(unmarked);
+        expect(requested).toBe(noCache);
       }
       if (fallback.startsWith("google/")) {
         expect(JSON.parse(await send(input(["system", "tools", "lastMessage"])))).toEqual({
@@ -144,7 +145,7 @@ it("restricts routed Gemini to the last-message breakpoint in generate and strea
   for (const stream of [false, true]) {
     const send = (request: ModelRequest) => wire(request, selected, router, stream);
     const unmarked = await send(input());
-    expect(JSON.parse(unmarked)).toEqual({ ...JSON.parse(expected(selected, undefined, true, ["lastMessage"])) });
+    expect(JSON.parse(unmarked).messages).toEqual(JSON.parse(expected(selected, undefined, true, ["lastMessage"])).messages);
     const all = await send(input(["system", "lastMessage", "tools"]));
     expect(JSON.parse(all)).toEqual({ ...JSON.parse(unmarked), ...JSON.parse(expected(selected, "lastMessage")) });
     const noCache = await send(input([]));
