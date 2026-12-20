@@ -658,6 +658,107 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     }
   });
 
+  it("filters protected entries from workspace listings", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-acp-list-guard-"));
+    try {
+      mkdirSync(path.join(root, ".git"), { recursive: true });
+      mkdirSync(path.join(root, ".omega"), { recursive: true });
+      mkdirSync(path.join(root, "secrets"), { recursive: true });
+      writeFileSync(path.join(root, ".env"), "OPENAI_API_KEY=hidden");
+      writeFileSync(path.join(root, "safe.txt"), "ordinary workspace text");
+      const requests: ModelRequest[] = [];
+      const provider: ModelProvider = {
+        id: "acp-fixture-model",
+        supports: ["text"],
+        async generate(request) {
+          requests.push(request);
+          return request.messages.some((message) => message.role === "tool")
+            ? { content: "Only safe entries were shown." }
+            : { content: "", toolCalls: [{ id: "list-1", name: "file_list", arguments: { path: "." } }] };
+        }
+      };
+      const updates: AcpSessionUpdate[] = [];
+      const backend = createOmegaAcpBackend({ provider });
+      const session: AcpSessionRecord = {
+        sessionId: "acp-list-guard",
+        cwd: root,
+        mode: "read-only",
+        mcpServers: [],
+        history: [],
+        createdAt: new Date().toISOString()
+      };
+
+      const result = await backend.runPrompt({
+        session,
+        prompt: [{ type: "text", text: "List the workspace." }],
+        signal: new AbortController().signal,
+        emitUpdate: (update) => updates.push(update),
+        requestPermission: async () => ({ outcome: "cancelled" })
+      });
+
+      expect(JSON.stringify(updates)).toContain("safe.txt");
+      expect(JSON.stringify(updates)).not.toContain(".env");
+      expect(JSON.stringify(updates)).not.toContain(".git");
+      expect(JSON.stringify(updates)).not.toContain(".omega");
+      expect(JSON.stringify(updates)).not.toContain("secrets");
+      const toolMessage = requests[1]?.messages.find((message) => message.role === "tool");
+      expect(toolMessage?.content).toContain("safe.txt");
+      expect(toolMessage?.content).not.toContain(".env");
+      expect(toolMessage?.content).not.toContain(".git");
+      expect(toolMessage?.content).not.toContain(".omega");
+      expect(toolMessage?.content).not.toContain("secrets");
+      expect(result.stopReason).toBe("end_turn");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("turns malformed model tool arguments into a failed tool result", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-acp-malformed-tool-"));
+    try {
+      const provider: ModelProvider = {
+        id: "acp-fixture-model",
+        supports: ["text"],
+        async generate(request) {
+          return request.messages.some((message) => message.role === "tool")
+            ? { content: "The malformed call was rejected." }
+            : {
+                content: "",
+                toolCalls: [{ id: "malformed-1", name: "file_read", arguments: null as unknown as Record<string, never> }]
+              };
+        }
+      };
+      const updates: AcpSessionUpdate[] = [];
+      const backend = createOmegaAcpBackend({ provider });
+      const session: AcpSessionRecord = {
+        sessionId: "acp-malformed-tool",
+        cwd: root,
+        mode: "read-only",
+        mcpServers: [],
+        history: [],
+        createdAt: new Date().toISOString()
+      };
+
+      const result = await backend.runPrompt({
+        session,
+        prompt: [{ type: "text", text: "Read a file." }],
+        signal: new AbortController().signal,
+        emitUpdate: (update) => updates.push(update),
+        requestPermission: async () => ({ outcome: "cancelled" })
+      });
+
+      const failed = updates.find(
+        (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
+          update.sessionUpdate === "tool_call_update" && update.status === "failed"
+      );
+      expect(failed?.toolCallId).toBe("malformed-1");
+      expect(failed?.content?.[0]).toMatchObject({ type: "content" });
+      expect(result.stopReason).toBe("end_turn");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("refuses mutating and execute tool calls instead of running them", async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "omega-acp-refuse-"));
     try {

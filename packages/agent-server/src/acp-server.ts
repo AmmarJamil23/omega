@@ -498,7 +498,8 @@ function wrapAcpWorkspaceTool(tool: ToolDefinition, root: string, forbiddenPaths
       }
       if (tool.name === "grep") return executeAcpGrep(input, context, root, protectedRoots);
       if (tool.name === "find_files") return executeAcpFindFiles(input, context, root, protectedRoots);
-      return execute(input, context) as Promise<JsonValue>;
+      const result = await execute(input, context);
+      return tool.name === "file_list" ? filterAcpFileListContent(result as JsonValue, input, root, protectedRoots) : result as JsonValue;
     }
   };
 }
@@ -572,6 +573,38 @@ function acpToolUpdateContent(result: ToolResult): readonly AcpToolCallContent[]
 
 function safeToolResult(call: ToolCall, error: string): ToolResult {
   return { id: call.id, name: call.name, ok: false, content: null, error };
+}
+
+function acpToolInput(call: ToolCall): JsonObject {
+  const args = call.arguments;
+  return args !== null && typeof args === "object" && !Array.isArray(args) ? args as JsonObject : {};
+}
+
+function filterAcpFileListContent(
+  content: JsonValue,
+  input: JsonObject,
+  root: string,
+  protectedRoots: readonly string[]
+): JsonValue {
+  if (content === null || typeof content !== "object" || Array.isArray(content)) return content;
+  const entries = content["entries"];
+  if (!Array.isArray(entries)) return content;
+  const listPath = typeof input["path"] === "string" && input["path"].trim().length > 0 ? input["path"] as string : ".";
+  const isVisible = (name: unknown): name is string =>
+    typeof name === "string" && !acpIsProtectedPath(root, path.join(listPath, name), protectedRoots);
+  const visibleEntries = entries.filter(isVisible);
+  const details = content["details"];
+  const visibleDetails = Array.isArray(details)
+    ? details.filter((detail) => {
+        if (detail === null || typeof detail !== "object" || Array.isArray(detail)) return false;
+        return isVisible(detail["name"]);
+      })
+    : undefined;
+  return {
+    ...content,
+    entries: visibleEntries,
+    ...(visibleDetails !== undefined ? { details: visibleDetails } : {})
+  } as JsonValue;
 }
 
 interface StoredConnectCred {
@@ -901,7 +934,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
 
           messages.push({ role: "assistant", content: response.content, toolCalls });
           for (const call of toolCalls) {
-            const rawInput = call.arguments as JsonObject;
+            const rawInput = acpToolInput(call);
             const locations = acpToolLocations(rawInput);
             ctx.emitUpdate({
               sessionUpdate: "tool_call",
