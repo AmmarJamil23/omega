@@ -227,7 +227,7 @@ describe("sessions surface", () => {
       removed.push(...ids);
       return ids.length;
     };
-    const env = { OMEGA_CHAT_SESSION_MAX_COUNT: "1" };
+    const env = { OMEGA_CHAT_SESSION_MAX_BYTES: "1" };
     const previewOut = capture();
     const preview = createSessionsSlashCommand({
       io: { stdout: previewOut.stdout },
