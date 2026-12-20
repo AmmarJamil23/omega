@@ -111,7 +111,7 @@ describe("opt-in memory retrieval (T1-M1; provider-free)", () => {
   });
 
   it("1 default path keeps the pinned lexical fixture, memory event and session feature shape", async () => {
-    expect(STORE_OPTIONS).toEqual({ embedder: null, selector: null, graph: false });
+    expect(STORE_OPTIONS).toEqual({ selector: null, graph: false });
     const store = await searchable(fixture, refuse);
     const rows = await store.search({ text: "Citrus orchards", scopes: ["workspace"], workspaceId: "omega-agents:project", limit: 1 });
     expect(rows.map(({ record: row }) => [row.id, row.content])).toEqual([["fruit", fixture[0]!.content]]);
@@ -127,12 +127,20 @@ describe("opt-in memory retrieval (T1-M1; provider-free)", () => {
     // Entire state/capability bytes are additionally compared by the paired cloud golden driver.
   });
 
-  it("2 ignores a process default even when installed", async () => {
+  it("2 uses an installed process default for semantic recall and stays lexical without one", async () => {
     const host = semantic(), source = vi.fn(() => host); setDefaultMemoryEmbedderSource(source);
     const root = await workspace(), disk = await scope(root);
-    const id = await disk.remember(fixture[0]!.content, [], "alpha", undefined);
-    expect(JSON.parse((await run(root, { query: "Citrus orchards", limit: 1 })).seen).results[0].id).toBe(id);
-    expect(host.embed).not.toHaveBeenCalled(); // unrelated runtime stores may resolve the process default, but the battery must never embed with it
+    const id = await disk.remember(fixture[1]!.content, [], "alpha", undefined);
+    const result = await run(root, { query: "puppy", limit: 1 });
+    expect(JSON.parse(result.seen).results[0].id).toBe(id);
+    expect(host.embed).toHaveBeenCalledWith("puppy", "query");
+    expect(source).toHaveBeenCalledOnce();
+
+    setDefaultMemoryEmbedderSource(undefined);
+    const lexicalRoot = await workspace(), lexical = await scope(lexicalRoot);
+    const lexicalId = await lexical.remember(fixture[1]!.content, [], "alpha", undefined);
+    const lexicalResult = await run(lexicalRoot, { query: "puppy", limit: 1 });
+    expect(JSON.parse(lexicalResult.seen).results.map((row: { id: string }) => row.id)).not.toContain(lexicalId);
   });
 
   it("3 the public battery finds a zero-overlap paraphrase only with the injected leg", async () => {
