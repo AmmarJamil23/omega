@@ -256,6 +256,10 @@ export const COMPLETION_SPEC: CompletionSpec = {
     ] },
     { name: "framework", summary: "bundle and check framework apps", aliases: ["frameworks"] },
     { name: "prototype", summary: "no-UI prototype readiness", aliases: ["prototypes"] },
+    { name: "project", summary: "portable snapshots of local chat state", subcommands: [
+      { name: "export", summary: "export local chat state as a portable snapshot" },
+      { name: "import", summary: "import a snapshot into the current workspace" }
+    ] },
     { name: "first-run", summary: "first-run setup status and evidence", aliases: ["firstrun"] },
     { name: "ide", summary: "connect to a running editor or run ACP", subcommands: [
       { name: "status", summary: "show editor bridge status and active context" },
