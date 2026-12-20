@@ -346,7 +346,7 @@ function collectGitLocalDiscardHits(subcommand: string, args: readonly string[])
   const hasSeparator = args.includes("--");
   const operation = firstGitPositional(args);
   const stagedOnly = args.some((arg) => arg === "--staged" || hasGitShortFlag([arg], "S"));
-  const restoresWorktree = args.some((arg) => arg === "--worktree" || hasGitShortFlag([arg], "W"));
+  const restoresWorktree = args.some((arg) => hasGitLongFlagPrefix([arg], "--worktree", "--w") || hasGitShortFlag([arg], "W"));
 
   if ((subcommand === "checkout" && (hasSeparator || force || operation === ".")) ||
     (subcommand === "restore" && (!stagedOnly || restoresWorktree)) ||

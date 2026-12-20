@@ -964,6 +964,8 @@ describe("operation-aware local Git discard risk", () => {
     const destructive = [
       "git checkout -- .",
       "git checkout .",
+      "git restore --staged --w .",
+      "git restore -S --work .",
       "git checkout -f feature",
       "git stash drop stash@{0}",
       "git stash clear",
