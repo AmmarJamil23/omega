@@ -510,7 +510,7 @@ export async function resolveChatStartupRuntime(
         workspaceRoot,
         projectId,
         config,
-        configDiagnostics: configLoad.diagnostics,
+        configDiagnostics: [...profileResolution.diagnostics, ...configLoad.diagnostics],
         cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
         rich,
         usingReadline,
@@ -550,7 +550,7 @@ export async function resolveChatStartupRuntime(
       json,
       workspaceRoot,
       config,
-      configDiagnostics: configLoad.diagnostics,
+      configDiagnostics: [...profileResolution.diagnostics, ...configLoad.diagnostics],
       cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
       rich,
       usingReadline,

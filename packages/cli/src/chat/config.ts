@@ -805,30 +805,49 @@ export function projectChatConfigPath(workspaceRoot: string): string {
  * current project chat config or the compact `.omega/config.json` form; an explicit environment
  * selection remains authoritative. The returned environment is immutable for this session, so
  * background lanes and `/cd` relaunches cannot drift with the host-wide pointer.
+ *
+ * A profile scopes credentials, spend and memory, so a project binds one only in a trusted directory and only to a
+ * profile already registered; otherwise the saved or default profile applies and a `trust-withheld` diagnostic says so.
  */
 export function resolveChatProfileEnvironment(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env
-): { readonly env: NodeJS.ProcessEnv; readonly profile: ChatProfileSelection } {
+): {
+  readonly env: NodeJS.ProcessEnv;
+  readonly profile: ChatProfileSelection;
+  readonly diagnostics: readonly ChatConfigDiagnostic[];
+} {
   const explicit = profileSlug(env[OMEGA_PROFILE_ENV] ?? "");
   if (explicit !== undefined) {
-    return { env, profile: { name: explicit, source: "environment" } };
+    return { env, profile: { name: explicit, source: "environment" }, diagnostics: [] };
   }
 
+  const diagnostics: ChatConfigDiagnostic[] = [];
   for (const file of [projectChatConfigPath(workspaceRoot), path.join(workspaceRoot, ".omega", "config.json")]) {
     const project = pickChatConfig(readJsonFileSafely(file));
-    if (project.profile !== undefined) {
+    if (project.profile === undefined) continue;
+    if (directoryTrustAllowsRelaxations({ workspaceRoot, env }) && getProfile(env, project.profile) !== undefined) {
       return {
         env: { ...env, [OMEGA_PROFILE_ENV]: project.profile },
-        profile: { name: project.profile, source: "project" }
+        profile: { name: project.profile, source: "project" },
+        diagnostics: []
       };
     }
+    diagnostics.push({
+      code: "trust-withheld",
+      source: "project",
+      file,
+      path: "profile",
+      message: "Project chat config profile not used: this directory is not trusted or the profile is not registered."
+    });
+    break;
   }
 
   const saved = resolveActiveProfileName(env);
   return {
     env,
-    profile: { name: saved, source: saved === DEFAULT_PROFILE_NAME ? "default" : "saved" }
+    profile: { name: saved, source: saved === DEFAULT_PROFILE_NAME ? "default" : "saved" },
+    diagnostics
   };
 }
 
