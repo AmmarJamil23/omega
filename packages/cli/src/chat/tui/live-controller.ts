@@ -6213,8 +6213,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           operatorState.permissionMode = rt.config.permissionMode;
         }
         if (rt.config.thinking !== undefined && !options.args.includes("--effort")) {
-          const mappedThinking = rt.config.thinking === "off" ? "low" : rt.config.thinking;
-          writeEffortPosture(operatorState, applyExplicitEffortPosture(mappedThinking));
+          writeEffortPosture(operatorState, applyExplicitEffortPosture(rt.config.thinking));
         }
         if (
           rt.config.societyAuto !== undefined &&
@@ -6308,6 +6307,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             return {
               effort: resolved.level ?? resolved.requested,
               effortLevels: [...profile.levels],
+              effortOff: true,
               effortModelDecides: resolved.modelDecides,
               fast: profile.fast !== undefined
                 ? { label: profile.fast.label, on: chatFastTierOn(operatorState, profile), tradeoff: profile.fast.tradeoff }
