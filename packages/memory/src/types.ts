@@ -104,6 +104,13 @@ export interface MemoryPolicy {
    */
   readonly kinds?: MemoryKind[];
   /**
+   * Record kinds that are admitted into every context pack without keyword overlap. This is useful
+   * for standing procedures and other small, high-signal rules that should remain visible across
+   * unrelated tasks. Tenant, expiry and admission gates still apply, and the normal context budget
+   * bounds how many records fit.
+   */
+  readonly alwaysKinds?: MemoryKind[];
+  /**
    * Namespace used to look up the shared memory blocks in `sharedBlockIds`. Only blocks in this
    * namespace are loaded. It does not filter record recall. When omitted, blocks are matched by id
    * whatever their namespace.

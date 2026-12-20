@@ -45,6 +45,21 @@ describe("standing learned rules recall without keyword overlap and opt-in conso
     expect(withRules.standingDirectives).toContain("No emoji in hooks.");
   });
 
+  it("surfaces configured alwaysKinds without keyword overlap and preserves tenant isolation", async () => {
+    const store = new InMemoryMemoryStore();
+    await store.put({ kind: "procedural", scope: "agent", agentId: AGENT.id, content: "Always use the approved release checklist.", tags: [], importance: 0.8 });
+    await store.put({ kind: "semantic", scope: "agent", agentId: "other-agent", content: "Do not leak this rule.", tags: [], importance: 1 });
+    const pack = await assembleContextPack({
+      agent: { ...AGENT, memory: { enabled: true, scopes: ["agent"], alwaysKinds: ["procedural"] } },
+      memory: store,
+      input: { input: "Write a quarterly weather summary." },
+      context: { sessionId: "s-1" },
+    });
+    expect(pack.standingDirectives).toBeUndefined();
+    expect(pack.entries.map(({ record }) => record.content)).toContain("Always use the approved release checklist.");
+    expect(pack.entries.map(({ record }) => record.content)).not.toContain("Do not leak this rule.");
+  });
+
   it("runs bounded DreamingEngine consolidation once threshold and cooldown interval are met", async () => {
     const store = new InMemoryMemoryStore();
     for (let i = 0; i < 4; i += 1) {
