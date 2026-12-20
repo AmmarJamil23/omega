@@ -41,4 +41,18 @@ describe("SocietySummaryLine", () => {
     expect(summaryElapsedMs(foldSocietyTree(RUNNING), 4_000)).toBe(3_000);
     expect(summaryElapsedMs(EMPTY_SOCIETY_TREE, 4_000)).toBeUndefined();
   });
+
+  it("shows the needs-you count and spend against the launch cap", () => {
+    const out = render(
+      <SocietySummaryLine
+        theme={defaultTuiTheme}
+        tree={foldSocietyTree(RUNNING)}
+        needsYouCount={3}
+        spendUsd={0.25}
+        spendCapUsd={1}
+      />,
+    ).lastFrame() ?? "";
+    expect(out).toContain("⚑ 3 need you");
+    expect(out).toContain("$0.25/$1.00");
+  });
 });
