@@ -161,7 +161,10 @@ export function shellExecutableForSandbox(
   target: ShellExecutionTarget,
 ): string {
   if (target === "local") return shell.executable;
-  return shell.name;
+  // A host's SHELL is not evidence that the same shell exists in a Docker or remote
+  // sandbox. Keep the portable name only for the explicit Omega override; the
+  // ambient login-shell preference remains the sandbox-safe bash default.
+  return shell.source === "OMEGA_SHELL" ? shell.name : DEFAULT_SHELL;
 }
 
 export function shellResolutionDescription(shell: ResolvedShell): string {

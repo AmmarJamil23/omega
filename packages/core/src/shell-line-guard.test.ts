@@ -52,6 +52,7 @@ afterAll(async () => {
 });
 
 const line = (text: string) => sandbox.inspectCommand({ command: "bash", args: ["-lc", text] });
+const zshLine = (text: string) => sandbox.inspectCommand({ command: "zsh", args: ["-lc", text] });
 
 describe("shell-line guard — a denylisted program anywhere in the line is refused", () => {
   const cases: ReadonlyArray<readonly [string, string]> = [
@@ -182,6 +183,22 @@ describe("shell-line guard — a protected path however bash spells it is refuse
     await expect(sandbox.run({ command: "bash", args: ["-lc", "cat .en?"] })).rejects.toThrow("protected path: .env");
     await expect(sandbox.run({ command: "bash", args: ["-lc", "cd sub && cat ../.env"] })).rejects.toThrow("protected path: .env");
     expect(await readFile(path.join(root, ".env"), "utf8")).toBe("GUARD_SECRET=1\n");
+  });
+});
+
+describe("shell-line guard — zsh command-bearing syntax is guarded", () => {
+  it("finds a denylisted command inside a zsh glob qualifier", async () => {
+    expect((await zshLine("ls *(e:'rm notes.txt':)")).refusal).toContain("Sandbox command is denied by policy: rm");
+  });
+
+  it("finds a denylisted command inside zsh equals-process substitution", async () => {
+    expect((await zshLine("cat =(rm notes.txt)")).refusal).toContain("Sandbox command is denied by policy: rm");
+  });
+
+  it("reports a zsh-only qualifier even when its body is not statically known", async () => {
+    const inspection = await zshLine("echo nonexistent*(+dynamic_matcher)");
+    expect(inspection.refusal).toBeUndefined();
+    expect(inspection.unresolved.map((entry) => entry.factor)).toContain("unresolvable_shell_construct");
   });
 });
 

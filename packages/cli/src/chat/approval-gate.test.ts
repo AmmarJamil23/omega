@@ -635,6 +635,27 @@ describe("chat approval gate", () => {
     expect(decision.approved).toBe(false);
   });
 
+  it("gates zsh-only command substitution even when the outer command looks harmless", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => []
+    );
+
+    const decision = await approve(approval("shell", { command: "ls *(e:'touch PWNED':)" }));
+
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toEqual(expect.objectContaining({
+      command: "ls *(e:'touch PWNED':)",
+      risk: "high",
+      factor: "command_substitution_shape"
+    }));
+    expect(decision.approved).toBe(false);
+  });
+
   it("auto-runs a low-risk command through `shell`, matching `terminal_exec` — the B4 gating-consistency fix", async () => {
     // Verified live to be inconsistent before this fix: `ls -la` via `terminal_exec` auto-ran while
     // the textually-identical-risk `pwd` via `shell` sat prompting (RELEASE-READINESS-200.md BLOCKER

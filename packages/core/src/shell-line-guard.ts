@@ -113,6 +113,64 @@ const MAX_UNRESOLVED = 8;
 /** Loop and variable values checked one by one (`for f in src/*.ts`); past this they stay unknown. */
 const MAX_LOOP_BINDINGS = 2048;
 
+interface ZshOnlyConstruct {
+  readonly body?: string;
+  readonly detail: string;
+}
+
+/**
+ * Find zsh-only command-bearing forms that the bash lexer cannot represent. `e:` glob
+ * qualifiers and `=(...)` process substitutions can execute a command without spelling
+ * `$(` or a simple command word in the source line. The caller supplies only a zsh line.
+ */
+function zshOnlyConstructs(text: string): readonly ZshOnlyConstruct[] {
+  const found: ZshOnlyConstruct[] = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const processStart = text[i] === "=" && text[i + 1] === "(";
+    const qualifierStart = text[i] === "(" && (text.startsWith("e:", i + 1) || text[i + 1] === "+");
+    if (!processStart && !qualifierStart) continue;
+    const open = processStart ? i + 1 : i;
+    let depth = 0;
+    let quote: "'" | '"' | undefined;
+    let escaped = false;
+    let close = -1;
+    for (let j = open; j < text.length; j += 1) {
+      const ch = text[j]!;
+      if (escaped) { escaped = false; continue; }
+      if (ch === "\\" && quote !== "'") { escaped = true; continue; }
+      if (quote !== undefined) {
+        if (ch === quote) quote = undefined;
+        continue;
+      }
+      if (ch === "'" || ch === '"') { quote = ch; continue; }
+      if (ch === "(") depth += 1;
+      else if (ch === ")") {
+        depth -= 1;
+        if (depth === 0) { close = j; break; }
+      }
+    }
+    if (close < 0) {
+      found.push({ detail: processStart ? "zsh process substitution" : "zsh glob qualifier" });
+      continue;
+    }
+    const content = text.slice(open + 1, close).trim();
+    if (processStart) {
+      found.push({ ...(content.length > 0 ? { body: content } : {}), detail: "zsh process substitution" });
+    } else if (content.startsWith("e:")) {
+      let body = content.slice(2).trim();
+      if (body.endsWith(":")) body = body.slice(0, -1).trim();
+      if (body.length >= 2 && ((body.startsWith("'") && body.endsWith("'")) || (body.startsWith('"') && body.endsWith('"')))) {
+        body = body.slice(1, -1);
+      }
+      found.push({ ...(body.length > 0 ? { body } : {}), detail: "zsh glob qualifier" });
+    } else {
+      found.push({ detail: "zsh glob qualifier" });
+    }
+    i = close;
+  }
+  return found;
+}
+
 /** Guard one argv the sandbox is about to spawn. Never throws for any input. */
 export async function guardShellCommand(argv: readonly string[], policy: ShellLineGuardPolicy): Promise<ShellLineVerdict> {
   const walk = new ShellLineWalk(policy, argv.join(" "));
@@ -122,7 +180,9 @@ export async function guardShellCommand(argv: readonly string[], policy: ShellLi
   if (program !== undefined && SHELL_PROGRAMS.has(path.basename(program))) {
     const scan = scanShellInvocation(argv, 1);
     if (scan.command !== undefined) {
+      const shellName = path.basename(program).replaceAll("\\", "/").toLowerCase();
       await walk.line(argv[scan.command]!, argv.slice(scan.command + 1));
+      if (shellName === "zsh") await walk.zshOnlyConstructs(argv[scan.command]!);
       return walk.verdict(true);
     }
   }
@@ -331,6 +391,14 @@ class ShellLineWalk implements ShellProgramHost {
   private initialValues(name: string): readonly string[] | undefined {
     const value = this.param(name, { positional: undefined });
     return value.kind === "text" ? [value.text] : undefined;
+  }
+
+  /** Walk command-bearing zsh syntax that the bash-shaped lexer cannot expose as a command word. */
+  async zshOnlyConstructs(text: string): Promise<void> {
+    for (const construct of zshOnlyConstructs(text)) {
+      this.unresolve("unresolvable_shell_construct", construct.detail);
+      if (construct.body !== undefined && !this.isDenied()) await this.line(construct.body, undefined);
+    }
   }
 
   /** A substitution body (`$(…)`, `<(…)`, inside `${…}` or `$((…))`): a subshell, walked in place. */

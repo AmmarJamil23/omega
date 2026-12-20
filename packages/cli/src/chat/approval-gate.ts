@@ -2217,11 +2217,14 @@ export function summarizeShellHeredocs(command: string): string | undefined {
 }
 
 const COMMAND_SUBSTITUTION_PATTERN = /\$\(|`[^`]*`/;
+// zsh evaluates these payloads even though they have no bash `$(` spelling: `e:` glob
+// qualifiers run their quoted body, and `=(...)` creates a process substitution.
+const ZSH_COMMAND_SUBSTITUTION_PATTERN = /\((?:e:|\+)|(?:^|[\s])=\(/;
 
-/** True when a command hides a payload inside bash command substitution — gate it (shell-like tools only;
+/** True when a command hides a payload inside shell command substitution — gate it (shell-like tools only;
  *  meaningless for `terminal_exec`, which never evaluates shell syntax). */
 export function looksLikeCommandSubstitution(command: string): boolean {
-  return COMMAND_SUBSTITUTION_PATTERN.test(command);
+  return COMMAND_SUBSTITUTION_PATTERN.test(command) || ZSH_COMMAND_SUBSTITUTION_PATTERN.test(command);
 }
 
 /**

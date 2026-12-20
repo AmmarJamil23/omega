@@ -72,6 +72,17 @@ describe("resolveShell", () => {
       "sandbox",
     );
     expect(shell).toEqual({ name: "zsh", executable: "/usr/bin/zsh", source: "SHELL" });
+    expect(shellExecutableForSandbox(shell, "sandbox")).toBe("bash");
+  });
+
+  it("keeps an explicit Omega shell portable across sandbox targets", () => {
+    const shell = resolveShellForTarget(
+      {
+        env: { OMEGA_SHELL: "/opt/bin/zsh", SHELL: "/bin/bash" },
+        hasExecutable: () => false,
+      },
+      "sandbox",
+    );
     expect(shellExecutableForSandbox(shell, "sandbox")).toBe("zsh");
   });
 
