@@ -539,7 +539,7 @@ export function buildCompactReceipt(input: {
     runtime: {
       model: input.model,
       provider: input.providerId,
-      ...(input.summaryModel !== undefined ? { summaryModel: input.summaryModel } : {})
+      ...(input.summaryModel !== undefined && input.summaryModel !== input.model ? { summaryModel: input.summaryModel } : {})
     },
     plan: {
       totalMessages: input.totalMessages,
