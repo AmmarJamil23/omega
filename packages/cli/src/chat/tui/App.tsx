@@ -86,7 +86,6 @@ import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
-import { OAuthCodePasteOverlay } from "./components/OAuthCodePasteOverlay.js";
 import { ProviderKeyOverlay } from "./components/ProviderKeyOverlay.js";
 import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
 import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
@@ -985,7 +984,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   }, [state.messages, gatewayAuth?.topUpUrl]);
   // X03 — the subscription terms card the ChatGPT browser login waits on (its answer resolves the login's prompt).
   const [termsCard, setTermsCard] = useState<{ readonly request: SubscriptionTermsRequest; readonly answer: (acknowledged: boolean) => void } | undefined>(undefined);
-  const [oauthCodePrompt, setOauthCodePrompt] = useState<{ readonly question: string; readonly answer: (value: string) => void } | undefined>(undefined);
   const [apiKeyOverlayOpen, setApiKeyOverlayOpen] = useState(false);
   // TUI-B06 (FR-03): a /model pick of a provider with no key opens the key field for THAT provider; once
   // the key is saved, the switch goes on to the model already chosen.
@@ -2093,7 +2091,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || oauthCodePrompt !== undefined || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -4826,21 +4824,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onAccept={() => { setTermsCard(undefined); termsCard.answer(true); }}
           onDecline={() => { setTermsCard(undefined); termsCard.answer(false); }}
         />
-      ) : oauthCodePrompt !== undefined ? (
-        <OAuthCodePasteOverlay
-          theme={theme}
-          columns={cols}
-          question={oauthCodePrompt.question}
-          onSubmit={(value) => {
-            const prompt = oauthCodePrompt;
-            setOauthCodePrompt(undefined);
-            prompt.answer(value);
-          }}
-          onCancel={() => {
-            setOauthCodePrompt(undefined);
-            pendingLogin.cancel();
-          }}
-        />
       ) : state.showCommandPalette ? (
         <CommandPalette
           theme={theme}
@@ -5448,9 +5431,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               void controller.loginOAuth?.(vendor, {
                 confirmTerms: (request) => new Promise<boolean>((answer) => { setTermsCard({ request, answer }); }),
                 onProceed: () => dispatch({ type: "system", text: `starting ${name} OAuth sign-in… complete authorization, then return here.` }),
-                onCodePrompt: (question) => new Promise<string>((answer) => {
-                  setOauthCodePrompt({ question, answer });
-                }),
                 onWaiting: (info) => {
                   waitingId = pendingLogin.begin(info);
                   if (state.onboarding) {
@@ -5460,7 +5440,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   }
                 }
               }).then(async (r) => {
-                setOauthCodePrompt(undefined);
                 pendingLogin.end(waitingId);
                 if (r.cancelled === true) {
                   restoreSetup();
@@ -5512,7 +5491,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 restoreSetup();
                 reopenAfterFailure(signInFailureText(r.reason, "OAuth login didn't complete."));
               }).catch(() => {
-                setOauthCodePrompt(undefined);
                 pendingLogin.end(waitingId);
                 restoreSetup();
                 // No floating rejection: a failed OAuth flow lands on the same recoverable copy.

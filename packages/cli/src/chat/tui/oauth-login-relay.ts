@@ -43,7 +43,7 @@ export const TERMS_DECLINED_LINE = "Subscription terms not acknowledged; nothing
 /** The io {@link createTuiOAuthLoginIo} builds: the relay, a terms-card prompt, and `isTty: true`. */
 export interface TuiOAuthLoginIo extends OAuthLoginRelayIo {
   readonly isTty: true;
-  readonly supportsCodePastePrompt: true;
+  readonly supportsCodePastePrompt: false;
   readonly prompt: (question: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>;
 }
 
@@ -57,19 +57,18 @@ export interface TuiOAuthLogin {
 }
 
 /**
- * The io the TUI hands `loginViaOAuth`. Its prompt answers the terms question (the one that carries
- * `opts.notice`) through a card, and routes the OAuth code/redirect question to the masked TUI overlay.
+ * The io the TUI hands `loginViaOAuth`. Its prompt answers only the terms question (the one that carries
+ * `opts.notice`): it shows the card and answers `yes` or `no`. Any other question gets an empty answer.
  * Without a `confirmTerms` hook nothing can be asked, so the terms are declined (fail-closed). After a
  * decline the flow's own lines are not relayed: the TUI shows {@link TERMS_DECLINED_LINE} instead.
  */
 export function createTuiOAuthLoginIo(options: {
   readonly vendor: string;
   readonly emit: (line: string) => void;
-  readonly hooks?: TuiOAuthLoginHooks & { readonly onCodePrompt?: (question: string) => Promise<string> };
+  readonly hooks?: TuiOAuthLoginHooks;
 }): TuiOAuthLogin {
   let declined = false;
   let proceeded = false;
-  let codePrompt: ((question: string) => Promise<string>) | undefined = options.hooks?.onCodePrompt;
   const proceed = (): void => {
     if (proceeded) { return; }
     proceeded = true;
@@ -86,11 +85,9 @@ export function createTuiOAuthLoginIo(options: {
     io: {
       ...relay,
       isTty: true,
-      supportsCodePastePrompt: true,
-      async prompt(question, opts) {
-        if (opts?.notice === undefined) {
-          return codePrompt?.(question) ?? "";
-        }
+      supportsCodePastePrompt: false,
+      async prompt(_question, opts) {
+        if (opts?.notice === undefined) { return ""; }
         const confirm = options.hooks?.confirmTerms;
         let acknowledged = false;
         if (confirm !== undefined) {
