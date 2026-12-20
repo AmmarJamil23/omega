@@ -1458,8 +1458,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     const out = process.stdout;
     if (out.isTTY !== true) return;
-    // entry.tsx enables these before the first Ink frame in production. The idempotent keyboard helper
-    // and direct TTY write keep bare component mounts (tests/embeds) correct as well.
     writeTtyControlSequence(out, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(out);
     return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, BRACKETED_PASTE_DISABLE); };
   }, []);
@@ -2200,8 +2198,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // fires on both close and unmount, so the pointer is never left captured at the prompt.
     const out = process.stdout;
     if (!mouseOverlayActive || out.isTTY !== true) { return; }
-    writeTtyControlSequence(out, MOUSE_ENABLE);
-    return () => { writeTtyControlSequence(out, MOUSE_DISABLE); };
+    out.write(MOUSE_ENABLE);
+    return () => { out.write(MOUSE_DISABLE); };
   }, [mouseOverlayActive]);
   // Leaving the wizard (finish or exit) prints a one-line recap of what remains, so "setup closed"
   // never silently strands a keyless user in front of a chat that can't answer.
@@ -5688,7 +5686,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(clipboardBinding !== undefined ? { clipboardBinding } : {})}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
-          motion={motionLevel}
           busy={composerBusy}
           columns={cols}
           placeholder={

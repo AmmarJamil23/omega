@@ -15,7 +15,6 @@ import {
   type TerminalInputEvent
 } from "../terminal-input.js";
 import { useLiveState } from "../live-state.js";
-import type { MotionLevel } from "../motion.js";
 import { completeSlash } from "../complete.js";
 import {
   describeSlashArgEnter,
@@ -354,13 +353,11 @@ const ComposerCaret = memo(function ComposerCaret({
   blinking,
   lastEditAtRef,
   wakeRef,
-  motion,
 }: {
   readonly color: string;
   readonly blinking: boolean;
   readonly lastEditAtRef: { current: number };
   readonly wakeRef: { current: (() => void) | undefined };
-  readonly motion: MotionLevel;
 }) {
   const [cursorOn, setCursorOn] = useState(true);
   const [armCount, setArmCount] = useState(0);
@@ -374,7 +371,7 @@ const ComposerCaret = memo(function ComposerCaret({
   };
 
   useEffect(() => {
-    if (!blinking || motion === "off") {
+    if (!blinking) {
       restedRef.current = false;
       setCursorOn(true);
       return;
@@ -396,7 +393,7 @@ const ComposerCaret = memo(function ComposerCaret({
     return () => {
       clearInterval(timer);
     };
-  }, [blinking, armCount, lastEditAtRef, motion]);
+  }, [blinking, armCount, lastEditAtRef]);
 
   return <Text color={color}>{cursorOn ? CURSOR_GLYPH : " "}</Text>;
 });
@@ -452,8 +449,6 @@ export interface ComposerProps extends WithTheme {
    * `/access on` turns on), for screen magnifiers and readers that follow the cursor.
    */
   readonly hardwareCursor?: boolean;
-  /** Animation preference; `off` keeps the insertion caret visible without blinking. */
-  readonly motion?: MotionLevel;
   /** Terminal width — sizes the bordered input box to fill the row. */
   readonly columns?: number;
   /**
@@ -714,11 +709,6 @@ function isPrintable(input: string): boolean {
   });
 }
 
-/** Ink exposes both Backspace (DEL) and CSI 3~ as `key.delete`; preserve their direction. */
-function isForwardDeleteSequence(input: string): boolean {
-  return input === "3~" || input === "[3~" || input === "\x1b[3~";
-}
-
 /**
  * Pure key-handling for the composer. Given the current editable state and a keypress, returns the
  * next state (and a `submit` payload when Return commits the line). This is the unit-tested core; the
@@ -878,20 +868,12 @@ function applyComposerKeyStep(
     return { value: "", historyIndex: 0, cursor: 0, submit: value };
   }
 
-  // Ink exposes both Backspace (DEL) and CSI 3~ as `key.delete`; preserve their direction from `input`.
-  // Forward Delete removes the grapheme/token at the cursor without moving the cursor. DEL and Ctrl-H
-  // keep the shell-like backward erase behavior.
-  if (key.delete && isForwardDeleteSequence(input)) {
-    if (cursor >= value.length) { return keep; }
-    const tokenSpan = placeholderSpanAfter(value, cursor);
-    if (tokenSpan !== undefined) {
-      return { value: value.slice(0, tokenSpan.start) + value.slice(tokenSpan.end), historyIndex: 0, cursor: tokenSpan.start };
-    }
-    const end = graphemeAfter(value, cursor);
-    return { value: value.slice(0, cursor) + value.slice(end), historyIndex: 0, cursor };
-  }
-  // Erase the char BEFORE the cursor. Ink 6 maps the physical Backspace key (DEL / `\x7f`) to
-  // `key.delete`, while Ctrl-H arrives as `key.backspace`.
+  // Erase the char BEFORE the cursor. Both `backspace` AND `delete` map here on purpose: Ink 6 reports the
+  // physical Backspace key (which sends DEL / `\x7f` on macOS + most terminals) as `key.delete`, and only
+  // ctrl-h (`\x08`) as `key.backspace` — and it gives a TRUE forward-delete key (`\x1b[3~`) the identical
+  // `key.delete` with no distinguishing `input`, so the two cannot be told apart. The erase key working is
+  // non-negotiable; forward-delete-at-cursor is the rare loss. (Still cursor-aware: deletes wherever the
+  // cursor sits, not just the last char.)
   if (key.backspace || key.delete) {
     if (cursor === 0) { return keep; }
     // W1-13 — a paste token deletes as ONE unit (its payload text was never in the draft).
@@ -1014,7 +996,6 @@ export const Composer = memo(function Composer({
   messageDraft,
   attachmentsEnabled = true,
   hardwareCursor = false,
-  motion = "full",
   slashArgChoiceOverrides
 }: ComposerProps) {
   const useExternalDraft = draftStore !== undefined && uncontrolledDraft;
@@ -1228,7 +1209,7 @@ export const Composer = memo(function Composer({
   // the window on every keystroke, so the blink never freezes mid-composition, only mid-abandonment.
   const blinking = value.length > 0;
   useEffect(() => {
-    if (!blinking || motion === "off") {
+    if (!blinking) {
       setCursorOn(true); // rest VISIBLE — an empty prompt must never look like it lost focus
       return;
     }
@@ -1246,7 +1227,7 @@ export const Composer = memo(function Composer({
     return () => {
       clearInterval(timer);
     };
-  }, [blinking, value, curCursor, motion]);
+  }, [blinking, value, curCursor]);
 
   // F15 — every name and alias the composer knows, alias stubs included (the menu never lists those), and the
   // registered names no list offers (`unlistedCommandTokens`, OT-FIX-TUI-1-d).
@@ -2097,8 +2078,8 @@ export const Composer = memo(function Composer({
               <Box key={index} {...(index === cursorRow ? { ref: cursorRowRef } : {})}>
                 <Text color={theme.userPrefix}>{prefix}</Text>
                 <Text>
-                  <ComposerCaret color={blockColor} blinking={blinking} lastEditAtRef={lastEditAtRef} wakeRef={wakeCaretRef} motion={motion} />
-                  <Text color={theme.muted} wrap="truncate-end">{placeholder}</Text>
+                  <ComposerCaret color={blockColor} blinking={blinking} lastEditAtRef={lastEditAtRef} wakeRef={wakeCaretRef} />
+                  <Text color={theme.muted}>{placeholder}</Text>
                 </Text>
               </Box>
             );
@@ -2115,9 +2096,10 @@ export const Composer = memo(function Composer({
           );
         })}
       </Box>
-      {!(slashOpen || slashArgOpen || mentionOpen) ? <Box {...(fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: Math.max(1, Math.floor(effectiveColumns)) } : {})}>
-        {/* UI-G9: the hint is context-aware — a slash menu owns its own single hint row; otherwise show the
-            "working · type to queue" affordance while the agent is busy, or the full key legend.
+      <Box {...(fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: Math.max(1, Math.floor(effectiveColumns)) } : {})}>
+        {/* UI-G9: the hint is context-aware — dropdown nav while a menu is open, a "working · type to queue"
+            affordance while the agent is busy (so the busy state reads, not just the dimmed border), else the
+            full key legend.
             WIDTH: the legend is the only line in this component that used to paint past `columns` — 72 cells
             against a 70-column budget — so a caller that asked for a narrow frame did not get one. */}
         <Text color={theme.muted} wrap="truncate-end">
@@ -2155,7 +2137,7 @@ export const Composer = memo(function Composer({
                   // CR, which SENDS the half-written draft. ⌃J is a distinct byte everywhere.
                   : `⏎ send · / commands${attachmentsEnabled ? " · @ files" : ""} · ⌃J/⌥⏎ newline · ↑/⌃R history · ⌃C stop`}
         </Text>
-      </Box> : null}
+      </Box>
     </Box>
   );
 });

@@ -562,6 +562,8 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
   });
   const { start, count } = slashMenuWindow(total, selected, plan.rows);
   const shown = entries.slice(start, start + count);
+  const above = start;
+  const below = total - (start + shown.length);
   // X30 (PAR-03) — a file row takes the whole inner width (paths cut in the middle, the file name kept); a
   // command name keeps its short column. Only a row that has a summary (`dir`) reserves room for one.
   const fileRows = surface === "file";
@@ -611,6 +613,7 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
           {tabWindow.rightHidden > 0 ? <Text color={theme.dim}>{` ${tabWindow.rightHidden}›`}</Text> : null}
         </Box>
       ) : null}
+      {above > 0 ? <Text color={theme.dim}>{`  ↑ ${above} more`}</Text> : null}
       {shown.map((entry, i) => {
         const active = start + i === selected;
         const quickPick = quickPickEnabled ? start + i + 1 : undefined;
@@ -636,6 +639,12 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
           </Box>
         );
       })}
+      {below > 0 ? <Text color={theme.dim}>{`  ↓ ${below} more`}</Text> : null}
+      {plan.hiddenLine ? (
+        <Text wrap="truncate" color={theme.dim}>{narrow
+          ? `  … ${hiddenCount} more — /help all`
+          : `  … ${hiddenCount} more — keep typing to search, or /help all`}</Text>
+      ) : null}
       {selectedPreview !== undefined && plan.previewRows > 0 ? (
         // `showSummary={false}` — the highlighted row directly above already prints this summary;
         // repeating it here truncated at a different column was one line of pure duplication on
