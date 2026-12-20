@@ -26,10 +26,13 @@ describe("SocietyLaunchCard", () => {
 
   it("requires an explicit large-swarm confirmation and enables the action only with a cap", () => {
     const pending = renderToStaticMarkup(
-      <SocietyLaunchCard data={{ ...data, members: 33, spendCap: { kind: "usd", amount: 2 } }} />
+      <SocietyLaunchCard data={{ ...data, members: 33, spendCap: { kind: "usd", amount: 2 } }} />,
     );
     const confirmed = renderToStaticMarkup(
-      <SocietyLaunchCard data={{ ...data, members: 33, spendCap: { kind: "usd", amount: 2 } }} confirmationText="CONFIRM" />
+      <SocietyLaunchCard
+        data={{ ...data, members: 33, spendCap: { kind: "usd", amount: 2 } }}
+        confirmationText="CONFIRM"
+      />,
     );
 
     expect(pending).toContain("more than 32 members");

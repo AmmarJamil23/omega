@@ -45,8 +45,10 @@ export function societyLaunchSpendCapFromBudgets(input: {
   readonly runBudget?: SocietyRunBudgetLimits;
   readonly hardBudgetUsd?: number;
 }): SocietyLaunchSpendCap | undefined {
-  if (positiveFinite(input.runBudget?.costUsd)) return { kind: "usd", amount: input.runBudget.costUsd };
-  if (positiveFinite(input.runBudget?.tokens)) return { kind: "tokens", amount: input.runBudget.tokens };
+  if (positiveFinite(input.runBudget?.costUsd))
+    return { kind: "usd", amount: input.runBudget.costUsd };
+  if (positiveFinite(input.runBudget?.tokens))
+    return { kind: "tokens", amount: input.runBudget.tokens };
   if (positiveFinite(input.hardBudgetUsd)) return { kind: "usd", amount: input.hardBudgetUsd };
   return undefined;
 }
@@ -66,10 +68,18 @@ export function validateSocietyLaunch(
     return { ok: false, needsExplicitConfirmation, reason: "a goal is required" };
   }
   if (!validCap(input.spendCap)) {
-    return { ok: false, needsExplicitConfirmation, reason: "a spend cap is required before the swarm can start" };
+    return {
+      ok: false,
+      needsExplicitConfirmation,
+      reason: "a spend cap is required before the swarm can start",
+    };
   }
   if (input.members < 1 || input.concurrency < 1 || input.wallClockSeconds < 1) {
-    return { ok: false, needsExplicitConfirmation, reason: "members, concurrency and wall clock must be positive" };
+    return {
+      ok: false,
+      needsExplicitConfirmation,
+      reason: "members, concurrency and wall clock must be positive",
+    };
   }
   if (needsExplicitConfirmation && !explicitConfirmation) {
     return {
@@ -96,9 +106,10 @@ function spendCapText(cap: SocietyLaunchSpendCap | undefined): string {
 /** Plain text form used by the TUI transcript and logs; Studio renders the same fields as a card. */
 export function renderSocietyLaunchCard(input: SocietyLaunchCardInput): string {
   const threshold = input.largeSwarmThreshold ?? DEFAULT_SOCIETY_LARGE_SWARM_THRESHOLD;
-  const teams = input.teams.length === 0
-    ? "none planned"
-    : input.teams.map((team) => `${team.name} (${team.members})`).join(", ");
+  const teams =
+    input.teams.length === 0
+      ? "none planned"
+      : input.teams.map((team) => `${team.name} (${team.members})`).join(", ");
   const confirmation = societyLaunchNeedsExplicitConfirmation(input.members, threshold)
     ? `type an explicit confirmation (more than ${threshold} members)`
     : "press Enter to confirm";

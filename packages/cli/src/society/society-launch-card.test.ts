@@ -26,9 +26,16 @@ describe("society launch card", () => {
   });
 
   it("uses the run budget as the default, then the chat hard budget", () => {
-    expect(societyLaunchSpendCapFromBudgets({ runBudget: { costUsd: 0.25 }, hardBudgetUsd: 1 })).toEqual({ kind: "usd", amount: 0.25 });
-    expect(societyLaunchSpendCapFromBudgets({ runBudget: { tokens: 10_000 }, hardBudgetUsd: 1 })).toEqual({ kind: "tokens", amount: 10_000 });
-    expect(societyLaunchSpendCapFromBudgets({ hardBudgetUsd: 1 })).toEqual({ kind: "usd", amount: 1 });
+    expect(
+      societyLaunchSpendCapFromBudgets({ runBudget: { costUsd: 0.25 }, hardBudgetUsd: 1 }),
+    ).toEqual({ kind: "usd", amount: 0.25 });
+    expect(
+      societyLaunchSpendCapFromBudgets({ runBudget: { tokens: 10_000 }, hardBudgetUsd: 1 }),
+    ).toEqual({ kind: "tokens", amount: 10_000 });
+    expect(societyLaunchSpendCapFromBudgets({ hardBudgetUsd: 1 })).toEqual({
+      kind: "usd",
+      amount: 1,
+    });
     expect(societyLaunchSpendCapFromBudgets({})).toBeUndefined();
   });
 
@@ -36,8 +43,13 @@ describe("society launch card", () => {
     expect(DEFAULT_SOCIETY_LARGE_SWARM_THRESHOLD).toBe(32);
     expect(societyLaunchNeedsExplicitConfirmation(32)).toBe(false);
     expect(societyLaunchNeedsExplicitConfirmation(33)).toBe(true);
-    expect(validateSocietyLaunch({ ...base, members: 33, spendCap: { kind: "usd", amount: 1 } }).ok).toBe(false);
-    expect(validateSocietyLaunch({ ...base, members: 33, spendCap: { kind: "usd", amount: 1 } }, true).ok).toBe(true);
+    expect(
+      validateSocietyLaunch({ ...base, members: 33, spendCap: { kind: "usd", amount: 1 } }).ok,
+    ).toBe(false);
+    expect(
+      validateSocietyLaunch({ ...base, members: 33, spendCap: { kind: "usd", amount: 1 } }, true)
+        .ok,
+    ).toBe(true);
   });
 
   it("does not start when the cap is malformed", () => {
