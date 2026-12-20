@@ -664,6 +664,7 @@ import {
 } from "../session-controls.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "../session-switch.js";
+import { chatSessionStoreV2Root } from "../session-store-v2.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import {
   formatChatBackgroundMergeReceiptNotice,
@@ -696,11 +697,18 @@ import type {
   TuiOnboardingCompletion,
   TuiShutdownResult,
   TuiSocietyRoutingMode,
-  TuiStatus
+  TuiStatus,
+  type TuiTool
 } from "./types.js";
 import { safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { applyTuiDisplayPreferences } from "./display-preferences.js";
 import { evidenceDiff, previewToolResult } from "./tool-output-preview.js";
+import {
+  persistToolOutputArtifact,
+  restoredToolOutputMessages,
+  writeToolOutputFile,
+  type StoredToolOutputArtifact,
+} from "./tool-output-artifacts.js";
 import { approvalFromLocalGate } from "./components/approval-default-tier.js";
 
 export interface GovernedProcessLifetimeRow extends PsProcessRow {
@@ -4395,14 +4403,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(elapsedMs !== undefined ? { elapsedMs } : {}),
         });
       }
-      handlers?.onTool({
+      handlers?.onTool(saveLongToolOutput({
         id,
         name: call.name,
         state: "failed",
         ...(call.detail !== undefined ? { detail: call.detail } : {}),
         output,
         ...(elapsedMs !== undefined ? { elapsedMs } : {}),
-      });
+      }, output));
       toolStart.delete(id);
       toolSettledAt.delete(id);
       inFlightShellCommands.delete(id);
@@ -5240,6 +5248,32 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    */
   const currentSessionId = (): string =>
     (sessionStore === undefined ? undefined : liveChatSessionRef(sessionStore)?.sessionId) ?? activeSessionId;
+  const toolOutputRoot = path.join(
+    chatSessionStoreV2Root(resolveSessionStorePath(options.args, options.workspaceRoot)),
+    "tool-output"
+  );
+  const saveLongToolOutput = (tool: TuiTool, complete: string | undefined): TuiTool => {
+    if (complete === undefined || complete.length <= 16_384) return tool;
+    const written = writeToolOutputFile(toolOutputRoot, currentSessionId(), tool.id, complete);
+    if (written === undefined) return tool;
+    const artifact: StoredToolOutputArtifact = {
+      artifactId: written.artifactId,
+      name: tool.name,
+      state: tool.state,
+      outputPath: written.outputPath,
+      ...(tool.detail !== undefined ? { detail: tool.detail } : {}),
+      ...(tool.output !== undefined ? { output: tool.output } : {}),
+      ...(tool.raw !== undefined ? { raw: tool.raw } : {}),
+      ...(tool.summary !== undefined ? { summary: tool.summary } : {}),
+      ...(tool.elapsedMs !== undefined ? { elapsedMs: tool.elapsedMs } : {}),
+      turn
+    };
+    if (sessionStore !== undefined && sessionRecordId !== undefined) {
+      const recordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
+      void persistToolOutputArtifact(sessionStore, recordId, artifact);
+    }
+    return { ...tool, outputPath: written.outputPath };
+  };
   // W3-07 — captured so `/import` can land foreign chats as records IN the current project namespace.
   let activeProjectId: string | undefined;
   let createElasticMemberRunner: ((hooks?: {
@@ -5289,14 +5323,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       ...(event.result.error !== undefined ? { error: event.result.error } : {}),
       via: `team: ${event.unitId}`,
     });
-    h.onTool({
+    const preview = previewToolResult(event.result, summary);
+    const { fullOutput: complete, ...previewCard } = preview;
+    h.onTool(saveLongToolOutput({
       id: result.id,
       name: result.name,
       state,
       detail: memberObjectiveDetail(event.subtask),
-      ...previewToolResult(event.result, summary),
+      ...previewCard,
       ...(summary !== undefined ? { summary } : {}),
-    });
+    }, complete));
   };
   const emitSocietyMemberToolResult = (h: TuiEventHandlers, event: SocietyMemberToolEvent): void => {
     const result = societyMemberToolEventToToolResult(event);
@@ -5311,14 +5347,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       ...(event.result.error !== undefined ? { error: event.result.error } : {}),
       via: `team: ${event.memberId}`,
     });
-    h.onTool({
+    const preview = previewToolResult(event.result, summary);
+    const { fullOutput: complete, ...previewCard } = preview;
+    h.onTool(saveLongToolOutput({
       id: result.id,
       name: result.name,
       state,
       detail: memberObjectiveDetail(event.objective),
-      ...previewToolResult(event.result, summary),
+      ...previewCard,
       ...(summary !== undefined ? { summary } : {}),
-    });
+    }, complete));
   };
   // D16 — CONVERSATIONAL SOCIETY: fold the engine's raw SocietyEvent stream into short transcript lines
   // in real time (who's planning, who's working, who's DMing whom, who finished) so a delegated society
@@ -7404,7 +7442,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (record === undefined) { return []; }
           // the same repaint as a startup resume: a `/compact` summary is a labelled summary
           // row (its stored text kept as is), not a user bubble; steering rows stay hidden.
-          return resumedTranscriptMessages(restoreTranscript(record));
+          return [
+            ...resumedTranscriptMessages(restoreTranscript(record)),
+            ...restoredToolOutputMessages(record)
+          ];
         };
         // GATE-CMP-008 — the launch spend caps. `chatCommand` routes an interactive launch here and
         // returns early, ~500 lines above the line-mode `new ChatSentinel({ tokenBudget, costBudgetUsd })`,
@@ -8442,7 +8483,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ...(result.error !== undefined ? { error: result.error } : {}),
                 ...(elapsedMs !== undefined ? { elapsedMs } : {}),
               });
-              h.onTool({
+              const { fullOutput: complete } = preview;
+              h.onTool(saveLongToolOutput({
                 id,
                 name: result.name,
                 state: presentationState,
@@ -8451,7 +8493,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ...(preview.raw !== undefined ? { raw: preview.raw } : {}),
                 ...(summary !== undefined ? { summary } : {}),
                 ...(elapsedMs !== undefined ? { elapsedMs } : {})
-              });
+              }, complete));
               // A physically completed shell is no longer an interrupt kill target even if ordered
               // transcript application is still waiting on a slower read-only sibling.
               inFlightShellCommands.delete(id);
@@ -8545,7 +8587,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ...(result.error !== undefined ? { error: result.error } : {}),
                   ...(elapsedMs !== undefined ? { elapsedMs } : {}),
                 });
-                h.onTool({
+                const { fullOutput: complete } = preview;
+                h.onTool(saveLongToolOutput({
                   id,
                   name: result.name,
                   state: presentationState,
@@ -8554,7 +8597,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ...(preview.raw !== undefined ? { raw: preview.raw } : {}),
                   ...(summary !== undefined ? { summary } : {}),
                   ...(elapsedMs !== undefined ? { elapsedMs } : {})
-                });
+                }, complete));
               }
               // A task-tree dispatch can finish while the enclosing turn still waits on member
               // lanes. Capture its durable continuation receipt at the owning tool boundary;
@@ -13434,7 +13477,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return;
         }
         // A tool card renders the diff with the ST12 file-state summary + gutter body (reuses the edit-card path).
-        handlers?.onTool({ id, name: "diff", state: "ok", detail: label, output: diff });
+        handlers?.onTool(saveLongToolOutput({ id, name: "diff", state: "ok", detail: label, output: diff }, diff));
       }, (error: unknown) => {
         handlers?.onMessage({ id, role: "system", text: `/diff could not run: ${error instanceof Error ? error.message : String(error)}` });
       });
