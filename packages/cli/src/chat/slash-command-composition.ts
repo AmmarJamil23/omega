@@ -870,7 +870,10 @@ export function createChatSlashComposition(
     projectId: input.projectId,
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(input.backgroundRuntime.startDeepResearchTask !== undefined
+      ? { startDeepResearchTask: input.backgroundRuntime.startDeepResearchTask }
+      : {})
   });
   const agentControlSlashCommand = createAgentControlSlashCommand<ChatSlashContext>({
     io: io,

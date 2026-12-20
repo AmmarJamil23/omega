@@ -17,7 +17,11 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
   };
 }
 
-function createSurface(globalJson = false, workflowReceipt?: ChatWorkflowTurnReceipt) {
+function createSurface(
+  globalJson = false,
+  workflowReceipt?: ChatWorkflowTurnReceipt,
+  startDeepResearchTask?: (question: string, json: boolean) => Promise<void>
+) {
   const out = capture();
   const registry = new ChatSlashRegistry<undefined>();
   registry.registerAll(createExternalPlatformSlashCommands<undefined>({
@@ -28,7 +32,8 @@ function createSurface(globalJson = false, workflowReceipt?: ChatWorkflowTurnRec
     projectId: "project-a",
     getModel: () => "fixture-model",
     getProviderId: () => "fixture-provider",
-    getLastWorkflowReceipt: () => workflowReceipt
+    getLastWorkflowReceipt: () => workflowReceipt,
+    ...(startDeepResearchTask !== undefined ? { startDeepResearchTask } : {})
   }));
   return { out, registry };
 }
@@ -246,11 +251,11 @@ describe("external platform slash commands", () => {
     }));
     expect(inventory.parityCoverage.total).toBeGreaterThan(80);
     expect(inventory.parityCoverage.missing).toBeGreaterThan(0);
-    expect(inventory.parityCoverage.covered).toBe(inventory.parityCoverage.total - inventory.parityCoverage.missing - 1);
+    expect(inventory.parityCoverage.covered).toBe(inventory.parityCoverage.total - inventory.parityCoverage.missing - 2);
     expect(inventory.parityCoverage.compatibilityOnlyHidden).toBeGreaterThan(5);
     expect(inventory.parityCoverage.counts.native).toBeGreaterThan(35);
     expect(inventory.parityCoverage.counts.posture).toBeGreaterThan(25);
-    expect(inventory.parityCoverage.counts["workflow-equivalent"]).toBe(1);
+    expect(inventory.parityCoverage.counts["workflow-equivalent"]).toBe(2);
     expect(inventory.parityCoverage.rows).toEqual(expect.arrayContaining([
       expect.objectContaining({
         externalCommand: "/add-dir",
@@ -346,8 +351,14 @@ describe("external platform slash commands", () => {
     ]));
     expect(inventory.parityCoverage.rows).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ externalCommand: "/install-slack-app" }),
-      expect.objectContaining({ externalCommand: "/ultraplan" }),
-      expect.objectContaining({ externalCommand: "/deep-research" })
+      expect.objectContaining({ externalCommand: "/ultraplan" })
+    ]));
+    expect(inventory.parityCoverage.rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        externalCommand: "/deep-research",
+        omegaCommand: "/deep-research <question>",
+        coverage: "workflow-equivalent"
+      })
     ]));
     expect(inventory.parityCoverage.safety).toEqual({
       noRuntimeFetch: true,
@@ -561,7 +572,7 @@ describe("external platform slash commands", () => {
     expect(full.status).toBe("partial");
     expect(full.visible).toBeLessThan(full.total);
     expect(full.missing).toBeGreaterThan(0);
-    expect(full.covered).toBe(full.total - full.missing - 1);
+    expect(full.covered).toBe(full.total - full.missing - 2);
     expect(full.filters).toEqual({});
     expect(full.compatibilityOnlyHidden).toBeGreaterThan(5);
     expect(full.sources).toEqual(expect.arrayContaining([
@@ -678,11 +689,12 @@ describe("external platform slash commands", () => {
       visibleCounts: Record<string, number>;
     };
     expect(workflowOnly.filters).toEqual({ coverage: "workflow-equivalent" });
-    expect(workflowOnly.visible).toBe(1);
+    expect(workflowOnly.visible).toBe(2);
     expect(workflowOnly.visibleCounts["workflow-equivalent"]).toBe(workflowOnly.visible);
-    expect(workflowOnly.rows).toEqual([
-      expect.objectContaining({ externalCommand: "/background", omegaCommand: "/background [researcher|coder] <task>", coverage: "workflow-equivalent" })
-    ]);
+    expect(workflowOnly.rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ externalCommand: "/background", omegaCommand: "/background [researcher|coder] <task>", coverage: "workflow-equivalent" }),
+      expect.objectContaining({ externalCommand: "/deep-research", omegaCommand: "/deep-research <question>", coverage: "workflow-equivalent" })
+    ]));
     expect(workflowOnly.rows).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ externalCommand: "/chrome" }),
       expect.objectContaining({ externalCommand: "/ultraplan" }),
@@ -1200,12 +1212,22 @@ describe("external platform slash commands", () => {
     }
   });
 
+  it("starts deep research through the local background runtime", async () => {
+    const started: Array<{ question: string; json: boolean }> = [];
+    const surface = createSurface(false, undefined, async (question, json) => {
+      started.push({ question, json });
+    });
+
+    await expect(surface.registry.dispatch("/deep-research compare terminal agents --json", undefined)).resolves.toBe(true);
+    expect(started).toEqual([{ question: "compare terminal agents", json: true }]);
+    expect(surface.out.text()).toBe("");
+  });
+
   it("keeps hosted backend workflow commands inventory-only", async () => {
     const surface = createSurface();
 
     for (const line of [
       "/batch migrate src to new renderer --json",
-      "/deep-research compare terminal agents --json",
       "/routines 5m check release status --json",
       "/autofix-pr fix flaky tests --json",
       "/ultrareview 123 --json",

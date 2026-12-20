@@ -162,6 +162,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/scripts", "code scripts: on, list, inspect or cancel runs — /scripts [on|list|inspect <runId|row number|last>|cancel <runId>]"],
   ["/ps", "process view of active chat/background work"],
   ["/background", "start an agent working in the background — /background [researcher|coder] <task>"],
+  ["/deep-research", "start a cited research brief in the background — /deep-research <question>"],
   ["/feedback", "record operator feedback for this session — /feedback <note>"],
   ["/share", "share this chat as a read-only, redacted local page and link — /share · /share list · /share revoke <id>"],
   ["/bug", "record a local bug report — /bug <summary>"],
@@ -312,7 +313,6 @@ const CHAT_COMMAND_DISCOVERY_HIDDEN_TOKENS = new Set([
   "/android",
   "/remote",
   "/remotes",
-  "/deep-research",
   "/run-skill-generator",
   "/routines",
   "/ultraplan",
@@ -800,12 +800,6 @@ const HOSTED_BACKEND_UNAVAILABLE_COMMANDS: readonly HostedBackendUnavailableComm
     label: "remote app-server handoff",
     alternatives: ["/handoff --json", "/sessions --json", "/activity --json"],
     inspectCommand: "/platforms remote --json"
-  },
-  {
-    token: "/deep-research",
-    label: "hosted deep research workflow",
-    alternatives: ["/background researcher <question>", "/resources --json", "/prompts --json"],
-    inspectCommand: "/platforms deep-research --json"
   },
   {
     token: "/run-skill-generator",

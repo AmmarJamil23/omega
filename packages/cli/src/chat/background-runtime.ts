@@ -108,6 +108,7 @@ import {
   type K1DisplayInput, type K1FieldInput, type K1Part
 } from "./decision-surface-envelope.js";
 import { contentToText, writeOut } from "./utils.js";
+import { buildDeepResearchPrompt, writeDeepResearchBrief } from "./deep-research.js";
 import type { TurnToolCallBudget } from "./turn-tool-call-budget.js";
 import { backgroundToolCallBudget, backgroundToolCallAllowanceAvailable, type CapturedBackgroundToolCallBudget } from "./background-tool-call-budget.js";
 import { createBackgroundExecutionRecorder } from "./background-execution-receipt.js";
@@ -204,6 +205,8 @@ export interface ChatBackgroundRuntime {
    */
   readonly detachForExit: () => void;
   readonly startBackgroundTask: (args: string, commandJson: boolean) => Promise<void>;
+  /** Starts the researcher lane with the deep-research contract and writes its brief to research/<slug>.md. */
+  readonly startDeepResearchTask?: (question: string, commandJson: boolean) => Promise<void>;
   /**
    * GATE-CT-003 — these two RETURN their receipt instead of writing it. A synchronous command
    * receipt belongs to the command that produced it, and only its caller knows where that
@@ -405,6 +408,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   let laneSteerSeq = 0;
   const laneSteerOwners = new Map<string, number>();
   const externalLaneResumers = new Map<string, ChatBackgroundExternalLaneResumer>();
+  const deepResearchPostprocessors = new Map<string, (result: string) => Promise<string>>();
 
   /**
    * The headless line-mode loop historically exited WITHOUT shutting this runtime down, so lanes
@@ -959,7 +963,15 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       // and `/merge-task` still answered no_artifact. A cancel or a shutdown that lands in that
       // window wins, and the lane never reports done.
       const cancelledMeanwhile = (): boolean => record.status === "cancelled";
-      const result = contentToText(run.content).trim();
+      let result = contentToText(run.content).trim();
+      const deepResearchPostprocess = deepResearchPostprocessors.get(record.id);
+      if (deepResearchPostprocess !== undefined) {
+        try {
+          result = await deepResearchPostprocess(result);
+        } finally {
+          deepResearchPostprocessors.delete(record.id);
+        }
+      }
       let completedWorktree: ChatBackgroundArtifact["worktree"];
       if (record.worktree !== undefined) {
         completedWorktree = await summarizeBackgroundWorktree(record.worktree);
@@ -1019,6 +1031,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       settleLaneSteers("done");
       void sweepOrphanedWorktrees(); // W2-00 — settle-time housekeeping; self-contained + non-fatal
     }).catch(async (error) => {
+      deepResearchPostprocessors.delete(record.id);
       laneAborts.release(record.id); // settled (incl. by abort) — drop the controller
       executionRecorder.settle();
       record.executionReceipt = executionRecorder.snapshot();
@@ -1076,6 +1089,50 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const backgroundDescriptor = await launchBackgroundTask(record, parsed.agent, false);
     if (backgroundDescriptor === undefined) {
       // A lane cancelled before its checkout landed keeps its record: its receipt already went out.
+      if (record.status !== "cancelled") {
+        discardUnlaunchedTask(record);
+      }
+      return;
+    }
+    writeOut(input.io, formatBackgroundStarted(record, backgroundDescriptor, commandJson));
+  };
+
+  const startDeepResearchTask = async (question: string, commandJson: boolean): Promise<void> => {
+    if (!acceptingBackgroundLaunches) {
+      return;
+    }
+    const trimmedQuestion = question.trim();
+    const subagents = getSubagents();
+    const researcher = subagents.find((agent) => agent.id === "researcher");
+    if (trimmedQuestion.length === 0 || researcher === undefined) {
+      writeOut(input.io, commandJson
+        ? `${JSON.stringify({ deepResearch: { ok: false, reason: trimmedQuestion.length === 0 ? "missing_question" : "researcher_unavailable" } })}\n`
+        : "\n  /deep-research <question> — start a cited research brief in the background.\n");
+      return;
+    }
+    const id = `bg-${nextBackgroundTaskNumber++}`;
+    const prompt = buildDeepResearchPrompt(trimmedQuestion);
+    const record: ChatBackgroundTask = {
+      id,
+      target: researcher.id,
+      task: prompt,
+      status: "running",
+      startedAt: new Date().toISOString(),
+      carriedTurns: 0,
+      promise: Promise.resolve()
+    };
+    deepResearchPostprocessors.set(id, async (result) => {
+      const receipt = await writeDeepResearchBrief({
+        workspaceRoot: input.workspaceRoot,
+        question: trimmedQuestion,
+        result
+      });
+      return `${result.trim()}\n\nDeep research file receipt: ${JSON.stringify(receipt)}`;
+    });
+    backgroundTasks.push(record);
+    const backgroundDescriptor = await launchBackgroundTask(record, researcher, false);
+    if (backgroundDescriptor === undefined) {
+      deepResearchPostprocessors.delete(id);
       if (record.status !== "cancelled") {
         discardUnlaunchedTask(record);
       }
@@ -1567,6 +1624,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     shutdown,
     detachForExit,
     startBackgroundTask,
+    startDeepResearchTask,
     startBackgroundTaskFromTool,
     recordTaskTreeNodeArtifact,
     resumeBackgroundTask,
