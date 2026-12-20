@@ -10,14 +10,16 @@ export interface TranscriptProps extends WithTheme {
   readonly header?: ReactNode;
   /** Max tool-output lines per card (verbose mode passes a large value). */
   readonly outputMax?: number;
-  /** Bumping this remounts the `<Static>` stream (used by /clear + resume reload to redraw fresh). */
+  /** Bumping this remounts the message `<Static>` stream (used by /clear + resume reload to redraw fresh). */
   readonly resetKey?: number;
+  /** Bumping this redraws only the header, without replaying settled messages. */
+  readonly headerResetKey?: number;
   /** Render assistant replies as raw plain text (`--plain`). */
   readonly plain?: boolean;
   readonly progressGrouping?: boolean;
 }
 
-/** Sentinel so an optional header rides through the same `<Static>` stream as the messages. */
+/** Sentinel used to give the optional header a stable `<Static>` item key. */
 const HEADER_SENTINEL: TuiMessage = { id: "__transcript_header__", role: "system", text: "" };
 
 /**
@@ -27,16 +29,21 @@ const HEADER_SENTINEL: TuiMessage = { id: "__transcript_header__", role: "system
  * region below (streaming · composer · status) stays pinned to the bottom of the viewport — the same
  * approach the leading terminal agents use, without an alternate-screen viewport to manage.
  */
-export const Transcript = memo(function Transcript({ theme, messages, columns, header, outputMax, resetKey, plain = false, progressGrouping = true }: TranscriptProps) {
-  const items = header !== undefined ? [HEADER_SENTINEL, ...messages] : [...messages];
+export const Transcript = memo(function Transcript({ theme, messages, columns, header, outputMax, resetKey, headerResetKey, plain = false, progressGrouping = true }: TranscriptProps) {
+  const style = columns !== undefined ? { width: columns } : undefined;
   return (
-    // Static uses an independently measured layout tree. Bind its width before measuring indents,
-    // list markers and card padding, or terminal soft wraps invalidate Ink's emitted line count.
-    <Static key={resetKey} items={items} {...(columns !== undefined ? { style: { width: columns } } : {})}>
-      {(message) =>
-        message.id === HEADER_SENTINEL.id ? (
-          <Box key={message.id} flexDirection="column">{header}</Box>
-        ) : (
+    <>
+      {header !== undefined ? (
+        // Keep the header in its own Static stream. A resize may need to redraw this width-sensitive
+        // banner after clearing the visible viewport, but must not remount settled conversation items.
+        <Static key={`${resetKey ?? 0}:${headerResetKey ?? 0}`} items={[HEADER_SENTINEL]} {...(style !== undefined ? { style } : {})}>
+          {() => <Box flexDirection="column">{header}</Box>}
+        </Static>
+      ) : null}
+      {/* Static uses an independently measured layout tree. Bind its width before measuring indents,
+          list markers and card padding, or terminal soft wraps invalidate Ink's emitted line count. */}
+      <Static key={resetKey} items={messages} {...(style !== undefined ? { style } : {})}>
+        {(message) => (
           <MessageLine
             key={message.id}
             theme={theme}
@@ -46,8 +53,8 @@ export const Transcript = memo(function Transcript({ theme, messages, columns, h
             {...(plain ? { plain: true } : {})}
             {...(!progressGrouping ? { progressGrouping: false } : {})}
           />
-        )
-      }
-    </Static>
+        )}
+      </Static>
+    </>
   );
 });
