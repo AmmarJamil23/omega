@@ -1,4 +1,4 @@
-import { realpathSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import type {
   JsonObject,
@@ -527,10 +527,7 @@ function parseArgs(argv: readonly string[]): { readonly turns: number; readonly 
   return { turns, ...(out === undefined ? {} : { out }) };
 }
 
-if (
-  process.argv[1] !== undefined &&
-  pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url
-) {
+if (process.argv[1] !== undefined && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const options = parseArgs(process.argv.slice(2));
   const report = await runLightspeedHarness(options);
   printLightspeedReport(report);
