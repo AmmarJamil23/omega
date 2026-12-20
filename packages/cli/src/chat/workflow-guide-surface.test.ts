@@ -154,7 +154,7 @@ describe("workflow guide surface", () => {
         ])
       })
     });
-    expect(out.text()).toContain("workflow: context-to-diff");
+    expect(out.text()).toContain("workflow: first-task");
     expect(out.text()).toContain("review loop    /diff --json -> omega-chat-diff-review/v0");
     expect(out.text()).toContain("write gate     file writes are apply/reject reviewed before landing");
     expect(out.text()).toContain("recover        /undo --json -> /redo --json");
