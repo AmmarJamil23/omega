@@ -103,6 +103,7 @@ import {
 } from "./busy-input-policy.js";
 import { resolveResumeTarget } from "./resume-target.js";
 import type { RunningProcess } from "../process-registry.js";
+import { createHostResourceSampler, type HostResourceUsage } from "../process-resource-usage.js";
 /** Standing Society solver roles (mirrors `society/run-society.ts` without eagerly importing the Society runner). */
 const SOCIETY_ROLES: readonly string[] = ["manager", "researcher", "implementer", "critic"];
 import { describePermissionMode } from "../operator-state.js";
@@ -871,6 +872,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Running-process / task manager (Phase U).
   const [processPanelOpen, setProcessPanelOpen] = useState(false);
   const [processes, setProcesses] = useState<readonly RunningProcess[]>([]);
+  const [processResources, setProcessResources] = useState<HostResourceUsage | undefined>(undefined);
+  const processResourceSamplerRef = useRef(createHostResourceSampler());
   // Selected row in the process panel (Phase V.4 — per-row cancel), held as the row's ID, never an index.
   // f0000 — the open panel re-reads the live list every second, and rows appear, vanish and re-sort as
   // work starts and finishes. An index then slid a destructive `k` onto a row the user never picked (a
@@ -889,6 +892,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const rows = (controller.listProcesses?.() ?? []).map(safeProcessRow);
     processesRef.current = rows;
     setProcesses(rows);
+    setProcessResources(processResourceSamplerRef.current(workspaceRoot));
     return rows;
   };
   const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
@@ -5174,6 +5178,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           <ProcessPanel
             theme={theme}
             processes={processes}
+            resources={processResources}
             {...(processSelId !== undefined ? { selectedId: processSelId } : {})}
             onCancel={(id) => {
               // W2-05 — same selected-row-only semantics as the `k` key (no interrupt fall-through).
