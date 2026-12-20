@@ -757,7 +757,8 @@ export function augmentArgsWithConfig(
   const modelRoute = explicitModel?.trim().match(/^([^/:]+)[/:]/u)?.[1];
   const savedBackendApplies =
     config.backend === undefined
-    || (explicitBackend === undefined
+    || ((explicitBackend === undefined
+      || chatProviderBackendId(explicitBackend) === chatProviderBackendId(config.backend))
       && (modelRoute === undefined
         || chatProviderBackendId(modelRoute) === chatProviderBackendId(config.backend)));
   const backend = explicitBackend ?? (config.backend !== undefined && savedBackendApplies ? config.backend : undefined);
