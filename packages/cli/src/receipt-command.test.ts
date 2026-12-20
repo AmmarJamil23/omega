@@ -41,7 +41,7 @@ describe("receipt CLI command", () => {
       ], {
         cwd: root,
         env: { ...process.env, OMEGA_HOME: home },
-        stdout: { write: (chunk: string) => outputChunks.push(chunk) }
+        stdout: { write: (chunk: string): void => { outputChunks.push(chunk); } }
       });
 
       expect(code).toBe(0);
@@ -62,12 +62,12 @@ describe("receipt CLI command", () => {
       expect((await stat(path.join(home, "session-receipt-signing.key"))).mode & 0o077).toBe(0);
 
       const verifyChunks: string[] = [];
-      expect(await receiptCommand(["verify", output], { cwd: root, stdout: { write: (chunk: string) => verifyChunks.push(chunk) } })).toBe(0);
+      expect(await receiptCommand(["verify", output], { cwd: root, stdout: { write: (chunk: string): void => { verifyChunks.push(chunk); } } })).toBe(0);
       expect(verifyChunks.join("")).toContain("Receipt verified");
 
       receipt.predicate.models = ["tampered"];
       await writeFile(output, `${JSON.stringify(receipt)}\n`, "utf8");
-      expect(await receiptCommand(["verify", output], { cwd: root, stdout: { write: () => undefined } })).toBe(1);
+      expect(await receiptCommand(["verify", output], { cwd: root, stdout: { write: (): void => undefined } })).toBe(1);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
