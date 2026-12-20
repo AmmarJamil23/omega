@@ -104,6 +104,10 @@ describe("stream-idle guard limits", () => {
       firstByteMs: DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS,
       idleMs: DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS
     });
+    expect(isLocalModelBaseUrl("http://[fc00::1]:1234/v1")).toBe(true);
+    expect(isLocalModelBaseUrl("http://[::ffff:192.168.1.10]:1234/v1")).toBe(true);
+    expect(isLocalModelBaseUrl("https://[2001:db8::1]/v1")).toBe(false);
+    expect(isLocalModelBaseUrl("https://model.local/v1")).toBe(true);
     expect(resolveModelStreamStallLimits({ firstByteTimeoutMs: 42, streamIdleTimeoutMs: 84 }, { local: true })).toEqual({
       firstByteMs: 42,
       idleMs: 84

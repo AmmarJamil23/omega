@@ -501,11 +501,12 @@ export function createGatewayChatProvider(
   let endpointId: string;
   if (anthropicNative) {
     const providerId = env.OMEGA_MODEL_PROVIDER_ID?.trim() || "gateway";
+    // Keep the legacy generic idle deadline for environment-only configuration, but do not turn a
+    // first-byte-only override into a body-idle deadline. The two explicit limits are independent.
     const timeoutMs =
       options?.streamIdleTimeoutMs ??
-      options?.firstByteTimeoutMs ??
       parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS) ??
-      parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS);
+      (options?.firstByteTimeoutMs === undefined ? parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS) : undefined);
     const totalTimeoutMs = parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_TOTAL_TIMEOUT_MS);
     inner = new AnthropicMessagesProvider({
       id: providerId,

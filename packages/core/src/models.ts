@@ -2893,7 +2893,10 @@ export class StructuredResponsesProvider implements ModelProvider {
     if (this.bodyOptions.background) throw new TypeError(`Model provider ${this.id} cannot stream with background: true; use generate().`);
     const request = this.prepareRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
+      providerId: this.id,
+      local: isLocalModelBaseUrl(this.options.baseUrl)
+    });
     const signal = call.signal;
     namedToolChoiceName(providerRequest, this.id);
     const headers = await this.headers(true, providerRequest);
