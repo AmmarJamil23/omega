@@ -31,9 +31,11 @@ import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, resolveSoci
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import type { SocietyEvent, SocietyTree } from "./society/contract.js";
 import type { ExecutionVerdict, RunnableLang } from "./society/execution-verifier.js";
+import { societyLaunchSpendCapFromBudgets, type SocietyLaunchSpendCap } from "./society/society-launch-card.js";
 import { societyWorkingNotesFinalAnswer } from "./society/final-answer.js";
 import {
   createSocietyRunBudget,
+  societyRunBudgetFromFlags,
   societyRunBudgetStopText,
   societyRunModelReportsNoUsage,
   societyRunModelUnpricedReason,
@@ -141,6 +143,19 @@ export async function resolveSocietyModel(
 function societyRunModelId(spec: string | undefined, resolution: { readonly provider: ModelProvider; readonly model?: string }): string {
   const colon = spec?.indexOf(":") ?? -1;
   return resolution.model ?? (colon >= 0 ? spec!.slice(colon + 1).trim() : undefined) ?? resolution.provider.route?.modelId ?? resolution.provider.id;
+}
+
+/** The same cap shown by the preflight card and enforced by the society budget wrapper. */
+export function societyRunLaunchCap(input: {
+  readonly tokenBudget?: number;
+  readonly costBudgetUsd?: number;
+  readonly hardBudgetUsd?: number;
+}): SocietyLaunchSpendCap | undefined {
+  const runBudget = societyRunBudgetFromFlags(input);
+  return societyLaunchSpendCapFromBudgets({
+    ...(runBudget !== undefined ? { runBudget } : {}),
+    ...(input.hardBudgetUsd !== undefined ? { hardBudgetUsd: input.hardBudgetUsd } : {}),
+  });
 }
 
 export interface SocietyRunIo {
@@ -291,10 +306,11 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     return usage(err, `--token-budget needs a model that reports its token usage, and ${JSON.stringify(modelId)} reports none, so the budget could never be measured; drop --token-budget, or use --cost-budget-usd.`);
   }
   // One budget over every call of the run, on every route: the model is wrapped before any route sees it.
-  const budget = tokenBudget !== undefined || costBudgetUsd !== undefined
-    ? createSocietyRunBudget({ ...(tokenBudget !== undefined ? { tokens: tokenBudget } : {}),
-      ...(costBudgetUsd !== undefined ? { costUsd: costBudgetUsd } : {}) }, modelId)
-    : undefined;
+  const budgetLimits = societyRunBudgetFromFlags({
+    ...(tokenBudget !== undefined ? { tokenBudget } : {}),
+    ...(costBudgetUsd !== undefined ? { costBudgetUsd } : {}),
+  });
+  const budget = budgetLimits !== undefined ? createSocietyRunBudget(budgetLimits, modelId) : undefined;
   const capped = cap.tokens !== undefined ? withMaxOutputTokens(model.provider, cap.tokens) : model.provider;
   const provider = budget?.wrap(capped) ?? capped;
 

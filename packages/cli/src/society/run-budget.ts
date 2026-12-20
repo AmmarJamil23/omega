@@ -57,6 +57,23 @@ export interface SocietyRunBudgetLimits {
   readonly costUsd?: number;
 }
 
+/** Normalize the two CLI cap flags into the single limit object used by every society route. */
+export function societyRunBudgetFromFlags(input: {
+  readonly tokenBudget?: number;
+  readonly costBudgetUsd?: number;
+}): SocietyRunBudgetLimits | undefined {
+  if (input.tokenBudget === undefined && input.costBudgetUsd === undefined) return undefined;
+  return {
+    ...(input.tokenBudget !== undefined ? { tokens: input.tokenBudget } : {}),
+    ...(input.costBudgetUsd !== undefined ? { costUsd: input.costBudgetUsd } : {}),
+  };
+}
+
+/** A launch card is bounded only when at least one measurable cap is present. */
+export function societyRunBudgetHasCap(limits: SocietyRunBudgetLimits | undefined): limits is SocietyRunBudgetLimits {
+  return limits !== undefined && (limits.tokens !== undefined || limits.costUsd !== undefined);
+}
+
 /** Which budget stopped the run: its flag, what the run had used when it stopped, and the limit. */
 export interface SocietyRunBudgetStop {
   readonly flag: SocietyRunBudgetFlag;
