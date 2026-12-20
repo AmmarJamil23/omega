@@ -5178,7 +5178,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           <ProcessPanel
             theme={theme}
             processes={processes}
-            resources={processResources}
+            {...(processResources !== undefined ? { resources: processResources } : {})}
             {...(processSelId !== undefined ? { selectedId: processSelId } : {})}
             onCancel={(id) => {
               // W2-05 — same selected-row-only semantics as the `k` key (no interrupt fall-through).
