@@ -43,6 +43,21 @@ export interface OmegaPluginMcpServerContribution {
   readonly tools?: readonly string[];
 }
 
+export type OmegaPluginCompatibilityGrade = "full" | "partial";
+
+export interface OmegaPluginNotLoadedContribution {
+  readonly contribution: string;
+  readonly path: string;
+  readonly reason: string;
+}
+
+export interface OmegaPluginCompatibility {
+  readonly source: "claude-code" | "codex" | "gemini-cli";
+  readonly grade: OmegaPluginCompatibilityGrade;
+  readonly imported: readonly string[];
+  readonly notLoaded: readonly OmegaPluginNotLoadedContribution[];
+}
+
 export interface OmegaPluginManifest {
   readonly manifest: typeof OMEGA_PLUGIN_MANIFEST_PROTOCOL;
   readonly id: string;
@@ -59,6 +74,8 @@ export interface OmegaPluginManifest {
    * Kept so `inspect` can say "declared, NOT loaded" instead of pretending the manifest was honoured.
    */
   readonly unsupportedContributions: readonly string[];
+  /** Present when this manifest was adapted from another CLI's plugin format. */
+  readonly compatibility?: OmegaPluginCompatibility;
 }
 
 export interface OmegaPluginFileDigest {
@@ -368,7 +385,8 @@ export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestPar
       }
     }
   }
-  if (mcpServers.length === 0 && errors.length === 0) {
+  const compatibility = parsePluginCompatibility(value["compatibility"], errors);
+  if (mcpServers.length === 0 && errors.length === 0 && compatibility === undefined) {
     errors.push("contributes.mcpServers must declare at least one server (an MCP server is the only executable contribution omega-plugin/v1 loads)");
   }
 
@@ -386,7 +404,8 @@ export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestPar
       engines: { omega: engineRange },
       config,
       contributes: { mcpServers },
-      unsupportedContributions: unsupported.sort()
+      unsupportedContributions: unsupported.sort(),
+      ...(compatibility !== undefined ? { compatibility } : {})
     }
   };
 }
@@ -422,6 +441,49 @@ export function satisfiesOmegaEngine(range: string, omegaVersion: string): boole
   if (aMaj !== rMaj) return aMaj > rMaj;
   if (aMin !== rMin) return aMin > rMin;
   return aPatch >= rPatch;
+}
+
+
+function parsePluginCompatibility(value: unknown, errors: string[]): OmegaPluginCompatibility | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) {
+    errors.push("compatibility must be an object");
+    return undefined;
+  }
+  const source = value["source"];
+  if (source !== "claude-code" && source !== "codex" && source !== "gemini-cli") {
+    errors.push("compatibility.source must identify Claude Code, Codex or Gemini CLI");
+    return undefined;
+  }
+  const grade = value["grade"];
+  if (grade !== "full" && grade !== "partial") {
+    errors.push("compatibility.grade must be full or partial");
+    return undefined;
+  }
+  const strings = (key: string): string[] => {
+    const raw = value[key];
+    if (raw === undefined) return [];
+    if (!Array.isArray(raw) || raw.some((entry) => typeof entry !== "string" || entry.trim().length === 0)) {
+      errors.push(`compatibility.${key} must be an array of non-empty strings`);
+      return [];
+    }
+    return raw.map((entry) => (entry as string).trim());
+  };
+  const imported = strings("imported");
+  const rawNotLoaded = value["notLoaded"];
+  if (!Array.isArray(rawNotLoaded)) {
+    errors.push("compatibility.notLoaded must be an array");
+    return undefined;
+  }
+  const notLoaded: OmegaPluginNotLoadedContribution[] = [];
+  for (const [index, item] of rawNotLoaded.entries()) {
+    if (!isRecord(item) || typeof item.contribution !== "string" || typeof item.path !== "string" || typeof item.reason !== "string" || item.contribution.trim().length === 0 || item.path.trim().length === 0 || item.reason.trim().length === 0) {
+      errors.push(`compatibility.notLoaded[${index}] must contain contribution, path and reason strings`);
+      continue;
+    }
+    notLoaded.push({ contribution: item.contribution.trim(), path: item.path.trim(), reason: item.reason.trim() });
+  }
+  return { source, grade, imported, notLoaded };
 }
 
 /** Stable JSON of a normalized manifest — the exact bytes the integrity digest covers. */

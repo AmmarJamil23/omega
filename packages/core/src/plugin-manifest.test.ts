@@ -139,6 +139,23 @@ describe("parseOmegaPluginManifest", () => {
     expect(manifest.unsupportedContributions).toEqual(["commands", "hooks"]);
   });
 
+  it("accepts an adapted foreign plugin with no MCP server and preserves compatibility diagnostics", () => {
+    const parsed = parseOmegaPluginManifest({
+      ...valid,
+      contributes: { skills: { path: "skills" }, commands: { path: "commands" } },
+      compatibility: {
+        source: "claude-code",
+        grade: "partial",
+        imported: ["skills", "commands"],
+        notLoaded: [{ contribution: "hooks", path: "hooks/hooks.json", reason: "requires trust adapter" }]
+      }
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.manifest.compatibility?.notLoaded[0]?.contribution).toBe("hooks");
+    expect(parsed.manifest.unsupportedContributions).toEqual(["commands", "skills"]);
+  });
+
   it("requires at least one mcp server — v1 has no other executable contribution", () => {
     const parsed = parseOmegaPluginManifest({ ...valid, config: [], contributes: {} });
     expect(parsed.ok).toBe(false);

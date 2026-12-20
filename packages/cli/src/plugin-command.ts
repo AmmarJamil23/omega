@@ -97,7 +97,7 @@ function usage(): string {
     "omega plugins — install and manage third-party extensions",
     "",
     "  omega plugins list [--json]               installed plugins and whether each can run right now",
-    "  omega plugins add <dir> [--yes] [--json]  install from a directory containing omega.plugin.json",
+    "  omega plugins add <dir> [--yes] [--json]  install a native or Claude Code/Codex/Gemini plugin directory",
     "  omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims",
     "  omega plugins verify [<id>] [--json] [--repin]  re-digest the plugin on disk and report drift;",
     "                                            --repin re-records a pre-dist/ fingerprint that still matches",
@@ -155,7 +155,8 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
     enabled: plugin.enabled,
     availability: availabilityOf(plugin, io),
     servers: contributedServerNames(plugin),
-    unsupportedContributions: plugin.manifest.unsupportedContributions
+    unsupportedContributions: plugin.manifest.unsupportedContributions,
+    ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {})
   }));
   if (args.includes("--json")) {
     out(`${JSON.stringify({
@@ -176,6 +177,9 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
     out(`  ${row.id}@${row.version}  ${describeOmegaPluginAvailability(row.availability)}\n`);
     out(`    ${row.name} — ${row.root}\n`);
     out(`    servers: ${row.servers.join(", ")}\n`);
+    if (row.compatibility !== undefined) {
+      out(`    imported from ${row.compatibility.source}; compatibility: ${row.compatibility.grade}\n`);
+    }
     if (row.unsupportedContributions.length > 0) {
       out(`    declared, NOT loaded: ${row.unsupportedContributions.join(", ")}\n`);
     }
@@ -284,6 +288,11 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
         out(entry.description.length > 0 ? ` — ${entry.description}\n` : "\n");
       }
     }
+    if (manifest.compatibility !== undefined) {
+      out(`\n  Imported from ${manifest.compatibility.source}; compatibility grade: ${manifest.compatibility.grade}\n`);
+      if (manifest.compatibility.imported.length > 0) out(`  Loaded through Omega adapters: ${manifest.compatibility.imported.join(", ")}\n`);
+      for (const item of manifest.compatibility.notLoaded) out(`  Not loaded: ${item.path} — ${item.reason}\n`);
+    }
     if (manifest.unsupportedContributions.length > 0) {
       out(`\n  Declared, NOT loaded by ${"omega-plugin/v1"}: ${manifest.unsupportedContributions.join(", ")}\n`);
     }
@@ -324,7 +333,8 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       integrity: { algorithm: integrity.algorithm, fingerprint: integrity.fingerprint, files: integrity.files.length },
       servers: contributedServerNames(record),
       config: manifest.config.map((c) => ({ name: c.name, required: c.required, secret: c.secret })),
-      unsupportedContributions: manifest.unsupportedContributions
+      unsupportedContributions: manifest.unsupportedContributions,
+      ...(manifest.compatibility !== undefined ? { compatibility: manifest.compatibility } : {})
     })}\n`);
     return 0;
   }
@@ -410,6 +420,7 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
       resolvedServers: servers,
       skipped: resolution.skipped,
       unsupportedContributions: plugin.manifest.unsupportedContributions,
+      ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
       integrity: { algorithm: plugin.integrity.algorithm, fingerprint: plugin.integrity.fingerprint, files: plugin.integrity.files.length }
     })}\n`);
     return 0;
@@ -426,6 +437,10 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
     if (server.envKeys.length > 0) out(`      env: ${server.envKeys.join(", ")}\n`);
   }
   for (const skip of resolution.skipped) out(`    (not starting) ${skip.note}\n`);
+  if (plugin.manifest.compatibility !== undefined) {
+    out(`\n  Imported from ${plugin.manifest.compatibility.source}; compatibility grade: ${plugin.manifest.compatibility.grade}\n`);
+    for (const item of plugin.manifest.compatibility.notLoaded) out(`    not loaded: ${item.path} — ${item.reason}\n`);
+  }
   if (plugin.manifest.unsupportedContributions.length > 0) {
     out(`\n  Declared, NOT loaded: ${plugin.manifest.unsupportedContributions.join(", ")}\n`);
   }
