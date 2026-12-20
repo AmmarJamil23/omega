@@ -171,7 +171,7 @@ describe("agent-mailbox CLI commands", () => {
       await rm(tmp, { recursive: true, force: true });
     }
   }, 10_000);
-  it("enforces caller-authenticated peer edges for send, claim and ack (OME-2991)", async () => {
+  it("enforces caller-authenticated peer edges for send, claim and ack", async () => {
     const tmp = await mkdtemp(path.join(tmpdir(), "omega-agent-mailbox-peer-policy-"));
     try {
       const storePath = path.join(tmp, "agent-mailboxes.json");

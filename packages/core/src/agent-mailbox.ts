@@ -575,8 +575,6 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
         assertAgentMailboxDeliveryIdentity(current, delivery);
         return current;
       }
-      const policyDeliveries = session.policy !== undefined ? sessionActiveDeliveriesFromState(state, sessionId) : [];
-      assertAgentMailboxPolicyAdmitsDelivery(session, delivery, policyDeliveries, options.caller);
       if (mayContainArchivedDelivery(state, delivery.id)) {
         const archived = await findArchivedDeliveryInStore(this.filePath, delivery.id, FileAgentMailboxStore.codec);
         if (archived !== undefined) {
@@ -584,6 +582,8 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
           return archived;
         }
       }
+      const policyDeliveries = session.policy !== undefined ? sessionActiveDeliveriesFromState(state, sessionId) : [];
+      assertAgentMailboxPolicyAdmitsDelivery(session, delivery, policyDeliveries, options.caller);
       await persistMailboxMutations(
         this.filePath,
         state,
@@ -634,7 +634,14 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
       if (filter.sessionId !== undefined) {
         assertAgentMailboxClaimAuthorized(this.requireSession(state, filter.sessionId), filter.toId, claimer.id, options.caller);
       }
-      const { claimed, changed } = claimNextFromMailboxState(state, filter, claimer, options, FileAgentMailboxStore.codec);
+      const { claimed, changed } = claimNextFromMailboxState(
+        state,
+        filter,
+        claimer,
+        options,
+        FileAgentMailboxStore.codec,
+        assertAgentMailboxClaimAuthorized,
+      );
       if (changed.length === 0) {
         return undefined;
       }
@@ -1238,6 +1245,9 @@ function claimNextFromStore(
   const changed: AgentMailboxDelivery[] = [];
   for (const candidate of candidates) {
     const session = sessions.get(candidate.sessionId);
+    if (session !== undefined) {
+      assertAgentMailboxClaimAuthorized(session, candidate.message.to.id, claimer.id, options.caller);
+    }
     if (agentMailboxDeliveryAttemptsExhausted(session, candidate)) {
       changed.push(deadLetterAgentMailboxDelivery(candidate, session!.policy!.maxDeliveryAttempts!, now));
       continue;

@@ -335,3 +335,66 @@ describe.each(stores)("F7-R2 mailbox close status (%s)", (_name, makeStore) => {
     await expect(store.closeSession(session.id, { status: "paused", updatedAt: at("09:03") })).resolves.toMatchObject({ status: "paused" });
   });
 });
+
+describe("agent mailbox claim and archive regressions", () => {
+  it("authorizes an unscoped claim against its candidate session", async () => {
+    const storesForTest: ReadonlyArray<readonly [string, () => Promise<AgentMailboxStore>]> = [
+      ["in-memory", async () => new InMemoryAgentMailboxStore()],
+      ["file", async () => {
+        const dir = await mkdtemp(path.join(tmpdir(), "omega-mailbox-unscoped-claim-"));
+        dirs.push(dir);
+        return new FileAgentMailboxStore(path.join(dir, "mailboxes.json"));
+      }]
+    ];
+    for (const [, makeStore] of storesForTest) {
+      const store = await makeStore();
+      const session = await open(store, { allowedPeerEdges: [{ fromId: lead.id, toId: worker.id }] });
+      await store.appendDelivery({
+        id: "unscoped-claim",
+        sessionId: session.id,
+        message: { from: lead, to: worker, intent: "delegation", content: "work" }
+      }, { caller: lead });
+      await expect(store.claimNextDelivery({ toId: worker.id }, worker, { now: at("09:01") }))
+        .rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+      await expect(store.claimNextDelivery({ toId: worker.id }, worker, { now: at("09:01"), caller: worker }))
+        .resolves.toMatchObject({ id: "unscoped-claim", status: "claimed" });
+    }
+  });
+
+  it("replays an archived delivery idempotently when pending capacity is full", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-mailbox-archive-replay-"));
+    dirs.push(dir);
+    const filePath = path.join(dir, "mailboxes.json");
+    const store = new FileAgentMailboxStore(filePath);
+    const session = await store.saveSession({
+      id: "archive-replay",
+      objective: "Replay an acknowledged delivery",
+      participants: [{ endpoint: lead, role: "main" }, { endpoint: worker, role: "worker" }],
+      createdAt: at("09:00"),
+      policy: { maxPendingDeliveries: 1 }
+    });
+    const start = Date.parse(at("09:00"));
+    const timestamp = (seconds: number) => new Date(start + seconds * 1000).toISOString();
+    let firstDelivery: Awaited<ReturnType<typeof store.appendDelivery>> | undefined;
+    for (let index = 0; index < 120; index += 1) {
+      const createdAt = timestamp(index * 3);
+      const delivery = await store.appendDelivery({
+        id: "archived-" + index,
+        sessionId: session.id,
+        createdAt,
+        message: { id: "message-" + index, timestamp: createdAt, from: lead, to: worker, intent: "delegation", content: "work-" + index }
+      });
+      if (index === 0) firstDelivery = delivery;
+      const claimed = await store.claimNextDelivery({ sessionId: session.id }, worker, { now: timestamp(index * 3 + 1) });
+      await store.acknowledgeDelivery(claimed!.id, { by: worker, status: "handled", at: timestamp(index * 3 + 2) });
+    }
+    await store.appendDelivery({
+      id: "pending-after-archive",
+      sessionId: session.id,
+      createdAt: timestamp(1000),
+      message: { id: "message-pending", timestamp: timestamp(1000), from: lead, to: worker, intent: "delegation", content: "pending" }
+    });
+    expect(await readFile(filePath + ".archive.jsonl", "utf8")).toContain("\"id\":\"archived-0\"");
+    await expect(store.appendDelivery(firstDelivery!)).resolves.toMatchObject({ id: "archived-0", status: "acknowledged" });
+  }, 30_000);
+});

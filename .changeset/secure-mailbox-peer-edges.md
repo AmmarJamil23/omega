@@ -3,4 +3,4 @@
 "@omega/cli": patch
 ---
 
-Enforce caller-authenticated, directed peer edges for policy-protected agent mailbox sessions.
+Enforce adapter-authenticated, directed peer edges for policy-protected agent mailbox sessions. Claiming an unknown session id reports that the session was not found.
