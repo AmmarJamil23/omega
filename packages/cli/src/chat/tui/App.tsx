@@ -2597,6 +2597,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     // R3 — full-screen transcript scroll (no native scrollback in the alt-screen). PageUp pages toward older
     // history, PageDown back toward the newest; clamped. (Scrollback mode uses the terminal's own scroll.)
+    if (fullscreen && key.end) {
+      fsTranscript.toLatest();
+      return;
+    }
     if (fullscreen && (key.pageUp || key.pageDown)) {
       fsTranscript.page(key.pageUp ? "up" : "down");
       return;
