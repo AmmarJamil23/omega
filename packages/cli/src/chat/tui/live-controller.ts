@@ -5861,6 +5861,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
 
   const controller: ChatTuiController = {
+    get idleStatusLabel() {
+      return incognito ? "incognito" : undefined;
+    },
     async start(inputHandlers: TuiEventHandlers) {
       if (stopped) {
         return;
