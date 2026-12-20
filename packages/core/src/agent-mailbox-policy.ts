@@ -146,6 +146,34 @@ export function assertAgentMailboxPeerAuthorization(
 }
 
 /**
+ * A protected session accepts only a fresh queued delivery through append. Claims and
+ * acknowledgements have dedicated operations, so an authenticated sender cannot forge either
+ * state by appending a pre-built delivery record.
+ */
+export function assertAgentMailboxDeliveryIsFreshForAppend(
+  session: AgentMailboxSession,
+  delivery: AgentMailboxDelivery
+): void {
+  if (!agentMailboxSessionRequiresCaller(session)) return;
+  const hasClaim = delivery.claimedBy !== undefined
+    || delivery.claimedAt !== undefined
+    || delivery.claimExpiresAt !== undefined;
+  if (delivery.status === "queued" && !hasClaim && delivery.acknowledgement === undefined) return;
+  throw new AgentMailboxGuardError(
+    "agent_mailbox_delivery_state_not_allowed",
+    `Agent mailbox session ${session.id} accepts only fresh queued deliveries; claims and acknowledgements must use their dedicated operations.`,
+    {
+      sessionId: session.id,
+      deliveryId: delivery.id,
+      status: delivery.status,
+      hasClaim,
+      hasAcknowledgement: delivery.acknowledgement !== undefined,
+      action: "append"
+    }
+  );
+}
+
+/**
  * Refuses a new delivery the session's policy does not admit. `sessionDeliveries` are the deliveries
  * the session already holds; the new delivery's `createdAt` is the time expiry is judged at.
  *
@@ -190,6 +218,7 @@ export function assertAgentMailboxPolicyAdmitsDelivery(
 ): void {
   const policy = session.policy;
   if (policy === undefined) return;
+  assertAgentMailboxDeliveryIsFreshForAppend(session, delivery);
   assertAgentMailboxPeerAuthorization(session, delivery.message.from.id, delivery.message.to.id, caller);
   const intent: AgentMessageIntent = delivery.message.intent;
   const allowed = policy.allowedIntentKinds;

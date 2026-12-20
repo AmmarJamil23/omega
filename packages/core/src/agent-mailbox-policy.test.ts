@@ -188,6 +188,37 @@ describe.each(stores)("agent mailbox peer-edge policy is enforced (%s store)", (
     await expect(store.acknowledgeDelivery(claimed!.id, { by: worker, status: "handled" }, { caller: worker }))
       .resolves.toMatchObject({ status: "acknowledged" });
   });
+
+  it("accepts only fresh queued records when appending to a protected session", async () => {
+    const store = await makeStore();
+    const session = await open(store, peerPolicy);
+    const forgedAcknowledgement = createAgentMailboxDelivery({
+      id: "forged-acknowledgement",
+      sessionId: session.id,
+      status: "acknowledged",
+      message: { from: lead, to: worker, intent: "delegation", content: "work" },
+      acknowledgement: { by: worker, status: "handled", at: at("09:01") }
+    });
+    const forgedClaim = createAgentMailboxDelivery({
+      id: "forged-claim",
+      sessionId: session.id,
+      status: "claimed",
+      attempts: 1,
+      claimedBy: worker,
+      claimedAt: at("09:01"),
+      claimExpiresAt: at("10:01"),
+      message: { from: lead, to: worker, intent: "delegation", content: "work" }
+    });
+    for (const forged of [forgedAcknowledgement, forgedClaim]) {
+      await expect(store.appendDelivery(forged, { caller: lead }))
+        .rejects.toMatchObject({ code: "agent_mailbox_delivery_state_not_allowed" });
+    }
+    await expect(store.appendDelivery({
+      id: "fresh-queued",
+      sessionId: session.id,
+      message: { from: lead, to: worker, intent: "delegation", content: "work" }
+    }, { caller: lead })).resolves.toMatchObject({ id: "fresh-queued", status: "queued" });
+  });
 });
 
 describe("agent mailbox session policy values", () => {

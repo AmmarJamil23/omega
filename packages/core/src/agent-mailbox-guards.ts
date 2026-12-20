@@ -34,6 +34,7 @@ export type AgentMailboxGuardCode =
   | "agent_mailbox_peer_not_allowed"
   | "agent_mailbox_caller_required"
   | "agent_mailbox_caller_mismatch"
+  | "agent_mailbox_delivery_state_not_allowed"
   | "agent_mailbox_acknowledgements_owed";
 
 export class AgentMailboxGuardError extends Error {
