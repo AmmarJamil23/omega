@@ -9,8 +9,14 @@ describe("FrameItemAccumulator", () => {
     let keyCalls = 0;
     let sameCalls = 0;
     const accumulator = new FrameItemAccumulator<{ sequence: number }>(
-      () => { sameCalls += 1; return false; },
-      (item) => { keyCalls += 1; return item.sequence; },
+      () => {
+        sameCalls += 1;
+        return false;
+      },
+      (item) => {
+        keyCalls += 1;
+        return item.sequence;
+      },
     );
 
     for (let sequence = 0; sequence < frames; sequence += 1) accumulator.add({ sequence });
