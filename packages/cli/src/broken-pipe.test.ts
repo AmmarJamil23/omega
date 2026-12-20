@@ -23,8 +23,9 @@ describe("broken pipe handlers", () => {
     try {
       process.exitCode = 7;
       installBrokenPipeHandlers([stdout, stderr], (exitCode) => exits.push(exitCode));
-      stdout.emit({ code });
-      stderr.emit({ code });
+      const error = Object.assign(new Error(code), { code });
+      stdout.emit(error);
+      stderr.emit(error);
       expect(exits).toEqual([7, 7]);
     } finally {
       process.exitCode = previousExitCode;
