@@ -14,91 +14,15 @@ import { CHAT_PLAN_KIND, ChatPlanParseError, isChatPlanRisk, type ChatPlan, type
 import { splitEditorCommand } from "./input-source.js";
 import { ownField } from "../own-fields.js";
 
-export const CHAT_PLAN_FILE_MARKER = `<!-- ${CHAT_PLAN_KIND}: edit the continuity sections and steps below; keep each "## <n>. <title>" heading and its "- risk:" line, save and close. -->`;
+export const CHAT_PLAN_FILE_MARKER = `<!-- ${CHAT_PLAN_KIND}: edit the steps below, keep each "## <n>. <title>" heading and its "- risk:" line, save and close. -->`;
 
 export function chatPlanFileDir(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "plans");
 }
 
-function safeSessionFileName(sessionId: string): string {
-  return sessionId.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|-+$/g, "").slice(0, 96) || "session";
-}
-
 export function chatPlanFilePath(sessionId: string, workspaceRoot: string): string {
-  return path.join(chatPlanFileDir(workspaceRoot), `${safeSessionFileName(sessionId)}.md`);
-}
-
-export interface ChatContinuityBrief {
-  readonly sessionId: string;
-  readonly goal?: string;
-  readonly decisions: readonly string[];
-  readonly openItems: readonly string[];
-  readonly pendingItems: readonly string[];
-  readonly changedFiles: readonly string[];
-  readonly successCriteria: readonly string[];
-  readonly generatedAt: string;
-}
-
-export function chatHandoffFilePath(sessionId: string, workspaceRoot: string): string {
-  return path.join(workspaceRoot, ".omega", "handoffs", `${safeSessionFileName(sessionId)}.md`);
-}
-
-export function renderChatContinuityBrief(brief: ChatContinuityBrief): string {
-  const lines = [
-    `# Handoff: ${oneLine(brief.goal ?? "continue the session")}`,
-    "",
-    `Generated: ${brief.generatedAt}`,
-    `Session: ${brief.sessionId}`,
-    ""
-  ];
-  renderListSection(lines, "Decisions", brief.decisions);
-  renderListSection(lines, "Open items", brief.openItems);
-  renderListSection(lines, "Pending items", brief.pendingItems);
-  renderListSection(lines, "Changed files", brief.changedFiles);
-  renderListSection(lines, "Success criteria", brief.successCriteria);
-  return lines.join("\n");
-}
-
-export function saveChatContinuityBrief(brief: ChatContinuityBrief, workspaceRoot: string): string | undefined {
-  const file = chatHandoffFilePath(brief.sessionId, workspaceRoot);
-  try {
-    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    const temp = `${file}.${process.pid}.tmp`;
-    writeFileSync(temp, renderChatContinuityBrief(brief), { mode: 0o600 });
-    renameSync(temp, file);
-    return file;
-  } catch {
-    return undefined;
-  }
-}
-
-export function loadChatContinuityBrief(sessionId: string, workspaceRoot: string): ChatContinuityBrief | undefined {
-  const file = chatHandoffFilePath(sessionId, workspaceRoot);
-  let text: string;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch {
-    return undefined;
-  }
-  const sections: Record<"decisions" | "openItems" | "pendingItems" | "changedFiles" | "successCriteria", string[]> = {
-    decisions: [], openItems: [], pendingItems: [], changedFiles: [], successCriteria: []
-  };
-  let section: keyof typeof sections | undefined;
-  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
-    const line = raw.trim();
-    const heading = /^##\s+(decisions|open items|pending items|changed files|success criteria)\s*$/i.exec(line);
-    if (heading !== null) {
-      section = heading[1]!.toLowerCase().replace(/\s+(.)/g, (_match, char: string) => char.toUpperCase()) as keyof typeof sections;
-      continue;
-    }
-    if (section !== undefined && line.length > 0) {
-      const value = line.replace(/^[-*]\s*/, "").trim();
-      if (value !== "(none)") sections[section].push(value);
-    }
-  }
-  const goal = /^#\s+Handoff:\s*(.+)$/im.exec(text)?.[1]?.trim();
-  const generatedAt = /^Generated:\s*(.+)$/im.exec(text)?.[1]?.trim() ?? new Date(0).toISOString();
-  return { sessionId, ...(goal !== undefined ? { goal } : {}), ...sections, generatedAt };
+  const safe = sessionId.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|-+$/g, "").slice(0, 96) || "session";
+  return path.join(chatPlanFileDir(workspaceRoot), `${safe}.md`);
 }
 
 /** The Markdown form of a plan. {@link parseChatPlanMarkdown} reads it back. */
@@ -107,11 +31,6 @@ export function renderChatPlanMarkdown(plan: ChatPlan): string {
   if (plan.summary !== undefined && plan.summary.trim().length > 0) {
     lines.push(`Summary: ${oneLine(plan.summary)}`, "");
   }
-  renderListSection(lines, "Decisions", plan.decisions);
-  renderListSection(lines, "Open items", plan.openItems);
-  renderListSection(lines, "Pending items", plan.pendingItems);
-  renderListSection(lines, "Changed files", plan.changedFiles);
-  renderListSection(lines, "Success criteria", plan.successCriteria);
   for (const step of plan.steps) {
     lines.push(`## ${step.id}. ${oneLine(step.title)}`);
     lines.push(`- intent: ${oneLine(step.intent)}`);
@@ -133,18 +52,8 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   let goal: string | undefined;
   let summary: string | undefined;
-  type ListSection = "decisions" | "openItems" | "pendingItems" | "changedFiles" | "successCriteria";
-  type Section = ListSection | "steps";
   type Draft = { title: string; intent: string[]; stepRisk?: ChatPlanRisk; reversible?: boolean; reversibility?: string; preview?: string };
-  const lists: Record<ListSection, string[]> = {
-    decisions: [],
-    openItems: [],
-    pendingItems: [],
-    changedFiles: [],
-    successCriteria: []
-  };
   const drafts: Draft[] = [];
-  let section: Section = "steps";
   let inComment = false;
   for (const raw of lines) {
     const line = raw.trim();
@@ -162,20 +71,9 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
       goal = goalMatch[1]!.trim();
       continue;
     }
-    const listHeading = /^##\s+(decisions|open items|pending items|changed files|success criteria)\s*$/i.exec(line);
-    if (listHeading !== null) {
-      section = listHeading[1]!.toLowerCase().replace(/\s+(.)/g, (_match, char: string) => char.toUpperCase()) as ListSection;
-      continue;
-    }
     const stepMatch = /^##\s+(?:\d+[.)]\s*)?(.+)$/.exec(line);
     if (stepMatch !== null) {
-      section = "steps";
       drafts.push({ title: stepMatch[1]!.trim(), intent: [] });
-      continue;
-    }
-    if (section !== "steps") {
-      const item = line.replace(/^[-*]\s*/, "").trim();
-      if (item.length > 0 && item !== "(none)") lists[section].push(item);
       continue;
     }
     const current = drafts.at(-1);
@@ -226,34 +124,7 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
     reversibility: draft.reversibility ?? (draft.reversible === false ? "not reversible" : "not stated"),
     ...(draft.preview !== undefined ? { preview: draft.preview } : {})
   }));
-  return {
-    kind: CHAT_PLAN_KIND,
-    goal,
-    steps,
-    ...(summary !== undefined ? { summary } : {}),
-    ...optionalLists(lists)
-  };
-}
-
-function optionalLists(lists: Record<"decisions" | "openItems" | "pendingItems" | "changedFiles" | "successCriteria", string[]>): Partial<ChatPlan> {
-  return {
-    ...(lists.decisions.length > 0 ? { decisions: lists.decisions } : {}),
-    ...(lists.openItems.length > 0 ? { openItems: lists.openItems } : {}),
-    ...(lists.pendingItems.length > 0 ? { pendingItems: lists.pendingItems } : {}),
-    ...(lists.changedFiles.length > 0 ? { changedFiles: lists.changedFiles } : {}),
-    ...(lists.successCriteria.length > 0 ? { successCriteria: lists.successCriteria } : {})
-  };
-}
-
-function renderListSection(lines: string[], heading: string, values: readonly string[] | undefined): void {
-  if (values === undefined) return;
-  lines.push(`## ${heading}`);
-  if (values.length === 0) {
-    lines.push("- (none)");
-  } else {
-    for (const value of values) lines.push(`- ${oneLine(value)}`);
-  }
-  lines.push("");
+  return { kind: CHAT_PLAN_KIND, goal, steps, ...(summary !== undefined ? { summary } : {}) };
 }
 
 /** Save the plan as the session's current plan file; returns its path, or undefined when it could not be written. */

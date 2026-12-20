@@ -270,7 +270,6 @@ describe("handoff chat surface", () => {
           };
           safety: Record<string, unknown>;
         };
-        continuity: Record<string, unknown>;
         next: string[];
       };
     };
@@ -326,15 +325,6 @@ describe("handoff chat surface", () => {
         writes: false,
         modelTurn: false
       }
-    });
-    expect(parsed.handoff.continuity).toMatchObject({
-      goal: "finish the handoff",
-      decisions: ["keep the API stable"],
-      openItems: ["review the diff"],
-      pendingItems: ["CI"],
-      changedFiles: ["src/changed.ts"],
-      successCriteria: ["tests pass"],
-      source: ["plan"]
     });
     expect(parsed.handoff.next).toEqual(expect.arrayContaining(["/release --json", "/workflow m1 --json"]));
     expect(parsed.handoff.next).not.toContain("/acceptance --json");
@@ -752,15 +742,6 @@ function fixtureHandoffReceipt(options: {
       priced: false
     },
     context: fixtureContextSnapshot(options),
-    continuity: {
-      goal: "finish the handoff",
-      decisions: ["keep the API stable"],
-      openItems: ["review the diff"],
-      pendingItems: ["CI"],
-      changedFiles: ["src/changed.ts"],
-      successCriteria: ["tests pass"],
-      source: ["plan"]
-    },
     projectInstructions: {
       protocol: "omega-chat-project-instructions/v0",
       status: "active",

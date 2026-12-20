@@ -111,8 +111,6 @@ import { createOrchestrationScriptSlashCommands } from "./orchestration-script-s
 import { createTaskTreeSlashCommand } from "./task-tree-surface.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
-import { loadChatContinuityBrief, loadChatPlanFile, saveChatContinuityBrief, saveChatPlanFile } from "./plan-file.js";
-import type { ChatHandoffContinuity } from "./handoff-surface.js";
 import { createWhySlashCommand } from "./why-surface.js";
 import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory, splitCompactionTurns } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
@@ -360,23 +358,6 @@ export interface ChatSlashCompositionInput {
    * helper call's usage here. Absent: the helper usage appears in the fold receipt only.
    */
   readonly getSessionSpend?: () => Pick<import("./turn-cost.js").ChatSessionSpend, "add"> | undefined;
-}
-
-function buildHandoffContinuity(workspaceRoot: string, sessionId: string): ChatHandoffContinuity {
-  const loaded = loadChatPlanFile(sessionId, workspaceRoot);
-  if (!loaded.ok) {
-    return { decisions: [], openItems: [], pendingItems: [], changedFiles: [], successCriteria: [], source: [] };
-  }
-  const plan = loaded.plan;
-  return {
-    ...(plan.goal.length > 0 ? { goal: plan.goal } : {}),
-    decisions: plan.decisions ?? [],
-    openItems: plan.openItems ?? [],
-    pendingItems: plan.pendingItems ?? [],
-    changedFiles: plan.changedFiles ?? [],
-    successCriteria: plan.successCriteria ?? [],
-    source: ["plan"]
-  };
 }
 
 export function createChatSlashComposition(
@@ -648,9 +629,6 @@ export function createChatSlashComposition(
   });
   const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
   const resetChatContext = async (): Promise<NewChatResetTarget> => {
-    const previousSessionId = liveSessionId();
-    const previousPlan = loadChatPlanFile(previousSessionId, input.workspaceRoot);
-    const previousContinuity = loadChatContinuityBrief(previousSessionId, input.workspaceRoot);
     input.history.length = 0;
     input.invalidateContextLedger?.();
     historyCharCount.clear();
@@ -702,12 +680,6 @@ export function createChatSlashComposition(
     }
     // Switch BEFORE persisting so the alias redirect cannot land the emptied history anywhere else.
     switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
-    if (previousPlan.ok) {
-      saveChatPlanFile(previousPlan.plan, target.sessionId, input.workspaceRoot);
-    }
-    if (previousContinuity !== undefined) {
-      saveChatContinuityBrief({ ...previousContinuity, sessionId: target.sessionId, generatedAt: new Date().toISOString() }, input.workspaceRoot);
-    }
     await persistTranscript(input.sessionStore, target.recordId, input.history, input.getChatUsageAccounting?.());
     return target;
   };
@@ -1524,8 +1496,7 @@ export function createChatSlashComposition(
         historyMessages: input.history.length,
         cost: input.sessionCost,
         context: buildContextSnapshotForChat(),
-        projectInstructions: input.getProjectInstructionStatus(),
-        continuity: buildHandoffContinuity(input.workspaceRoot, liveSessionId())
+        projectInstructions: input.getProjectInstructionStatus()
       })
     },
     terminalSetup: {
