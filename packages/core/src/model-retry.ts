@@ -33,22 +33,16 @@ export interface ModelTransportRetryPolicy {
   readonly maxRetries: number;
   readonly baseDelayMs: number;
   readonly maxDelayMs: number;
-  /** Longest provider-requested wait the wrapper will honor, in milliseconds. */
-  readonly maxRetryAfterMs?: number;
   /** Optional cumulative scheduled-wait limit per generate/stream invocation, in milliseconds. */
   readonly totalRetryBudgetMs?: number;
 }
-
-/** Default provider-requested wait ceiling. */
-export const DEFAULT_MODEL_MAX_RETRY_AFTER_MS = 60_000;
 
 /** Finite, bounded defaults shared by all model-provider transport wrappers. */
 export const DEFAULT_MODEL_TRANSPORT_RETRY_POLICY = {
   protocol: OMEGA_MODEL_RETRY_PROTOCOL,
   maxRetries: 3,
   baseDelayMs: 500,
-  maxDelayMs: 8_000,
-  maxRetryAfterMs: DEFAULT_MODEL_MAX_RETRY_AFTER_MS
+  maxDelayMs: 8_000
 } as const satisfies ModelTransportRetryPolicy;
 
 const CONNECTION_ESTABLISHMENT_CODES = new Set([
@@ -241,7 +235,7 @@ export type ModelStreamCutCause = "headers-then-close" | "socket-reset" | "broke
 
 /** Normalize the public, secret-free transport policy used by a retry wrapper. */
 export function resolveModelTransportRetryPolicy(
-  options: Pick<ModelRetryOptions, "maxRetries" | "baseDelayMs" | "maxDelayMs" | "maxRetryAfterMs" | "totalRetryBudgetMs"> = {}
+  options: Pick<ModelRetryOptions, "maxRetries" | "baseDelayMs" | "maxDelayMs" | "totalRetryBudgetMs"> = {}
 ): ModelTransportRetryPolicy {
   const budget = Object.hasOwn(options, "totalRetryBudgetMs") ? ownField(options, "totalRetryBudgetMs") : undefined;
   const totalRetryBudgetMs = typeof budget === "number" && Number.isFinite(budget) ? Math.max(0, budget) : undefined;
@@ -250,10 +244,12 @@ export function resolveModelTransportRetryPolicy(
     maxRetries: finiteNonNegativeInteger(options.maxRetries, totalRetryBudgetMs === undefined ? DEFAULT_MODEL_TRANSPORT_RETRY_POLICY.maxRetries : Number.MAX_SAFE_INTEGER),
     baseDelayMs: finiteNonNegativeNumber(options.baseDelayMs, DEFAULT_MODEL_TRANSPORT_RETRY_POLICY.baseDelayMs),
     maxDelayMs: finiteNonNegativeNumber(options.maxDelayMs, DEFAULT_MODEL_TRANSPORT_RETRY_POLICY.maxDelayMs),
-    maxRetryAfterMs: finiteNonNegativeNumber(options.maxRetryAfterMs, DEFAULT_MODEL_MAX_RETRY_AFTER_MS),
     ...(totalRetryBudgetMs === undefined ? {} : { totalRetryBudgetMs })
   });
 }
+
+/** Default for {@link ModelRetryOptions.maxRetryAfterMs}. */
+export const DEFAULT_MODEL_MAX_RETRY_AFTER_MS = 60_000;
 
 /** The raw provider under a wrapper made by {@link createRetryingModelProvider}. */
 const RETRY_INNER = Symbol.for("omega.model-retry.inner");

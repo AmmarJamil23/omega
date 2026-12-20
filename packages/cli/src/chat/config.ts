@@ -111,8 +111,6 @@ export interface ChatConfig {
   readonly model?: string;
   readonly backend?: string;
   readonly maxRetries?: number;
-  /** Maximum provider Retry-After wait to honor, in milliseconds. */
-  readonly maxRetryAfterMs?: number;
   readonly plain?: boolean;
   readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
   /** OMEGA-VERIFY-TREE mode ("off" | "fast" | "deep"); defaults to "fast" for file-mutating turns. */
@@ -307,9 +305,6 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (typeof chat.backend === "string") out.backend = chat.backend;
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
-  }
-  if (typeof chat.maxRetryAfterMs === "number" && Number.isFinite(chat.maxRetryAfterMs) && chat.maxRetryAfterMs >= 0) {
-    out.maxRetryAfterMs = Math.floor(chat.maxRetryAfterMs);
   }
   if (typeof chat.plain === "boolean") out.plain = chat.plain;
   if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts
@@ -783,9 +778,6 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
   if (config.maxRetries !== undefined && valueAfter(args, "--max-retries") === undefined) {
     out.push("--max-retries", String(config.maxRetries));
   }
-  if (config.maxRetryAfterMs !== undefined && valueAfter(args, "--max-retry-after-ms") === undefined) {
-    out.push("--max-retry-after-ms", String(config.maxRetryAfterMs));
-  }
   if (config.plain === true && !hasFlag(args, "--plain")) {
     out.push("--plain");
   }
@@ -903,7 +895,6 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
   target.backend = config.backend;
   target.model = config.model;
   target.maxRetries = config.maxRetries;
-  target.maxRetryAfterMs = config.maxRetryAfterMs;
   target.plain = config.plain;
   target.learning = config.learning;
   target.preactionDeny = config.preactionDeny;

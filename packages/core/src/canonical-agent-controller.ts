@@ -95,7 +95,7 @@ export interface CanonicalAgentControllerOptions {
   /** Stable caller-owned label for the effective budget posture, such as `unbounded`, `warn`, or `block`. */
   readonly budgetMode: string;
   /** Public retry descriptor for the provider boundary. Defaults to core's shared policy. */
-  readonly transportPolicy?: Pick<ModelTransportRetryPolicy, "maxRetries" | "baseDelayMs" | "maxDelayMs" | "maxRetryAfterMs" | "totalRetryBudgetMs">;
+  readonly transportPolicy?: Pick<ModelTransportRetryPolicy, "maxRetries" | "baseDelayMs" | "maxDelayMs" | "totalRetryBudgetMs">;
   /**
    * Selected approval posture when a runtime handler represents a policy rather than a generic callback.
    * Omit only for legacy construction, where `deny`/`require-approval` is inferred from handler presence.

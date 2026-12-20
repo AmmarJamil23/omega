@@ -130,22 +130,6 @@ describe("transport total wait budget", () => {
     expect(sleep).not.toHaveBeenCalled();
   });
 
-  it("honors a larger configured Retry-After ceiling", async () => {
-    const err = { ...failure(), status: 429, replaySafe: true, retryAfterMs: 120_000 };
-    const generate = vi.fn()
-      .mockRejectedValueOnce(err)
-      .mockResolvedValue({ content: "ok" });
-    const waits: number[] = [];
-    const p = createRetryingModelProvider(provider(generate), budget(600000, {
-      maxRetryAfterMs: 120_000,
-      jitter: "none",
-      sleep: async (ms) => { waits.push(ms); }
-    }));
-    await expect(p.generate(request)).resolves.toEqual({ content: "ok" });
-    expect(waits).toEqual([120_000]);
-    expect(generate).toHaveBeenCalledTimes(2);
-  });
-
   it("fails fast above the per-wait Retry-After cap", async () => {
     const generate = vi.fn(async () => { throw { ...failure(), status: 429, replaySafe: true, retryAfterMs: 60001 }; });
     const sleep = vi.fn(async () => {});

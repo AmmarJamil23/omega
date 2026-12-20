@@ -48,7 +48,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --learning-out --learning-store --learning-tag --lease-ms --limit --llm-call-timeout-ms --loop --mailbox-id
 --mailbox-objective --mailbox-parent-delivery-id --mailbox-result-delivery-id --mailbox-session-id --mailbox-store
 --mailbox-task-delivery-id --mailbox-thread-id --main --main-id --max-attempts --max-deliveries --max-diff-bytes
---max-files --max-idle-polls --max-pending --max-retries --max-retry-after-ms --max-stderr-chars --max-stdout-chars --max-tokens
+--max-files --max-idle-polls --max-pending --max-retries --max-stderr-chars --max-stdout-chars --max-tokens
 --max-turns --max-untracked-files --memory-ref --message-file --message-id --message-metadata-json --metadata-json
 --min-score --minimal --minimum-score --model --model-retries --name --name-only --native-dispatch-run-eval
 --native-worker-pool-eval --no-ack --no-auto-compact --no-auto-resume --no-command-approval --no-diff --no-eval --no-ext-diff --no-forge-governed
