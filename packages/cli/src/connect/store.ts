@@ -487,7 +487,7 @@ function parseConfig(raw: string): ConnectConfig {
   };
   const credentials: Partial<Record<ConnectVendor, ConnectCredential>> = {};
   for (const [vendor, value] of Object.entries(parsed.credentials ?? {})) {
-    if (!isConnectVendor(vendor)) {
+    if (!isStoredVendorKey(vendor)) {
       continue;
     }
     const secretRaw = typeof value.secret === "string" ? value.secret : undefined;
@@ -515,7 +515,7 @@ function parseConfig(raw: string): ConnectConfig {
   if (parsed.tosAcknowledgedVendors !== undefined && typeof parsed.tosAcknowledgedVendors === "object" && parsed.tosAcknowledgedVendors !== null) {
     const valid: Partial<Record<ConnectVendor, string>> = {};
     for (const [vendor, ts] of Object.entries(parsed.tosAcknowledgedVendors)) {
-      if (isConnectVendor(vendor) && typeof ts === "string" && ts.length > 0) {
+      if (isStoredVendorKey(vendor) && typeof ts === "string" && ts.length > 0) {
         valid[vendor] = ts;
       }
     }
@@ -532,8 +532,14 @@ function parseConfig(raw: string): ConnectConfig {
   };
 }
 
+/** A built-in Connect vendor id. Config-declared OAuth provider ids are not built-in vendors. */
 export function isConnectVendor(value: string): value is ConnectVendor {
-  return (CONNECT_VENDOR_IDS as readonly string[]).includes(value) || /^[a-z0-9][a-z0-9._-]{1,63}$/u.test(value);
+  return (CONNECT_VENDOR_IDS as readonly string[]).includes(value);
+}
+
+/** A credential key the store keeps: a built-in vendor, or a well-formed config-declared OAuth provider id. */
+function isStoredVendorKey(value: string): value is ConnectVendor {
+  return isConnectVendor(value) || /^[a-z0-9][a-z0-9._-]{1,63}$/u.test(value);
 }
 
 /**
