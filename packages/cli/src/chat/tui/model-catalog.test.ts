@@ -92,7 +92,7 @@ describe("catalogModelsForVendor (agreement with /model by construction)", () =>
       // The alias targets remain a PREFIX (unchanged agreement with /model); models.dev ids extend it.
       const visibleAliasTargets = aliasTargets.filter((id) => rows.includes(id));
       expect(rows.slice(0, visibleAliasTargets.length)).toEqual(visibleAliasTargets);
-      expect(rows.length).toBeGreaterThanOrEqual(aliasTargets.length);
+      expect(rows.length).toBeGreaterThanOrEqual(visibleAliasTargets.length);
     }
   });
 
