@@ -10217,6 +10217,9 @@ ${renderFamilyHelp(SCHEMA_COMMANDS)}
   omega skill list [--capability-pack-store .omega/skillpacks/installations.json] [--learning-skill-store .omega/learning-skills.json] [--capabilities omega.capabilities.json] [--json]
       Every skill this install can see: capability-pack skills, stored skills, and the project's own. Absent sources are named.
   omega skill verify <artifact.json> [--no-require-signature] [--json]
+  omega hooks add <event> --command <command> [--matcher <pattern>] [--name <name>] [--json]
+  omega hooks test <event> [--tool <name>] [--reason <text>] [--json]
+      Manage and dry-run trusted .omega/hooks.json lifecycle hooks.
   omega capability-packs list [--store .omega/skillpacks/installations.json] [--json]
   omega capability-packs verify <installId> [--store .omega/skillpacks/installations.json] [--workspace .] [--json]
   omega capability-packs journal [--store .omega/skillpacks/installations.json] [--journal .omega/skillpacks/journal.jsonl] [--json]
