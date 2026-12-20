@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "
 import path from "node:path";
 
 import type { SocietyTreeStreamEvent } from "@omega/core";
+import type { SocietyBoardEvent } from "@omega/studio-protocol";
 import { detectLocalImageAttachmentRefs } from "../image-input.js";
 import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "../../society/contract.js";
 import { foldSocietyEvent } from "../../society/fold-tree.js";
@@ -662,6 +663,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     if (event.sequence <= societySequence) return;
     societySequence = event.sequence;
     handlers?.onSocietyEvent?.(event);
+    handlers?.onSocietyBoardEvent?.(event as unknown as SocietyBoardEvent);
 
     const metadata = asRecord(event.metadata);
     const text = (...keys: string[]): string | undefined => {

@@ -372,6 +372,7 @@ describe("managed TUI controller", () => {
 
   it("replays the canonical society stream into the same tree view as a local run", async () => {
     const canonical: SocietyTreeStreamEvent[] = [];
+    const board: unknown[] = [];
     const trees: SocietyTree[] = [];
     const sdk = client({
       streamEvents: () => frames([
@@ -390,6 +391,7 @@ describe("managed TUI controller", () => {
       ...sink.value,
       onSocietyTree: (tree) => { if (tree !== undefined) trees.push(tree); },
       onSocietyEvent: (event) => canonical.push(event),
+      onSocietyBoardEvent: (event) => board.push(event),
     });
     controller.submit("Recorded society");
     await flush();
@@ -402,6 +404,7 @@ describe("managed TUI controller", () => {
       "agent.task.completed",
     ]);
     expect(canonical[3]).toMatchObject({ kind: "agent.control", metadata: { action: "paused" } });
+    expect(board).toEqual(canonical);
     const final = trees.at(-1);
     expect(final).toMatchObject({ rootId: "root-node", totalAgents: 1 });
     expect(final?.nodes.get("root-node")?.agents[0]).toMatchObject({
