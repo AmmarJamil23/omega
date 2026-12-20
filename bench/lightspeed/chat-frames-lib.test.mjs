@@ -51,6 +51,7 @@ test("summarizeFrames keeps deterministic frame counters separate from noisy inf
   assert.equal(report.info.label, LABEL);
   assert.equal(report.info.bytesPerFrame, 40);
   assert.equal(report.info.writesPerFrame, 1);
+  assert.equal(report.info.commitsPerFrame, 1);
   assert.equal(report.info.commitsPerDelta, 1.001);
   assert.equal(report.info.wallMs, 12.346);
   assert.equal(report.info.rssBytes, 50 * 1024 * 1024);

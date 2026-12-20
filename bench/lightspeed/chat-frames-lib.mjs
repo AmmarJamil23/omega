@@ -67,6 +67,7 @@ export function summarizeFrames({ deltas, stdoutWrites, stdoutBytes, reactCommit
       label: LABEL,
       bytesPerFrame: roundTo(stdoutBytes / stdoutWrites),
       writesPerFrame: roundTo(stdoutWrites / stdoutWrites),
+      commitsPerFrame: roundTo(reactCommits / stdoutWrites),
       commitsPerDelta: roundTo(reactCommits / deltas),
       wallMs: roundTo(wallMs),
       rssBytes,
@@ -84,7 +85,7 @@ export function formatTable(result) {
   const { counters, info } = result;
   return [
     `Chat frames: ${LABEL}`,
-    "deltas | frames | stdout bytes | stdout writes | React commits | bytes/frame | writes/frame",
+    "deltas | frames | stdout bytes | stdout writes | React commits | bytes/frame | writes/frame | commits/frame",
     [
       counters.deltas,
       counters.frames,
@@ -93,6 +94,7 @@ export function formatTable(result) {
       counters.reactCommits,
       info.bytesPerFrame,
       info.writesPerFrame,
+      info.commitsPerFrame,
     ].join(" | "),
     ...result.notes.slice(1).map((note) => `note: ${note}`),
     "",

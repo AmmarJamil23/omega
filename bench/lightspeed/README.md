@@ -8,7 +8,7 @@ No speed claim is made from these scripts or from their CI job. Their numbers ar
 
 | File | What it measures |
 | --- | --- |
-| `startup-syscalls.mjs` | What `omega --version` and `omega --help` do at start-up: the file and process system calls counted with `strace -c` (Linux only), with wall time as info. |
+| `startup-syscalls.mjs` | What `omega --version` and `omega --help` do at start-up: unique ESM modules from a load hook, named synchronous fs calls and child-process API calls from an instrumented launch, plus file/process system calls from `strace -c` (Linux only); wall time is info. |
 | `fanout-cpu.mjs` | One input, N parallel agent nodes and one output on a zero-latency stub model, one fresh child process per size: model calls, checkpoints, steps and trace events, with CPU time, peak RSS and wall time as info. |
 | `chat-frames.mjs` | A minimal Ink surface receives exactly 2,000 one-character answer deltas through a fake TTY: deterministic stdout bytes and write calls, plus React commits per flush. |
 | `prompt-prefix.mjs` | How much of each request body stays byte-identical across a scripted multi-turn conversation, with memory off and on. The real Anthropic Messages and OpenAI Responses adapters build the requests and a recording fetch answers them in the process. |
