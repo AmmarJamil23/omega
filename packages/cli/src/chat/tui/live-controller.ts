@@ -411,7 +411,12 @@ import {
   TURN_FAILED_CUT_OFF_MARKER,
   turnFailureDisposition,
 } from "./turn-failure-disposition.js";
-import { createProvisionalStreamDraft, streamRetractionReason } from "./live-controller-stream-draft.js";
+import {
+  createProvisionalStreamDraft,
+  createReplaceableStreamDraft,
+  STREAM_CUT_AFTER_OUTPUT_REASON,
+  streamRetractionReason,
+} from "./live-controller-stream-draft.js";
 import { BENCHMARK_ROUTE_CHANGED_FAILURE, hostOriginatedTurnFailureCard } from "./live-controller-host-failure.js";
 import {
   formatQuickShellSilentReceipt,
@@ -4903,28 +4908,32 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // retracted provisional draft leaves `turnAcc` and the live region; text already settled as its own block, a
   // failed run's partial (settled below with its cut-off marker) and a held draft that never published are kept.
   const withdrawRetractedStreamDraft = (
-    draft: ReturnType<typeof createProvisionalStreamDraft>,
+    draft: Pick<ReturnType<typeof createProvisionalStreamDraft>, "withdraw">,
     event: ModelStreamEvent,
     h: TuiEventHandlers,
-  ): void => {
+    options?: { readonly announcement?: string },
+  ): ReturnType<ReturnType<typeof createProvisionalStreamDraft>["withdraw"]> => {
     const reason = streamRetractionReason(event.metadata);
     const withdrawal = draft.withdraw(reason, turnAcc.length, uiSettledLen);
-    if (withdrawal === undefined) return;
+    if (withdrawal === undefined) return undefined;
     // A held candidate-resolution tail belonged to the withdrawn draft too; the next draft is screened afresh.
     candidateResolutionStreamTail = "";
     candidateResolutionStreamHidden = false;
-    if (withdrawal.keepLength >= turnAcc.length) return;
+    if (withdrawal.keepLength >= turnAcc.length) return withdrawal;
     const retainedUnsettled = turnAcc.slice(uiSettledLen, withdrawal.keepLength);
     turnAcc = turnAcc.slice(0, withdrawal.keepLength);
-    if (!withdrawal.painted) return;
+    if (!withdrawal.painted) return withdrawal;
     h.onMessage({
       id: `stream-withdrawn-${createIdentifierSuffix()}`,
       role: "system",
-      text: `Provisional reply withdrawn (${reason ?? "unspecified"}).`,
+      text: options?.announcement === ""
+        ? ""
+        : options?.announcement ?? `Provisional reply withdrawn (${reason ?? "unspecified"}).`,
       // Discard is a stream-control effect, not an optional verbose receipt.
       liveStream: "discard",
     });
     if (retainedUnsettled.length > 0 && !candidateResolutionStreamBoundaryActive) h.onStreamDelta(retainedUnsettled);
+    return withdrawal;
   };
   // Keep streamed reasoning isolated to its owning turn; this feeds the live thinking panel and a
   // short status phrase without allowing an unbounded provider stream to grow in memory.
@@ -8072,6 +8081,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // Per invocation, not controller-scoped: a cancelled predecessor may resume after
           // persistence or runtime awaits, but can never reset its successor's draft custody.
           const provisionalStreamDraft = createProvisionalStreamDraft();
+          const replaceableStreamDraft = createReplaceableStreamDraft();
           writeTuiRuntimeRouteWitness({
             env: options.io.env ?? process.env,
             backend: routeWitnessBackend,
@@ -8278,6 +8288,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             input,
             {
             signal,
+            // A painted text-only stream may be replaced once after a transport cut. Core keeps this
+            // fail-closed for tool/provider activity; the TUI owns the replacement draft and HUD.
+            modelRetry: {
+              enabled: providerRetryMaxRetries !== 0,
+              maxRetries: 1,
+              baseDelayMs: providerTransportRetryPolicy.baseDelayMs,
+              maxDelayMs: providerTransportRetryPolicy.maxDelayMs,
+              resendStreamCutAfterOutput: true,
+            },
             ...(priorToolOffers.length > 0 ? { priorToolOffers } : {}),
             // Own field (core reads it with ownField): this host honors `provisional` deltas and
             // `model.stream.retracted` below, so read-only verifier turns stream live instead of being held
@@ -8348,11 +8367,24 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     streamContext?.provisional === true,
                     !candidateResolutionStreamBoundaryActive,
                   );
+                  replaceableStreamDraft.noteDelta(turnAcc.length, !candidateResolutionStreamBoundaryActive);
                   appendCandidateResolutionAwareDelta(delta, h);
                 }
               } else if (event.kind === "model.stream.retracted") {
-                withdrawRetractedStreamDraft(provisionalStreamDraft, event, h);
-                provisionalStreamDraft.noteRetraction(streamRetractionReason(event.metadata), turnAcc.length);
+                const reason = streamRetractionReason(event.metadata);
+                if (reason === STREAM_CUT_AFTER_OUTPUT_REASON) {
+                  const withdrawal = withdrawRetractedStreamDraft(replaceableStreamDraft, event, h, { announcement: "" });
+                  if (withdrawal !== undefined) {
+                    uiSettledLen = Math.min(uiSettledLen, turnAcc.length);
+                    progressLabelledLen = Math.min(progressLabelledLen, turnAcc.length);
+                    const retry = typeof event.metadata?.retry === "number" ? event.metadata.retry : 1;
+                    const maxRetries = typeof event.metadata?.maxRetries === "number" ? event.metadata.maxRetries : 1;
+                    h.onStatus?.({ statusLabel: `↻ reconnecting ${retry}/${maxRetries} — replacing interrupted draft` });
+                  }
+                } else {
+                  withdrawRetractedStreamDraft(provisionalStreamDraft, event, h);
+                }
+                provisionalStreamDraft.noteRetraction(reason, turnAcc.length);
                 // A stalled model stream sent once more (the stream-idle guard) names the retry in the working row.
                 const stallStatus = modelStreamStallStatusOf(event);
                 if (stallStatus !== undefined) { stallRetries += 1; h.onStatus?.({ statusLabel: stallStatus }); }
@@ -8780,6 +8812,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // high-risk candidate boundary keeps its own presentation rule and is never published from here.
           const withheldAnswer = provisionalStreamDraft.withheldAnswer(turnAcc.length, textOf(output.content));
           provisionalStreamDraft.reset();
+          replaceableStreamDraft.reset();
           if (
             withheldAnswer !== undefined
             // Only the interactive live region needs repainting; headless answers arrive via onMessage.

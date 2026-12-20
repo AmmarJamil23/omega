@@ -402,7 +402,7 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     });
   });
 
-  it("OmegaRuntime never executes truncated tool-call arguments and executes once after resendStreamCutAfterOutput recovery", async () => {
+  it("OmegaRuntime never executes truncated tool-call arguments, even with post-output resend enabled", async () => {
     const cutErr = () =>
       new TypeError("terminated", {
         cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
@@ -475,10 +475,9 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     expect(offRun.seenInputs).toEqual([]);
 
     const onRun = await runWithTool(true);
-    const out = await onRun.runPromise;
-    expect(out.content).toBe("recovered");
-    expect(onRun.getModelCalls()).toBe(3);
-    expect(onRun.seenInputs).toEqual([{ city: "San Francisco", callId: "call_weather_1" }]);
+    await expect(onRun.runPromise).rejects.toBeInstanceOf(ModelStreamInterruptedError);
+    expect(onRun.getModelCalls()).toBe(1);
+    expect(onRun.seenInputs).toEqual([]);
   });
 
   it("OmegaRuntime modelRetry keeps post-output cut non-retryable by default and retries when resendStreamCutAfterOutput is true", async () => {
@@ -559,6 +558,41 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
           ev.metadata?.resent_after_output_cut === true,
       ),
     ).toBe(true);
+  });
+
+  it("runtime fails closed when a half-answer has a client tool-call delta before the cut", async () => {
+    let calls = 0;
+    const provider: ModelProvider = {
+      id: "rt-half-tool-cut",
+      supports: ["text"],
+      async generate() {
+        return { content: "unused" };
+      },
+      async *stream() {
+        calls += 1;
+        yield { kind: "model.stream.delta", content: "half an answer" };
+        if (calls === 1) {
+          yield { kind: "model.stream.tool_call_delta", toolCallDelta: { index: 0, name: "get_weather", argumentsDelta: "{}" } };
+          throw new ModelStreamInterruptedError("rt-half-tool-cut", "test", "model.stream.completed", undefined, {
+            transportCut: true,
+            eventsReceived: 2,
+            cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+          });
+        }
+        yield { kind: "model.stream.delta", content: " recovered" };
+        yield { kind: "model.stream.completed", response: { content: "half an answer recovered" } };
+      },
+    };
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      streaming: "required",
+      modelRetry: { enabled: true, maxRetries: 1, baseDelayMs: 0, sleep: async () => {}, resendStreamCutAfterOutput: true },
+    });
+    await expect(runtime.run(
+      { id: "a", name: "A", model: provider.id, instructions: "Go", tools: [], sandbox: { mode: "none" } },
+      { input: "hi" },
+    )).rejects.toBeInstanceOf(ModelStreamInterruptedError);
+    expect(calls).toBe(1);
   });
 
   it("postOutputCutGrant vetoes Responses mcpServers, :online models, and unreadable-body providers even when resendStreamCutAfterOutput is true", async () => {
@@ -820,6 +854,76 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     );
     expect(runBudgetCaught).toBeInstanceOf(ModelStreamInterruptedError);
     expect(callsRunBudget).toBe(2);
+  });
+
+  it("does not reopen an inner provider's final pre-output cut", async () => {
+    const cutErr = () =>
+      new TypeError("terminated", {
+        cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+      });
+    const roleOnlyFrame = `data: ${JSON.stringify({
+      id: "c-inner-final",
+      object: "chat.completion.chunk",
+      created: 0,
+      model: "m",
+      choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }],
+    })}\n\n`;
+    let calls = 0;
+    const innerProvider = createRetryingModelProvider(
+      chatCompletionsModel({
+        id: "inner-final-cut",
+        baseUrl: "http://127.0.0.1:9/v1",
+        model: "m",
+        apiKey: "k",
+        fetch: (async () => {
+          calls += 1;
+          return cutStream(roleOnlyFrame, cutErr);
+        }) as unknown as typeof fetch,
+      }),
+      { maxRetries: 3, baseDelayMs: 0, sleep: async () => {}, resendStreamCutBeforeOutput: true },
+    );
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(innerProvider),
+      streaming: "required",
+      modelRetry: { enabled: true, maxRetries: 3, baseDelayMs: 0, sleep: async () => {} },
+    });
+
+    await expect(
+      runtime.run(
+        { id: "a", name: "A", model: innerProvider.id, instructions: "Go", tools: [], sandbox: { mode: "none" } },
+        { input: "hi" },
+      ),
+    ).rejects.toBeInstanceOf(ModelStreamInterruptedError);
+    expect(calls).toBe(4);
+  });
+
+  it("keeps pre-output transient retries available before provider activity is observed", async () => {
+    let calls = 0;
+    const provider: ModelProvider = {
+      id: "pre-output-provider-activity",
+      supports: ["text"],
+      async generate() {
+        return { content: "unused" };
+      },
+      async *stream() {
+        calls += 1;
+        if (calls === 1) throw Object.assign(new Error("upstream unavailable"), { status: 503 });
+        yield { kind: "model.stream.delta", content: "recovered" };
+        yield { kind: "model.stream.completed", response: { content: "recovered" } };
+      },
+    };
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      streaming: "required",
+      modelRetry: { enabled: true, maxRetries: 1, baseDelayMs: 0, sleep: async () => {} },
+    });
+
+    const out = await runtime.run(
+      { id: "a", name: "A", model: provider.id, instructions: "Go", tools: [], sandbox: { mode: "none" } },
+      { input: "hi", metadata: { web_search: false } },
+    );
+    expect(out.content).toBe("recovered");
+    expect(calls).toBe(2);
   });
 
   it("OmegaRuntime canRetryRuntimeStreamError vetoes mcpServers, :online models, idempotent: false, and unreadable bodies", async () => {
