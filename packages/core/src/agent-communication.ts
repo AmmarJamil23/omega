@@ -240,8 +240,24 @@ export interface CommunicationPolicy {
   readonly metadata?: JsonObject;
 }
 
+export interface AgentControlReceipt {
+  /** The number of characters in the steer note; the note itself is never persisted. */
+  readonly noteLength: number;
+  /** SHA-256 of the steer note, for audit correlation without retaining its text. */
+  readonly noteSha256: string;
+}
+
+export interface AgentControl {
+  readonly action: "steered";
+  readonly actor: string;
+  readonly taskId?: string;
+  readonly scope: "member";
+  readonly receipt: AgentControlReceipt;
+}
+
 export type AgentInteractionEventKind =
   | "agent.message.sent"
+  | "agent.control"
   | "agent.task.delegated"
   | "agent.task.completed"
   | "agent.commitment.updated"
@@ -255,6 +271,7 @@ export interface AgentInteractionEvent {
   readonly id: string;
   readonly kind: AgentInteractionEventKind;
   readonly timestamp: string;
+  readonly control?: AgentControl;
   readonly message?: AgentMessage;
   readonly task?: AgentTask;
   readonly commitment?: AgentCommitment;
@@ -500,6 +517,7 @@ export function createAgentInteractionEvent(
     id: input.id ?? createId("interaction_evt"),
     kind,
     timestamp: input.timestamp ?? nowIso(),
+    control: input.control,
     message: input.message,
     task: input.task,
     commitment: input.commitment,
