@@ -1,7 +1,19 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { ContentPart, Message, ModelProvider, ModelRequest, ModelResponse, ModelStreamEvent, ModelUsage } from "@omega/core";
-import { findAntigravityBinary, ANTIGRAVITY_BACKEND, ANTIGRAVITY_DEFAULT_MODEL } from "../auth-antigravity-routes.js";
+import type {
+  ContentPart,
+  Message,
+  ModelProvider,
+  ModelRequest,
+  ModelResponse,
+  ModelStreamEvent,
+  ModelUsage,
+} from "@omega/core";
+import {
+  findAntigravityBinary,
+  ANTIGRAVITY_BACKEND,
+  ANTIGRAVITY_DEFAULT_MODEL,
+} from "../auth-antigravity-routes.js";
 
 const DEFAULT_TIMEOUT_MS = 300_000;
 const MAX_LINE_CHARS = 16 * 1024 * 1024;
@@ -17,19 +29,30 @@ export interface AntigravityModelProviderOptions {
 function contentText(content: string | readonly ContentPart[] | undefined): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
-  return content.map((part) => {
-    if (part.type === "text") return part.text;
-    if (part.type === "image") return "[image]";
-    if (part.type === "file") return "[file]";
-    return "";
-  }).join("");
+  return content
+    .map((part) => {
+      if (part.type === "text") return part.text;
+      if (part.type === "image") return "[image]";
+      if (part.type === "file") return "[file]";
+      return "";
+    })
+    .join("");
 }
 
 function promptFromMessages(messages: readonly Message[]): string {
-  return messages.map((message) => {
-    const label = message.role === "system" ? "System" : message.role === "assistant" ? "Assistant" : message.role === "tool" ? "Tool" : "User";
-    return `${label}:\n${contentText(message.content)}\n`;
-  }).join("\n");
+  return messages
+    .map((message) => {
+      const label =
+        message.role === "system"
+          ? "System"
+          : message.role === "assistant"
+            ? "Assistant"
+            : message.role === "tool"
+              ? "Tool"
+              : "User";
+      return `${label}:\n${contentText(message.content)}\n`;
+    })
+    .join("\n");
 }
 
 function resultText(event: Record<string, unknown>): string | undefined {
@@ -48,13 +71,22 @@ function resultText(event: Record<string, unknown>): string | undefined {
 }
 
 function resultUsage(event: Record<string, unknown>): ModelUsage | undefined {
-  const raw = event["usage"] ?? (event["result"] !== null && typeof event["result"] === "object" ? (event["result"] as Record<string, unknown>)["usage"] : undefined);
+  const raw =
+    event["usage"] ??
+    (event["result"] !== null && typeof event["result"] === "object"
+      ? (event["result"] as Record<string, unknown>)["usage"]
+      : undefined);
   if (raw === null || typeof raw !== "object") return undefined;
   const usage = raw as Record<string, unknown>;
   const inputTokens = Number(usage["input_tokens"] ?? usage["inputTokens"] ?? 0);
   const outputTokens = Number(usage["output_tokens"] ?? usage["outputTokens"] ?? 0);
-  const totalTokens = Number(usage["total_tokens"] ?? usage["totalTokens"] ?? inputTokens + outputTokens);
-  if (![inputTokens, outputTokens, totalTokens].every((value) => Number.isFinite(value) && value >= 0)) return undefined;
+  const totalTokens = Number(
+    usage["total_tokens"] ?? usage["totalTokens"] ?? inputTokens + outputTokens,
+  );
+  if (
+    ![inputTokens, outputTokens, totalTokens].every((value) => Number.isFinite(value) && value >= 0)
+  )
+    return undefined;
   return { inputTokens, outputTokens, totalTokens };
 }
 
@@ -96,7 +128,8 @@ export class AntigravityModelProvider implements ModelProvider {
     let content = "";
     let usage: ModelUsage | undefined;
     for await (const event of this.stream(request)) {
-      if (event.kind === "model.stream.delta" && typeof event.content === "string") content += event.content;
+      if (event.kind === "model.stream.delta" && typeof event.content === "string")
+        content += event.content;
       if (event.kind === "model.stream.completed") usage = event.response?.usage;
     }
     return { content, ...(usage !== undefined ? { usage } : {}) };
@@ -110,19 +143,28 @@ export class AntigravityModelProvider implements ModelProvider {
     if (request.tools.length > 0) {
       // agy's native tools execute in its own process. Omega does not delegate host-side tool
       // execution to that process, so keep this route text-only until an ACP tool bridge is present.
-      throw new Error("Google Antigravity currently supports text turns in Omega; remove tools and retry.");
+      throw new Error(
+        "Google Antigravity currently supports text turns in Omega; remove tools and retry.",
+      );
     }
-    const child = spawn(found.path, [
-      "--input-format", "stream-json",
-      "--output-format", "stream-json",
-      "--disable-slash-commands",
-      "--model", this.requestModel
-    ], {
-      cwd: this.cwd,
-      env: this.env,
-      stdio: ["pipe", "pipe", "pipe"],
-      windowsHide: true
-    });
+    const child = spawn(
+      found.path,
+      [
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--disable-slash-commands",
+        "--model",
+        this.requestModel,
+      ],
+      {
+        cwd: this.cwd,
+        env: this.env,
+        stdio: ["pipe", "pipe", "pipe"],
+        windowsHide: true,
+      },
+    );
     let timer: ReturnType<typeof setTimeout> | undefined;
     let aborted = false;
     const abort = (): void => {
@@ -134,7 +176,9 @@ export class AntigravityModelProvider implements ModelProvider {
     timer.unref?.();
     child.stderr.resume();
     try {
-      child.stdin.write(`${JSON.stringify({ event: "user", message: { content: promptFromMessages(request.messages) } })}\n`);
+      child.stdin.write(
+        `${JSON.stringify({ event: "user", message: { content: promptFromMessages(request.messages) } })}\n`,
+      );
       child.stdin.end();
       yield { kind: "model.stream.started" };
       const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
@@ -156,7 +200,8 @@ export class AntigravityModelProvider implements ModelProvider {
         const eventType = typeof event["event"] === "string" ? event["event"] : "";
         if (eventType === "step_update") {
           const step = event["step_update"];
-          const stepRecord = step !== null && typeof step === "object" ? step as Record<string, unknown> : event;
+          const stepRecord =
+            step !== null && typeof step === "object" ? (step as Record<string, unknown>) : event;
           const delta = stepRecord["text_delta"];
           if (typeof delta === "string" && delta.length > 0) {
             answer += delta;
@@ -165,7 +210,7 @@ export class AntigravityModelProvider implements ModelProvider {
           const stepUsage = resultUsage(stepRecord);
           if (stepUsage !== undefined) usage = stepUsage;
         } else if (eventType === "result") {
-          status = typeof event["status"] === "string" ? event["status"] as string : "";
+          status = typeof event["status"] === "string" ? (event["status"] as string) : "";
           const finalText = resultText(event);
           if (answer.length === 0 && finalText !== undefined && finalText.length > 0) {
             answer = finalText;
@@ -176,10 +221,15 @@ export class AntigravityModelProvider implements ModelProvider {
           throw new Error(errorText(event) ?? "agy returned an error");
         }
       }
-      if (aborted || request.signal?.aborted === true) throw request.signal?.reason ?? new Error("Antigravity request cancelled.");
-      if (child.exitCode !== null && child.exitCode !== 0) throw new Error(`agy exited with code ${child.exitCode}${status ? ` (${status})` : ""}.`);
+      if (aborted || request.signal?.aborted === true)
+        throw request.signal?.reason ?? new Error("Antigravity request cancelled.");
+      if (child.exitCode !== null && child.exitCode !== 0)
+        throw new Error(`agy exited with code ${child.exitCode}${status ? ` (${status})` : ""}.`);
       if (answer.length === 0) throw new Error("agy returned an empty response.");
-      yield { kind: "model.stream.completed", response: { content: answer, ...(usage !== undefined ? { usage } : {}) } };
+      yield {
+        kind: "model.stream.completed",
+        response: { content: answer, ...(usage !== undefined ? { usage } : {}) },
+      };
     } catch (error) {
       if (aborted || request.signal?.aborted === true) {
         throw new Error("Google Antigravity request cancelled.");
@@ -193,7 +243,9 @@ export class AntigravityModelProvider implements ModelProvider {
   }
 }
 
-export function createAntigravityModelProvider(options: AntigravityModelProviderOptions = {}): AntigravityModelProvider {
+export function createAntigravityModelProvider(
+  options: AntigravityModelProviderOptions = {},
+): AntigravityModelProvider {
   return new AntigravityModelProvider(options);
 }
 

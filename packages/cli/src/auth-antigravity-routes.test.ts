@@ -3,15 +3,16 @@ import {
   antigravitySubscriptionRoute,
   findAntigravityBinary,
   parseAntigravityModelsOutput,
-  probeAntigravityAuthStatus
+  probeAntigravityAuthStatus,
 } from "./auth-antigravity-routes.js";
 
 describe("Google Antigravity local CLI sign-in", () => {
   it("parses model ids without inspecting credential files", () => {
-    expect(parseAntigravityModelsOutput("fetching models\ngemini-3.8-flash\nclaude-sonnet-4-6  subscription\n")).toEqual([
-      "gemini-3.8-flash",
-      "claude-sonnet-4-6"
-    ]);
+    expect(
+      parseAntigravityModelsOutput(
+        "fetching models\ngemini-3.8-flash\nclaude-sonnet-4-6  subscription\n",
+      ),
+    ).toEqual(["gemini-3.8-flash", "claude-sonnet-4-6"]);
   });
 
   it("locates an executable agy override", () => {
@@ -21,12 +22,18 @@ describe("Google Antigravity local CLI sign-in", () => {
   });
 
   it("probes agy models and reports a signed-in subscription", async () => {
-    const execCommand = vi.fn(async () => ({ exitCode: 0, stdout: "gemini-3.8-flash\n", stderr: "" }));
-    await expect(probeAntigravityAuthStatus({ explicitPath: "/bin/sh", execCommand })).resolves.toEqual({
+    const execCommand = vi.fn(async () => ({
+      exitCode: 0,
+      stdout: "gemini-3.8-flash\n",
+      stderr: "",
+    }));
+    await expect(
+      probeAntigravityAuthStatus({ explicitPath: "/bin/sh", execCommand }),
+    ).resolves.toEqual({
       installed: true,
       binaryPath: "/bin/sh",
       loggedIn: true,
-      models: ["gemini-3.8-flash"]
+      models: ["gemini-3.8-flash"],
     });
     expect(execCommand).toHaveBeenCalledWith("/bin/sh", ["models"], expect.any(Object));
   });
@@ -39,7 +46,12 @@ describe("Google Antigravity local CLI sign-in", () => {
       err: (line) => out.push(line),
       isTty: true,
       locateAntigravity: () => ({ ok: true, path: "/opt/agy" }),
-      probeAntigravityAuth: async () => ({ installed: true, binaryPath: "/opt/agy", loggedIn: true, models: ["gemini-3.8-flash"] })
+      probeAntigravityAuth: async () => ({
+        installed: true,
+        binaryPath: "/opt/agy",
+        loggedIn: true,
+        models: ["gemini-3.8-flash"],
+      }),
     });
     expect(code).toBe(0);
     expect(out.join(" ")).toContain("official agy CLI");

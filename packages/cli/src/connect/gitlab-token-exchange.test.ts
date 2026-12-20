@@ -7,10 +7,14 @@ describe("GitLab Duo OAuth gateway exchange", () => {
   it("exchanges the GitLab OAuth token for direct-access credentials and sends the returned headers", async () => {
     const calls: { url: string; init?: RequestInit }[] = [];
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       calls.push({ url, ...(init !== undefined ? { init } : {}) });
       if (url.endsWith("/api/v4/ai/third_party_agents/direct_access")) {
-        return Response.json({ token: TOKEN, headers: { "x-api-key": "must-not-forward", "x-gitlab-feature": "duo" } });
+        return Response.json({
+          token: TOKEN,
+          headers: { "x-api-key": "must-not-forward", "x-gitlab-feature": "duo" },
+        });
       }
       return Response.json({ ok: true });
     }) as typeof fetch;
@@ -18,24 +22,27 @@ describe("GitLab Duo OAuth gateway exchange", () => {
       tokenManager: {
         getToken: () => "gitlab-oauth-token",
         ensureFresh: async () => undefined,
-        refreshOnUnauthorized: async () => false
+        refreshOnUnauthorized: async () => false,
       },
       baseFetch: fetchImpl,
       instanceUrl: "https://gitlab.com",
-      compatBaseUrl: "https://cloud.gitlab.com/ai/v1/proxy/openai/v1"
+      compatBaseUrl: "https://cloud.gitlab.com/ai/v1/proxy/openai/v1",
     });
 
-    const response = await wrapped("https://cloud.gitlab.com/ai/v1/proxy/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{}"
-    });
+    const response = await wrapped(
+      "https://cloud.gitlab.com/ai/v1/proxy/openai/v1/chat/completions",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      },
+    );
 
     expect(response.ok).toBe(true);
     expect(calls).toHaveLength(2);
     expect(calls[0]?.url).toBe("https://gitlab.com/api/v4/ai/third_party_agents/direct_access");
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
-      feature_flags: { duo_agent_platform_agentic_chat: true, duo_agent_platform: true }
+      feature_flags: { duo_agent_platform_agentic_chat: true, duo_agent_platform: true },
     });
     const requestHeaders = new Headers(calls[1]?.init?.headers);
     expect(requestHeaders.get("authorization")).toBe(`Bearer ${TOKEN}`);
@@ -47,7 +54,8 @@ describe("GitLab Duo OAuth gateway exchange", () => {
     let directAttempts = 0;
     let refreshes = 0;
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (url.endsWith("/direct_access")) {
         directAttempts += 1;
         const auth = new Headers(init?.headers).get("authorization");
@@ -58,19 +66,22 @@ describe("GitLab Duo OAuth gateway exchange", () => {
     }) as typeof fetch;
     const wrapped = createGitLabOAuthFetch({
       tokenManager: {
-        getToken: () => refreshes > 0 ? "new-oauth-token" : "old-oauth-token",
+        getToken: () => (refreshes > 0 ? "new-oauth-token" : "old-oauth-token"),
         ensureFresh: async () => undefined,
         refreshOnUnauthorized: async () => {
           refreshes += 1;
           return true;
-        }
+        },
       },
       baseFetch: fetchImpl,
       instanceUrl: "https://gitlab.example.test",
-      compatBaseUrl: "https://cloud.gitlab.com/ai/v1/proxy/openai/v1"
+      compatBaseUrl: "https://cloud.gitlab.com/ai/v1/proxy/openai/v1",
     });
 
-    await wrapped("https://cloud.gitlab.com/ai/v1/proxy/openai/v1/chat/completions", { method: "POST", body: "{}" });
+    await wrapped("https://cloud.gitlab.com/ai/v1/proxy/openai/v1/chat/completions", {
+      method: "POST",
+      body: "{}",
+    });
     expect(directAttempts).toBe(2);
     expect(refreshes).toBe(1);
   });

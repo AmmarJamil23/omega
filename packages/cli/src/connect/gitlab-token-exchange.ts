@@ -52,7 +52,7 @@ export function createGitLabOAuthFetch(options: GitLabOAuthFetchOptions): typeof
   const { tokenManager, baseFetch, compatBaseUrl } = options;
   const featureFlags = options.featureFlags ?? {
     duo_agent_platform_agentic_chat: true,
-    duo_agent_platform: true
+    duo_agent_platform: true,
   };
   let direct: DirectAccessResponse | undefined;
   let directExpiresAt = 0;
@@ -65,21 +65,24 @@ export function createGitLabOAuthFetch(options: GitLabOAuthFetchOptions): typeof
       method: "POST",
       headers: {
         authorization: `Bearer ${attempted}`,
-        "content-type": "application/json"
+        "content-type": "application/json",
       },
       body: JSON.stringify({ feature_flags: featureFlags }),
-      ...(signal !== undefined ? { signal } : {})
+      ...(signal !== undefined ? { signal } : {}),
     });
-    if ((response.status === 401 || response.status === 403) && await tokenManager.refreshOnUnauthorized(attempted, signal)) {
+    if (
+      (response.status === 401 || response.status === 403) &&
+      (await tokenManager.refreshOnUnauthorized(attempted, signal))
+    ) {
       const refreshed = tokenManager.getToken();
       const retry = await baseFetch(directAccessUrl(options.instanceUrl), {
         method: "POST",
         headers: {
           authorization: `Bearer ${refreshed}`,
-          "content-type": "application/json"
+          "content-type": "application/json",
         },
         body: JSON.stringify({ feature_flags: featureFlags }),
-        ...(signal !== undefined ? { signal } : {})
+        ...(signal !== undefined ? { signal } : {}),
       });
       direct = await parseDirectAccess(retry);
     } else {
@@ -93,17 +96,25 @@ export function createGitLabOAuthFetch(options: GitLabOAuthFetchOptions): typeof
     return true;
   };
 
-  const ensureDirectAccess = async (forceRefresh: boolean, signal?: AbortSignal): Promise<DirectAccessResponse> => {
-    if (!forceRefresh && direct !== undefined && Date.now() < directExpiresAt - DIRECT_TOKEN_REFRESH_LEEWAY_MS) return direct;
+  const ensureDirectAccess = async (
+    forceRefresh: boolean,
+    signal?: AbortSignal,
+  ): Promise<DirectAccessResponse> => {
+    if (
+      !forceRefresh &&
+      direct !== undefined &&
+      Date.now() < directExpiresAt - DIRECT_TOKEN_REFRESH_LEEWAY_MS
+    )
+      return direct;
     direct = undefined;
     if (directInFlight === undefined) {
       directInFlight = exchangeDirectAccess(signal).finally(() => {
         directInFlight = undefined;
       });
     }
-    if (!await directInFlight || direct === undefined) {
+    if (!(await directInFlight) || direct === undefined) {
       throw new Error(
-        "GitLab Duo Agent Platform access could not be established. Check that Duo is enabled for this GitLab account and sign in again with `omega login gitlab --oauth`."
+        "GitLab Duo Agent Platform access could not be established. Check that Duo is enabled for this GitLab account and sign in again with `omega login gitlab --oauth`.",
       );
     }
     return direct;
@@ -111,7 +122,8 @@ export function createGitLabOAuthFetch(options: GitLabOAuthFetchOptions): typeof
 
   const rewriteTarget = (input: RequestInfo | URL): RequestInfo | URL => {
     if (compatBaseUrl.length === 0) return input;
-    const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const target =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     return target.startsWith(compatBaseUrl) ? target : input;
   };
 

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ANTIGRAVITY_BACKEND, ANTIGRAVITY_DEFAULT_MODEL, AntigravityModelProvider } from "./antigravity-backend.js";
+import {
+  ANTIGRAVITY_BACKEND,
+  ANTIGRAVITY_DEFAULT_MODEL,
+  AntigravityModelProvider,
+} from "./antigravity-backend.js";
 
 describe("Antigravity model backend", () => {
   it("uses the official agy route identity and subscription default", () => {
@@ -16,12 +20,14 @@ describe("Antigravity model backend", () => {
       agent: { id: "test", model: ANTIGRAVITY_DEFAULT_MODEL, instructions: "" },
       messages: [],
       tools: [{ name: "shell", description: "shell", inputSchema: { type: "object" } }],
-      modalities: ["text"]
+      modalities: ["text"],
     } as never;
-    await expect((async () => {
-      for await (const _event of provider.stream(request)) {
-        // The route must reject before starting agy when host tools are present.
-      }
-    })()).rejects.toThrow("supports text turns");
+    await expect(
+      (async () => {
+        for await (const _event of provider.stream(request)) {
+          // The route must reject before starting agy when host tools are present.
+        }
+      })(),
+    ).rejects.toThrow("supports text turns");
   });
 });

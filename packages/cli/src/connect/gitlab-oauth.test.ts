@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loginViaOAuth } from "../auth-command.js";
-import { buildAuthorizeUrl, exchangeCodeForTokens, generatePkce, refreshTokens } from "./oauth-flow.js";
+import {
+  buildAuthorizeUrl,
+  exchangeCodeForTokens,
+  generatePkce,
+  refreshTokens,
+} from "./oauth-flow.js";
 import { CONNECT_OAUTH_PROVIDERS, resolveOAuthProviderConfig } from "./providers.js";
 import { OmegaConnectStore } from "./store.js";
 
@@ -35,7 +40,7 @@ describe("GitLab Duo OAuth", () => {
       verifier: pkce.verifier,
       redirectUri: provider.redirectUri!,
       fetch: fetchImpl,
-      now: () => 1000
+      now: () => 1000,
     });
     expect(exchanged.accessToken.reveal()).toBe("gitlab-access");
     expect(bodies[0]?.get("client_id")).toBe(provider.clientId);
@@ -46,7 +51,7 @@ describe("GitLab Duo OAuth", () => {
       provider,
       refreshToken: "old-refresh",
       fetch: fetchImpl,
-      now: () => 2000
+      now: () => 2000,
     });
     expect(refreshed.accessToken.reveal()).toBe("gitlab-access");
     expect(bodies[1]?.get("grant_type")).toBe("refresh_token");
@@ -56,7 +61,7 @@ describe("GitLab Duo OAuth", () => {
   it("supports a self-managed instance with a user-provided public client", () => {
     const config = resolveOAuthProviderConfig("gitlab", {
       env: { GITLAB_INSTANCE_URL: "https://gitlab.example.test" } as NodeJS.ProcessEnv,
-      clientId: "self-managed-public-client"
+      clientId: "self-managed-public-client",
     });
     expect(config?.authorizeUrl).toBe("https://gitlab.example.test/oauth/authorize");
     expect(config?.tokenUrl).toBe("https://gitlab.example.test/oauth/token");
@@ -64,7 +69,9 @@ describe("GitLab Duo OAuth", () => {
   });
 
   it("persists the OAuth credential from the browser flow", async () => {
-    const store = new OmegaConnectStore({ dir: mkdtempSync(path.join(tmpdir(), "omega-gitlab-login-")) });
+    const store = new OmegaConnectStore({
+      dir: mkdtempSync(path.join(tmpdir(), "omega-gitlab-login-")),
+    });
     const fetchImpl = (async (url: string) => {
       expect(url).toBe(provider.tokenUrl);
       return tokenResponse("saved-gitlab-access", "saved-gitlab-refresh");
@@ -76,10 +83,13 @@ describe("GitLab Duo OAuth", () => {
         stdout: { write: () => true },
         stderr: { write: () => true },
         fetch: fetchImpl,
-        autoCallback: (url) => ({ code: "browser-code", state: new URL(url).searchParams.get("state") ?? "" }),
-        env: {} as NodeJS.ProcessEnv
+        autoCallback: (url) => ({
+          code: "browser-code",
+          state: new URL(url).searchParams.get("state") ?? "",
+        }),
+        env: {} as NodeJS.ProcessEnv,
       },
-      { acceptSubscriptionTerms: true }
+      { acceptSubscriptionTerms: true },
     );
     expect(result).toBe(0);
     const saved = (await store.load()).credentials.gitlab;
