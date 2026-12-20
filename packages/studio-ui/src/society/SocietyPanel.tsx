@@ -22,7 +22,7 @@ export interface SocietyPanelProps {
   readonly tab: PanelTab | undefined;
   readonly selectTab: (tab: PanelTab) => void;
   readonly close: () => void;
-  readonly runId: string | undefined;
+  readonly runId?: string;
 }
 
 export function SocietyPanel({ memberId, fold, position, tab, selectTab, close, runId }: SocietyPanelProps): ReactElement {
@@ -43,12 +43,12 @@ export function SocietyPanel({ memberId, fold, position, tab, selectTab, close, 
         {current === "messages" && <MessagesTab member={member} fold={fold} />}
         {current === "cost" && <CostTab member={member} />}
       </PanelTabs>
-      <SocietyControls runId={runId} memberId={memberId} ended={fold.ended} />
+      <SocietyControls {...(runId === undefined ? {} : { runId })} memberId={memberId} ended={fold.ended} />
     </PanelFrame>
   );
 }
 
-function SocietyControls({ runId, memberId, ended }: { readonly runId: string | undefined; readonly memberId: string; readonly ended: boolean }): ReactElement | null {
+function SocietyControls({ runId, memberId, ended }: { readonly runId?: string; readonly memberId: string; readonly ended: boolean }): ReactElement | null {
   const session = useOptionalConnection();
   const [note, setNote] = useState("");
   const [status, setStatus] = useState<string | undefined>();

@@ -26,7 +26,15 @@ const SOCIETY: FoldedKind<StudioSocietyFrame, ReturnType<typeof foldStudioSociet
     <SocietyScrubber frames={frames} fold={fold} position={position} live={live} replaying={replaying} onScrub={onScrub} onReplay={onReplay} onStopReplay={onStopReplay} />
   ),
   panel: (memberId, fold, position, tab, selectTab, close, runId) => (
-    <SocietyPanel memberId={memberId} fold={fold} position={position} tab={tab} selectTab={selectTab} close={close} runId={runId} />
+    <SocietyPanel
+      memberId={memberId}
+      fold={fold}
+      position={position}
+      tab={tab}
+      selectTab={selectTab}
+      close={close}
+      {...(runId === undefined ? {} : { runId })}
+    />
   )
 };
 
