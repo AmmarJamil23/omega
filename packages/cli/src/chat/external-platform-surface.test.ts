@@ -1218,8 +1218,8 @@ describe("external platform slash commands", () => {
       "Review GitHub issues before shipping."
     ].join("\n"));
     mkdirSync(path.join(home, "workflows"), { recursive: true });
-    writeFileSync(path.join(home, "workflows", "release.workflow.json"), JSON.stringify({
-      id: "release",
+    writeFileSync(path.join(home, "workflows", "team-review.workflow.json"), JSON.stringify({
+      id: "team-review",
       name: "Release review",
       description: "Review a release in Notion.",
       entryNodeIds: ["input"],
@@ -1255,13 +1255,13 @@ describe("external platform slash commands", () => {
       expect.objectContaining({ name: "release-review", description: "Review a release with the team tools.", connectors: expect.arrayContaining(["github"]) })
     ]);
     expect(inventory.workflows).toEqual([
-      expect.objectContaining({ command: "/release", description: "Review a release in Notion.", connectors: expect.arrayContaining(["notion"]) })
+      expect.objectContaining({ command: "/team-review", description: "Review a release in Notion.", connectors: expect.arrayContaining(["notion"]) })
     ]);
     expect(inventory.connectors).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "github", connected: false, referencedBy: ["release-review"], connectCommand: "/connect --json" }),
-      expect.objectContaining({ id: "notion", connected: false, referencedBy: ["/release"], connectCommand: "/connect --json" })
+      expect.objectContaining({ id: "notion", connected: false, referencedBy: ["/team-review"], connectCommand: "/connect --json" })
     ]));
-    expect(inventory.tryFirst).toContain("/release");
+    expect(inventory.tryFirst).toContain("/team-review");
   });
 
   it("keeps hosted backend workflow commands inventory-only", async () => {
