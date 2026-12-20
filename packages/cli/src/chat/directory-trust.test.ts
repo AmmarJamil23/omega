@@ -247,7 +247,7 @@ describe("resolveGitRoot (injectable)", () => {
 
 describe("resolveGitRootAsync (injectable)", () => {
   it("trims the async runner and fails soft on an empty result or rejection", async () => {
-    await expect(resolveGitRootAsync("/x", { runGit: async () => " /x/repo\\n" })).resolves.toBe("/x/repo");
+    await expect(resolveGitRootAsync("/x", { runGit: async () => " /x/repo\n" })).resolves.toBe("/x/repo");
     await expect(resolveGitRootAsync("/x", { runGit: async () => "  " })).resolves.toBeUndefined();
     await expect(resolveGitRootAsync("/x", { runGit: async () => { throw new Error("git unavailable"); } })).resolves.toBeUndefined();
   });

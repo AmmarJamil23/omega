@@ -985,7 +985,6 @@ function defaultRunGitAsync(workspaceRoot: string): Promise<string | undefined> 
       {
         cwd: workspaceRoot,
         encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
         timeout: 1_000,
       },
       (error, stdout) => resolve(error === null && typeof stdout === "string" ? stdout : undefined),

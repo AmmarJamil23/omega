@@ -67,7 +67,6 @@ function runGitAsync(workspaceRoot: string, args: readonly string[]): Promise<st
       {
         cwd: workspaceRoot,
         encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
         timeout: 1_000,
       },
       (error, stdout) => resolve(error === null && typeof stdout === "string" ? stdout.trim() : undefined),
