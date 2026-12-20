@@ -210,6 +210,15 @@ describe("ruling 213 (d) — a subscription login is billed by its plan: no USD 
     if (!resolved.ok) return;
     expect(resolved.authMode).toBe("oauth");
     expect(hosts).toEqual([]);
+    expect(JSON.stringify(resolved)).not.toContain(OAUTH);
+    // A turn on the subscription login is billed by the plan: a listed model still has no USD figure.
+    const plan = await lineMode(["--model", "claude-opus-4-8", "--session", "plan-claude-sub"], { provider: resolved.provider }, ["hi"]);
+    expect(hosts).toContain("api.anthropic.com");
+    expect(plan.cost.priced, JSON.stringify(plan.cost)).toBe(false);
+    expect(plan.cost.usd).toBeUndefined();
+    expect(plan.cost.unpricedTurns).toBe(1);
+    expect(plan.cost.reason).toBe(PLAN_LABEL);
+    expect(plan.output).not.toContain(OAUTH);
 
     // Control: the same route and model with an API key is billed per token, at Anthropic's list price.
     const keyed = await apiKeyProvider("anthropic", "ANTHROPIC_API_KEY", "claude-opus-4-8", []);

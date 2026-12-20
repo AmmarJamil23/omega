@@ -998,7 +998,12 @@ async function storeApiKey(
       `${overToken === "replaced" ? "; it replaced the Claude subscription token" : ""}.\n`
   );
 
-  const resolved = await resolveConnectBackend({ vendor, store, env });
+  // A vendor that also needs its resource or account (Azure, Snowflake Cortex) cannot build a backend
+  // yet; the key is stored all the same, and the note below names the missing setting.
+  const resolved = await resolveConnectBackend({ vendor, store, env }).catch((error: unknown) => ({
+    ok: false as const,
+    reason: error instanceof Error ? error.message : String(error)
+  }));
   const replaceQuarantinedAnthropic =
     vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
   const defaultUpdated = persistDefaultUserChatBackend(

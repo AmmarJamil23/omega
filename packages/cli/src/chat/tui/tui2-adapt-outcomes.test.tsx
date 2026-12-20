@@ -50,6 +50,8 @@ describe("TUI2 adaptation: supported auth surface", () => {
     expect(lastFrame() ?? "").toContain("3. Sign in with a subscription / OAuth");
     expect(lastFrame() ?? "").toContain("4. Sign in to the Anthropic Console");
     expect(lastFrame() ?? "").toContain("5. Future AGI AI Gateway");
+    // The detected login relabels the reuse row; there is no second, generic reuse row.
+    expect(lastFrame() ?? "").not.toContain("Reuse existing login");
     expect(lastFrame() ?? "").not.toMatch(/Continue with your (GitHub )?Copilot/);
   });
   for (const choice of ["1", "4"]) it(`demo refuses menu choice ${choice} before calling anything or opening key entry`, async () => {
