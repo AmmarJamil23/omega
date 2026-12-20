@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LocalSandbox } from "@omega/core";
@@ -6,6 +6,8 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { LOAD_PROMPT_MAX_LINES, type ChatPinnedContext } from "./context-files.js";
 import { createContextSlashCommands } from "./context-surface.js";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { renderChatShareHtml } from "./share-surface.js";
 import { CHAT_MANUAL_HANDOFF_COMMANDS } from "./handoff-command-paths.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import type { ChatContextSnapshot } from "./status-formatters.js";
@@ -33,6 +35,8 @@ function contextSurface(root: string, options: {
   readonly copyText?: boolean;
   readonly snapshot?: ChatContextSnapshot;
   readonly workflow?: ChatWorkflowTurnReceipt;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly confirm?: () => Promise<boolean>;
 } = {}) {
   const out = capture();
   const copied: string[] = [];
@@ -45,12 +49,13 @@ function contextSurface(root: string, options: {
         copied.push(text);
       };
   const io = copyText === undefined
-    ? { stdout: out.stdout }
-    : { stdout: out.stdout, copyText };
+    ? { stdout: out.stdout, ...(options.env !== undefined ? { env: options.env } : {}), ...(options.confirm !== undefined ? { confirm: options.confirm } : {}) }
+    : { stdout: out.stdout, copyText, ...(options.env !== undefined ? { env: options.env } : {}), ...(options.confirm !== undefined ? { confirm: options.confirm } : {}) };
   const commands = createContextSlashCommands<TestContext>({
     io,
     json: options.json ?? false,
     sandbox,
+    workspaceRoot: root,
     pinnedContexts,
     persistPinnedContexts: async () => { persisted += 1; },
     getSnapshot: () => options.snapshot ?? fixtureContextSnapshot(root),
@@ -858,6 +863,33 @@ describe("context chat surface", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it("installs a workflow from a portable share only after trust and confirmation", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-share-import-"));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    const env = { OMEGA_HOME: path.join(root, "omega") };
+    recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "share-import-test", env });
+    const workflow = {
+      id: "handoff",
+      name: "handoff",
+      entryNodeIds: ["input"],
+      outputNodeId: "final",
+      nodes: [
+        { id: "input", kind: "input" },
+        { id: "final", kind: "output", config: { inputFrom: "input" } }
+      ],
+      edges: [{ id: "input-final", source: "input", target: "final" }]
+    };
+    const page = renderChatShareHtml({ sessionId: "s", workspace: root, createdAt: "2026-12-20T00:00:00.000Z", messages: [], workflow });
+    writeFileSync(path.join(root, "share.html"), page.html);
+    const surface = contextSurface(root, { env, confirm: async () => true });
+    await expect(surface.registry.dispatch("/import share.html --json", surface.ctx)).resolves.toBe(true);
+    expect(parseJsonLine(surface.out.text())).toEqual({
+      importWorkflow: expect.objectContaining({ ok: true, destination: ".omega/workflows/handoff.workflow.json", command: "/handoff" })
+    });
+    expect(readFileSync(path.join(root, ".omega/workflows/handoff.workflow.json"), "utf8")).toContain('"id": "handoff"');
+    expect(surface.ctx.pendingTurnInput).toBeUndefined();
   });
 
   it("strips inline --json before loading or importing a file into the next turn", async () => {

@@ -325,6 +325,8 @@ export interface ChatSlashCompositionInput {
   readonly getTurn: () => number;
   readonly setTurn: (turn: number) => void;
   readonly getLastAssistantMessage: () => string;
+  /** Optional serialized saved workflow to carry in a portable `/share --file` page. */
+  readonly getWorkflow?: () => unknown;
   readonly setLastAssistantMessage: (message: string) => void;
   readonly getLastRunOutput: () => RunOutput | undefined;
   readonly setLastRunOutput: (output: RunOutput | undefined) => void;
@@ -619,7 +621,9 @@ export function createChatSlashComposition(
     json: input.json,
     workspaceRoot: input.workspaceRoot,
     getSessionId: liveSessionId,
-    getHistory: () => input.history
+    getHistory: () => input.history,
+    getDeliverable: input.getLastAssistantMessage,
+    ...(input.getWorkflow !== undefined ? { getWorkflow: input.getWorkflow } : {})
   });
   const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
   const resetChatContext = async (): Promise<NewChatResetTarget> => {
@@ -795,6 +799,7 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     sandbox: input.mentionSandbox,
+    workspaceRoot: input.workspaceRoot,
     pinnedContexts: input.pinnedContexts,
     ...(input.persistPinnedContexts !== undefined ? { persistPinnedContexts: input.persistPinnedContexts } : {}),
     getSnapshot: buildContextSnapshotForChat,
