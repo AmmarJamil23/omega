@@ -44,6 +44,7 @@ import {
   userChatConfigPath
 } from "./config.js";
 import { CURRENT_CONFIG_VERSION, readConfigVersion } from "./config-migrations.js";
+import { runFeaturesCommand } from "../features/feature-slash.js";
 import {
   computeConfigForensics,
   formatDebugConfig,
@@ -86,6 +87,22 @@ export function createConfigSafetySlashCommands<Ctx>(
       }
       if (parsed.mode === "help") {
         writeOut(input.io, formatConfigHelp(name, parsed.json));
+        return;
+      }
+      if (parsed.mode === "reset") {
+        const result = runFeaturesCommand(["reset", ...parsed.args, ...(parsed.json ? ["--json"] : [])], {
+          ...(input.io.env !== undefined ? { env: input.io.env } : {}),
+          workspaceRoot: input.buildConfigStatus().workspaceRoot
+        });
+        writeOut(input.io, result.output);
+        return;
+      }
+      if (parsed.mode === "undo") {
+        const result = runFeaturesCommand(["undo", ...(parsed.json ? ["--json"] : [])], {
+          ...(input.io.env !== undefined ? { env: input.io.env } : {}),
+          workspaceRoot: input.buildConfigStatus().workspaceRoot
+        });
+        writeOut(input.io, result.output);
         return;
       }
       if (parsed.mode === "set") {
@@ -300,6 +317,8 @@ interface ConfigAssignment {
 type ParsedConfigArgs =
   | { readonly ok: true; readonly json: boolean; readonly mode: "status" | "help" }
   | { readonly ok: true; readonly json: boolean; readonly mode: "set"; readonly assignments: readonly ConfigAssignment[] }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "reset"; readonly args: readonly string[] }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "undo" }
   | { readonly ok: false; readonly json: boolean; readonly token: string; readonly args: string };
 
 function parseConfigArgs(
@@ -317,6 +336,15 @@ function parseConfigArgs(
     return { ok: true, json, mode: "help" };
   }
   if (fallbackToken === "/config" || fallbackToken === "/settings") {
+    if (extras[0] === "reset") {
+      const args = extras.slice(1);
+      return args.length > 0
+        ? { ok: true, json, mode: "reset", args }
+        : { ok: false, json, token: fallbackToken, args: extras.join(" ") };
+    }
+    if (extras[0] === "undo" && extras.length === 1) {
+      return { ok: true, json, mode: "undo" };
+    }
     const assignments = extras.map(parseConfigAssignment);
     if (assignments.every((assignment): assignment is ConfigAssignment => assignment !== undefined)) {
       return { ok: true, json, mode: "set", assignments };
@@ -640,12 +668,12 @@ function formatConfigSafetyArgumentError(
     valid: isPermissionsToken(command)
       ? ["--json", "status --json", "queue --json", "grants --json"]
       : isConfigToken(command)
-        ? ["--json", "--help", "key=value"]
+        ? ["--json", "--help", "key=value", "reset <key|--all> [--project|--user]", "undo"]
         : ["--json"],
     examples: isPermissionsToken(command)
       ? permissionsExamples(command)
       : isConfigToken(command)
-        ? [`${command} --json`, `${command} --help`, `${command} theme=plain statusline=false --json`]
+        ? [`${command} --json`, `${command} --help`, `${command} theme=plain statusline=false --json`, `${command} reset --all --project --json`, `${command} undo --json`]
         : [`${fallbackToken} --json`]
   };
   if (json) {
@@ -656,13 +684,13 @@ function formatConfigSafetyArgumentError(
     isPermissionsToken(command)
       ? `  Command not run: ${command} only accepts --json, status --json, queue --json, or grants --json.`
       : isConfigToken(command)
-        ? `  Command not run: ${command} only accepts --json, --help, or key=value settings.`
+        ? `  Command not run: ${command} only accepts --json, --help, key=value, reset, or undo.`
         : `  Command not run: ${command} only accepts --json.`,
     `  Extra arguments: ${args}`,
     isPermissionsToken(command)
       ? `  Try: ${permissionsExamples(command).join(" | ")}`
       : isConfigToken(command)
-        ? `  Try: ${command} --json | ${command} --help | ${command} theme=plain statusline=false --json`
+        ? `  Try: ${command} --json | ${command} --help | ${command} reset --all --project --json | ${command} undo --json`
         : `  Try: ${fallbackToken} --json`,
     `  Search: /help ${helpToken}`,
     ""

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
 import type { ChatConfig } from "./config.js";
@@ -29,6 +29,19 @@ const GENESIS_HASH = "genesis";
 /** The mechanism that changed config — the "who" is the source, not a user identity. */
 export type ConfigHistoryActor = "migration" | "config-write" | "model-pick" | (string & {});
 
+/** The small set of pre-change values needed to reverse a config operation. */
+export interface ConfigHistoryValueSnapshot {
+  readonly key: string;
+  readonly exists: boolean;
+  readonly value?: unknown;
+}
+
+export interface ConfigHistoryFileSnapshot {
+  readonly path: string;
+  readonly exists: boolean;
+  readonly values: readonly ConfigHistoryValueSnapshot[];
+}
+
 export interface ConfigHistoryEntry {
   readonly id: number;
   readonly at: string;
@@ -39,6 +52,8 @@ export interface ConfigHistoryEntry {
   readonly keys: readonly string[];
   readonly fromVersion?: number;
   readonly toVersion?: number;
+  /** Present for a reversible change such as a feature reset. */
+  readonly before?: readonly ConfigHistoryFileSnapshot[];
   readonly prevHash: string;
   readonly hash: string;
 }
@@ -55,19 +70,20 @@ export function configHistoryPath(workspaceRoot: string): string {
 }
 
 function entryHash(entry: Omit<ConfigHistoryEntry, "hash">): string {
-  return createHash("sha256")
-    .update([
-      CONFIG_HISTORY_PROTOCOL,
-      String(entry.id),
-      entry.at,
-      entry.actor,
-      entry.summary,
-      entry.keys.join(","),
-      String(entry.fromVersion ?? ""),
-      String(entry.toVersion ?? ""),
-      entry.prevHash,
-    ].join("\n"))
-    .digest("hex");
+  const fields = [
+    CONFIG_HISTORY_PROTOCOL,
+    String(entry.id),
+    entry.at,
+    entry.actor,
+    entry.summary,
+    entry.keys.join(","),
+    String(entry.fromVersion ?? ""),
+    String(entry.toVersion ?? ""),
+    entry.prevHash,
+  ];
+  // Keep the original hash format for old entries; reversible entries add their snapshot to the chain.
+  if (entry.before !== undefined) fields.push(JSON.stringify(entry.before));
+  return createHash("sha256").update(fields.join("\n")).digest("hex");
 }
 
 /** True when `entries` form an intact SHA-256 chain from the genesis anchor. Empty ⇒ intact. */
@@ -84,6 +100,18 @@ export function verifyConfigHistoryChain(entries: readonly ConfigHistoryEntry[])
 
 function isHistoryEntryShape(value: unknown): value is ConfigHistoryEntry {
   const entry = value as Partial<ConfigHistoryEntry> | null;
+  const before = entry?.before;
+  const validBefore = before === undefined || (
+    Array.isArray(before) && before.every((snapshot) => {
+      if (snapshot === null || typeof snapshot !== "object") return false;
+      const item = snapshot as Partial<ConfigHistoryFileSnapshot>;
+      return typeof item.path === "string" && typeof item.exists === "boolean" &&
+        Array.isArray(item.values) && item.values.every((value) =>
+          value !== null && typeof value === "object" && typeof (value as Partial<ConfigHistoryValueSnapshot>).key === "string" &&
+          typeof (value as Partial<ConfigHistoryValueSnapshot>).exists === "boolean"
+        );
+    })
+  );
   return (
     entry !== null &&
     typeof entry === "object" &&
@@ -93,6 +121,7 @@ function isHistoryEntryShape(value: unknown): value is ConfigHistoryEntry {
     typeof entry.summary === "string" &&
     Array.isArray(entry.keys) &&
     entry.keys.every((key) => typeof key === "string") &&
+    validBefore &&
     typeof entry.prevHash === "string" &&
     typeof entry.hash === "string"
   );
@@ -128,6 +157,7 @@ export interface AppendConfigHistoryInput {
   readonly keys: readonly string[];
   readonly fromVersion?: number;
   readonly toVersion?: number;
+  readonly before?: readonly ConfigHistoryFileSnapshot[];
 }
 
 /**
@@ -153,6 +183,7 @@ export function appendConfigHistory(
       keys: [...input.keys],
       ...(input.fromVersion !== undefined ? { fromVersion: input.fromVersion } : {}),
       ...(input.toVersion !== undefined ? { toVersion: input.toVersion } : {}),
+      ...(input.before !== undefined ? { before: input.before } : {}),
       prevHash: last !== undefined ? last.hash : GENESIS_HASH,
     };
     const entry: ConfigHistoryEntry = { ...unhashed, hash: entryHash(unhashed) };
@@ -168,6 +199,53 @@ export function appendConfigHistory(
     return entry;
   } catch {
     return undefined;
+  }
+}
+
+/** Restore the captured values without overwriting unrelated config or credential fields. */
+export function restoreConfigHistoryFiles(
+  snapshots: readonly ConfigHistoryFileSnapshot[],
+  allowedPaths?: ReadonlySet<string>
+): boolean {
+  const forbidden = new Set(["__proto__", "prototype", "constructor"]);
+  const setNested = (target: Record<string, unknown>, dottedPath: string, value: unknown): void => {
+    const parts = dottedPath.split(".");
+    if (parts.some((part) => forbidden.has(part))) throw new Error("unsafe history path");
+    let cursor = target;
+    for (let index = 0; index < parts.length - 1; index += 1) {
+      const key = parts[index]!;
+      const existing = cursor[key];
+      if (existing === null || typeof existing !== "object" || Array.isArray(existing)) cursor[key] = {};
+      cursor = cursor[key] as Record<string, unknown>;
+    }
+    const leaf = parts[parts.length - 1]!;
+    if (value === undefined) delete cursor[leaf];
+    else cursor[leaf] = value;
+  };
+  try {
+    if (allowedPaths !== undefined && snapshots.some((snapshot) => !allowedPaths.has(snapshot.path))) return false;
+    for (const snapshot of snapshots) {
+      if (!snapshot.exists) {
+        if (existsSync(snapshot.path)) unlinkSync(snapshot.path);
+        continue;
+      }
+      let current: Record<string, unknown> = {};
+      try {
+        const parsed = JSON.parse(readFileSync(snapshot.path, "utf8")) as unknown;
+        if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) current = parsed as Record<string, unknown>;
+      } catch {
+        // A missing or malformed target is rebuilt from the captured feature values.
+      }
+      for (const value of snapshot.values) setNested(current, value.key, value.exists ? value.value : undefined);
+      const file = snapshot.path;
+      ensurePrivateOmegaDir(path.dirname(file));
+      const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+      writeFileSync(tmp, `${JSON.stringify(current, null, 2)}\n`, { mode: 0o600 });
+      renameSync(tmp, file);
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 
