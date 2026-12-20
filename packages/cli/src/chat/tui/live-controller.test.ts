@@ -17363,6 +17363,7 @@ describe("live TUI controller — runtime-authoritative final answer", () => {
       io: { provider: new NarrateToolEmptyFinalProvider(), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
       args: ["--model", "fixture"],
       workspaceRoot: process.cwd(),
+      hardIsolationPreflight: preflightedDockerIsolation,
     });
     await controller.start(handlers);
     controller.submit("inspect it");
