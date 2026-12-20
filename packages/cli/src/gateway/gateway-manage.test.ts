@@ -72,7 +72,7 @@ describe("omega gateway approve", () => {
     const s = harness(h.env);
     await runGatewayManage("status", ["status"], s.io);
     expect(s.text()).toMatch(/linked users: 1/);
-    expect(s.text()).toMatch(/telegram ada → acct-9/);
+    expect(s.text()).toMatch(/telegram ada \(9\) → acct-9/);
     expect(s.text()).toMatch(/pending pairings: 0/);
   });
 

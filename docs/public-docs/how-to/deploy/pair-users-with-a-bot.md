@@ -105,12 +105,13 @@ The stranger passes you the code. Approve it with the same `OMEGA_HOME` the bot 
 omega gateway approve <code> --account acct-ana
 ```
 
-Without `--account`, the account is `owner`. `omega gateway status` lists the pending codes and the linked users.
+Without `--account`, the account is `owner`. `omega gateway status` shows users as `name (platform-user-id)`; use that ID with `unpair`.
 
 ### Revoke a user's access
 
 When a linked user should no longer reach the bot, revoke the link from the same `OMEGA_HOME`:
 
+<!-- verified-by: examples/docs/how-to/deploy/hd/pair-users-with-a-bot.test.ts -->
 ```bash
 omega gateway unpair telegram <platform-user-id>
 ```
@@ -120,7 +121,7 @@ The command prints `revoked` and exits 0 when it removes a link. If no link exis
 
 <details><summary>Source</summary>
 
-The runner passes the gate's account to the brain as `accountId`: `packages/gateway/src/runner.ts:122-127`, `packages/gateway/src/runner.ts:162-176`. The gate and its default `allowPlatforms`: `packages/gateway/src/gate.ts:75-108`. The file stores, the gateway home and the shared salt: `packages/gateway/src/fs-stores.ts:23-26`, `packages/gateway/src/fs-stores.ts:54-63`, `packages/gateway/src/fs-stores.ts:114-145`. The code's alphabet and length: `packages/gateway/src/pairing.ts:41-52`; its 15-minute lifetime: `packages/gateway/src/pairing.ts:104`. The CLI's `approve` and its default account: `packages/cli/src/gateway/gateway-manage.ts:136-156`, `packages/cli/src/gateway/gateway-manage.ts:33`.
+The runner passes the gate's account to the brain as `accountId`: `packages/gateway/src/runner.ts:122-127`, `packages/gateway/src/runner.ts:162-176`. The gate and its default `allowPlatforms`: `packages/gateway/src/gate.ts:75-108`. The file stores, the gateway home and the shared salt: `packages/gateway/src/fs-stores.ts:23-26`, `packages/gateway/src/fs-stores.ts:54-63`, `packages/gateway/src/fs-stores.ts:114-145`. The code's alphabet and length: `packages/gateway/src/pairing.ts:41-52`; its 15-minute lifetime: `packages/gateway/src/pairing.ts:104`. The CLI's `approve` and its default account: `packages/cli/src/gateway/gateway-manage.ts:157-177`, `packages/cli/src/gateway/gateway-manage.ts:34`.
 
 </details>
 
@@ -151,6 +152,7 @@ The first message did not reach the model: the code went back through Telegram i
 <!-- tab: Remove a user -->
 Use the CLI when revoking access from a terminal:
 
+<!-- verified-by: examples/docs/how-to/deploy/hd/pair-users-with-a-bot.test.ts -->
 ```bash
 omega gateway unpair telegram <platform-user-id>
 ```
@@ -171,7 +173,7 @@ export function unpair(platform: string, platformUserId: string) {
 
 <details><summary>Source</summary>
 
-`unlink`: `packages/gateway/src/identity-store.ts:100-107`. The `unpair` subcommand of `omega gateway`: `packages/cli/src/gateway/gateway-manage.ts:29` and `packages/cli/src/gateway/gateway-manage.ts:140-154`.
+`unlink`: `packages/gateway/src/identity-store.ts:100-107`. The `unpair` subcommand of `omega gateway`: `packages/cli/src/gateway/gateway-manage.ts:30` and `packages/cli/src/gateway/gateway-manage.ts:143-154`.
 
 </details>
 

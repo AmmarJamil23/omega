@@ -195,11 +195,13 @@ export async function runGatewayManage(subcommand: GatewaySubcommand, args: read
   }
   lines.push("", `  pending pairings: ${pending.length}`);
   for (const p of pending) {
-    lines.push(`    · ${p.platform} ${p.userName ?? p.platformUserId} — approve with a code they were shown`);
+    const who = p.userName !== undefined ? `${p.userName} (${p.platformUserId})` : p.platformUserId;
+    lines.push(`    · ${p.platform} ${who} — approve with a code they were shown`);
   }
   lines.push("", `  linked users: ${links.length}`);
   for (const l of links) {
-    lines.push(`    · ${l.platform} ${l.userName ?? l.platformUserId} → ${l.accountId}`);
+    const who = l.userName !== undefined ? `${l.userName} (${l.platformUserId})` : l.platformUserId;
+    lines.push(`    · ${l.platform} ${who} → ${l.accountId}`);
   }
   lines.push("");
   writeOut(io, lines.join("\n"));
