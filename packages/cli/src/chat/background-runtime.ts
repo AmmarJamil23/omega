@@ -1815,7 +1815,9 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
     approvalRiskThreshold: "high",
     // Plan mode routes writers to the lane gate; reduced directory trust routes network tools there.
     approvalRequired: chatApprovalRequirement(input.permissionMode ?? (() => "default"), input.trustAllowsAutoApprovals, {
-      hasUntrustedTurnRead: untrustedTurnRead.hasUntrustedTurnRead
+      hasUntrustedTurnRead: untrustedTurnRead.hasUntrustedTurnRead,
+      hasSensitiveTurnRead: untrustedTurnRead.hasSensitiveTurnRead,
+      turnReadEvidence: untrustedTurnRead.turnReadEvidence
     }),
     rotDetector,
     ...(input.preActionAuthorizer !== undefined ? { preActionAuthorizer: input.preActionAuthorizer } : {})
