@@ -246,5 +246,5 @@ function resolveBackendEmbedder(
     }
     return { request: null, label: `${name} (unavailable; lexical fallback)` };
   }
-  return { request: embedder, label: embedder.id };
+  return { request: embedder, label: embedder.id ?? "configured embedder" };
 }
