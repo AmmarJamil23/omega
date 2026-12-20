@@ -52,6 +52,21 @@ describe("omega sessions", () => {
     live.close();
   });
 
+  it("inspects and messages an opted-in session", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-message-"));
+    roots.push(root);
+    const env = { HOME: root, OMEGA_HOME: path.join(root, "omega") };
+    const live = registerLiveSession({ sessionId: "chat-share", workspace: root, surface: "line", env, pid: process.pid, messaging: true });
+    live.update({ lastPrompt: "first question", lastReply: "first answer" });
+    const inspect = capture();
+    expect(await sessionsCommand(["inspect", "chat-share", "--workspace", root, "--json"], { ...inspect, env })).toBe(0);
+    expect(JSON.parse(inspect.out()).liveSession.lastReply).toBe("first answer");
+    const message = capture();
+    expect(await sessionsCommand(["message", "chat-share", "--text", "please check this", "--workspace", root, "--json"], { ...message, env })).toBe(0);
+    expect(JSON.parse(message.out()).sent.toSessionId).toBe("chat-share");
+    live.close();
+  });
+
   it("explains usage errors", async () => {
     const io = capture();
     expect(await sessionsCommand(["import"], io)).toBe(2);

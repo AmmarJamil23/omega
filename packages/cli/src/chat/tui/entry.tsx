@@ -931,7 +931,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 }
 
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
-import { registerLiveSession } from "../live-sessions.js";
+import { liveSessionMessagingEnabled, registerLiveSession } from "../live-sessions.js";
 import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
 
@@ -951,7 +951,8 @@ function relaunchChatAfterTuiExit(): number | undefined {
  * reports: busy/idle and cost from status updates, and the approval cards it raises until each is answered.
  */
 export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv): void {
-  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env });
+  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, messaging: liveSessionMessagingEnabled(env) });
+  live.onMessage((message) => controller.submit(`[message from session ${message.fromSessionId}]\n${message.text}`));
   tuiLiveSession = live;
   const pending = new Set<string>();
   const sessionId = (): { readonly sessionId?: string } => {
@@ -962,6 +963,11 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
   const start = controller.start.bind(controller);
   controller.start = (handlers) => start({
     ...handlers,
+    onMessage: (message) => {
+      handlers.onMessage(message);
+      if (message.role === "user") live.update({ lastPrompt: message.text });
+      if (message.role === "assistant" && message.text.length > 0) live.update({ lastReply: message.text });
+    },
     onStatus: (status) => {
       handlers.onStatus(status);
       live.update({

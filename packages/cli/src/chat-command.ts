@@ -523,6 +523,11 @@ async function runChatCommand(
     }
   }
 
+  const sessionMessaging = args.includes("--session-messaging");
+  if (sessionMessaging) {
+    args = args.filter((arg) => arg !== "--session-messaging");
+    io = { ...io, env: { ...(io.env ?? process.env), OMEGA_SESSION_MESSAGING: "1" } };
+  }
   // `chat --help` promises unknown --flags are refused at launch with a did-you-mean. The same launch
   // validator `maybeRunChatTui` applies now runs here for EVERY surface: before this, a piped/non-TTY,
   // `--json` or `--no-tui` launch (e.g. `omega chat --print hello < /dev/null`) printed the banner, ran
@@ -1729,7 +1734,7 @@ async function runChatCommand(
   let turn = 0;
   // X6: session cost/token accumulation. Per-turn usage flows on RunOutput.usage; we sum it and (when
   // the model's price is known) a USD estimate, surfaced as a per-turn card + the `/cost` command.
-  const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, approvalsTracked: false }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); // the live view (`omega sessions --live`)
+  const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, approvalsTracked: false, messaging: liveSessionMessagingEnabled(io.env ?? process.env) }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); if (liveSessionEntry !== undefined) liveSessionEntry.onMessage((message) => { inputCoordinator.inject(`[message from session ${message.fromSessionId}]\n${message.text}`); }); // the live view (`omega sessions --live`)
   const sentinelTokenBudget = numericValueAfter(cfgArgs, "--token-budget");
   const sentinelCostBudgetUsd = numericValueAfter(cfgArgs, "--cost-budget-usd");
   const sentinel = new ChatSentinel({
@@ -2339,6 +2344,7 @@ async function runChatCommand(
     // memory scoping, and checkpoints all use the switched id (record writes are redirected by the
     // session-controls live-binding, so both stay consistent).
     const liveSessionId = liveChatSessionRef(sessionStore)?.sessionId ?? sessionId;
+    liveSessionEntry?.update({ sessionId: liveSessionId, lastPrompt: line });
     activeToolSessionId = liveSessionId;
     activeElasticSessionId = liveSessionId;
 
@@ -2920,6 +2926,7 @@ async function runChatCommand(
     );
     if (content.length > 0) {
       lastAssistantMessage = content;
+      liveSessionEntry?.update({ lastReply: content });
     }
 
     // S5 Glass Mind — update lastRunOutput for /why (item 2+3). Updated only on success so /why
@@ -3456,7 +3463,7 @@ function createCapturingTraceSink(
 }
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
-import { registerLiveSession } from "./chat/live-sessions.js";
+import { liveSessionMessagingEnabled, registerLiveSession } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 
