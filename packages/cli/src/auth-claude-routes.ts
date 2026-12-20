@@ -21,7 +21,7 @@ import { ownField } from "./own-fields.js";
  *   - API key (metered): `omega login claude` opens the Anthropic Console's API-keys page in the
  *     browser. The user signs in there, through Anthropic's own flow, creates a key and pastes it into
  *     a hidden prompt; Omega stores the key like any other API key.
- *   - Claude subscription: `omega login --reuse`, `omega login claude --oauth`, and the picker's first
+ *   - Claude subscription: `omega login --reuse`, `omega login claude-code`, and the picker's first
  *     choice verify the local unmodified Claude Code binary (`claude auth status --json`), invoke
  *     `claude auth login --claudeai` interactively when not yet signed in, and configure the local
  *     `claude-code` backend (`omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`).
