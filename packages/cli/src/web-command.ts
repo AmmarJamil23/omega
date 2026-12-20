@@ -1109,7 +1109,8 @@ function renderWebChatPage(model: string, nonce: string): string {
   button:hover:not(:disabled) { opacity: .92; } button:active:not(:disabled) { transform: scale(.97); }
   button:disabled { opacity: .45; cursor: default; }
   #attach { background: transparent; color: var(--muted); padding: 8px 10px; font-size: 16px; }
-  #attach:hover:not(:disabled) { color: var(--fg); } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } } ${WEB_ECHO_BANNER_CSS}
+  #attach:hover:not(:disabled) { color: var(--fg); } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } }
+  .echo-banner { flex: none; width: 100%; max-width: var(--max); margin: 14px auto 0; padding: 11px 15px; border-radius: var(--radius); border: 1px solid #6b5a1f; background: #1f1a0b; color: #f3dc8a; font-size: 13.5px; line-height: 1.55; } .echo-banner strong { color: #ffe9a3; } .echo-banner code { background: rgba(255,255,255,.07); padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }
 </style>
 </head>
 <body>
@@ -1852,11 +1853,6 @@ export const WEB_ECHO_CONNECT_HINT =
   "To connect one, stop this server (Ctrl-C) and start it again with a backend: run `omega login anthropic --api-key`, then " +
   "`omega web --backend anthropic`, or use your Claude subscription with `omega web --backend claude-code --model sonnet` (chat only, no tools).";
 export const WEB_ECHO_TERMINAL_NOTE = `  ${WEB_ECHO_NOTICE}\n  ${WEB_ECHO_CONNECT_HINT}\n`;
-
-const WEB_ECHO_BANNER_CSS =
-  ".echo-banner { flex: none; width: 100%; max-width: var(--max); margin: 14px auto 0; padding: 11px 15px; border-radius: var(--radius); " +
-  "border: 1px solid #6b5a1f; background: #1f1a0b; color: #f3dc8a; font-size: 13.5px; line-height: 1.55; } " +
-  ".echo-banner strong { color: #ffe9a3; } .echo-banner code { background: rgba(255,255,255,.07); padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }";
 
 /** The echo-mode banner, with commands rendered as code instead of executable markup. */
 function webEchoBannerHtml(): string {
