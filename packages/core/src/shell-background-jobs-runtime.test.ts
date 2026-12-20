@@ -94,7 +94,7 @@ describe("run-end reap of background jobs and blocking-call orphans", () => {
     await f.run({ shellJobs: jobs });
     const listed = jobs.list();
     expect(listed).toHaveLength(1);
-    expect(listed[0]).toMatchObject({ state: "running", command: "printf", commandLine: "printf retained; sleep 2" });
+    expect(listed[0]).toMatchObject({ state: "running", command: "printf", commandLine: "printf retained; sleep 2", pid: expect.any(Number) });
     await jobs.stop(listed[0]!.jobId);
     await jobs.reap({ timeoutMs: 5_000 });
   });

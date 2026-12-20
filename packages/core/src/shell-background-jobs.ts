@@ -72,6 +72,8 @@ export interface ShellJobSummary {
   readonly command: string;
   /** The redacted command line, for host UIs that need to distinguish retained jobs. */
   readonly commandLine?: string;
+  /** The spawned process id when the sandbox exposes one, for host-side row deduplication. */
+  readonly pid?: number;
   readonly startedAt: string;
   readonly exitCode?: number;
 }
@@ -314,6 +316,7 @@ class ShellJobTable implements RunShellJobs {
       state: job.state,
       command: job.name,
       commandLine: redactSecretsInText(job.commandLine),
+      ...(job.spawn?.pid !== undefined ? { pid: job.spawn.pid } : {}),
       startedAt: job.startedAt,
       ...(job.exitCode !== undefined && job.state !== "running" ? { exitCode: job.exitCode } : {})
     };

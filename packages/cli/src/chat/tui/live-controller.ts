@@ -219,7 +219,7 @@ import { listConnectors, connectorById, addConnectorWithPrompt } from "../connec
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
 import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
-import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelStreamStallStatusOf } from "@omega/core";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelStreamStallStatusOf, redactSecretsInText } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
 import { formatMcpReauthNote } from "../mcp-oauth.js";
@@ -4448,23 +4448,33 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    */
   const shellCommandWords = (text: string): string[] =>
     text.replace(/["']/g, "").split(/\s+/).filter((word) => word.length > 0);
-  const coveredByPidRow = (command: string, governed: readonly PsProcessRow[]): boolean => {
+  const shellCommandMatchesRow = (command: string, row: PsProcessRow): boolean => {
     const wanted = shellCommandWords(command);
     if (wanted.length === 0) return false;
-    return governed.some((row) => {
-      const line = shellCommandWords(row.command);
-      for (let start = 0; start + wanted.length <= line.length; start += 1) {
-        const program = line[start]!;
-        if ((program === wanted[0] || program.endsWith(`/${wanted[0]}`))
-          && wanted.every((word, offset) => offset === 0 || line[start + offset] === word)) {
-          return true;
-        }
+    const line = shellCommandWords(row.command);
+    const normalizedCommand = command.replace(/["']/g, "").replace(/\s+/gu, " ").trim();
+    const normalizedRow = row.command.replace(/["']/g, "").replace(/\s+/gu, " ").trim();
+    if (
+      normalizedRow === normalizedCommand ||
+      normalizedRow === `bash -lc ${normalizedCommand}` ||
+      (normalizedCommand.length >= 8 && normalizedRow.includes(normalizedCommand))
+    ) {
+      return true;
+    }
+    for (let start = 0; start + wanted.length <= line.length; start += 1) {
+      const program = line[start]!;
+      if ((program === wanted[0] || program.endsWith(`/${wanted[0]}`))
+        && wanted.every((word, offset) => offset === 0 || line[start + offset] === word)) {
+        return true;
       }
-      return false;
-    });
+    }
+    return false;
   };
+  const coveredByPidRow = (command: string, governed: readonly PsProcessRow[]): boolean =>
+    governed.some((row) => shellCommandMatchesRow(command, row));
   const shellDisplayCommand = (commandLine: string, fallback: string): string => {
-    const safe = safeTuiText(commandLine.length > 0 ? commandLine : fallback).replace(/\s+/gu, " ").trim();
+    const safe = safeTuiText(redactSecretsInText(commandLine.length > 0 ? commandLine : fallback))
+      .replace(/\s+/gu, " ").trim();
     return safe.length > 240 ? `${safe.slice(0, 239)}…` : safe;
   };
   const liveShellJobs = (governed: readonly PsProcessRow[]): SnapshotShellJob[] => {
@@ -7653,25 +7663,34 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // f0000 — plus the shell work the controller itself knows is running (see liveShellJobs).
           shellJobs: (() => {
             const governed = ownedGovernedChildren(readProcessTable());
+            const sessionJobs = sessionShellJobs.list();
+            const runningSessionJobs = sessionJobs.filter((job) => job.state === "running");
+            // Persistent jobs expose their spawned pid when the sandbox has one. Remove those exact
+            // process-table rows before adding the session-owned row, so `/ps` has one killable identity
+            // instead of a `job_` row plus a duplicate `pid-` row. The command match is a fallback for
+            // sandboxes that cannot expose a pid.
+            const sessionGoverned = governed.filter((row) => runningSessionJobs.some((job) =>
+              (job.pid !== undefined && job.pid === row.pid) ||
+              (job.pid === undefined && coveredByPidRow(job.commandLine ?? job.command, [row]))
+            ));
+            const visibleGoverned = governed.filter((row) => !sessionGoverned.includes(row));
             return [
-              ...liveShellJobs(governed),
-              ...sessionShellJobs.list()
-                .filter((job) => !coveredByPidRow(job.commandLine ?? job.command, governed))
-                .map((job): SnapshotShellJob => {
-                  const previous = sessionShellCursors.get(job.jobId) ?? { stdout: 0, stderr: 0 };
-                  const polled = sessionShellJobs.poll(job.jobId, previous);
-                  sessionShellCursors.set(job.jobId, polled.cursor);
-                  const output = rememberSessionShellOutput(job.jobId, `${polled.stdout}${polled.stderr}`);
-                  return {
-                    id: job.jobId,
-                    command: shellDisplayCommand(job.commandLine ?? "", job.command),
-                    state: job.state === "exited" && job.exitCode === 0 ? "done" : job.state,
-                    ...(job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
-                    startedAt: job.startedAt,
-                    detail: "shell tool · chat session",
-                    ...(output.length > 0 ? { output } : {})
-                  };
-                }),
+              ...liveShellJobs(visibleGoverned),
+              ...sessionJobs.map((job): SnapshotShellJob => {
+                const previous = sessionShellCursors.get(job.jobId) ?? { stdout: 0, stderr: 0 };
+                const polled = sessionShellJobs.poll(job.jobId, previous);
+                sessionShellCursors.set(job.jobId, polled.cursor);
+                const output = rememberSessionShellOutput(job.jobId, `${polled.stdout}${polled.stderr}`);
+                return {
+                  id: job.jobId,
+                  command: shellDisplayCommand(job.commandLine ?? "", job.command),
+                  state: job.state === "exited" && job.exitCode === 0 ? "done" : job.state,
+                  ...(job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
+                  startedAt: job.startedAt,
+                  detail: "shell tool · chat session",
+                  ...(output.length > 0 ? { output } : {})
+                };
+              }),
             ];
           })(),
           societyActive: (foregroundSocietyEpoch === turnEpoch && modelTurnActive) || societyLaneTree.summary().running > 0,

@@ -38,7 +38,7 @@ export interface RunningProcess {
   readonly startedAt?: string;
   /** A short one-line detail (e.g. the agent target, the command, the server transport). */
   readonly detail?: string;
-  /** Redacted incremental output from a shell job, shown in the process panel/tray. */
+  /** The newest redacted output line from a shell job, shown in the process panel/tray. */
   readonly output?: string;
 }
 

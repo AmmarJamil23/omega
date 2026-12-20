@@ -2747,6 +2747,43 @@ class TerminalToolProvider implements ModelProvider {
   }
 }
 
+class PersistentBackgroundShellProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  private started = false;
+  private toolCall(): ToolCall {
+    return {
+      id: "persistent-shell",
+      name: "shell" as ToolCall["name"],
+      arguments: { command: "printf first; sleep 5; printf second", background: true },
+    };
+  }
+  private response(): ModelResponse {
+    if (!this.started) {
+      this.started = true;
+      const toolCall = this.toolCall();
+      return { content: "", toolCalls: [toolCall] };
+    }
+    return { content: "done" };
+  }
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    if (isHarnessSkeptic(request)) {
+      yield { kind: "model.stream.completed", response: HARNESS_SKEPTIC_RESPONSE };
+      return;
+    }
+    const response = this.response();
+    if (response.toolCalls !== undefined) {
+      for (const toolCall of response.toolCalls) yield { kind: "model.stream.tool_call", toolCall };
+    }
+    if (response.content.length > 0) yield { kind: "model.stream.delta", content: response.content };
+    yield { kind: "model.stream.completed", response };
+  }
+  async generate(request: ModelRequest): Promise<ModelResponse> {
+    if (isHarnessSkeptic(request)) return HARNESS_SKEPTIC_RESPONSE;
+    return this.response();
+  }
+}
+
 /**
  * A one-character bug fix, scripted the way gpt-6-luna drives it: (optionally) run the failing test,
  * edit the bug, rerun the test, answer. Counts the completion critic's fresh-context passes, the
@@ -13444,6 +13481,45 @@ describe("live TUI controller — /processes lists running shell work (f0000)", 
       expect(c.status.some((status) => status.settledTurn === true)).toBe(true);
     }, { timeout: 10_000 });
     expect(controller.listProcesses!().some((p) => p.kind === "shell" && p.label.includes("sleep"))).toBe(false);
+  }, 30000);
+
+  it("keeps a persistent background shell across turns, shows its tail, and deduplicates its pid row", async () => {
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider: new PersistentBackgroundShellProvider(), memory: new InMemoryMemoryStore(), workspace: ws },
+      args: ["--model", "fixture"],
+      workspaceRoot: ws
+    });
+    c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
+    await controller.start(c.handlers);
+    controller.submit("start the background shell");
+    await vi.waitFor(() => {
+      expect(c.status.some((status) => status.busy === false && status.settledTurn === true)).toBe(true);
+    }, { timeout: 10_000 });
+
+    let row: RunningProcess | undefined;
+    await vi.waitFor(() => {
+      const rows = controller.listProcesses!().filter((p) => p.kind === "shell" && p.status === "running");
+      expect(rows, JSON.stringify(controller.listProcesses!())).toHaveLength(1);
+      row = rows[0];
+      expect(row!.id).toMatch(/^job_/u);
+      expect(row!.label).toContain("printf first; sleep 5; printf second");
+      expect(row!.output).toContain("first");
+    }, { timeout: 5_000 });
+
+    controller.submit("continue while it runs");
+    await vi.waitFor(() => {
+      expect(c.status.filter((status) => status.busy === false && status.settledTurn === true).length).toBeGreaterThanOrEqual(2);
+    }, { timeout: 10_000 });
+    const afterSecondPrompt = controller.listProcesses!().filter((p) => p.kind === "shell" && p.status === "running");
+    expect(afterSecondPrompt).toHaveLength(1);
+    expect(afterSecondPrompt[0]!.id).toBe(row!.id);
+
+    const killed = await controller.killProcess!(row!.id);
+    expect(killed.ok, killed.note).toBe(true);
+    await vi.waitFor(() => {
+      expect(controller.listProcesses!().find((p) => p.id === row!.id)?.status).toBe("failed");
+    }, { timeout: 5_000 });
   }, 30000);
 });
 
