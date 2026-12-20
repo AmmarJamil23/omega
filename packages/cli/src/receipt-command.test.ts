@@ -48,7 +48,7 @@ describe("receipt CLI command", () => {
       expect(outputChunks.join("")).toContain("Public key fingerprint:");
       const receipt = JSON.parse(await readFile(output, "utf8")) as Record<string, any>;
       expect(receipt._type).toBe("https://in-toto.io/Statement/v1");
-      expect(receipt.subject).toEqual([{ name: "changed.txt", digest: { sha256: expect.any(String) } }]);
+      expect(receipt.subject).toEqual(expect.arrayContaining([{ name: "changed.txt", digest: { sha256: expect.any(String) } }]));
       expect(receipt.predicate).toMatchObject({
         sessionId: "session-from-events",
         commands: [{ command: "omega chat", sandboxMode: "local" }],

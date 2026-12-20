@@ -130,7 +130,9 @@ async function digestFiles(files: readonly string[], cwd: string): Promise<Omega
 function commandsFrom(events: EvidenceFile | undefined, env: NodeJS.ProcessEnv): OmegaSessionReceiptCommand[] {
   const fromFile = arrayValue(events?.commands).flatMap((item) => {
     if (!isRecord(item) || typeof item.command !== "string" || item.command.trim() === "") return [];
-    return [{ command: item.command, ...(stringValue(item.sandboxMode) !== undefined ? { sandboxMode: stringValue(item.sandboxMode) } : {}), ...(stringValue(item.profile) !== undefined ? { profile: stringValue(item.profile) } : {}) }];
+    const sandboxMode = stringValue(item.sandboxMode);
+    const profile = stringValue(item.profile);
+    return [{ command: item.command, ...(sandboxMode !== undefined ? { sandboxMode } : {}), ...(profile !== undefined ? { profile } : {}) }];
   });
   if (fromFile.length > 0) return fromFile;
   return [{ command: env.OMEGA_CURRENT_COMMAND ?? "omega receipt", sandboxMode: env.OMEGA_SANDBOX_MODE ?? "unknown", ...(env.OMEGA_PROFILE !== undefined ? { profile: env.OMEGA_PROFILE } : {}) }];
@@ -145,8 +147,9 @@ async function egressFrom(events: EvidenceFile | undefined, cwd: string): Promis
 
 function egressItems(items: readonly unknown[]): OmegaSessionReceiptEgressDecision[] {
   return items.flatMap((item) => {
-    if (!isRecord(item) || typeof item.host !== "string" || !Number.isInteger(item.port) || typeof item.allowed !== "boolean") return [];
-    return [{ host: item.host, port: item.port, allowed: item.allowed, ...(stringValue(item.reason) !== undefined ? { reason: stringValue(item.reason) } : {}) }];
+    if (!isRecord(item) || typeof item.host !== "string" || typeof item.port !== "number" || !Number.isInteger(item.port) || typeof item.allowed !== "boolean") return [];
+    const reason = stringValue(item.reason);
+    return [{ host: item.host, port: item.port, allowed: item.allowed, ...(reason !== undefined ? { reason } : {}) }];
   });
 }
 
@@ -164,7 +167,10 @@ function approvalItems(items: readonly unknown[]): OmegaSessionReceiptApprovalDe
     const id = stringValue(item.entryId) ?? stringValue(item.id);
     const decision = stringValue(authorization.decision);
     if (id === undefined || decision === undefined) return [];
-    return [{ id, decision, ...(stringValue(authorization.action) !== undefined ? { action: stringValue(authorization.action) } : {}), ...(stringValue(authorization.resource) !== undefined ? { resource: stringValue(authorization.resource) } : {}), ...(stringValue(item.recordedAt) !== undefined ? { recordedAt: stringValue(item.recordedAt) } : {}) }];
+    const action = stringValue(authorization.action);
+    const resource = stringValue(authorization.resource);
+    const recordedAt = stringValue(item.recordedAt);
+    return [{ id, decision, ...(action !== undefined ? { action } : {}), ...(resource !== undefined ? { resource } : {}), ...(recordedAt !== undefined ? { recordedAt } : {}) }];
   });
 }
 
