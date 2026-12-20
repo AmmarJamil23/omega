@@ -973,8 +973,15 @@ describe("operation-aware local Git discard risk", () => {
       "git branch -d -f stale",
       "git branch -df stale",
       "git reset HEAD~1 --hard",
+      "git reset HEAD~1 --har",
       "git clean -fdx",
+      "git clean --forc",
       "git worktree remove --force worktree",
+      "git worktree remove --forc worktree",
+      "git switch --discard feature",
+      "git switch --forc feature",
+      "git branch --del --forc stale",
+      "git checkout --forc main",
       "git --no-pager -C repo reset HEAD~1 --hard",
       "git -C repo checkout feature -- ."
     ];

@@ -321,6 +321,14 @@ function hasGitShortFlag(args: readonly string[], flag: string): boolean {
   return args.some((arg) => arg.length > 1 && arg[0] === "-" && arg[1] !== "-" && arg.slice(1).includes(flag));
 }
 
+function hasGitLongFlagPrefix(args: readonly string[], full: string, minPrefix: string): boolean {
+  return args.some((arg) => {
+    const eq = arg.indexOf("=");
+    const flag = (eq >= 0 ? arg.slice(0, eq) : arg).toLowerCase();
+    return matchesLongFlagPrefix(flag, full, minPrefix);
+  });
+}
+
 function firstGitPositional(args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]!;
@@ -333,7 +341,8 @@ function firstGitPositional(args: readonly string[]): string | undefined {
 
 /** Detect local Git operations that can discard uncommitted work or remove recoverable refs. */
 function collectGitLocalDiscardHits(subcommand: string, args: readonly string[]): SegmentRiskHit[] {
-  const force = hasGitShortFlag(args, "f") || args.some((arg) => arg === "--force" || arg === "--discard-changes");
+  const force = hasGitShortFlag(args, "f") || hasGitLongFlagPrefix(args, "--force", "--fo") ||
+    hasGitLongFlagPrefix(args, "--discard-changes", "--di");
   const hasSeparator = args.includes("--");
   const operation = firstGitPositional(args);
   const stagedOnly = args.some((arg) => arg === "--staged" || hasGitShortFlag([arg], "S"));
@@ -342,9 +351,10 @@ function collectGitLocalDiscardHits(subcommand: string, args: readonly string[])
   if ((subcommand === "checkout" && (hasSeparator || force || operation === ".")) ||
     (subcommand === "restore" && (!stagedOnly || restoresWorktree)) ||
     (subcommand === "switch" && force) ||
-    (subcommand === "reset" && args.some((arg) => arg === "--hard" || arg.startsWith("--hard="))) ||
+    (subcommand === "reset" && hasGitLongFlagPrefix(args, "--hard", "--ha")) ||
     (subcommand === "clean" && force) ||
-    (subcommand === "branch" && (hasGitShortFlag(args, "D") || (hasGitShortFlag(args, "d") && force) || (args.some((arg) => arg === "--delete") && force))) ||
+    (subcommand === "branch" && (hasGitShortFlag(args, "D") || (hasGitShortFlag(args, "d") && force) ||
+      (hasGitLongFlagPrefix(args, "--delete", "--de") && force))) ||
     (subcommand === "stash" && (operation === "drop" || operation === "clear")) ||
     (subcommand === "worktree" && operation === "remove" && force)) {
     return [{ level: "high", factor: GIT_LOCAL_DISCARD_FACTOR }];
@@ -353,11 +363,11 @@ function collectGitLocalDiscardHits(subcommand: string, args: readonly string[])
 }
 
 /**
- * Classify only local Git operations that can discard work or recoverable refs. The chat approval gate
- * and the broader hardened classifier share this parser so `git -C repo reset HEAD~1 --hard` cannot
- * escape through a different command surface or a reordered flag list.
+ * Classify only local Git operations that can discard work or recoverable refs. The broader hardened
+ * classifier uses this parser so `git -C repo reset HEAD~1 --hard` cannot escape through a different
+ * command surface or a reordered flag list.
  */
-export function classifyGitLocalOperationRisk(command: string): OmegaCommandRiskAssessment {
+function classifyGitLocalOperationRisk(command: string): OmegaCommandRiskAssessment {
   let level: OmegaCommandRiskLevel = "low";
   const factors = new Set<string>();
   const candidates = splitOmegaShellCommandSegments(command).all;
