@@ -32,11 +32,15 @@ import {
   type AgentSpec,
   type ContentPart,
   type JsonObject,
+  matchGlob,
+  normalizeSearchGlob,
+  type JsonValue,
   type Message,
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
   type ToolCall,
+  type ToolDefinition,
   type ToolExecutionContext,
   type ToolResult
 } from "@omega/core";
@@ -269,23 +273,267 @@ interface AcpWorkspaceToolkit {
   readonly schemas: ReturnType<ToolRegistry["schemas"]>;
 }
 
-function createAcpWorkspaceToolkit(cwd: string): AcpWorkspaceToolkit {
+const ACP_SEARCH_MAX_FILES = 4_096;
+const ACP_SEARCH_MAX_FILE_BYTES = 2 * 1024 * 1024;
+const ACP_IGNORED_DIRECTORY_NAMES = new Set(["node_modules", ".venv", "__pycache__", "target", "dist", "build"]);
+const ACP_SENSITIVE_FILE_NAMES = new Set([
+  ".netrc",
+  ".npmrc",
+  ".pypirc",
+  ".git-credentials",
+  ".pgpass",
+  "credentials.json",
+  "auth.json"
+]);
+
+function acpPathInside(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
+function acpRelativePath(root: string, input: string): string {
+  const resolved = path.resolve(root, input);
+  if (!acpPathInside(root, resolved)) throw new Error(`Sandbox path escapes root: ${input}`);
+  return path.relative(root, resolved) || ".";
+}
+
+function acpSensitiveRelativePath(relative: string): boolean {
+  const segments = relative.replace(/\\/gu, "/").split("/").filter(Boolean);
+  return segments.some((segment) =>
+    segment === ".git" || segment === ".ssh" || segment === ".omega" || segment === "secrets" ||
+    /^\.env/u.test(segment) || ACP_SENSITIVE_FILE_NAMES.has(segment)
+  );
+}
+
+function acpProtectedRoots(root: string, forbiddenPaths: readonly string[]): readonly string[] {
+  return forbiddenPaths
+    .map((entry) => path.resolve(root, entry))
+    .filter((entry, index, entries) => acpPathInside(root, entry) && entries.indexOf(entry) === index);
+}
+
+function acpIsProtectedPath(root: string, input: string, protectedRoots: readonly string[]): boolean {
+  const relative = acpRelativePath(root, input);
+  if (acpSensitiveRelativePath(relative)) return true;
+  const resolved = path.resolve(root, relative);
+  return protectedRoots.some((protectedRoot) =>
+    resolved === protectedRoot || resolved.startsWith(`${protectedRoot}${path.sep}`)
+  );
+}
+
+function acpPathError(input: string): Error {
+  return new Error(`ACP read-only workspace tool refuses protected path: ${input}`);
+}
+
+async function acpSearchFiles(
+  context: ToolExecutionContext,
+  root: string,
+  protectedRoots: readonly string[],
+  inputPath: string,
+  includeHidden: boolean,
+  includeIgnored: boolean
+): Promise<readonly string[]> {
+  const searchPath = acpRelativePath(root, inputPath);
+  if (acpIsProtectedPath(root, searchPath, protectedRoots)) throw acpPathError(inputPath);
+  const listEntries = context.sandbox.listEntries;
+  if (typeof listEntries !== "function") throw new Error("ACP workspace search requires a directory-listing sandbox.");
+  const files: string[] = [];
+  const visit = async (relative: string): Promise<void> => {
+    if (files.length >= ACP_SEARCH_MAX_FILES || context.signal?.aborted) return;
+    const entries = await listEntries.call(context.sandbox, relative, { maxFileMetadataEntries: 0 });
+    for (const entry of entries) {
+      if (files.length >= ACP_SEARCH_MAX_FILES || context.signal?.aborted) return;
+      const child = relative === "." ? entry.name : path.join(relative, entry.name);
+      if (acpIsProtectedPath(root, child, protectedRoots)) continue;
+      if (entry.kind === "directory") {
+        if (!includeHidden && entry.name.startsWith(".")) continue;
+        if (!includeIgnored && ACP_IGNORED_DIRECTORY_NAMES.has(entry.name)) continue;
+        await visit(child);
+      } else if (entry.kind === "file") {
+        if (!includeHidden && entry.name.startsWith(".")) continue;
+        files.push(child.replace(/\\/gu, "/"));
+      }
+    }
+  };
+  await visit(searchPath);
+  if (context.signal?.aborted) throw new Error("ACP workspace search cancelled.");
+  return files;
+}
+
+function acpInputNumber(input: JsonObject, key: string, fallback: number): number {
+  const value = input[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function acpInputBoolean(input: JsonObject, key: string): boolean {
+  return input[key] === true;
+}
+
+function acpInputString(input: JsonObject, key: string, fallback = ""): string {
+  return typeof input[key] === "string" ? input[key] as string : fallback;
+}
+
+function acpGlobMatches(pattern: string | undefined, relativeToSearch: string): boolean {
+  return pattern === undefined || pattern.length === 0 || matchGlob(normalizeSearchGlob(pattern), [relativeToSearch]).length > 0;
+}
+
+function acpReadText(bytes: Uint8Array): string | undefined {
+  if (bytes.byteLength > ACP_SEARCH_MAX_FILE_BYTES) return undefined;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
+function acpTrimLine(line: string, maxColumns: number): string {
+  return line.length <= maxColumns ? line : `${line.slice(0, maxColumns)}…`;
+}
+
+async function executeAcpFindFiles(
+  input: JsonObject,
+  context: ToolExecutionContext,
+  root: string,
+  protectedRoots: readonly string[]
+): Promise<JsonValue> {
+  const searchPath = acpInputString(input, "path", ".");
+  const name = acpInputString(input, "name");
+  const includeHidden = acpInputBoolean(input, "includeHidden");
+  const includeIgnored = acpInputBoolean(input, "includeIgnored");
+  const maxResults = Math.max(1, Math.min(500, Math.floor(acpInputNumber(input, "maxResults", 500))));
+  const files = await acpSearchFiles(context, root, protectedRoots, searchPath, includeHidden, includeIgnored);
+  const searchRoot = acpRelativePath(root, searchPath);
+  const paths = files.filter((file) => {
+    const relativeToSearch = path.posix.relative(searchRoot === "." ? "" : searchRoot, file) || path.posix.basename(file);
+    return acpGlobMatches(name, relativeToSearch);
+  });
+  return {
+    count: Math.min(paths.length, maxResults),
+    paths: paths.slice(0, maxResults),
+    engine: "workspace-safe",
+    truncated: paths.length > maxResults || files.length >= ACP_SEARCH_MAX_FILES,
+    evidence: { name, path: searchPath, engine: "workspace-safe" }
+  } as JsonValue;
+}
+
+async function executeAcpGrep(
+  input: JsonObject,
+  context: ToolExecutionContext,
+  root: string,
+  protectedRoots: readonly string[]
+): Promise<JsonValue> {
+  const searchPath = acpInputString(input, "path", ".");
+  const pattern = acpInputString(input, "pattern");
+  const includeHidden = acpInputBoolean(input, "includeHidden");
+  const includeIgnored = acpInputBoolean(input, "includeIgnored");
+  const mode = acpInputString(input, "mode", "content");
+  const literal = acpInputBoolean(input, "literal");
+  const ignoreCase = acpInputBoolean(input, "ignoreCase");
+  const maxMatches = Math.max(1, Math.min(500, Math.floor(acpInputNumber(input, "maxMatches", 500))));
+  const maxColumns = Math.max(40, Math.min(4_000, Math.floor(acpInputNumber(input, "maxColumns", 400))));
+  const contextLines = Math.max(0, Math.min(20, Math.floor(acpInputNumber(input, "context", 0))));
+  const expression = literal ? pattern.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&") : pattern;
+  const matcher = new RegExp(expression, ignoreCase ? "iu" : "u");
+  const files = await acpSearchFiles(context, root, protectedRoots, searchPath, includeHidden, includeIgnored);
+  const searchRoot = acpRelativePath(root, searchPath);
+  const output: string[] = [];
+  let matchCount = 0;
+  let examined = 0;
+  const readFileBytes = context.sandbox.readFileBytes;
+  if (typeof readFileBytes !== "function") throw new Error("ACP workspace search requires bounded byte reads.");
+  for (const file of files) {
+    if (output.length >= maxMatches || context.signal?.aborted) break;
+    const relativeToSearch = path.posix.relative(searchRoot === "." ? "" : searchRoot, file) || path.posix.basename(file);
+    if (!acpGlobMatches(typeof input["glob"] === "string" ? input["glob"] as string : undefined, relativeToSearch)) continue;
+    examined += 1;
+    const bytes = await readFileBytes.call(context.sandbox, file, ACP_SEARCH_MAX_FILE_BYTES + 1);
+    const text = acpReadText(bytes);
+    if (text === undefined) continue;
+    const lines = text.split(/\r?\n/u);
+    const matchingLines: number[] = [];
+    for (let index = 0; index < lines.length; index += 1) {
+      matcher.lastIndex = 0;
+      if (matcher.test(lines[index] ?? "")) matchingLines.push(index);
+    }
+    if (matchingLines.length === 0) continue;
+    matchCount += matchingLines.length;
+    if (mode === "files") {
+      output.push(file);
+      continue;
+    }
+    if (mode === "count") {
+      output.push(`${file}:${matchingLines.length}`);
+      continue;
+    }
+    const selected = new Set<number>();
+    for (const line of matchingLines) {
+      for (let offset = Math.max(0, line - contextLines); offset <= Math.min(lines.length - 1, line + contextLines); offset += 1) {
+        selected.add(offset);
+      }
+    }
+    for (const line of [...selected].sort((left, right) => left - right)) {
+      if (output.length >= maxMatches) break;
+      output.push(`${file}:${line + 1}:${acpTrimLine(lines[line] ?? "", maxColumns)}`);
+    }
+  }
+  const truncated = output.length >= maxMatches || (examined >= ACP_SEARCH_MAX_FILES && files.length >= ACP_SEARCH_MAX_FILES);
+  return {
+    exitCode: matchCount === 0 ? 1 : 0,
+    engine: "workspace-safe",
+    matches: output.join("\n"),
+    matchCount,
+    truncated,
+    evidence: { pattern, path: searchPath, engine: "workspace-safe", ...(typeof input["glob"] === "string" ? { glob: input["glob"] } : {}) }
+  } as JsonValue;
+}
+
+function wrapAcpWorkspaceTool(tool: ToolDefinition, root: string, forbiddenPaths: readonly string[]): ToolDefinition {
+  const protectedRoots = acpProtectedRoots(root, forbiddenPaths);
+  const execute = tool.execute.bind(tool);
+  return {
+    ...tool,
+    async execute(input, context): Promise<JsonValue> {
+      const requestedPath = input["path"];
+      if (typeof requestedPath === "string" && acpIsProtectedPath(root, requestedPath, protectedRoots)) {
+        throw acpPathError(requestedPath);
+      }
+      if (tool.name === "grep") return executeAcpGrep(input, context, root, protectedRoots);
+      if (tool.name === "find_files") return executeAcpFindFiles(input, context, root, protectedRoots);
+      return execute(input, context) as Promise<JsonValue>;
+    }
+  };
+}
+
+function createAcpWorkspaceToolkit(
+  cwd: string,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): AcpWorkspaceToolkit {
   const root = realpathSync(cwd);
+  const configuredHome = env["HOME"]?.trim();
+  const homeDirectories = new Set([os.homedir()]);
+  if (configuredHome !== undefined && path.isAbsolute(configuredHome)) homeDirectories.add(path.resolve(configuredHome));
+  const homeSecretPaths = [...homeDirectories].flatMap((home) =>
+    SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((entry) => path.join(home, entry))
+  );
+  const vaultSecretPaths = [
+    ...resolveOmegaVaultSecretPaths({ env }),
+    ...(configuredHome !== undefined && path.isAbsolute(configuredHome)
+      ? resolveOmegaVaultSecretPaths({ env, homeDirectory: configuredHome })
+      : [])
+  ];
+  const forbiddenPaths = [
+    ".git",
+    ".env",
+    ".ssh",
+    "secrets",
+    ".omega",
+    ...homeSecretPaths,
+    ...vaultSecretPaths
+  ];
   const sandbox = new LocalSandbox({
     mode: "local",
     root,
-    network: "full",
-    antiLeak: {
-      forbiddenPaths: [
-        ".git",
-        ".env",
-        ".ssh",
-        "secrets",
-        ".omega",
-        ...SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((entry) => path.join(os.homedir(), entry)),
-        ...resolveOmegaVaultSecretPaths({ workspaceRoot: root, env: process.env })
-      ]
-    }
+    network: "none",
+    antiLeak: { forbiddenPaths }
   });
   const personalTools = createCorePersonalTools();
   const searchTools = createBaselineBashTools({ cwd: ".", allowNetwork: false });
@@ -295,7 +543,7 @@ function createAcpWorkspaceToolkit(cwd: string): AcpWorkspaceToolkit {
     if (tool === undefined || ownField(tool.annotations, "readOnly") !== true || tool.mutating === true) {
       throw new Error(`ACP read-only workspace tool is not governed as read-only: ${name}`);
     }
-    return tool;
+    return wrapAcpWorkspaceTool(tool, root, forbiddenPaths);
   });
   const registry = new ToolRegistry({ validateInput: true });
   for (const tool of selected) registry.register(tool);
@@ -601,7 +849,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
       let workspace: AcpWorkspaceToolkit | undefined;
       const usage: AcpUsageAccumulator = {};
       try {
-        workspace = createAcpWorkspaceToolkit(ctx.session.cwd);
+        workspace = createAcpWorkspaceToolkit(ctx.session.cwd, options.env ?? process.env);
         const toolNames = [...ACP_READ_ONLY_WORKSPACE_TOOL_NAMES] as string[];
         const allowedTools = new Set<string>(toolNames);
         const acpAgentSpec: AgentSpec = {
