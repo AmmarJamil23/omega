@@ -25,12 +25,14 @@ describe("SocietyBoardModel", () => {
   it("applies member events incrementally and returns a bounded window", () => {
     const model = new SocietyBoardModel({ clock: () => 10_000 });
     for (let i = 0; i < 5_000; i += 1) {
-      model.apply(event(i, "agent.task.delegated", `member-${i}`, {
-        objective: `task-${i}`,
-        role: i % 2 === 0 ? "builder" : "reviewer",
-        tokens: 3,
-        usd: 0.01,
-      }));
+      model.apply(
+        event(i, "agent.task.delegated", `member-${i}`, {
+          objective: `task-${i}`,
+          role: i % 2 === 0 ? "builder" : "reviewer",
+          tokens: 3,
+          usd: 0.01,
+        }),
+      );
     }
 
     const view = model.view({ rows: 40 });
@@ -49,18 +51,23 @@ describe("SocietyBoardModel", () => {
     model.apply(event(2, "agent.task.completed", "first", { ok: false, summary: "failed" }));
 
     expect([...model.needsYou]).toEqual(["second", "first"]);
-    expect(model.view({ filter: { needsYou: true }, rows: 40 }).rows.map((row) => row.id)).toEqual(["first", "second"]);
+    expect(model.view({ filter: { needsYou: true }, rows: 40 }).rows.map((row) => row.id)).toEqual([
+      "first",
+      "second",
+    ]);
   });
 
   it("restores a snapshot exactly before replaying the remaining stream", () => {
-    const all = Array.from({ length: 240 }, (_, sequence) => event(
-      sequence,
-      sequence % 3 === 0 ? "agent.task.delegated" : "agent.task.progress",
-      `member-${sequence % 24}`,
-      sequence % 3 === 0
-        ? { objective: `task-${sequence}`, role: sequence % 2 === 0 ? "build" : "verify" }
-        : { text: `line-${sequence}` },
-    ));
+    const all = Array.from({ length: 240 }, (_, sequence) =>
+      event(
+        sequence,
+        sequence % 3 === 0 ? "agent.task.delegated" : "agent.task.progress",
+        `member-${sequence % 24}`,
+        sequence % 3 === 0
+          ? { objective: `task-${sequence}`, role: sequence % 2 === 0 ? "build" : "verify" }
+          : { text: `line-${sequence}` },
+      ),
+    );
     const full = new SocietyBoardModel({ clock: () => 10_000 });
     for (const item of all) full.apply(item);
 
@@ -79,7 +86,11 @@ describe("SocietyBoardModel", () => {
     model.apply(event(2, "agent.task.progress", "member", { text: "two" }));
     model.apply(event(3, "agent.task.progress", "member", { text: "three" }));
 
-    expect(model.members.get("member")?.lines.map((line) => line.text)).toEqual(["one", "two", "three"]);
+    expect(model.members.get("member")?.lines.map((line) => line.text)).toEqual([
+      "one",
+      "two",
+      "three",
+    ]);
     expect(model.snapshot().members[0]?.lines).toHaveLength(3);
   });
 

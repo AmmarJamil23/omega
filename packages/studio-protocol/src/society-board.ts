@@ -69,10 +69,7 @@ export interface SocietyBoardFilter {
 }
 
 export type SocietyBoardFilterInput =
-  | string
-  | RegExp
-  | SocietyBoardFilter
-  | ((member: SocietyBoardMember) => boolean);
+  string | RegExp | SocietyBoardFilter | ((member: SocietyBoardMember) => boolean);
 
 export interface SocietyBoardRollup {
   readonly key: string;
@@ -156,7 +153,12 @@ export interface SocietyBoardSnapshot {
   };
 }
 
-const NEEDS_YOU = new Set<SocietyBoardNeed>(["failed", "awaiting_approval", "over_budget", "stalled"]);
+const NEEDS_YOU = new Set<SocietyBoardNeed>([
+  "failed",
+  "awaiting_approval",
+  "over_budget",
+  "stalled",
+]);
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
@@ -166,7 +168,10 @@ function finiteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
-function metadataText(metadata: SocietyBoardEventMetadata | null | undefined, ...keys: string[]): string | undefined {
+function metadataText(
+  metadata: SocietyBoardEventMetadata | null | undefined,
+  ...keys: string[]
+): string | undefined {
   for (const key of keys) {
     const value = metadata?.[key];
     const result = text(value);
@@ -175,7 +180,10 @@ function metadataText(metadata: SocietyBoardEventMetadata | null | undefined, ..
   return undefined;
 }
 
-function metadataNumber(metadata: SocietyBoardEventMetadata | null | undefined, ...keys: string[]): number | undefined {
+function metadataNumber(
+  metadata: SocietyBoardEventMetadata | null | undefined,
+  ...keys: string[]
+): number | undefined {
   for (const key of keys) {
     const result = finiteNumber(metadata?.[key]);
     if (result !== undefined) return result;
@@ -183,7 +191,10 @@ function metadataNumber(metadata: SocietyBoardEventMetadata | null | undefined, 
   return undefined;
 }
 
-function eventTime(event: SocietyBoardEvent, fallback: number): { readonly iso: string; readonly ms: number } {
+function eventTime(
+  event: SocietyBoardEvent,
+  fallback: number,
+): { readonly iso: string; readonly ms: number } {
   const ms = Date.parse(event.timestamp);
   if (Number.isFinite(ms)) return { iso: event.timestamp, ms };
   return { iso: new Date(fallback).toISOString(), ms: fallback };
@@ -223,8 +234,14 @@ function emptyStatusCounts(): Partial<Record<SocietyBoardStatus, number>> {
   return {};
 }
 
-function buildRollups(members: Iterable<MutableMember>, group: SocietyBoardGroupBy): SocietyBoardRollup[] {
-  const values = new Map<string, { total: number; statuses: Partial<Record<SocietyBoardStatus, number>> }>();
+function buildRollups(
+  members: Iterable<MutableMember>,
+  group: SocietyBoardGroupBy,
+): SocietyBoardRollup[] {
+  const values = new Map<
+    string,
+    { total: number; statuses: Partial<Record<SocietyBoardStatus, number>> }
+  >();
   for (const member of members) {
     const key = rollupKey(group, member);
     const current = values.get(key) ?? { total: 0, statuses: emptyStatusCounts() };
@@ -240,17 +257,30 @@ function matches(member: SocietyBoardMember, filter: SocietyBoardFilterInput | u
   if (typeof filter === "function") return filter(member);
   if (typeof filter === "string") {
     const needle = filter.toLowerCase();
-    return [member.id, member.nodeId, member.role, member.task, member.status, ...member.lines.map((line) => line.text)]
-      .some((value) => value?.toLowerCase().includes(needle));
+    return [
+      member.id,
+      member.nodeId,
+      member.role,
+      member.task,
+      member.status,
+      ...member.lines.map((line) => line.text),
+    ].some((value) => value?.toLowerCase().includes(needle));
   }
   if (filter instanceof RegExp) {
-    return [member.id, member.nodeId, member.role, member.task, member.status, ...member.lines.map((line) => line.text)]
-      .some((value) => value !== null && value !== undefined && filter.test(value));
+    return [
+      member.id,
+      member.nodeId,
+      member.role,
+      member.task,
+      member.status,
+      ...member.lines.map((line) => line.text),
+    ].some((value) => value !== null && value !== undefined && filter.test(value));
   }
   if (filter.nodeId !== undefined && member.nodeId !== filter.nodeId) return false;
   if (filter.role !== undefined && member.role !== filter.role) return false;
   if (filter.status !== undefined && member.status !== filter.status) return false;
-  if (filter.needsYou !== undefined && (member.needsYouReasons.length > 0) !== filter.needsYou) return false;
+  if (filter.needsYou !== undefined && member.needsYouReasons.length > 0 !== filter.needsYou)
+    return false;
   if (filter.text !== undefined && !matches(member, filter.text)) return false;
   return true;
 }
@@ -287,9 +317,10 @@ export class SocietyBoardModel {
     this.clock = options.clock ?? options.now ?? Date.now;
     this.stallAfterMs = validCap(options.stallAfterMs, SOCIETY_BOARD_STALL_AFTER_MS);
     this.lineCap = validCap(options.lineCap, SOCIETY_BOARD_LINE_CAP);
-    this.spendCapUsd = options.spendCapUsd !== undefined && Number.isFinite(options.spendCapUsd)
-      ? Math.max(0, options.spendCapUsd)
-      : null;
+    this.spendCapUsd =
+      options.spendCapUsd !== undefined && Number.isFinite(options.spendCapUsd)
+        ? Math.max(0, options.spendCapUsd)
+        : null;
   }
 
   public get members(): ReadonlyMap<string, SocietyBoardMember> {
@@ -336,35 +367,74 @@ export class SocietyBoardModel {
     this.applyMemberSpend(member, metadata);
 
     const kind = event.kind.toLowerCase();
-    if (kind === "agent.task.delegated" || kind.endsWith("task.assigned") || kind.endsWith("member.assigned")) {
-      member.task = metadataText(metadata, "objective", "task", "subtask", "subtaskId") ?? member.task;
+    if (
+      kind === "agent.task.delegated" ||
+      kind.endsWith("task.assigned") ||
+      kind.endsWith("member.assigned")
+    ) {
+      member.task =
+        metadataText(metadata, "objective", "task", "subtask", "subtaskId") ?? member.task;
       member.startedAt ??= time.iso;
       this.setStatus(member, "running");
       this.appendLine(member, "delegated", member.task ?? undefined, time.iso);
-    } else if (kind === "agent.task.progress" || kind.endsWith("task.progress") || kind.endsWith("member.delta")) {
+    } else if (
+      kind === "agent.task.progress" ||
+      kind.endsWith("task.progress") ||
+      kind.endsWith("member.delta")
+    ) {
       this.clearTransientNeeds(member);
       this.setStatus(member, "running");
-      this.appendLine(member, "progress", metadataText(metadata, "text", "line", "detail"), time.iso);
-    } else if (kind === "agent.task.completed" || kind.endsWith("task.completed") || kind.endsWith("member.completed")) {
+      this.appendLine(
+        member,
+        "progress",
+        metadataText(metadata, "text", "line", "detail"),
+        time.iso,
+      );
+    } else if (
+      kind === "agent.task.completed" ||
+      kind.endsWith("task.completed") ||
+      kind.endsWith("member.completed")
+    ) {
       const ok = metadata?.ok === true || metadata?.success === true;
       const status: SocietyBoardStatus = ok ? "ok" : "failed";
       this.setStatus(member, status);
       member.endedAt = time.iso;
-      this.appendLine(member, "completed", metadataText(metadata, "summary", "text", "detail"), time.iso);
+      this.appendLine(
+        member,
+        "completed",
+        metadataText(metadata, "summary", "text", "detail"),
+        time.iso,
+      );
       if (!ok) this.setNeed(member, "failed", true);
     } else if (kind === "agent.control" || kind.endsWith(".control")) {
       this.applyControl(member, metadata, time.iso);
     } else if (kind.includes("approval")) {
-      const decided = kind.includes("decided") || kind.includes("resolved") || kind.includes("approved");
+      const decided =
+        kind.includes("decided") || kind.includes("resolved") || kind.includes("approved");
       member.approvalPending = !decided;
       this.setStatus(member, decided ? "running" : "awaiting_approval");
       this.setNeed(member, "awaiting_approval", !decided);
-      this.appendLine(member, "approval", metadataText(metadata, "text", "reason", "detail") ?? (decided ? "approval decided" : "approval requested"), time.iso);
-    } else if (kind.includes("budget") || metadata?.overBudget === true || metadata?.budgetExceeded === true) {
+      this.appendLine(
+        member,
+        "approval",
+        metadataText(metadata, "text", "reason", "detail") ??
+          (decided ? "approval decided" : "approval requested"),
+        time.iso,
+      );
+    } else if (
+      kind.includes("budget") ||
+      metadata?.overBudget === true ||
+      metadata?.budgetExceeded === true
+    ) {
       member.overBudget = true;
       this.setStatus(member, "over_budget");
       this.setNeed(member, "over_budget", true);
-      this.appendLine(member, "control", metadataText(metadata, "reason", "text", "detail") ?? "over budget", time.iso);
+      this.appendLine(
+        member,
+        "control",
+        metadataText(metadata, "reason", "text", "detail") ?? "over budget",
+        time.iso,
+      );
     } else {
       const line = metadataText(metadata, "text", "line", "summary", "detail");
       if (line !== undefined) this.appendLine(member, "progress", line, time.iso);
@@ -393,7 +463,8 @@ export class SocietyBoardModel {
   public view(options: SocietyBoardViewOptions = {}): SocietyBoardView {
     this.updateStalls();
     const offset = Math.max(0, Math.floor(options.offset ?? 0));
-    const limit = options.rows === undefined ? this.order.length : Math.max(0, Math.floor(options.rows));
+    const limit =
+      options.rows === undefined ? this.order.length : Math.max(0, Math.floor(options.rows));
     const rows: SocietyBoardMember[] = [];
     let totalRows = 0;
     for (const id of this.order) {
@@ -426,7 +497,11 @@ export class SocietyBoardModel {
     return {
       protocol: SOCIETY_BOARD_PROTOCOL,
       version: 1,
-      options: { stallAfterMs: this.stallAfterMs, lineCap: this.lineCap, spendCapUsd: this.spendCapUsd },
+      options: {
+        stallAfterMs: this.stallAfterMs,
+        lineCap: this.lineCap,
+        spendCapUsd: this.spendCapUsd,
+      },
       order: [...this.order],
       members: this.order.flatMap((id) => {
         const member = this.membersById.get(id);
@@ -485,7 +560,10 @@ export class SocietyBoardModel {
     return this;
   }
 
-  public static restore(snapshot: SocietyBoardSnapshot, options: SocietyBoardModelOptions = {}): SocietyBoardModel {
+  public static restore(
+    snapshot: SocietyBoardSnapshot,
+    options: SocietyBoardModelOptions = {},
+  ): SocietyBoardModel {
     return new SocietyBoardModel(options).restore(snapshot);
   }
 
@@ -518,7 +596,12 @@ export class SocietyBoardModel {
     return member;
   }
 
-  private updateMemberIdentity(member: MutableMember, nodeId: string, metadata: SocietyBoardEventMetadata | null | undefined, at: string): void {
+  private updateMemberIdentity(
+    member: MutableMember,
+    nodeId: string,
+    metadata: SocietyBoardEventMetadata | null | undefined,
+    at: string,
+  ): void {
     if (nodeId !== member.nodeId) {
       this.incrementCount(this.nodeStatusCounts, member.nodeId, member.status, -1);
       member.nodeId = nodeId;
@@ -539,7 +622,10 @@ export class SocietyBoardModel {
     member.lastEventAt = at;
   }
 
-  private applyMemberSpend(member: MutableMember, metadata: SocietyBoardEventMetadata | null | undefined): void {
+  private applyMemberSpend(
+    member: MutableMember,
+    metadata: SocietyBoardEventMetadata | null | undefined,
+  ): void {
     const tokens = metadataNumber(metadata, "tokensDelta", "tokenDelta", "tokens");
     const usd = metadataNumber(metadata, "usdDelta", "costUsd", "spendUsd", "usd");
     if (tokens !== undefined && tokens >= 0) {
@@ -550,16 +636,28 @@ export class SocietyBoardModel {
       member.spend.usd += usd;
       this.totalUsd += usd;
     }
-    if (metadata?.overBudget === true || metadata?.budgetExceeded === true) member.overBudget = true;
+    if (metadata?.overBudget === true || metadata?.budgetExceeded === true)
+      member.overBudget = true;
   }
 
-  private applySwarmEvent(kind: string, metadata: SocietyBoardEventMetadata | null | undefined): void {
-    if (kind.toLowerCase().includes("budget") || metadata?.overBudget === true || metadata?.budgetExceeded === true) {
+  private applySwarmEvent(
+    kind: string,
+    metadata: SocietyBoardEventMetadata | null | undefined,
+  ): void {
+    if (
+      kind.toLowerCase().includes("budget") ||
+      metadata?.overBudget === true ||
+      metadata?.budgetExceeded === true
+    ) {
       this.spendCapUsd ??= metadataNumber(metadata, "budgetUsd", "spendCapUsd", "capUsd") ?? null;
     }
   }
 
-  private applyControl(member: MutableMember, metadata: SocietyBoardEventMetadata | null | undefined, at: string): void {
+  private applyControl(
+    member: MutableMember,
+    metadata: SocietyBoardEventMetadata | null | undefined,
+    at: string,
+  ): void {
     const action = metadataText(metadata, "action", "control")?.toLowerCase();
     if (action === "paused") this.setStatus(member, "paused");
     else if (action === "resumed" || action === "released") {
@@ -572,8 +670,14 @@ export class SocietyBoardModel {
     else if (action === "abandoned") {
       this.setStatus(member, "abandoned");
       this.setNeed(member, "failed", true);
-    } else if (action === "steered") member.steerId = metadataText(metadata, "steerId", "id") ?? member.steerId;
-    this.appendLine(member, "control", metadataText(metadata, "text", "note", "reason") ?? action ?? "control", at);
+    } else if (action === "steered")
+      member.steerId = metadataText(metadata, "steerId", "id") ?? member.steerId;
+    this.appendLine(
+      member,
+      "control",
+      metadataText(metadata, "text", "note", "reason") ?? action ?? "control",
+      at,
+    );
   }
 
   private updateSpendCap(metadata: SocietyBoardEventMetadata | null | undefined): void {
@@ -609,22 +713,35 @@ export class SocietyBoardModel {
   }
 
   private refreshNeeds(member: MutableMember): void {
-    if (member.status === "failed" || member.status === "abandoned") this.setNeed(member, "failed", true);
+    if (member.status === "failed" || member.status === "abandoned")
+      this.setNeed(member, "failed", true);
     if (member.approvalPending) this.setNeed(member, "awaiting_approval", true);
     if (member.overBudget) this.setNeed(member, "over_budget", true);
     if (member.status !== "stalled") this.setNeed(member, "stalled", false);
     if (!NEEDS_YOU.has(member.status as SocietyBoardNeed)) {
-      if (member.status !== "failed" && member.status !== "abandoned") this.setNeed(member, "failed", false);
+      if (member.status !== "failed" && member.status !== "abandoned")
+        this.setNeed(member, "failed", false);
     }
   }
 
-  private appendLine(member: MutableMember, kind: SocietyBoardLine["kind"], line: string | undefined, at: string): void {
+  private appendLine(
+    member: MutableMember,
+    kind: SocietyBoardLine["kind"],
+    line: string | undefined,
+    at: string,
+  ): void {
     if (line === undefined || this.lineCap === 0) return;
     member.lines.push({ kind, text: line, at });
-    if (member.lines.length > this.lineCap) member.lines.splice(0, member.lines.length - this.lineCap);
+    if (member.lines.length > this.lineCap)
+      member.lines.splice(0, member.lines.length - this.lineCap);
   }
 
-  private incrementCount(map: Map<string, number>, group: string, status: SocietyBoardStatus, delta = 1): void {
+  private incrementCount(
+    map: Map<string, number>,
+    group: string,
+    status: SocietyBoardStatus,
+    delta = 1,
+  ): void {
     const key = `${group}:${statusKey(status)}`;
     const next = (map.get(key) ?? 0) + delta;
     if (next <= 0) map.delete(key);
