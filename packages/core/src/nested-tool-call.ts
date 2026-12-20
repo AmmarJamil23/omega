@@ -246,16 +246,15 @@ export async function runNestedRuntimeToolCall(
   // A journaled suspension belongs to the outer call's own body, never to a call it makes. A nested call cannot pause the
   // run either: the outer call would be journaled as resumable with the nested call's state and rerun from its start.
   const { suspended: _outerSuspension, ...nestedContext } = context;
+  const nestedTimeoutMs = controls.timeoutMsForTool?.(tool.name) ?? controls.timeoutMs;
   const executeTool = (runArguments: JsonObject) => registry.execute(
     tool.name,
     { ...runArguments, callId: call.id },
     nestedContext,
     {
-      ...(controls.timeoutMsForTool?.(tool.name) ?? controls.timeoutMs) !== undefined
-        ? { timeoutMs: controls.timeoutMsForTool?.(tool.name) ?? controls.timeoutMs }
-        : {},
-      ...(controls.maxTimeoutMs !== undefined ? { maxTimeoutMs: controls.maxTimeoutMs } : {}),
-      ...(controls.timeoutSource !== undefined ? { timeoutSource: controls.timeoutSource } : {})
+      ...(nestedTimeoutMs === undefined ? {} : { timeoutMs: nestedTimeoutMs }),
+      ...(controls.maxTimeoutMs === undefined ? {} : { maxTimeoutMs: controls.maxTimeoutMs }),
+      ...(controls.timeoutSource === undefined ? {} : { timeoutSource: controls.timeoutSource })
     }
   ).catch((error: unknown): ToolResult => {
     if (!isToolSuspension(error)) throw error;
