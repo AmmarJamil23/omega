@@ -487,6 +487,11 @@ import {
   createChatSessionRuntime,
   persistChatExecutionCompositionAttestation,
 } from "../session-runtime.js";
+import {
+  persistWorkspaceRuntime,
+  workspaceRuntimeStatusLabel,
+  type WorkspaceRuntime,
+} from "../workspace-runtime.js";
 import { applyGovernedChatRsiTurn } from "../rsi-session.js";
 import { formatInterruptSalvageNote } from "../background-abort.js";
 import {
@@ -1757,6 +1762,8 @@ export interface LiveControllerOptions {
   readonly io: ChatCommandIo;
   readonly args: readonly string[];
   readonly workspaceRoot: string;
+  /** The selected per-session local runtime used by shell, git, and file-adjacent commands. */
+  readonly workspaceRuntime?: WorkspaceRuntime;
   /** Optional observability for a single local controller instance. Never rendered by the TUI. */
   readonly onLifecycleEvent?: (event: LiveControllerLifecycleEvent) => void;
   /** Receives each sealed pre-dispatch composition attestation from the normal local controller path. */
@@ -5871,7 +5878,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         ...safeHandlers,
         onStatus: (status) => {
           if (typeof status.statusLabel === "string") { lastHudLabel = status.statusLabel; }
-          safeHandlers.onStatus(status);
+          safeHandlers.onStatus({
+            ...(options.workspaceRuntime !== undefined
+              ? { workspaceRuntime: workspaceRuntimeStatusLabel(options.workspaceRuntime) }
+              : {}),
+            ...status,
+          });
         },
       };
       handlers = h;
@@ -6096,6 +6108,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           provider: startupProvider, browserConfirm: () => scheduleMonitorConfirm, // the overlay's confirmation, once the first turn has one
           config: rt.config,
           workspaceRoot: options.workspaceRoot,
+          ...(options.workspaceRuntime !== undefined ? { workspaceRuntime: options.workspaceRuntime } : {}),
           io: options.io,
           json: false,
           isTty: true,
@@ -7353,6 +7366,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         activeSessionId = session.sessionId;
         activeProjectId = session.projectId;
         lastAssistantMessage = session.lastAssistantMessage;
+        if (options.workspaceRuntime !== undefined) {
+          await persistWorkspaceRuntime(session.sessionStore, session.sessionRecord.id, options.workspaceRuntime);
+        }
         realtimeAttachment = restoreRealtimeAttachment(session.sessionRecord);
         operatorState.title = session.restoredTitle ?? operatorState.title;
         if (session.restoredRsiSpec !== undefined) {
