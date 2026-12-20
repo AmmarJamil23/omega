@@ -46,6 +46,7 @@ export function chatHelpText(): string {
     ...helpOption("--continue [title]", "Last-active saved-turn session in this project, or unique [title] match."),
     ...helpOption("--workspace <dir>", "Sandbox root for the file, shell and search tools (default: cwd)."),
     ...helpOption("--worktree <name>", "Start in the git worktree <repo>/.omega/worktrees/<name> (made on first use)."),
+    ...helpOption("--session-messaging", "Opt in to messages from other chats; use omega sessions message to send."),
     ...helpOption("--project <id>", "Project id for memory (default: the folder's name). Alias: --workspace-id."),
     ...helpOption("--user <id>", "User for memory and saved sessions in this project. Alias: --user-id."),
     ...helpOption("--memory-store <p>", "Memory store file (default: <workspace>/.omega/chat-memory.json)."), ...helpOption("--no-memory-blocks", "Send no project memory block to the model."),

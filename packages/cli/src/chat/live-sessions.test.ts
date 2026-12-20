@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LIVE_SESSION_PROTOCOL, formatLiveSessions, listLiveSessions, liveSessionsDir, registerLiveSession } from "./live-sessions.js";
+import { LIVE_SESSION_PROTOCOL, formatLiveSessions, listLiveSessions, liveSessionsDir, registerLiveSession, sendLiveSessionMessage } from "./live-sessions.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -38,6 +38,30 @@ describe("live sessions registry", () => {
     expect(existsSync(first.file)).toBe(false);
     expect(listLiveSessions({ env: e })).toEqual([]);
     expect(formatLiveSessions([])).toBe("No Omega chat sessions are running on this machine.\n");
+  });
+
+  it("delivers opted-in messages and bounds recent prompt/reply text", async () => {
+    const e = env();
+    const receiver = registerLiveSession({ sessionId: "receiver", workspace: "/work/shared", surface: "line", env: e, pid: process.pid, messaging: true });
+    const seen: string[] = [];
+    receiver.onMessage((message) => seen.push(message.text));
+    const sender = registerLiveSession({ sessionId: "sender", workspace: "/work/shared", surface: "line", env: e, pid: 4242 });
+    const target = listLiveSessions({ env: e, isAlive: (pid) => pid === process.pid || pid === 4242 }).find((entry) => entry.sessionId === "receiver")!;
+    sendLiveSessionMessage({ target, workspace: "/work/shared", text: "hello", fromSessionId: "sender", env: e });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(seen).toEqual(["hello"]);
+    receiver.update({ lastPrompt: "x".repeat(9_000), lastReply: "y".repeat(9_000) });
+    expect(listLiveSessions({ env: e })[0]).toMatchObject({ lastPrompt: expect.stringContaining("[truncated]"), lastReply: expect.stringContaining("[truncated]") });
+    sender.close();
+    receiver.close();
+  });
+
+  it("rejects messages to a chat that did not opt in or lives in another workspace", () => {
+    const e = env();
+    const receiver = registerLiveSession({ sessionId: "receiver", workspace: "/work/shared", surface: "line", env: e, pid: process.pid });
+    const target = listLiveSessions({ env: e })[0]!;
+    expect(() => sendLiveSessionMessage({ target, workspace: "/work/shared", text: "nope", env: e })).toThrow(/opted in/);
+    receiver.close();
   });
 
   it("drops and deletes an entry whose process is gone (a crashed chat)", () => {
