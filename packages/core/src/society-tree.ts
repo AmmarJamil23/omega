@@ -1458,9 +1458,14 @@ function treeDeadlineReason(options: RunSocietyTreeOptions): string | undefined 
   return `maxWallClockMs:${budget.maxWallClockMs}`;
 }
 
-function treeWorkBlockReason(options: RunSocietyTreeOptions): string | undefined {
+/**
+ * Why new work may not start. A held swarm refuses new nodes; inside a running node a member waits at the control
+ * boundary instead (`awaitSocietyTreeControlBoundary`), so `release()` lets it go on. Member admission therefore
+ * leaves the hold out (`includeHold: false`).
+ */
+function treeWorkBlockReason(options: RunSocietyTreeOptions, includeHold = true): string | undefined {
   return treeDeadlineReason(options)
-    ?? options.control?.getWorkBlockReason()
+    ?? (includeHold ? options.control?.getWorkBlockReason() : undefined)
     ?? options.getWorkBlockReason?.()
     ?? options.runtimeOptions?.getWorkBlockReason?.();
 }
@@ -1843,7 +1848,7 @@ async function executeNodeTree(
     ...options.runtimeOptions, ...(options.nodeWorkDirectory !== undefined ? await nodeWorkDirectoryOf(options, updatedNode, currentDepth) : {}),
     successCriteria: updatedNode.charter.successCriteria,
     ...nodeRoleOptions(options, updatedNode.id),
-    getWorkBlockReason: () => treeWorkBlockReason(options) ?? tokenBudget?.blockReason(),
+    getWorkBlockReason: () => treeWorkBlockReason(options, false) ?? tokenBudget?.blockReason(),
     termination: {
       ...options.runtimeOptions?.termination,
       maxWallClockMs: Math.min(options.runtimeOptions?.termination?.maxWallClockMs ?? Infinity,

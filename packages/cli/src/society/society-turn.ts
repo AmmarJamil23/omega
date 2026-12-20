@@ -15,7 +15,7 @@ import { runSociety, type SocietyRunOptions, type SocietyTurnMessage } from "./r
 import type { UsageTotals } from "./usage-counter.js";
 import { createSocietyUsageLedger, type SocietyLedgerProvider, type SocietyParticipantUsage, type SocietySpendSession } from "./society-usage-ledger.js";
 import { createSocietyTreeFold, type SocietyRecapMesh, type SocietyRecapMeshMessage, type SocietyTreeFold } from "./fold-tree.js";
-import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "./contract.js";
+import type { SocietyEvent, SocietyTree } from "./contract.js";
 import { isEmptyRecall, type BrainRecall, type BrainWriteResult, type SocietyBrain } from "./brain.js";
 import { classifyVerdict, type VerdictClass } from "./execution-verifier.js";
 import { presentSocietyFinalAnswer } from "./final-answer.js";
@@ -376,22 +376,22 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
   const ledger = createSocietyUsageLedger(input.spend !== undefined ? { session: input.spend } : {});
   const provider = ledger.provider(input.provider);
   const diagnostics = createSocietyExecutionRecorder();
-  let retainedTree = EMPTY_SOCIETY_TREE;
-  let retainedFold: SocietyTreeFold | undefined;
+  // The tree as of the last event before the deadline: the partial result names the members that finished in time.
+  const retainedFold = createSocietyTreeFold();
   try {
     return await runBoundedSocietyChatTurn({ ...input, signal: bound.signal, shareTools: shareTools ?? false,
       ...(input.workerExecutor !== undefined ? { workerExecutor: ledger.fixedMemberRunner(input.workerExecutor) } : {}),
       getWorkBlockReason: () => input.getWorkBlockReason?.() ?? ledger.blockReason(),
-      onEvent: (event) => { if (bound.reason() === undefined) input.onEvent?.(event); },
+      onEvent: (event) => {
+        if (bound.reason() !== undefined) return;
+        retainedFold.apply(event);
+        input.onEvent?.(event);
+      },
       ...(input.onTree !== undefined ? {
-        onTree: (tree: SocietyTree) => {
-          if (bound.reason() === undefined) { retainedTree = tree; input.onTree?.(tree); }
-        },
+        onTree: (tree: SocietyTree) => { if (bound.reason() === undefined) input.onTree?.(tree); },
       } : {}),
       ...(input.onTreeModel !== undefined ? {
-        onTreeModel: (fold: SocietyTreeFold) => {
-          if (bound.reason() === undefined) { retainedFold = fold; input.onTreeModel?.(fold); }
-        },
+        onTreeModel: (fold: SocietyTreeFold) => { if (bound.reason() === undefined) input.onTreeModel?.(fold); },
       } : {}),
     }, bound, provider, diagnostics);
   } catch (error) {
@@ -399,7 +399,7 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
       input.signal?.throwIfAborted();
       throw error;
     }
-    if (retainedFold !== undefined) retainedTree = retainedFold.snapshot();
+    const retainedTree = retainedFold.snapshot();
     const text = withSocietyPartialResult(withSocietyMemberCopiesStatus(`I stopped before completing the answer: the fixed society reached its total wall-clock limit (maxWallClockMs:${maxWallClockMs}).`, (error as { readonly memberCopies?: SocietyMemberCopiesOutcome } | undefined)?.memberCopies), retainedTree, ledger.memberOutputs()); // the finished members' work is the partial result
     const rescueFold = createSocietyTreeFold(retainedTree);
     for (const node of retainedTree.nodes.values()) {
