@@ -88,7 +88,7 @@ describe("approvals: a view over the interrupt rows (scripted, deterministic: no
     const refund = approvals.find((item) => item.subject.nodeId === "refund")!;
     expect(refund).toMatchObject({
       schema: "omega.approval/v1", runId, kind: "interrupt", source: "studio", title: "Approve Refund", allowed: ["approve", "deny"],
-      onDeny: "stop_run", status: "pending", subject: { nodeId: "refund", label: "Refund" }, whoMayDecide: { roles: ["runs:update"] },
+      fingerprint: expect.any(String), onDeny: "stop_run", status: "pending", subject: { nodeId: "refund", label: "Refund" }, whoMayDecide: { roles: ["runs:update"] },
       links: { run: `/studio/v1/runs/${runId}` }
     });
     expect(refund.detail).toContain("Refund over $100 needs a person.");

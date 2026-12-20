@@ -19,6 +19,26 @@ export type SocietyBoardStatus =
   | "abandoned";
 export type SocietyBoardNeed = "failed" | "awaiting_approval" | "over_budget" | "stalled";
 export type SocietyBoardGroupBy = "node" | "status" | "role";
+export type SocietyBoardApprovalRisk = "low" | "medium" | "high" | "unknown";
+
+export interface SocietyBoardApproval {
+  readonly id: string;
+  readonly memberId: string;
+  readonly fingerprint: string;
+  readonly tool: string;
+  readonly shape: string;
+  readonly risk: SocietyBoardApprovalRisk;
+}
+
+export interface SocietyBoardApprovalGroup {
+  readonly fingerprint: string;
+  readonly tool: string;
+  readonly shape: string;
+  readonly risk: SocietyBoardApprovalRisk;
+  readonly approvalIds: readonly string[];
+  readonly memberIds: readonly string[];
+  readonly count: number;
+}
 
 export interface SocietyBoardLine {
   readonly kind: "delegated" | "progress" | "completed" | "approval" | "control";
@@ -90,6 +110,8 @@ export interface SocietyBoardView {
   };
   readonly totals: SocietyBoardTotals;
   readonly needsYou: readonly string[];
+  /** Pending approvals collapsed by their tool, argument shape and risk tier. */
+  readonly approvalGroups: readonly SocietyBoardApprovalGroup[];
 }
 
 export interface SocietyBoardViewOptions {
@@ -142,6 +164,7 @@ export interface SocietyBoardSnapshot {
   readonly order: readonly string[];
   readonly members: readonly SnapshotMember[];
   readonly needsYou: readonly string[];
+  readonly approvals?: readonly SocietyBoardApproval[];
   readonly sequenceByRun: readonly (readonly [string, number])[];
   readonly totals: {
     readonly startedAt: string | null;
@@ -159,6 +182,77 @@ const NEEDS_YOU = new Set<SocietyBoardNeed>([
   "over_budget",
   "stalled",
 ]);
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+function normalizedRisk(value: unknown): SocietyBoardApprovalRisk {
+  if (value === "low" || value === "medium" || value === "high") return value;
+  return "unknown";
+}
+
+function normalizedCommand(value: unknown, keepStrings = false): unknown {
+  if (typeof value === "string") return keepStrings ? value.trim().replace(/\s+/g, " ") : "<string>";
+  if (Array.isArray(value)) return value.map((item) => normalizedCommand(item, keepStrings));
+  const object = record(value);
+  if (object !== undefined) {
+    return Object.fromEntries(Object.keys(object).sort().map((key) => [key, normalizedCommand(object[key])]));
+  }
+  if (value === null) return null;
+  if (typeof value === "number") return "<number>";
+  if (typeof value === "boolean") return "<boolean>";
+  if (value === undefined) return "<missing>";
+  return `<${typeof value}>`;
+}
+
+function stableJson(value: unknown): string {
+  if (typeof value === "string") return JSON.stringify(value);
+  if (value === null || typeof value === "number" || typeof value === "boolean") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  const object = record(value);
+  if (object === undefined) return JSON.stringify(String(value));
+  return `{${Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${stableJson(object[key])}`).join(",")}}`;
+}
+
+function approvalSource(value: unknown): Record<string, unknown> {
+  const root = record(value) ?? {};
+  if (record(root.subject) !== undefined) return record(root.subject)!;
+  if (record(root.approval) !== undefined) {
+    const approval = record(root.approval)!;
+    return record(approval.subject) ?? approval;
+  }
+  if (record(root.request) !== undefined) return record(root.request)!;
+  return root;
+}
+
+/**
+ * A stable, privacy-preserving approval key. Values in argument objects are reduced to their types, while command
+ * strings keep their normalized text; this groups repeated calls without putting a member's path or prompt in the key.
+ */
+export function societyApprovalFingerprint(value: unknown): SocietyBoardApproval {
+  const root = record(value) ?? {};
+  const source = approvalSource(value);
+  const toolObject = record(source.tool) ?? record(root.tool);
+  const tool = text(source.toolName) ?? text(source.tool) ?? text(toolObject?.toolName) ?? text(root.toolName)
+    ?? text(source.label) ?? text(root.label) ?? text(source.nodeId) ?? text(root.nodeId) ?? "unknown";
+  const risk = normalizedRisk(source.riskTier ?? source.risk ?? toolObject?.risk ?? root.riskTier ?? root.risk);
+  const commandValue = source.command ?? root.command;
+  const argvValue = source.argv ?? root.argv;
+  const argumentsValue = source.arguments ?? source.args ?? source.input ?? root.arguments ?? root.args ?? root.input;
+  const shape = stableJson(commandValue !== undefined ? normalizedCommand(commandValue, true)
+    : argvValue !== undefined ? normalizedCommand(argvValue, true) : normalizedCommand(argumentsValue));
+  return {
+    id: text(root.approvalId) ?? text(root.interruptId) ?? text(root.id) ?? "",
+    memberId: text(root.memberId) ?? text(root.agentId) ?? text(root.taskId) ?? "",
+    tool,
+    shape,
+    risk,
+    fingerprint: `${tool}\u0000${risk}\u0000${shape}`,
+  };
+}
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
@@ -303,6 +397,7 @@ export class SocietyBoardModel {
   private readonly nodeStatusCounts = new Map<string, number>();
   private readonly roleStatusCounts = new Map<string, number>();
   private readonly sequenceByRun = new Map<string, number>();
+  private readonly approvalsById = new Map<string, SocietyBoardApproval>();
   private readonly clock: () => number;
   private stallAfterMs: number;
   private lineCap: number;
@@ -331,6 +426,32 @@ export class SocietyBoardModel {
 
   public get needsYou(): ReadonlySet<string> {
     return this.needsYouIds;
+  }
+
+  public get approvalGroups(): readonly SocietyBoardApprovalGroup[] {
+    const groups = new Map<string, SocietyBoardApprovalGroup>();
+    for (const approval of this.approvalsById.values()) {
+      const current = groups.get(approval.fingerprint);
+      if (current === undefined) {
+        groups.set(approval.fingerprint, {
+          fingerprint: approval.fingerprint,
+          tool: approval.tool,
+          shape: approval.shape,
+          risk: approval.risk,
+          approvalIds: [approval.id],
+          memberIds: [approval.memberId],
+          count: 1,
+        });
+      } else {
+        groups.set(approval.fingerprint, {
+          ...current,
+          approvalIds: [...current.approvalIds, approval.id],
+          memberIds: current.memberIds.includes(approval.memberId) ? current.memberIds : [...current.memberIds, approval.memberId],
+          count: current.count + 1,
+        });
+      }
+    }
+    return [...groups.values()];
   }
 
   public get countsByNodeStatus(): ReadonlyMap<string, number> {
@@ -414,6 +535,7 @@ export class SocietyBoardModel {
       member.approvalPending = !decided;
       this.setStatus(member, decided ? "running" : "awaiting_approval");
       this.setNeed(member, "awaiting_approval", !decided);
+      this.applyApproval(member.id, metadata, decided);
       this.appendLine(
         member,
         "approval",
@@ -489,6 +611,7 @@ export class SocietyBoardModel {
       },
       totals: this.currentTotals(),
       needsYou: [...this.needsYouIds],
+      approvalGroups: this.approvalGroups,
     };
   }
 
@@ -510,6 +633,7 @@ export class SocietyBoardModel {
         return [{ ...clone, needsYouReasons: [...member.needs] }];
       }),
       needsYou: [...this.needsYouIds],
+      approvals: [...this.approvalsById.values()],
       sequenceByRun: [...this.sequenceByRun],
       totals: {
         startedAt: this.startedAt,
@@ -531,6 +655,7 @@ export class SocietyBoardModel {
     this.needsYouIds.clear();
     this.nodeStatusCounts.clear();
     this.roleStatusCounts.clear();
+    this.approvalsById.clear();
     this.sequenceByRun.clear();
     this.stallAfterMs = validCap(snapshot.options.stallAfterMs, SOCIETY_BOARD_STALL_AFTER_MS);
     this.lineCap = validCap(snapshot.options.lineCap, SOCIETY_BOARD_LINE_CAP);
@@ -542,6 +667,7 @@ export class SocietyBoardModel {
     this.failed = snapshot.totals.failed;
 
     for (const entry of snapshot.sequenceByRun) this.sequenceByRun.set(entry[0], entry[1]);
+    for (const approval of snapshot.approvals ?? []) this.approvalsById.set(approval.id, { ...approval });
     for (const id of snapshot.order) this.order.push(id);
     for (const source of snapshot.members) {
       const member: MutableMember = {
@@ -638,6 +764,22 @@ export class SocietyBoardModel {
     }
     if (metadata?.overBudget === true || metadata?.budgetExceeded === true)
       member.overBudget = true;
+  }
+
+  private applyApproval(
+    memberId: string,
+    metadata: SocietyBoardEventMetadata | null | undefined,
+    decided: boolean,
+  ): void {
+    const source = { ...(metadata ?? {}), memberId };
+    const approval = societyApprovalFingerprint(source);
+    const id = approval.id || memberId;
+    if (decided) {
+      if (approval.id !== "") this.approvalsById.delete(id);
+      else for (const [approvalId, pending] of this.approvalsById) if (pending.memberId === memberId) this.approvalsById.delete(approvalId);
+      return;
+    }
+    this.approvalsById.set(id, { ...approval, id, memberId });
   }
 
   private applySwarmEvent(

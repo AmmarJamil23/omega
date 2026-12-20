@@ -103,4 +103,45 @@ describe("SocietyBoardModel", () => {
     expect(model.view({ rows: 1 }).rows[0]?.status).toBe("stalled");
     expect([...model.needsYou]).toEqual(["quiet"]);
   });
+
+  it("collapses identical pending approvals and resolves only the selected fingerprint group", () => {
+    const model = new SocietyBoardModel({ clock: () => 10_000 });
+    for (let i = 0; i < 50; i += 1) {
+      model.apply(event(i, "agent.approval.requested", `member-${i}`, {
+        approvalId: `approval-${i}`,
+        toolName: "write_file",
+        arguments: { path: "/workspace/result.txt", contents: "result" },
+        risk: "high",
+      }));
+    }
+    model.apply(event(50, "agent.approval.requested", "different", {
+      approvalId: "approval-different",
+      toolName: "write_file",
+      arguments: { path: "/workspace/other.txt", contents: "result", recursive: true },
+      risk: "high",
+    }));
+
+    const groups = model.view({ rows: 0 }).approvalGroups;
+    expect(groups).toHaveLength(2);
+    const firstGroup = groups.find((group) => group.count === 50)!;
+    expect(firstGroup).toMatchObject({ count: 50, tool: "write_file", risk: "high" });
+    const firstFingerprint = firstGroup.fingerprint;
+    expect(firstGroup.memberIds).toHaveLength(50);
+
+    for (let i = 0; i < 50; i += 1) {
+      model.apply(event(51 + i, "agent.approval.resolved", `member-${i}`, {
+        approvalId: `approval-${i}`,
+        toolName: "write_file",
+        arguments: { path: "/workspace/result.txt", contents: "result" },
+        risk: "high",
+      }));
+    }
+
+    const remaining = model.view({ rows: 40 }).approvalGroups;
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]).toMatchObject({ count: 1, approvalIds: ["approval-different"] });
+    expect(remaining[0]!.fingerprint).not.toBe(firstFingerprint);
+    expect(model.members.get("different")?.status).toBe("awaiting_approval");
+    expect(model.members.get("member-0")?.status).toBe("running");
+  });
 });

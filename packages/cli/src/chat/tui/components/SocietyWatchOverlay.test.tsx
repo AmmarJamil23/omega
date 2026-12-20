@@ -49,6 +49,18 @@ describe("SocietyWatchOverlay", () => {
     expect(header).toContain("Gather and cite");
   });
 
+  it("shows one approval row with its waiting count per fingerprint group", () => {
+    const out = render(<SocietyWatchOverlay theme={defaultTuiTheme} ledger={EMPTY_WATCH_LEDGER}
+      approvalGroups={[{
+        fingerprint: "write-file-high-shape", tool: "write_file", shape: "{path:<string>}", risk: "high",
+        approvalIds: Array.from({ length: 50 }, (_, i) => `approval-${i}`),
+        memberIds: Array.from({ length: 50 }, (_, i) => `member-${i}`), count: 50,
+      }]}
+      onClose={() => {}} />).lastFrame() ?? "";
+    expect(out).toContain("1 approval group");
+    expect(out).toContain("write_file · high risk · 50 waiting");
+  });
+
   it("shows the empty-forming state when the ledger has no members", () => {
     const out = render(<SocietyWatchOverlay theme={defaultTuiTheme} ledger={EMPTY_WATCH_LEDGER} onClose={() => {}} />).lastFrame() ?? "";
     expect(out).toContain("still forming");

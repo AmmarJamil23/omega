@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { WithTheme } from "../types.js";
 import type { SocietyStatus } from "../../../society/contract.js";
+import type { SocietyBoardApprovalGroup } from "@omega/studio-protocol";
 import { parseMouseEvent } from "../mouse.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { fmtDuration } from "./SocietyActivityPanel.js";
@@ -32,6 +33,8 @@ export interface SocietyWatchOverlayProps extends WithTheme {
   readonly ledger: SocietyWatchLedger;
   /** W2-12 — motion level; `off` freezes the live per-member elapsed clock. Default: full. */
   readonly motion?: MotionLevel;
+  /** Pending approvals are collapsed here as one row per fingerprint, not one row per member. */
+  readonly approvalGroups?: readonly SocietyBoardApprovalGroup[];
   readonly onClose: () => void;
 }
 
@@ -117,7 +120,7 @@ function MemberSection({ theme, member, index, total, selected, expanded, now }:
  * state and the dismiss/nav keys while mounted (App stands its global handler down, same as every
  * overlay). Live elapsed clocks tick through motion.ts.
  */
-export function SocietyWatchOverlay({ theme, ledger, motion = DEFAULT_MOTION_LEVEL, onClose }: SocietyWatchOverlayProps) {
+export function SocietyWatchOverlay({ theme, ledger, motion = DEFAULT_MOTION_LEVEL, approvalGroups = [], onClose }: SocietyWatchOverlayProps) {
   const members = watchMembers(ledger);
   const total = members.length;
   const working = watchRunningCount(ledger);
@@ -156,6 +159,16 @@ export function SocietyWatchOverlay({ theme, ledger, motion = DEFAULT_MOTION_LEV
         {/* "all joined" is a claim about members; with none in the ledger yet it contradicted "0 members". */}
         <Text color={working > 0 || total === 0 ? theme.accent : theme.success}>{working > 0 ? `${working} working` : total === 0 ? "forming" : "all joined"}</Text>
       </Box>
+      {approvalGroups.length > 0 ? (
+        <Box flexDirection="column" marginTop={1}>
+          <Text color={theme.highlight} bold>{`⚑ needs you · ${approvalGroups.length} approval group${approvalGroups.length === 1 ? "" : "s"}`}</Text>
+          {approvalGroups.map((group) => (
+            <Text key={group.fingerprint} color={theme.text} wrap="truncate-end">
+              {`  ${group.tool} · ${group.risk} risk · ${group.count} waiting`}
+            </Text>
+          ))}
+        </Box>
+      ) : null}
       <Box flexDirection="column" marginTop={1}>
         {total === 0 ? (
           <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text>

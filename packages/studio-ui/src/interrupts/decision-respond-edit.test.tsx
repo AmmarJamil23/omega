@@ -23,6 +23,10 @@ beforeEach(() => {
   const api = { send: (method: string, path: string, body: unknown) => {
     sent.push({ method, path, body });
     const ids = (body as { resolutions?: { interruptId: string }[] }).resolutions?.map((item) => item.interruptId) ?? [];
+    if (path.includes("/interrupts/") && path.endsWith("/resolve")) {
+      const interruptId = decodeURIComponent(path.split("/").at(-2)!);
+      return Promise.resolve({ interrupt: { id: interruptId, status: "resolved" }, receipt: { id: `rc-${interruptId}`, actor: "local", at: "2026-10-17T10:05:00.000Z" } });
+    }
     return Promise.resolve({ receipts: ids.map((interruptId) => ({ id: `rc-${interruptId}`, actor: "local", at: "2026-10-17T10:05:00.000Z", interruptId, runId: "run-a" })) });
   } } as unknown as StudioClient;
   connection = { api, epoch: 0, gate: { kind: "ready" }, call: (request) => request(connection.api) };
@@ -154,6 +158,32 @@ describe("U3: Approve all approves only rows that take a plain approve", () => {
     await host.settle();
     expect(sent).toHaveLength(1);
     expect((sent[0]!.body as { resolutions: { interruptId: string }[] }).resolutions.map((item) => item.interruptId)).toEqual(["a", "b"]);
+  });
+
+  it("returns one fingerprint group and leaves a different argument shape untouched", () => {
+    const same = (id: string, input: unknown) => row(id, { input });
+    const items = [same("a", { path: "/workspace/a" }), same("b", { path: "/workspace/b" }), same("different", { path: "/workspace/a", recursive: true })];
+    expect(approvable(items).map((item) => item.id)).toEqual(["a", "b"]);
+  });
+
+  it("approves a fingerprint group across member runs without touching another group", async () => {
+    const Page = ({ items }: { items: readonly StudioInterrupt[] }) => {
+      const all = useDecideAll();
+      return createElement("button", { "data-testid": "all", onClick: () => all.approveAll(items, () => undefined) });
+    };
+    const items = [
+      row("a", { runId: "member-run-a", input: { path: "/workspace/a" } }),
+      row("b", { runId: "member-run-b", input: { path: "/workspace/b" } }),
+      row("different", { runId: "member-run-c", input: { path: "/workspace/a", recursive: true } }),
+    ];
+    host = new ActionHost(() => createElement(Page, { items }));
+    click(host, "all");
+    await host.settle();
+    expect(sent.map((item) => item.path)).toEqual([
+      "/studio/v1/interrupts/a/resolve",
+      "/studio/v1/interrupts/b/resolve",
+    ]);
+    expect(sent.map((item) => (item.body as { decision: string }).decision)).toEqual(["approve", "approve"]);
   });
 });
 
