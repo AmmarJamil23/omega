@@ -41,7 +41,7 @@ describe("workspace runtime selection", () => {
     expect(windowsPathToWsl("C:\\Users\\me\\repo")).toBe("/mnt/c/Users/me/repo");
     expect(workspaceRuntimeCommand({ command: "git", args: ["status"], cwd: "." }, { kind: "wsl", distro: "Ubuntu" }, "C:\\Users\\me\\repo", "win32")).toEqual({
       command: "wsl.exe",
-      args: ["--distribution", "Ubuntu", "--cd", "/Users/me/repo", "--", "git", "status"],
+      args: ["--distribution", "Ubuntu", "--cd", "/mnt/c/Users/me/repo", "--", "git", "status"],
       cwd: "C:\\Users\\me\\repo",
     });
   });
