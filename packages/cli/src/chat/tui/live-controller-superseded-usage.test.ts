@@ -125,29 +125,34 @@ describe("live TUI request tally across a superseded turn", () => {
     await vi.waitFor(() => expect(c.status.some((s) => s.settledTurn === true)).toBe(true), {
       timeout: 20_000,
     });
-    // Let the superseded run unwind and settle its own usage.
-    await new Promise((resolve) => setTimeout(resolve, 500));
     expect(provider.leadRequests.filter((who) => who === "second")).toHaveLength(1);
 
-    const floor = c.messages.length;
-    controller.dispatchSlash!("/usage --json");
-    let calls:
-      | { lead: { requests: number }; side: Record<string, { requests: number }> }
-      | undefined;
-    await vi.waitFor(
-      () => {
+    type Calls = { lead: { requests: number }; side: Record<string, { requests: number }> };
+    const readCalls = async (): Promise<Calls> => {
+      const floor = c.messages.length;
+      controller.dispatchSlash!("/usage --json");
+      let calls: Calls | undefined;
+      await vi.waitFor(() => {
         const line = c.messages
           .slice(floor)
           .flatMap((m) => m.text.split("\n"))
           .find((l) => l.includes('"calls"'));
         expect(line).toBeDefined();
-        calls = (JSON.parse(line!) as { usage: { calls: typeof calls } }).usage.calls;
-      },
-      { timeout: 10_000 },
-    );
+        calls = (JSON.parse(line!) as { usage: { calls: Calls } }).usage.calls;
+      });
+      return calls!;
+    };
+    // The superseded run settles its own usage when it unwinds: read `/usage` until both turns are in.
     // Two answered requests for the first turn, one for the second; the failed third request had no response.
-    expect(calls!.lead.requests).toBe(3);
-    expect(calls!.side.recovery?.requests ?? 0).toBe(0);
-    expect(calls!.side.failover?.requests ?? 0).toBe(0);
+    await vi.waitFor(async () => expect((await readCalls()).lead.requests).toBe(3), {
+      timeout: 15_000,
+      interval: 200,
+    });
+    // Nothing more arrives later: the old run is done and nothing is counted twice.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const calls = await readCalls();
+    expect(calls.lead.requests).toBe(3);
+    expect(calls.side.recovery?.requests ?? 0).toBe(0);
+    expect(calls.side.failover?.requests ?? 0).toBe(0);
   }, 90_000);
 });
