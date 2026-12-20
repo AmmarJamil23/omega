@@ -487,8 +487,10 @@ describe("TUI terminal lifecycle cleanup", () => {
     expect(written).toContain("\x1b[<u");
     expect(written).toContain("\x1b[>4;0m");
     expect(written.indexOf("\x1b[<u")).toBeLessThan(written.indexOf("\x1b[>4;0m"));
+    expect(written).toContain("\x1b[?25h");
     expect(written).toContain("\x1b[?2004l");
     expect(written).toContain("\x1b[?1049l");
+    expect(TUI_INPUT_MODES_RESTORE).toContain("\x1b[?25h");
     expect(TUI_INPUT_MODES_RESTORE).toContain("\x1b[<u\x1b[>4;0m");
   });
 

@@ -120,6 +120,16 @@ describe("applyComposerKey (pure reducer)", () => {
     expect(mid.cursor).toBe(1);
   });
 
+  it("CSI 3~ forward-deletes at the cursor without moving it", () => {
+    const r = applyComposerKey({ value: "abcd", historyIndex: 0, cursor: 1 }, "[3~", k({ delete: true }), []);
+    expect(r.value).toBe("acd");
+    expect(r.cursor).toBe(1);
+    // A normal Backspace/DEL at the same cursor still erases the preceding grapheme.
+    const backspace = applyComposerKey({ value: "abcd", historyIndex: 0, cursor: 1 }, "", k({ delete: true }), []);
+    expect(backspace.value).toBe("bcd");
+    expect(backspace.cursor).toBe(0);
+  });
+
   it("backspace on empty value is a no-op", () => {
     const r = applyComposerKey({ value: "", historyIndex: 0 }, "", k({ backspace: true }), []);
     expect(r.value).toBe("");
@@ -949,8 +959,8 @@ describe("Composer slash-argument picker (rendered — S3)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("elastic");
     expect(frame).not.toContain("direct");
-    // The hint line names the highlighted value, and Enter runs it (Tab is the key that only fills).
-    expect(frame).toContain("⏎ run /route elastic");
+    // The menu owns the one hint row; its footer names the Enter affordance without a second bar.
+    expect(frame).toContain("↑↓ + Enter use a value");
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toBe("/route elastic"));
   });
@@ -961,8 +971,8 @@ describe("Composer slash-argument picker (rendered — S3)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("elastic");
     expect(frame).not.toContain("auto");
-    // The hint line names the highlighted value, and Enter runs it (Tab is the key that only fills).
-    expect(frame).toContain("⏎ run /society-mode elastic");
+    // The menu owns the one hint row; its footer names the Enter affordance without a second bar.
+    expect(frame).toContain("↑↓ + Enter use a value");
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toBe("/society-mode elastic"));
   });
@@ -973,11 +983,11 @@ describe("Composer slash-argument picker (rendered — S3)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("full-access");
     expect(frame).not.toContain("auto-edit");
-    // full-access widens what Omega may do, so from a partial value the first Enter only fills it in (the
-    // hint line says so); with the value whole on the line, the next Enter runs it.
-    expect(frame).toContain("⏎ fill /mode full-access");
+    // full-access widens what Omega may do, so from a partial value the first Enter only fills it in;
+    // the menu owns the single generic affordance row.
+    expect(frame).toContain("↑↓ + Enter use a value");
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⏎ run /mode full-access"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/mode full-access"));
     expect(submitted).toBe("");
     await new Promise((resolve) => setTimeout(resolve, 30));
     stdin.write("\r");
@@ -1403,6 +1413,23 @@ describe("cursor blink cost (WOW-7 — an idle prompt must not repaint forever)"
       );
       // Clearing the draft releases it — a timer that outlives its reason is the same leak by another name.
       expect(vi.getTimerCount()).toBe(baseline);
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("motion off keeps a non-empty cursor visible without a blink timer", () => {
+    vi.useFakeTimers();
+    try {
+      const baseline = vi.getTimerCount();
+      const view = render(
+        <Composer theme={defaultTuiTheme} value="fix" motion="off" onChange={() => {}} onSubmit={() => {}} />
+      );
+      expect(vi.getTimerCount()).toBe(baseline);
+      vi.advanceTimersByTime(2_000);
+      expect(view.lastFrame() ?? "").toContain("fix");
+      expect(view.lastFrame() ?? "").toContain("▍");
       view.unmount();
     } finally {
       vi.useRealTimers();
