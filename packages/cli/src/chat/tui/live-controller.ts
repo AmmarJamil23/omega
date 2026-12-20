@@ -7674,7 +7674,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             } : {}),
           },
           getModel: () => model,
-          priceUsage: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route }),
+          priceUsage: (usage, attribution) => priceChatTurn({
+            providerId: attribution?.providerId ?? activeProviderId,
+            usage,
+            model: attribution?.model ?? model,
+            route: attribution?.route ?? liveProvider?.route
+          }),
           billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals and price
           ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
           ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {}),

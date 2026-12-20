@@ -31,6 +31,14 @@ export interface SocietyParticipantUsage {
   readonly outputTokens: number;
 }
 
+/** The participant one society call counts under, with the provider and route that produced it when known. */
+export interface SocietySpendAttribution {
+  readonly id: string;
+  readonly model?: string;
+  readonly providerId?: string;
+  readonly route?: ModelProvider["route"];
+}
+
 /**
  * The session a society spends in. The chat builds it from `--token-budget` and `--cost-budget-usd`
  * (`createChatSessionSpend` in `chat/turn-cost.ts`).
@@ -40,7 +48,7 @@ export interface SocietySpendSession {
    * Told about each call's usage as it is recorded, so the session total moves while the society runs. Leave it
    * out when the caller adds the turn's `usage` to the session itself once the turn returns.
    */
-  readonly add?: (usage: ModelUsage, child?: { readonly id: string; readonly model?: string }) => void;
+  readonly add?: (usage: ModelUsage, child?: SocietySpendAttribution) => void;
   /**
    * Why no further member call may start, given this society's own usage so far (`session token budget`,
    * `session cost budget`), or `undefined` while the session is within its budgets.
@@ -69,7 +77,7 @@ export interface SocietyUsageLedger {
   /** Wrap `inner`: each call is recorded for `participant` as `role`; a member call is refused past the budget. */
   providerFor(inner: ModelProvider, participant: string, role: SocietyUsageRole): ModelProvider;
   /** Record usage spent outside a provider this ledger wraps (one member run). */
-  record(participant: string, role: SocietyUsageRole, usage: ModelUsage | undefined, child?: { readonly id: string; readonly model?: string }): void;
+  record(participant: string, role: SocietyUsageRole, usage: ModelUsage | undefined, child?: SocietySpendAttribution): void;
   /**
    * Wrap a fixed-society member runner: the budget is checked before each run, and each of the run's model
    * responses is recorded for the assignee (through the runner's `onUsage`).
@@ -142,9 +150,7 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
     cacheWrite1hInputTokens += finiteTokens(usage?.cacheWrite1hInputTokens);
     reasoningTokens += finiteTokens(usage?.reasoningTokens);
     // Preserve the usage object and its cache/thinking fields for route-aware pricing, including gateway identity.
-    if (usage !== undefined && (input > 0 || output > 0 || finiteTokens(usage.reasoningTokens) > 0)) {
-      options.session?.add?.(usage, child === undefined ? undefined : { id: child.id, ...(child.model !== undefined ? { model: child.model } : {}) });
-    }
+    if (usage !== undefined && (input > 0 || output > 0 || finiteTokens(usage.reasoningTokens) > 0)) options.session?.add?.(usage, child);
   };
   let firstBlock: string | undefined;
   const blockReason = (): string | undefined => {
@@ -162,12 +168,12 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
     provider(inner) {
       const counted = createUsageCountingProvider(inner, (usage, request, response) => {
         const who = attributeSocietyCall(request);
-        record(who.participant, who.role, usage, { id: who.participant, model: request.agent.model }); const text = who.role === "member" ? responseText(response) : ""; if (text !== "") memberOutputs.set(who.participant, text);
+        record(who.participant, who.role, usage, { id: who.participant, model: request.agent.model, ...routeOf(inner) }); const text = who.role === "member" ? responseText(response) : ""; if (text !== "") memberOutputs.set(who.participant, text);
       }, (request) => refuseMemberPastBudget(attributeSocietyCall(request).role));
       return Object.assign(counted, { totals, ledger });
     },
     providerFor(inner, participant, role) {
-      return createUsageCountingProvider(inner, (usage, request) => record(participant, role, usage, { id: participant, model: request.agent.model }), () => refuseMemberPastBudget(role));
+      return createUsageCountingProvider(inner, (usage, request) => record(participant, role, usage, { id: participant, model: request.agent.model, ...routeOf(inner) }), () => refuseMemberPastBudget(role));
     },
     record,
     fixedMemberRunner(runner) {
@@ -175,10 +181,10 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
         refuseMemberPastBudget("member");
         return await runner({
           ...input,
-          onUsage: (usage, model) => {
+          onUsage: (usage, route) => {
             runnerReported = true;
-            record(input.assignee, "member", usage, { id: input.assignee, model: model ?? "unknown" });
-            input.onUsage?.(usage, model);
+            record(input.assignee, "member", usage, { ...route, id: input.assignee, model: route?.model ?? "unknown" });
+            input.onUsage?.(usage, route);
           },
         });
       };
@@ -188,10 +194,10 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
         refuseMemberPastBudget("member");
         return await runner({
           ...input,
-          onUsage: (usage, model) => {
+          onUsage: (usage, route) => {
             runnerReported = true;
-            record(participant, "member", usage, { id: participant, model: model ?? "unknown" });
-            input.onUsage?.(usage, model);
+            record(participant, "member", usage, { ...route, id: participant, model: route?.model ?? "unknown" });
+            input.onUsage?.(usage, route);
           },
         });
       };
@@ -203,6 +209,11 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
     memberRunnerReported: () => runnerReported,
   };
   return ledger;
+}
+
+/** The provider id and route a wrapped provider's calls are priced on. */
+function routeOf(provider: ModelProvider): { readonly providerId: string; readonly route?: ModelProvider["route"] } {
+  return { providerId: provider.id, ...(provider.route !== undefined ? { route: provider.route } : {}) };
 }
 
 function finiteTokens(value: number | undefined): number {

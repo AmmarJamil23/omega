@@ -328,6 +328,12 @@ export interface ChatSpendChildInput {
   readonly model: string;
 }
 
+/** The cost child one call counts under, with the provider and route that produced it when known. */
+export interface ChatSpendChild extends Pick<ChatSpendChildInput, "id" | "model"> {
+  readonly providerId?: string;
+  readonly route?: ModelProvider["route"];
+}
+
 export interface ChatSessionCost {
   outcomes?: import("./turn-outcomes.js").TurnOutcomes;
   inputTokens: number;
@@ -400,7 +406,7 @@ export type ChatSessionSpendSource = "side" | "lanes" | "compaction" | "recovery
 /** A preflight hold for one side-call's conservative input/output estimate. */
 export interface ChatSessionSpendReservation {
   readonly estimate: TurnUsageTokens;
-  settle(usage: TurnUsageTokens | undefined, child?: Pick<ChatSpendChildInput, "id" | "model">): void;
+  settle(usage: TurnUsageTokens | undefined, child?: ChatSpendChild): void;
   release(): void;
 }
 
@@ -411,7 +417,7 @@ export function createChatSessionBudgetedProvider(
   options: {
     readonly countUsage?: boolean;
     /** The cost child a settled request is attributed to; the session default when absent. */
-    readonly child?: (request: ModelRequest) => Pick<ChatSpendChildInput, "id" | "model">;
+    readonly child?: (request: ModelRequest) => ChatSpendChild;
   } = {},
 ): ModelProvider {
   const reservations = new WeakMap<ModelRequest, ChatSessionSpendReservation>();
@@ -447,11 +453,18 @@ export class ChatSessionSpendBudgetError extends Error {
   }
 }
 
+/** The model and route that produced one side call's usage. */
+export interface ChatSpendAttribution {
+  readonly providerId: string;
+  readonly model?: string;
+  readonly route?: ModelProvider["route"];
+}
+
 export interface ChatSessionSpend {
   /** The session cost this accumulator writes (`/cost` reads it). */
   readonly cost: ChatSessionCost;
-  /** Add usage spent outside the lead's own run: to the cost now (priced with the session's model) and to the next settled turn. */
-  add(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource, child?: Pick<ChatSpendChildInput, "id" | "model">): void;
+  /** Add usage spent outside the lead's own run: to the cost now (priced on the child's own route when it names one) and to the next settled turn. */
+  add(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource, child?: ChatSpendChild): void;
   /** Record a lead request on surfaces that settle the sentinel separately from the spend accumulator. */
   recordLead(usage: TurnUsageTokens | undefined): void;
   /** Record a side request without adding its cost a second time. */
@@ -500,9 +513,9 @@ export function createChatSessionSpend(input: {
   readonly tokenBudget?: number;
   readonly costBudgetUsd?: number;
   /** Production callers bind the actual provider id, model and route to priceChatTurn; retain the original usage object. */
-  readonly priceUsage?: (usage: TurnUsageTokens) => ChatTurnCost | undefined;
+  readonly priceUsage?: (usage: TurnUsageTokens, attribution?: ChatSpendAttribution) => ChatTurnCost | undefined;
   /** Called after each `add` to move the HUD; dollars have already been recorded once. */
-  readonly onAdd?: (usage: TurnUsageTokens, billed: ChatTurnCost | undefined, source: ChatSessionSpendSource, child?: Pick<ChatSpendChildInput, "id" | "model">) => void;
+  readonly onAdd?: (usage: TurnUsageTokens, billed: ChatTurnCost | undefined, source: ChatSessionSpendSource, child?: ChatSpendChild) => void;
   /** Default child identity for the lead run. */
   readonly foreground?: Pick<ChatSpendChildInput, "id" | "model">;
   /**
@@ -540,11 +553,21 @@ export function createChatSessionSpend(input: {
   let reservedInputTokens = 0;
   let reservedOutputTokens = 0;
   let reservedUsd = 0;
-  const price = (usage: TurnUsageTokens): ChatTurnCost | undefined => input.priceUsage !== undefined
-    ? input.priceUsage(usage)
-    : priceChatTurn({ providerId: input.getModel(), usage });
-  const addToCost = (usage: TurnUsageTokens, child?: Pick<ChatSpendChildInput, "id" | "model">): ChatTurnCost | undefined => {
-    const billed = price(usage);
+  const price = (usage: TurnUsageTokens, attribution?: ChatSpendAttribution): ChatTurnCost | undefined => input.priceUsage !== undefined
+    ? input.priceUsage(usage, attribution)
+    : priceChatTurn({
+        providerId: attribution?.providerId ?? input.getModel(),
+        usage,
+        ...(attribution?.model !== undefined ? { model: attribution.model } : {}),
+        ...(attribution?.route !== undefined ? { route: attribution.route } : {})
+      });
+  const addToCost = (usage: TurnUsageTokens, child?: ChatSpendChild): ChatTurnCost | undefined => {
+    // A child that names its provider is priced on its own route; otherwise the session's model prices it.
+    const billed = price(usage, child?.providerId === undefined ? undefined : {
+      providerId: child.providerId,
+      model: child.model,
+      ...(child.route !== undefined ? { route: child.route } : {})
+    });
     cost.inputTokens += tokens(usage.inputTokens);
     cost.outputTokens += tokens(usage.outputTokens);
     addChatTurnCost(cost, billed);
@@ -682,8 +705,8 @@ export function createChatSessionSpend(input: {
     society(options) {
       const stopped = (reason: string): void => { societyStops.push(reason); };
       const prefix = options?.childPrefix;
-      const childIdentity = (child?: { readonly id: string; readonly model?: string }): { readonly id: string; readonly model: string } | undefined =>
-        child === undefined ? undefined : { id: prefix === undefined ? child.id : `${prefix}:${child.id}`, model: child.model ?? input.getModel() };
+      const childIdentity = (child?: SocietySpendAttribution): ChatSpendChild | undefined =>
+        child === undefined ? undefined : { ...child, id: prefix === undefined ? child.id : `${prefix}:${child.id}`, model: child.model ?? input.getModel() };
       return options?.live === true
         ? { add: (usage, child) => spend.add(usage, "society", childIdentity(child)), blockReason: () => blockReason(), stopped }
         : { blockReason: (own) => blockReason(own), stopped };
@@ -728,7 +751,7 @@ function tokens(value: number | undefined): number {
 
 // Imports for the session accumulator above, kept at the end so the lines the docs cite keep their numbers.
 import { sentinelBudgetExceeded } from "../chat-sentinel.js";
-import type { SocietySpendSession } from "../society/society-usage-ledger.js";
+import type { SocietySpendAttribution, SocietySpendSession } from "../society/society-usage-ledger.js";
 
 /**
  * A US-dollar amount as a budget prints it (the rule of SOC-S2-spend-c-b's `formatSessionUsd`, lead ruling 474

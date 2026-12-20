@@ -132,6 +132,9 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
   let backgroundRuntime: ChatAutonomyBackgroundRuntime | undefined;
   let getTaskTreeReceipts: (() => readonly ChatTaskTreeReceiptRecord[]) | undefined;
   const provider = createDynamicChatModelProvider(resolveChatProviderGetter(options));
+  // Price each side call on the provider and route that served it, not the lead's.
+  const providerRoute = (): { readonly providerId: string; readonly route?: ModelProvider["route"] } =>
+    ({ providerId: provider.id, ...(provider.route !== undefined ? { route: provider.route } : {}) });
   // Society calls release the reservation here because its usage ledger settles and counts them;
   // direct task-tree calls use laneProvider below, which settles into the session itself.
   const budgetedProvider = createChatSessionBudgetedProvider(
@@ -143,12 +146,12 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
   const laneProvider = createChatSessionBudgetedProvider(
     provider,
     () => options.getSessionSpend?.(),
-    { child: (request) => ({ id: request.agent.id, model: request.agent.model }) },
+    { child: (request) => ({ id: request.agent.id, model: request.agent.model, ...providerRoute() }) },
   );
   const directLaneProvider = (node: ChatTaskPlanNode): ModelProvider => createChatSessionBudgetedProvider(
     provider,
     () => options.getSessionSpend?.(),
-    { child: (request) => ({ id: `task-tree:${node.id}`, model: request.agent.model }) },
+    { child: (request) => ({ id: `task-tree:${node.id}`, model: request.agent.model, ...providerRoute() }) },
   );
   const delegateTaskTreeSociety = async (input: {
     readonly task: string;

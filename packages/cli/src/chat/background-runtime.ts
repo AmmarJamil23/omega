@@ -170,7 +170,7 @@ export interface ChatBackgroundRuntimeInput {
    */
   readonly onLaneUsage?: (
     usage: { readonly inputTokens?: number; readonly outputTokens?: number } | undefined,
-    child?: { readonly id: string; readonly model: string }
+    child?: { readonly id: string; readonly model: string; readonly providerId?: string; readonly route?: ModelProvider["route"] }
   ) => void;
   /** W2-00 test seam: injected fs effects for the orphaned-worktree sweep (default: real `$TMPDIR` root). */
   readonly worktreeSweepFs?: WorktreeSweepFsIo;
@@ -905,9 +905,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError();
         const admitLaneDispatch = (): void => { if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError(); dispatchAdmitted = true; }; // charged once a model request is sent
         return backgroundApp.runtime.run(sub.spec, runInput, { beforeFirstModelDispatch: admitLaneDispatch,
-          onModelResponse: (response) => {
+          onModelResponse: (response, context) => {
             leftProvider(); // release the first-model-call gate before forwarding usage
-            input.onLaneUsage?.(response.usage, { id: record.id, model: sub.spec.model });
+            input.onLaneUsage?.(response.usage, {
+              id: record.id,
+              model: context.model,
+              providerId: context.providerId,
+              ...(context.route !== undefined ? { route: context.route } : {})
+            });
           },
           ...(laneToolCallBudget !== undefined ? { toolCallBudget: laneToolCallBudget } : {}),
           ...(maxToolCalls !== undefined ? { maxToolCalls } : {}),
