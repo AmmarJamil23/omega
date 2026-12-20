@@ -133,11 +133,11 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
   it("shows the selected shell and an actionable failure when OMEGA_SHELL is missing", () => {
     const report = buildDoctorSandboxReport(workspace, {
       ...CONFINING_HOST,
-      env: { OMEGA_SHELL: "/definitely/missing/omega-zsh" }
+      env: { OMEGA_SHELL: "/definitely/missing/zsh" }
     });
     expect(report.shell.available).toBe(false);
     expect(formatDoctorSandboxReport(workspace, report)).toContain(
-      "resolved shell: unavailable (Shell \"/definitely/missing/omega-zsh\" from OMEGA_SHELL was not found or is not executable"
+      "resolved shell: unavailable (Shell \"/definitely/missing/zsh\" from OMEGA_SHELL was not found or is not executable"
     );
   });
 

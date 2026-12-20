@@ -68,7 +68,8 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     expect(res.stdout.trim()).toBe("1");
     expect(res.evidence.commandLine).toEqual(["bash", "-lc", command]);
     const commandSchema = (tools.get("shell")!.inputSchema.properties as JsonObject).command as JsonObject;
-    expect(commandSchema.description).toContain("bash -lc");
+    expect(commandSchema.description).toContain("POSIX shell command line");
+    expect(commandSchema.description).toContain("-lc");
   });
 
   it("shell: non-login mode preserves an injected PATH and reports bash -c honestly", async () => {
@@ -86,8 +87,9 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     expect(res.stdout).toBe(`${injectedPath}\nswebench-python`);
     expect(res.evidence.commandLine).toEqual(["bash", "-c", command]);
     const commandSchema = (shell.inputSchema.properties as JsonObject).command as JsonObject;
-    expect(commandSchema.description).toContain("bash -c");
-    expect(commandSchema.description).not.toContain("bash -lc");
+    expect(commandSchema.description).toContain("POSIX shell command line");
+    expect(commandSchema.description).toContain("-c");
+    expect(commandSchema.description).not.toContain("-lc");
   });
 
   it("shell: honors stdin and chaining", async () => {

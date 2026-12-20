@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   planTerminalExecCommand,
   resolveShell,
@@ -69,7 +72,20 @@ describe("resolveShell", () => {
       "sandbox",
     );
     expect(shell).toEqual({ name: "zsh", executable: "/usr/bin/zsh", source: "SHELL" });
-    expect(shellExecutableForSandbox(shell, "sandbox")).toBe("bash");
+    expect(shellExecutableForSandbox(shell, "sandbox")).toBe("zsh");
+  });
+
+  it("does not treat an executable directory as a shell", () => {
+    const root = mkdtempSync(join(tmpdir(), "omega-shell-resolution-"));
+    const directory = join(root, "bash");
+    mkdirSync(directory);
+    try {
+      expect(() => resolveShell({ env: { OMEGA_SHELL: directory, PATH: "" } })).toThrow(
+        `Shell ${JSON.stringify(directory)} from OMEGA_SHELL was not found or is not executable`,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("reports a supported but missing shell as an actionable error", () => {

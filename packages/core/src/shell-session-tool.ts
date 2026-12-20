@@ -107,6 +107,7 @@ const BLOCKED_PREFIXES: readonly string[] = ["BASH_FUNC_", "LD_", "DYLD_"];
 const ALLOWLIST_REFUSAL = "Sandbox command is not in commandAllowlist";
 const BASELINE_TIMEOUT_MS = 30_000;
 const DECLARE_PREFIX = "declare -";
+const EXPORT_PREFIX = "export ";
 /** The most flag letters read after `declare -` (bash prints a few, such as `x`, `rx`, `ix`). */
 const MAX_DECLARE_FLAGS = 8;
 /** How the sandbox's bounded capture marks the bytes it dropped (`sandbox-output-capture.ts`). */
@@ -459,13 +460,22 @@ function parseProbe(block: string, marker: string): ProbeRead | undefined {
 }
 
 /**
- * Reads the output of `export -p` (`declare -x NAME="value"`, or `declare -rx`/`-ix` and other flags that hold `x`),
- * undefined when it does not parse. Entries it cannot read are skipped.
+ * Reads the output of `export -p`. Bash prints `declare -x NAME="value"`; zsh prints portable
+ * assignments such as `export NAME='value'` (and may print exported arrays, which are skipped).
+ * Undefined means the probe was not wholly readable. Entries it cannot safely carry are skipped.
  */
 function parseExports(text: string): Map<string, string> | undefined {
   const env = new Map<string, string>();
   let position = 0;
   while (position < text.length) {
+    if (text.startsWith(EXPORT_PREFIX, position)) {
+      const lineEnd = text.indexOf("\n", position);
+      if (lineEnd === -1) return undefined;
+      const parsed = parsePortableExport(text.slice(position, lineEnd));
+      if (parsed !== undefined && validName(parsed.name)) env.set(parsed.name, parsed.value);
+      position = lineEnd + 1;
+      continue;
+    }
     if (!text.startsWith(DECLARE_PREFIX, position)) return undefined;
     position += DECLARE_PREFIX.length;
     let exported = false;
@@ -519,6 +529,64 @@ function parseExports(text: string): Map<string, string> | undefined {
     if (validName(name)) env.set(name, value);
   }
   return env;
+}
+
+interface PortableExport {
+  readonly name: string;
+  readonly value: string;
+}
+
+/** Parse one zsh `export NAME=value` record without evaluating its value. */
+function parsePortableExport(line: string): PortableExport | undefined {
+  const assignment = line.slice(EXPORT_PREFIX.length);
+  if (assignment.startsWith("-T ")) return undefined;
+  const equals = assignment.indexOf("=");
+  if (equals <= 0) return undefined;
+  const name = assignment.slice(0, equals);
+  if (!validName(name)) return undefined;
+  const raw = assignment.slice(equals + 1);
+  if (raw.startsWith("$'")) return undefined;
+  let value = "";
+  let position = 0;
+  while (position < raw.length) {
+    const char = raw[position] as string;
+    if (char === "'") {
+      position += 1;
+      const end = raw.indexOf("'", position);
+      if (end === -1) return undefined;
+      value += raw.slice(position, end);
+      position = end + 1;
+      continue;
+    }
+    if (char === '"') {
+      position += 1;
+      for (;;) {
+        if (position >= raw.length) return undefined;
+        const quoted = raw[position];
+        position += 1;
+        if (quoted === '"') break;
+        if (quoted === "\\") {
+          if (position >= raw.length) return undefined;
+          value += raw[position];
+          position += 1;
+        } else {
+          value += quoted;
+        }
+      }
+      continue;
+    }
+    if (char === "\\") {
+      position += 1;
+      if (position >= raw.length) return undefined;
+      value += raw[position];
+      position += 1;
+      continue;
+    }
+    if (/\s/u.test(char)) return undefined;
+    value += char;
+    position += 1;
+  }
+  return { name, value };
 }
 
 /** 1..128 characters of letters, digits and `_`, with no leading digit (a character loop, no pattern). */

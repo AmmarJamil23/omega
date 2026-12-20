@@ -1,5 +1,5 @@
 /** Resolve the POSIX shell used by Omega's shell-evaluating surfaces. */
-import { accessSync, constants } from "node:fs";
+import { accessSync, constants, statSync } from "node:fs";
 import path from "node:path";
 
 export const SUPPORTED_SHELL_NAMES = ["bash", "zsh"] as const;
@@ -52,6 +52,16 @@ export class ShellResolutionError extends Error {
 
 const DEFAULT_SHELL = "bash";
 
+function isExecutableFile(candidate: string): boolean {
+  try {
+    if (!statSync(candidate).isFile()) return false;
+    accessSync(candidate, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function shellName(executable: string): SupportedShellName | undefined {
   const basename = path.posix.basename(executable.replaceAll("\\", "/"));
   const normalized = basename.replace(/\.(?:exe|cmd|bat)$/iu, "");
@@ -62,12 +72,7 @@ function shellName(executable: string): SupportedShellName | undefined {
 
 function executableOnPath(executable: string, env: NodeJS.ProcessEnv): boolean {
   if (executable.includes("/") || executable.includes("\\")) {
-    try {
-      accessSync(executable, constants.X_OK);
-      return true;
-    } catch {
-      return false;
-    }
+    return isExecutableFile(executable);
   }
   // Resolve against the environment supplied by the caller. In particular, a sandbox may provide
   // a deliberately filtered PATH that must not be replaced by the host process's PATH.
@@ -81,14 +86,7 @@ function executableOnPath(executable: string, env: NodeJS.ProcessEnv): boolean {
   return searchPath.split(path.delimiter).some((directory) => {
     if (directory.length === 0) return false;
     return [executable, ...extensions.map((extension) => `${executable}${extension}`)].some(
-      (candidate) => {
-        try {
-          accessSync(path.join(directory, candidate), constants.X_OK);
-          return true;
-        } catch {
-          return false;
-        }
-      },
+      (candidate) => isExecutableFile(path.join(directory, candidate)),
     );
   });
 }
@@ -145,8 +143,8 @@ export function resolveShell(options: ShellResolutionOptions = {}): ResolvedShel
 /**
  * Convert a host-resolved shell into the command name a non-local sandbox can resolve itself.
  * Host absolute paths (for example `/bin/zsh` on macOS) are not valid paths in Docker or remote
- * sandboxes. The normal login-shell preference remains a local preference; an explicit OMEGA_SHELL
- * override is carried by name so the sandbox can resolve its own installation.
+ * sandboxes. The selected shell name is carried into the sandbox so both OMEGA_SHELL and a supported
+ * SHELL preference remain consistent across execution targets.
  */
 export function resolveShellForTarget(
   options: ShellResolutionOptions = {},
@@ -163,7 +161,7 @@ export function shellExecutableForSandbox(
   target: ShellExecutionTarget,
 ): string {
   if (target === "local") return shell.executable;
-  return shell.source === "OMEGA_SHELL" ? shell.name : DEFAULT_SHELL;
+  return shell.name;
 }
 
 export function shellResolutionDescription(shell: ResolvedShell): string {
