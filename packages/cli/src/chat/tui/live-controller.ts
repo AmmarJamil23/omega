@@ -5355,7 +5355,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // whether the operator chose deny or nobody answered — two outcomes with different next steps.
   const pendingApprovals = new Map<string, { resolve: (allowed: boolean, cause?: ChatConfirmDeclineCause) => void; request: ChatConfirmRequest }>();
   const backgroundAttentionSummary = (): LaneAttentionSummary => summarizeLaneAttention(
-    (backgroundRuntime?.tasks ?? []).map((task) => {
+    (backgroundRuntime?.tasks ?? []).filter((task) => task.bestOf?.hidden !== true).map((task) => {
       const origin = [...pendingApprovals.values()]
         .find((pending) => pending.request.origin?.startsWith(`background lane ${task.id} ·`))?.request.origin;
       return backgroundTaskAttention({ ...task, ...(origin !== undefined ? { approvalOrigin: origin } : {}) });
@@ -7713,7 +7713,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
         autonomyTools.attachBackgroundRuntime(background);
         buildProcessSnapshot = () => ({
-          backgroundTasks: background.tasks.map((t) => {
+          backgroundTasks: background.tasks.filter((t) => t.bestOf?.hidden !== true).map((t) => {
             const approvalOrigin = [...pendingApprovals.values()]
               .find((pending) => pending.request.origin?.startsWith(`background lane ${t.id} ·`))?.request.origin;
             return {
