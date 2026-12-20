@@ -9343,9 +9343,6 @@ function carryDefaultRetryTelemetry(provider: ModelProvider, wrapped: ModelProvi
   return wrapped;
 }
 
-  return wrapped;
-}
-
 import { gatewayRouteReadsImages } from "./model-registry/transport-flags.js";
 function resolveGatewayToolResultImageBridgeOptions(providerOptions: Record<string, unknown>, configuredEnv: Record<string, string | undefined>, resolvedModel: string): Record<string, unknown> {
   if (providerOptions.toolResultImageBridge !== undefined || configuredEnv.OMEGA_TOOL_RESULT_IMAGES === "off" || !gatewayRouteReadsImages(resolvedModel)) return providerOptions;
