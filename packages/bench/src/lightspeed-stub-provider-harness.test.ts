@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LIGHTSPEED_TURNS, LIGHTSPEED_WIRE_FORMATS, runLightspeedHarness } from "./lightspeed-stub-provider-harness.js";
+import {
+  DEFAULT_LIGHTSPEED_TURNS,
+  LIGHTSPEED_WIRE_FORMATS,
+  runLightspeedHarness,
+} from "./lightspeed-stub-provider-harness.js";
 
 describe("Lightspeed stub-provider harness", () => {
   it("runs a deterministic ten-turn memory-off/on session with tool follow-ups", async () => {
@@ -32,7 +36,11 @@ describe("Lightspeed stub-provider harness", () => {
       expect(format.toolDefinitionsBytesIdentical).toBe(true);
       expect(format.consecutive.every((pair) => pair.toolDefinitionsByteIdentical)).toBe(true);
       expect(format.systemBytesIdentical).toBe(false);
-      expect(format.consecutive.every((pair) => pair.commonPrefixFraction >= 0 && pair.commonPrefixFraction <= 1)).toBe(true);
+      expect(
+        format.consecutive.every(
+          (pair) => pair.commonPrefixFraction >= 0 && pair.commonPrefixFraction <= 1,
+        ),
+      ).toBe(true);
     }
   });
 

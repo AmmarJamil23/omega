@@ -34,7 +34,13 @@ export interface AutoMemoryStatus {
 export interface AutoMemoryImportSkip {
   readonly sourceFile: string;
   readonly entry: number;
-  readonly reason: "duplicate" | "empty" | "too_large" | "unreadable" | "write_blocked" | "write_failed";
+  readonly reason:
+    | "duplicate"
+    | "empty"
+    | "too_large"
+    | "unreadable"
+    | "write_blocked"
+    | "write_failed";
 }
 
 export interface AutoMemoryImportResult {
@@ -58,7 +64,11 @@ export interface AutoMemoryImportResult {
 
 interface ScannedSource extends AutoMemorySourceStatusRow {
   readonly root: string;
-  readonly filesOnDisk: readonly { readonly absolutePath: string; readonly displayPath: string; readonly modifiedAt: string }[];
+  readonly filesOnDisk: readonly {
+    readonly absolutePath: string;
+    readonly displayPath: string;
+    readonly modifiedAt: string;
+  }[];
 }
 
 const MAX_ENTRY_CHARS = 16_000;
@@ -66,7 +76,7 @@ const MAX_FILE_BYTES = 1_000_000;
 
 export async function inspectAutoMemorySources(
   workspaceRoot: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<AutoMemoryStatus> {
   const sources = await scanSources(workspaceRoot, env);
   return {
@@ -74,7 +84,7 @@ export async function inspectAutoMemorySources(
     claude: publicSource(sources.claude),
     codex: publicSource(sources.codex),
     files: sources.claude.fileCount + sources.codex.fileCount,
-    next: ["/import claude memory", "/import codex memory"]
+    next: ["/import claude memory", "/import codex memory"],
   };
 }
 
@@ -83,7 +93,7 @@ export async function importAutoMemory(
   workspaceRoot: string,
   workspaceId: string,
   memory: MemoryStore,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<AutoMemoryImportResult> {
   const sources = await scanSources(workspaceRoot, env);
   const source = sources[platform];
@@ -95,7 +105,7 @@ export async function importAutoMemory(
   const seen = new Set(
     existing
       .filter((record) => record.workspaceId === workspaceId)
-      .map((record) => normalizeEntry(record.content))
+      .map((record) => normalizeEntry(record.content)),
   );
 
   for (const file of source.filesOnDisk) {
@@ -135,33 +145,36 @@ export async function importAutoMemory(
           platform,
           sourceFile: file.displayPath,
           sourceDate,
-          status: "pending"
+          status: "pending",
         },
         provenance: {
           protocol: "omega-memory-provenance/v0",
           source: "import",
           writtenAt: new Date().toISOString(),
-          note: `${file.displayPath} (${sourceDate})`
-        }
+          note: `${file.displayPath} (${sourceDate})`,
+        },
       };
       try {
-        await memory.put({
-          scope: "workspace",
-          workspaceId,
-          agentId: "omega-chat",
-          content,
-          tags: ["import", "learned-convention", "pending-review", platform],
-          kind: "procedural",
-          importance: 0.6,
-          metadata
-        }, { deduplicate: true });
+        await memory.put(
+          {
+            scope: "workspace",
+            workspaceId,
+            agentId: "omega-chat",
+            content,
+            tags: ["import", "learned-convention", "pending-review", platform],
+            kind: "procedural",
+            importance: 0.6,
+            metadata,
+          },
+          { deduplicate: true },
+        );
         seen.add(normalized);
         imported += 1;
       } catch (error) {
         skipped.push({
           sourceFile: file.displayPath,
           entry: index + 1,
-          reason: isWriteBlocked(error) ? "write_blocked" : "write_failed"
+          reason: isWriteBlocked(error) ? "write_blocked" : "write_failed",
         });
       }
     }
@@ -170,8 +183,11 @@ export async function importAutoMemory(
   const after = await memory.list().catch(() => [] as MemoryRecord[]);
   const readBack = after.filter((record) => {
     const importedMetadata = record.metadata?.import;
-    return typeof importedMetadata === "object" && importedMetadata !== null
-      && (importedMetadata as { readonly batchId?: unknown }).batchId === batchId;
+    return (
+      typeof importedMetadata === "object" &&
+      importedMetadata !== null &&
+      (importedMetadata as { readonly batchId?: unknown }).batchId === batchId
+    );
   }).length;
   return {
     protocol: "omega-chat-auto-memory-import/v0",
@@ -188,8 +204,8 @@ export async function importAutoMemory(
       modelTurn: false,
       liveNetwork: false,
       writesMemory: true,
-      writeGate: true
-    }
+      writeGate: true,
+    },
   };
 }
 
@@ -201,43 +217,82 @@ async function isDirectory(candidate: string): Promise<boolean> {
   }
 }
 
-async function scanSources(workspaceRoot: string, env: NodeJS.ProcessEnv): Promise<{ readonly claude: ScannedSource; readonly codex: ScannedSource }> {
+async function scanSources(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv,
+): Promise<{ readonly claude: ScannedSource; readonly codex: ScannedSource }> {
   const home = env.HOME ?? env.USERPROFILE;
   if (home === undefined || home.length === 0) {
-    return { claude: missingSource("claude", "~/.claude/projects/<repo>/memory"), codex: missingSource("codex", "~/.codex/memories") };
+    return {
+      claude: missingSource("claude", "~/.claude/projects/<repo>/memory"),
+      codex: missingSource("codex", "~/.codex/memories"),
+    };
   }
   const absoluteWorkspace = path.resolve(workspaceRoot);
   const encoded = absoluteWorkspace.replaceAll(path.sep, "-");
   const claudeRoot = path.join(home, ".claude", "projects", encoded, "memory");
   const codexBase = path.join(home, ".codex", "memories");
   const codexProject = path.join(codexBase, encoded);
-  const codexRoot = await isDirectory(codexProject) ? codexProject : codexBase;
+  const codexRoot = (await isDirectory(codexProject)) ? codexProject : codexBase;
   return {
     claude: await scanSource("claude", claudeRoot, `~/.claude/projects/${encoded}/memory`),
-    codex: await scanSource("codex", codexRoot, codexRoot === codexBase ? "~/.codex/memories" : `~/.codex/memories/${encoded}`)
+    codex: await scanSource(
+      "codex",
+      codexRoot,
+      codexRoot === codexBase ? "~/.codex/memories" : `~/.codex/memories/${encoded}`,
+    ),
   };
 }
 
-async function scanSource(platform: AutoMemoryPlatform, root: string, displayRoot: string): Promise<ScannedSource> {
+async function scanSource(
+  platform: AutoMemoryPlatform,
+  root: string,
+  displayRoot: string,
+): Promise<ScannedSource> {
   let entries: import("node:fs").Dirent[];
   try {
     entries = await readdir(root, { withFileTypes: true });
   } catch (error) {
     const status = (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "unreadable";
-    return { platform, directory: displayRoot, status, files: [], fileCount: 0, root, filesOnDisk: [], ...(status === "unreadable" ? { error: "directory could not be read" } : {}) };
+    return {
+      platform,
+      directory: displayRoot,
+      status,
+      files: [],
+      fileCount: 0,
+      root,
+      filesOnDisk: [],
+      ...(status === "unreadable" ? { error: "directory could not be read" } : {}),
+    };
   }
-  const filesOnDisk = (await Promise.all(entries
-    .filter((entry) => entry.isFile() && path.extname(entry.name).toLowerCase() === ".md")
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map(async (entry) => {
-      const absolutePath = path.join(root, entry.name);
-      try {
-        const fileStat = await stat(absolutePath);
-        return { absolutePath, displayPath: `${displayRoot}/${entry.name}`, modifiedAt: fileStat.mtime.toISOString() };
-      } catch {
-        return undefined;
-      }
-    }))).filter((file): file is { readonly absolutePath: string; readonly displayPath: string; readonly modifiedAt: string } => file !== undefined);
+  const filesOnDisk = (
+    await Promise.all(
+      entries
+        .filter((entry) => entry.isFile() && path.extname(entry.name).toLowerCase() === ".md")
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(async (entry) => {
+          const absolutePath = path.join(root, entry.name);
+          try {
+            const fileStat = await stat(absolutePath);
+            return {
+              absolutePath,
+              displayPath: `${displayRoot}/${entry.name}`,
+              modifiedAt: fileStat.mtime.toISOString(),
+            };
+          } catch {
+            return undefined;
+          }
+        }),
+    )
+  ).filter(
+    (
+      file,
+    ): file is {
+      readonly absolutePath: string;
+      readonly displayPath: string;
+      readonly modifiedAt: string;
+    } => file !== undefined,
+  );
   return {
     platform,
     directory: displayRoot,
@@ -245,16 +300,31 @@ async function scanSource(platform: AutoMemoryPlatform, root: string, displayRoo
     files: filesOnDisk.map((file) => ({ path: file.displayPath, modifiedAt: file.modifiedAt })),
     fileCount: filesOnDisk.length,
     root,
-    filesOnDisk
+    filesOnDisk,
   };
 }
 
 function missingSource(platform: AutoMemoryPlatform, directory: string): ScannedSource {
-  return { platform, directory, status: "missing", files: [], fileCount: 0, root: "", filesOnDisk: [] };
+  return {
+    platform,
+    directory,
+    status: "missing",
+    files: [],
+    fileCount: 0,
+    root: "",
+    filesOnDisk: [],
+  };
 }
 
 function publicSource(source: ScannedSource): AutoMemorySourceStatusRow {
-  return { platform: source.platform, directory: source.directory, status: source.status, files: source.files, fileCount: source.fileCount, ...(source.error !== undefined ? { error: source.error } : {}) };
+  return {
+    platform: source.platform,
+    directory: source.directory,
+    status: source.status,
+    files: source.files,
+    fileCount: source.fileCount,
+    ...(source.error !== undefined ? { error: source.error } : {}),
+  };
 }
 
 function extractEntries(text: string): string[] {
@@ -284,11 +354,16 @@ function normalizeEntry(value: string): string {
 }
 
 function dateForMemory(text: string, modifiedAt: string): string {
-  const match = /(?:^|\n)\s*(?:date|created|updated)\s*:\s*(\d{4}-\d{2}-\d{2})\b/i.exec(text)
-    ?? /^\s*[-*+]\s*\[?(\d{4}-\d{2}-\d{2})\b/.exec(text);
+  const match =
+    /(?:^|\n)\s*(?:date|created|updated)\s*:\s*(\d{4}-\d{2}-\d{2})\b/i.exec(text) ??
+    /^\s*[-*+]\s*\[?(\d{4}-\d{2}-\d{2})\b/.exec(text);
   return match?.[1] ?? modifiedAt.slice(0, 10);
 }
 
 function isWriteBlocked(error: unknown): boolean {
-  return typeof error === "object" && error !== null && (error as { readonly code?: unknown }).code === "MEMORY_WRITE_BLOCKED";
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { readonly code?: unknown }).code === "MEMORY_WRITE_BLOCKED"
+  );
 }

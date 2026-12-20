@@ -81,11 +81,16 @@ export async function runChild(deltas = DEFAULT_DELTAS) {
   let reactCommits = 0;
   const started = performance.now();
   const instance = render(
-    createProbe(React, Text, () => {
-      reactCommits += 1;
-    }, (setter) => {
-      setAnswer = setter;
-    }),
+    createProbe(
+      React,
+      Text,
+      () => {
+        reactCommits += 1;
+      },
+      (setter) => {
+        setAnswer = setter;
+      },
+    ),
     {
       stdout,
       stdin,
@@ -106,7 +111,10 @@ export async function runChild(deltas = DEFAULT_DELTAS) {
   const wallMs = performance.now() - started;
   instance.unmount();
   instance.cleanup();
-  const stdoutBytes = stdout.writes.reduce((total, chunk) => total + Buffer.byteLength(chunk, "utf8"), 0);
+  const stdoutBytes = stdout.writes.reduce(
+    (total, chunk) => total + Buffer.byteLength(chunk, "utf8"),
+    0,
+  );
   return summarizeFrames({
     deltas,
     stdoutWrites: stdout.writes.length,

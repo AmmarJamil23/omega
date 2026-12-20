@@ -1,6 +1,14 @@
 import { realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import type { JsonObject, Message, ModelProvider, ModelRequest, ModelResponse, ModelToolSchema, ToolCall } from "@omega/core";
+import type {
+  JsonObject,
+  Message,
+  ModelProvider,
+  ModelRequest,
+  ModelResponse,
+  ModelToolSchema,
+  ToolCall,
+} from "@omega/core";
 
 export const LIGHTSPEED_HARNESS_LABEL = "deterministic stub-provider session; no live model calls";
 export const DEFAULT_LIGHTSPEED_TURNS = 10;
@@ -8,9 +16,9 @@ export const LIGHTSPEED_WIRE_FORMATS = [
   "anthropic-messages",
   "openai-responses",
   "openai-chat-completions",
-  "bedrock-converse"
+  "bedrock-converse",
 ] as const;
-export type LightspeedWireFormat = typeof LIGHTSPEED_WIRE_FORMATS[number];
+export type LightspeedWireFormat = (typeof LIGHTSPEED_WIRE_FORMATS)[number];
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type WireBody = Record<string, Json>;
@@ -78,22 +86,29 @@ const TOOL_SCHEMAS: readonly ModelToolSchema[] = [
   {
     name: "lookup_context",
     description: "Look up the deterministic fixture context for the current turn.",
-    inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false }
-  }
+    inputSchema: {
+      type: "object",
+      properties: { query: { type: "string" } },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 const AGENT = {
   id: "lightspeed-fixture",
   name: "Lightspeed fixture",
   model: "stub-lightspeed",
-  instructions: "Answer the user's request using the supplied context."
+  instructions: "Answer the user's request using the supplied context.",
 };
 
 const SYSTEM_PREFIX = "You are the Lightspeed measurement fixture. Keep the answer concise.";
 
 function asText(message: Message): string {
   if (typeof message.content === "string") return message.content;
-  return message.content.map((part) => "text" in part ? part.text : JSON.stringify(part)).join("");
+  return message.content
+    .map((part) => ("text" in part ? part.text : JSON.stringify(part)))
+    .join("");
 }
 
 function systemMessages(messages: readonly Message[]): readonly Message[] {
@@ -116,24 +131,35 @@ function toolSchema(tool: ModelToolSchema): Json {
   return {
     name: tool.name,
     description: tool.description,
-    input_schema: tool.inputSchema
+    input_schema: tool.inputSchema,
   };
 }
 
 function chatToolSchema(tool: ModelToolSchema): Json {
   return {
     type: "function",
-    function: { name: tool.name, description: tool.description, parameters: tool.inputSchema }
+    function: { name: tool.name, description: tool.description, parameters: tool.inputSchema },
   };
 }
 
 function responseToolSchema(tool: ModelToolSchema): Json {
-  return { type: "function", name: tool.name, description: tool.description, parameters: tool.inputSchema };
+  return {
+    type: "function",
+    name: tool.name,
+    description: tool.description,
+    parameters: tool.inputSchema,
+  };
 }
 
 function anthropicContent(message: Message): Json {
   if (message.role === "tool") {
-    return [{ type: "tool_result", tool_use_id: message.toolCallId ?? message.name ?? "tool", content: asText(message) }];
+    return [
+      {
+        type: "tool_result",
+        tool_use_id: message.toolCallId ?? message.name ?? "tool",
+        content: asText(message),
+      },
+    ];
   }
   if (message.role === "assistant" && message.toolCalls?.length) {
     const blocks: Json[] = [];
@@ -148,7 +174,11 @@ function anthropicContent(message: Message): Json {
 
 function chatMessage(message: Message): Json {
   if (message.role === "tool") {
-    return { role: "tool", tool_call_id: message.toolCallId ?? message.name ?? "tool", content: asText(message) };
+    return {
+      role: "tool",
+      tool_call_id: message.toolCallId ?? message.name ?? "tool",
+      content: asText(message),
+    };
   }
   if (message.role === "assistant" && message.toolCalls?.length) {
     return {
@@ -157,23 +187,31 @@ function chatMessage(message: Message): Json {
       tool_calls: message.toolCalls.map((call) => ({
         id: call.id,
         type: "function",
-        function: { name: call.name, arguments: JSON.stringify(call.arguments) }
-      }))
+        function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+      })),
     };
   }
-  return { role: message.role, ...(message.name === undefined ? {} : { name: message.name }), content: textContent(message) };
+  return {
+    role: message.role,
+    ...(message.name === undefined ? {} : { name: message.name }),
+    content: textContent(message),
+  };
 }
 
 function responseInput(message: Message): Json {
   if (message.role === "tool") {
-    return { type: "function_call_output", call_id: message.toolCallId ?? message.name ?? "tool", output: asText(message) };
+    return {
+      type: "function_call_output",
+      call_id: message.toolCallId ?? message.name ?? "tool",
+      output: asText(message),
+    };
   }
   if (message.role === "assistant" && message.toolCalls?.length) {
     return message.toolCalls.map((call) => ({
       type: "function_call",
       call_id: call.id,
       name: call.name,
-      arguments: JSON.stringify(call.arguments)
+      arguments: JSON.stringify(call.arguments),
     }));
   }
   return { role: message.role, content: textContent(message) };
@@ -181,7 +219,14 @@ function responseInput(message: Message): Json {
 
 function bedrockContent(message: Message): Json {
   if (message.role === "tool") {
-    return [{ toolResult: { toolUseId: message.toolCallId ?? message.name ?? "tool", content: [{ text: asText(message) }] } }];
+    return [
+      {
+        toolResult: {
+          toolUseId: message.toolCallId ?? message.name ?? "tool",
+          content: [{ text: asText(message) }],
+        },
+      },
+    ];
   }
   if (message.role === "assistant" && message.toolCalls?.length) {
     const content: Json[] = [];
@@ -200,9 +245,14 @@ function bedrockContent(message: Message): Json {
  * The field order follows the adapters' wire contracts; JSON.stringify therefore measures bytes as
  * sent, rather than a token estimate.
  */
-export function serializeLightspeedRequest(format: LightspeedWireFormat, request: ModelRequest): WireBody {
+export function serializeLightspeedRequest(
+  format: LightspeedWireFormat,
+  request: ModelRequest,
+): WireBody {
   const system = systemText(request.messages);
-  const messages = request.messages.filter((message) => message.role !== "system" && message.role !== "developer");
+  const messages = request.messages.filter(
+    (message) => message.role !== "system" && message.role !== "developer",
+  );
   const tools = request.tools;
   switch (format) {
     case "anthropic-messages":
@@ -210,27 +260,45 @@ export function serializeLightspeedRequest(format: LightspeedWireFormat, request
         model: request.agent.model,
         max_tokens: request.maxOutputTokens ?? 1024,
         ...(system ? { system: [{ type: "text", text: system }] } : {}),
-        messages: messages.map((message) => ({ role: message.role === "tool" ? "user" : message.role, content: anthropicContent(message) })),
-        ...(tools.length ? { tools: tools.map(toolSchema) } : {})
+        messages: messages.map((message) => ({
+          role: message.role === "tool" ? "user" : message.role,
+          content: anthropicContent(message),
+        })),
+        ...(tools.length ? { tools: tools.map(toolSchema) } : {}),
       };
     case "openai-chat-completions":
       return {
         model: request.agent.model,
         messages: request.messages.map(chatMessage),
-        ...(tools.length ? { tools: tools.map(chatToolSchema) } : {})
+        ...(tools.length ? { tools: tools.map(chatToolSchema) } : {}),
       };
     case "openai-responses":
       return {
         model: request.agent.model,
         input: request.messages.map(responseInput).flat(),
-        ...(tools.length ? { tools: tools.map(responseToolSchema) } : {})
+        ...(tools.length ? { tools: tools.map(responseToolSchema) } : {}),
       };
     case "bedrock-converse":
       return {
         modelId: request.agent.model,
         ...(system ? { system: [{ text: system }] } : {}),
-        messages: messages.map((message) => ({ role: message.role === "tool" ? "user" : message.role, content: bedrockContent(message) })),
-        ...(tools.length ? { toolConfig: { tools: tools.map((tool) => ({ toolSpec: { name: tool.name, description: tool.description, inputSchema: { json: tool.inputSchema } } })) } } : {})
+        messages: messages.map((message) => ({
+          role: message.role === "tool" ? "user" : message.role,
+          content: bedrockContent(message),
+        })),
+        ...(tools.length
+          ? {
+              toolConfig: {
+                tools: tools.map((tool) => ({
+                  toolSpec: {
+                    name: tool.name,
+                    description: tool.description,
+                    inputSchema: { json: tool.inputSchema },
+                  },
+                })),
+              },
+            }
+          : {}),
       };
   }
 }
@@ -246,15 +314,39 @@ function commonPrefixBytes(left: string, right: string): number {
   return Buffer.byteLength(left.slice(0, index));
 }
 
-function captureRequest(request: ModelRequest, turn: number, sequence: number, purpose: LightspeedCallCapture["purpose"]): LightspeedCallCapture {
-  const wire = Object.fromEntries(LIGHTSPEED_WIRE_FORMATS.map((format) => {
-    const body = serializeLightspeedRequest(format, request);
-    const system = format === "openai-chat-completions" || format === "openai-responses"
-      ? JSON.stringify(request.messages.filter((message) => message.role === "system" || message.role === "developer").map(chatMessage))
-      : JSON.stringify(format === "bedrock-converse" ? body.system ?? [] : body.system ?? []);
-    const tools = JSON.stringify(body.tools ?? body.toolConfig ?? []);
-    return [format, { body, bytes: jsonBytes(body), systemBytes: Buffer.byteLength(system), toolsBytes: Buffer.byteLength(tools), system, tools }];
-  })) as Record<LightspeedWireFormat, WireCapture>;
+function captureRequest(
+  request: ModelRequest,
+  turn: number,
+  sequence: number,
+  purpose: LightspeedCallCapture["purpose"],
+): LightspeedCallCapture {
+  const wire = Object.fromEntries(
+    LIGHTSPEED_WIRE_FORMATS.map((format) => {
+      const body = serializeLightspeedRequest(format, request);
+      const system =
+        format === "openai-chat-completions" || format === "openai-responses"
+          ? JSON.stringify(
+              request.messages
+                .filter((message) => message.role === "system" || message.role === "developer")
+                .map(chatMessage),
+            )
+          : JSON.stringify(
+              format === "bedrock-converse" ? (body.system ?? []) : (body.system ?? []),
+            );
+      const tools = JSON.stringify(body.tools ?? body.toolConfig ?? []);
+      return [
+        format,
+        {
+          body,
+          bytes: jsonBytes(body),
+          systemBytes: Buffer.byteLength(system),
+          toolsBytes: Buffer.byteLength(tools),
+          system,
+          tools,
+        },
+      ];
+    }),
+  ) as Record<LightspeedWireFormat, WireCapture>;
   return { turn, sequence, purpose, wire };
 }
 
@@ -270,9 +362,15 @@ export class RecordingStubProvider implements ModelProvider {
 
   async generate(request: ModelRequest): Promise<ModelResponse> {
     const followUp = request.messages.at(-1)?.role === "tool";
-    this.calls.push(captureRequest(request, this.turn, ++this.sequence, followUp ? "tool-follow-up" : "primary"));
+    this.calls.push(
+      captureRequest(request, this.turn, ++this.sequence, followUp ? "tool-follow-up" : "primary"),
+    );
     if (!followUp) {
-      const call: ToolCall = { id: `lookup-${this.turn}`, name: "lookup_context", arguments: { query: `turn-${this.turn}` } };
+      const call: ToolCall = {
+        id: `lookup-${this.turn}`,
+        name: "lookup_context",
+        arguments: { query: `turn-${this.turn}` },
+      };
       return { content: "", toolCalls: [call] };
     }
     return { content: `Deterministic answer for turn ${this.turn}.` };
@@ -286,7 +384,7 @@ function makeRequest(messages: Message[], memory: readonly string[]): ModelReque
     messages: [{ role: "system", content: system }, ...messages],
     tools: [...TOOL_SCHEMAS],
     modalities: ["text"],
-    maxOutputTokens: 128
+    maxOutputTokens: 128,
   };
 }
 
@@ -294,7 +392,10 @@ function executeTool(call: ToolCall): string {
   return `fixture context for ${String(call.arguments.query)}: prior context is deterministic.`;
 }
 
-function buildFormatReport(calls: readonly LightspeedCallCapture[], format: LightspeedWireFormat): LightspeedFormatReport {
+function buildFormatReport(
+  calls: readonly LightspeedCallCapture[],
+  format: LightspeedWireFormat,
+): LightspeedFormatReport {
   const values = calls.map((call) => call.wire[format]);
   const consecutive: LightspeedPrefixPair[] = [];
   for (let index = 1; index < values.length; index += 1) {
@@ -310,7 +411,7 @@ function buildFormatReport(calls: readonly LightspeedCallCapture[], format: Ligh
       toolDefinitionsByteIdentical: previous.tools === current.tools,
       commonPrefixBytes: prefix,
       requestBytes: current.bytes,
-      commonPrefixFraction: current.bytes === 0 ? 1 : prefix / current.bytes
+      commonPrefixFraction: current.bytes === 0 ? 1 : prefix / current.bytes,
     });
   }
   return {
@@ -318,7 +419,7 @@ function buildFormatReport(calls: readonly LightspeedCallCapture[], format: Ligh
     requestCount: values.length,
     systemBytesIdentical: values.every((value) => value.system === values[0]?.system),
     toolDefinitionsBytesIdentical: values.every((value) => value.tools === values[0]?.tools),
-    consecutive
+    consecutive,
   };
 }
 
@@ -329,19 +430,35 @@ async function runArm(memoryMode: "off" | "on", turns: number): Promise<Lightspe
   const memory: string[] = [];
   for (let turn = 1; turn <= turns; turn += 1) {
     const provider = new RecordingStubProvider(turn);
-    const user: Message = { role: "user", content: `User request ${turn}: summarize the fixture context.` };
+    const user: Message = {
+      role: "user",
+      content: `User request ${turn}: summarize the fixture context.`,
+    };
     const first = makeRequest([...history, user], memoryMode === "on" ? memory : []);
     const firstResponse = await provider.generate(first);
     const call = firstResponse.toolCalls?.[0];
     if (!call) throw new Error(`fixture turn ${turn} did not request its enabled tool`);
-    const assistant: Message = { role: "assistant", content: firstResponse.content, toolCalls: firstResponse.toolCalls };
+    const assistant: Message = {
+      role: "assistant",
+      content: firstResponse.content,
+      toolCalls: firstResponse.toolCalls,
+    };
     const tool: Message = { role: "tool", toolCallId: call.id, content: executeTool(call) };
-    const second = makeRequest([...history, user, assistant, tool], memoryMode === "on" ? memory : []);
+    const second = makeRequest(
+      [...history, user, assistant, tool],
+      memoryMode === "on" ? memory : [],
+    );
     const secondResponse = await provider.generate(second);
     history.push(user, assistant, tool, { role: "assistant", content: secondResponse.content });
-    if (memoryMode === "on") memory.push(`- turn ${turn} was answered from deterministic fixture context`);
+    if (memoryMode === "on")
+      memory.push(`- turn ${turn} was answered from deterministic fixture context`);
     providerCalls.push(...provider.calls);
-    turnReports.push({ turn, modelCalls: provider.calls.length, purposes: provider.calls.map((item) => item.purpose), sideCalls: 0 });
+    turnReports.push({
+      turn,
+      modelCalls: provider.calls.length,
+      purposes: provider.calls.map((item) => item.purpose),
+      sideCalls: 0,
+    });
   }
   return {
     memory: memoryMode,
@@ -349,20 +466,23 @@ async function runArm(memoryMode: "off" | "on", turns: number): Promise<Lightspe
     totalModelCalls: providerCalls.length,
     callsPerTurn: turnReports.map((turn) => turn.modelCalls),
     calls: providerCalls,
-    formats: LIGHTSPEED_WIRE_FORMATS.map((format) => buildFormatReport(providerCalls, format))
+    formats: LIGHTSPEED_WIRE_FORMATS.map((format) => buildFormatReport(providerCalls, format)),
   };
 }
 
-export async function runLightspeedHarness(options: { readonly turns?: number } = {}): Promise<LightspeedHarnessReport> {
+export async function runLightspeedHarness(
+  options: { readonly turns?: number } = {},
+): Promise<LightspeedHarnessReport> {
   const turns = options.turns ?? DEFAULT_LIGHTSPEED_TURNS;
-  if (!Number.isSafeInteger(turns) || turns < 1) throw new RangeError("turns must be a positive integer");
+  if (!Number.isSafeInteger(turns) || turns < 1)
+    throw new RangeError("turns must be a positive integer");
   return {
     schemaVersion: 1,
     label: LIGHTSPEED_HARNESS_LABEL,
     turns,
     generatedAt: new Date().toISOString(),
     modelCalls: 0,
-    arms: [await runArm("off", turns), await runArm("on", turns)]
+    arms: [await runArm("off", turns), await runArm("on", turns)],
   };
 }
 
@@ -370,11 +490,21 @@ export function printLightspeedReport(report: LightspeedHarnessReport): void {
   console.log(`Lightspeed stub-provider harness: ${report.label}`);
   console.log(`turns: ${report.turns}; live model calls: ${report.modelCalls}`);
   for (const arm of report.arms) {
-    console.log(`memory ${arm.memory}: ${arm.totalModelCalls} model calls (${arm.callsPerTurn.join(",")})`);
+    console.log(
+      `memory ${arm.memory}: ${arm.totalModelCalls} model calls (${arm.callsPerTurn.join(",")})`,
+    );
     for (const format of arm.formats) {
-      const identical = format.consecutive.filter((pair) => pair.systemByteIdentical && pair.toolDefinitionsByteIdentical).length;
-      const average = format.consecutive.length === 0 ? 1 : format.consecutive.reduce((sum, pair) => sum + pair.commonPrefixFraction, 0) / format.consecutive.length;
-      console.log(`  ${format.format}: ${identical}/${format.consecutive.length} stable system+tools pairs; mean common-prefix fraction ${average.toFixed(3)}`);
+      const identical = format.consecutive.filter(
+        (pair) => pair.systemByteIdentical && pair.toolDefinitionsByteIdentical,
+      ).length;
+      const average =
+        format.consecutive.length === 0
+          ? 1
+          : format.consecutive.reduce((sum, pair) => sum + pair.commonPrefixFraction, 0) /
+            format.consecutive.length;
+      console.log(
+        `  ${format.format}: ${identical}/${format.consecutive.length} stable system+tools pairs; mean common-prefix fraction ${average.toFixed(3)}`,
+      );
     }
   }
 }
@@ -392,11 +522,15 @@ function parseArgs(argv: readonly string[]): { readonly turns: number; readonly 
       throw new Error(`Unknown argument ${flag}. Usage: --turns 10 [--out report.json]`);
     }
   }
-  if (!Number.isSafeInteger(turns) || turns < 1) throw new RangeError("--turns must be a positive integer");
+  if (!Number.isSafeInteger(turns) || turns < 1)
+    throw new RangeError("--turns must be a positive integer");
   return { turns, ...(out === undefined ? {} : { out }) };
 }
 
-if (process.argv[1] !== undefined && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) {
+if (
+  process.argv[1] !== undefined &&
+  pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url
+) {
   const options = parseArgs(process.argv.slice(2));
   const report = await runLightspeedHarness(options);
   printLightspeedReport(report);

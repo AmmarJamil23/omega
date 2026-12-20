@@ -146,10 +146,13 @@ function runInstrumented(command, timeoutMs) {
       BIN,
       ...command.args,
     ];
-    const { result } = spawnTimed(process.execPath, args, scratch, timeoutMs, { captureMetrics: true });
+    const { result } = spawnTimed(process.execPath, args, scratch, timeoutMs, {
+      captureMetrics: true,
+    });
     if (failed(result)) return { ok: false, reason: describeFailure(result) };
     const metrics = parseInstrumentOutput(result);
-    if (metrics === undefined) return { ok: false, reason: "instrumentation wrote no complete metric record" };
+    if (metrics === undefined)
+      return { ok: false, reason: "instrumentation wrote no complete metric record" };
     return { ok: true, metrics };
   } finally {
     rmSync(scratch.root, { recursive: true, force: true });

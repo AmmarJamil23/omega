@@ -40,7 +40,14 @@ export function roundTo(value, digits = 3) {
  * call; this is intentionally an observable terminal boundary rather than an assumption about Ink's
  * internal reconciler.
  */
-export function summarizeFrames({ deltas, stdoutWrites, stdoutBytes, reactCommits, wallMs, rssBytes }) {
+export function summarizeFrames({
+  deltas,
+  stdoutWrites,
+  stdoutBytes,
+  reactCommits,
+  wallMs,
+  rssBytes,
+}) {
   assertDeltas(deltas);
   if (!Number.isInteger(stdoutWrites) || stdoutWrites < 1) {
     throw new Error("stdoutWrites must be a positive integer.");

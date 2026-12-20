@@ -8,7 +8,9 @@ try {
   statSync(entry);
 } catch (error) {
   if (error.code !== "ENOENT") throw error;
-  console.error('Omega command is not built. Run "pnpm build" from the Omega workspace root, then retry.');
+  console.error(
+    'Omega command is not built. Run "pnpm build" from the Omega workspace root, then retry.',
+  );
   process.exit(1);
 }
 // Keep the built entry's main-module guard and argv intact.
