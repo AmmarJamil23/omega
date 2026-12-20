@@ -573,6 +573,8 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
+const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
+
 export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
@@ -722,7 +724,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const liveStreamStore = liveStreamStoreRef.current;
   // Fullscreen scrolling must remeasure when the live block grows: it is an external store, so the
   // memoized live region can otherwise relayout without rerunning the transcript's layout effect.
-  useSyncExternalStore(liveStreamStore.subscribe, liveStreamStore.getSnapshot);
+  useSyncExternalStore(
+    liveStreamStore.subscribe,
+    fullscreen ? liveStreamStore.getSnapshot : () => EMPTY_LIVE_LAYOUT_SNAPSHOT,
+  );
   // F2 — a `/word …` line the registry did not know, put back in the composer; while the draft is
   // still exactly this text, the Composer offers (and Enter performs) "send it as a message".
   const [messageDraft, setMessageDraft] = useState<string | undefined>(undefined);
