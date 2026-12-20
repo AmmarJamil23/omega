@@ -620,17 +620,6 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
     next: ["/export --json", "/handoff --json", "/sessions --json"]
   },
   {
-    name: "/teleport",
-    aliases: ["/tp"],
-    summary: "receipt-only hosted web-to-terminal continuation guidance",
-    category: "continue-session",
-    argumentMode: { kind: "none" },
-    purpose: "Show safe local alternatives to importing a hosted web session into this terminal.",
-    external: ["use the hosted provider's teleport/import flow if configured"],
-    local: ["/resume <session> --json", "/sessions --json", "/handoff --json"],
-    next: ["/sessions --json", "/resume <session> --json", "/handoff --json"]
-  },
-  {
     name: "/remote-control",
     aliases: ["/rc"],
     summary: "receipt-only remote-control setup guidance; no hosted control plane is opened",
@@ -651,16 +640,6 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
     external: ["open the mobile app manually", "scan the vendor-provided QR code outside this chat"],
     local: ["/export --json", "/copy-context --json", "/handoff --json"],
     next: ["/copy-context --json", "/export --json", "/handoff --json"]
-  },
-  {
-    name: "/remote",
-    summary: "receipt-only remote app-server handoff guidance - /remote <endpoint>",
-    category: "continue-session",
-    argumentMode: { kind: "freeform" },
-    purpose: "Map remote app-server connection intent to Omega's explicit realtime and handoff surfaces without opening sockets from chat.",
-    external: ["connect to a remote app server from process startup or the provider host CLI"],
-    local: ["/realtime --json", "/remote-control --json", "/handoff --json", "/sessions --json"],
-    next: ["/realtime --json", "/remote-control --json", "/handoff --json"]
   },
   {
     name: "/unarchive",
