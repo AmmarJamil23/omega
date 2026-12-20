@@ -60,6 +60,10 @@ export interface VsCodeTextDocumentContentProvider {
 export interface VsCodeExtensionContext {
   readonly extensionPath: string;
   readonly subscriptions: VsCodeDisposable[];
+  readonly workspaceState?: {
+    get<T>(key: string, defaultValue?: T): T | undefined;
+    update(key: string, value: unknown): PromiseLike<void>;
+  };
 }
 
 export interface VsCodeApi {

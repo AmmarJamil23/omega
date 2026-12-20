@@ -68,6 +68,16 @@ export interface AcpClientOptions {
   readonly requestTimeoutMs?: number;
 }
 
+export class AcpRequestError extends Error {
+  readonly code: number | undefined;
+
+  constructor(message: string, code?: number) {
+    super(message);
+    this.name = "AcpRequestError";
+    this.code = code;
+  }
+}
+
 interface PendingRequest {
   readonly resolve: (result: unknown) => void;
   readonly reject: (err: Error) => void;
@@ -221,6 +231,11 @@ export class AcpClient extends EventEmitter {
     return result.sessionId;
   }
 
+  async loadSession(sessionId: string): Promise<void> {
+    const result = (await this.sendRequest("session/load", { sessionId })) as { sessionId?: unknown };
+    this.sessionId = typeof result.sessionId === "string" ? result.sessionId : sessionId;
+  }
+
   async setMode(modeId: AcpMode, sessionId = this.sessionId): Promise<void> {
     if (!sessionId) throw new Error("No active ACP session");
     await this.sendRequest("session/set_mode", { sessionId, modeId });
@@ -346,8 +361,13 @@ export class AcpClient extends EventEmitter {
         clearTimeout(entry.timer);
         this.pending.delete(msg["id"]);
         if (msg["error"] && typeof msg["error"] === "object") {
-          const err = msg["error"] as { message?: unknown };
-          entry.reject(new Error(typeof err.message === "string" ? err.message : "ACP JSON-RPC error"));
+          const err = msg["error"] as { code?: unknown; message?: unknown };
+          entry.reject(
+            new AcpRequestError(
+              typeof err.message === "string" ? err.message : "ACP JSON-RPC error",
+              typeof err.code === "number" ? err.code : undefined
+            )
+          );
         } else {
           entry.resolve(msg["result"]);
         }
