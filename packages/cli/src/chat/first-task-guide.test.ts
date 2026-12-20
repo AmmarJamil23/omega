@@ -25,7 +25,7 @@ describe("first-task workspace census", () => {
     expect(firstTaskLines(census)).toEqual([
       "1 PDF → compare them in one table — shows the plan first",
       "2 spreadsheets → merge + summary sheet — shows the plan first",
-      "notes → turn them into a weekly report — shows the plan first",
+      "1 note → turn them into a weekly report — shows the plan first",
     ]);
   });
 
