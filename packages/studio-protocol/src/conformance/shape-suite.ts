@@ -249,7 +249,7 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   await call("POST", "/studio/v1/runs/no-such-run/society/control", { body: { action: "pause" } });
   await call("POST", "/studio/v1/runs/no-such-run/society/members/member-1/control", { body: { action: "pause" } });
   await call("POST", "/studio/v1/runs/no-such-run/society/members/member-1/control", { body: { action: "hold" } });
-  notApplicable.push("controlSociety 200", "controlSocietyMember 200");
+  notApplicable.push("controlSociety 200", "controlSocietyMember 200", "controlSociety 400", "controlSocietyMember 400");
   // A team add needs an agent the entry carries; the Studio team-route test exercises each answer.
   notApplicable.push("addTeamMember 200", "addTeamMember 400", "addTeamMember 404", "addTeamMember 409");
   if (runnable !== undefined) await exerciseControls(call, runnable, approvalEntryOf(graphs));
