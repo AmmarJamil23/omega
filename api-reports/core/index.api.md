@@ -14771,7 +14771,7 @@ export function buildClthFusionSkepticPrompt(input: {
 }): string;
 
 // @public
-export function buildContractRepairPrompt(outcome: ContractVerificationOutcome, checkpointId?: string): string;
+export function buildContractRepairPrompt(outcome: ContractVerificationOutcome, checkpointId?: string, rolledBackCheckpointId?: string): string;
 
 // @public
 export type BuildDecision = UseBuildDecision | ComposeBuildDecision | ForgeBuildDecision | ImproveBuildDecision;
@@ -21033,6 +21033,7 @@ export interface ContractVerificationOutcome {
 // @public (undocumented)
 export interface ContractVerificationRequest {
     readonly allowShellProbes?: boolean;
+    readonly approveShellProbe?: (call: ToolCall) => Promise<ToolApprovalDecision>;
     readonly claimedSummary: string;
     readonly graderPaths?: readonly string[];
     readonly maxOutputTokens?: number;
@@ -37352,6 +37353,9 @@ export interface GatewayModelPricing {
     // (undocumented)
     readonly prompt?: number | string;
 }
+
+// @public
+export function gatewayRouteReadsImages(model: string): boolean;
 
 // @public
 export interface GcsClientOptions {
@@ -73443,6 +73447,7 @@ export type PidAdvisoryKind = "autonomous_execution" | "truncation_break" | "sta
 export class PidBudgetController {
     constructor(options?: PidBudgetControllerOptions);
     consumeFinalVerificationPrompt(_turn: number): string | undefined;
+    hasSufficientDeadlineForFinalVerification(nowMs?: number): boolean;
     hasUnverifiedMutations(): boolean;
     isHeadlessAutonomousMode(): boolean;
     markFinalVerificationCompleted(): void;
@@ -73450,6 +73455,8 @@ export class PidBudgetController {
     observeTurn(observation: PidTurnObservation): void;
     planTurn(turn: number, nowMs?: number): PidTurnDecision;
     recordVerificationCheckpoint(_turn: number, passed: boolean): void;
+    remainingDeadlineMs(nowMs?: number): number | undefined;
+    shouldForceGracefulConclude(nowMs?: number): boolean;
     shouldRequestFinalVerification(): boolean;
     // (undocumented)
     snapshot(): PidBudgetTelemetrySnapshot;
