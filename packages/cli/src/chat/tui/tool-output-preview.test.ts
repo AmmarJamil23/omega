@@ -92,6 +92,18 @@ describe("previewToolResult — never a raw JSON wall", () => {
     expect(preview.output).toBe("ok: true");
   });
 
+  it("keeps an escaped prefix and later scalar siblings within the receipt budget", () => {
+    const content = { ok: true, data: '"a",\n'.repeat(20_000), exitCode: 1 };
+    const preview = previewToolResult(toolResult("mcp_result", content));
+
+    expect(preview.raw).toBeDefined();
+    expect(preview.raw?.length ?? 0).toBeLessThanOrEqual(64_000);
+    const receipt = JSON.parse(preview.raw ?? "") as Record<string, unknown>;
+    expect(receipt.data).toEqual(expect.stringContaining("…(truncated)"));
+    expect(receipt.data).toEqual(expect.stringContaining('"a",'));
+    expect(receipt.exitCode).toBe(1);
+  });
+
   it("condenses a large non-status receipt instead of dumping the envelope", () => {
     const results = Array.from({ length: 40 }, (_, i) => ({
       title: `Result number ${i} about the thing you searched for`,
