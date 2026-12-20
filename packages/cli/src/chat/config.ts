@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@omega/core";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, type MemoryKind, type MemoryScope } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { connectHomeDir } from "../connect/store.js";
@@ -57,6 +57,24 @@ export interface ChatTrajectDbConfig {
   readonly storePath?: string;
 }
 
+export interface ChatMemoryBackendConfig {
+  /** The backend driver. This first slice supports durable local JSON files. */
+  readonly type: "file";
+  /** A path relative to the workspace, or an absolute path in user configuration. */
+  readonly path: string;
+  /** When present, records in these scopes use this backend. */
+  readonly scopes?: readonly MemoryScope[];
+  /** When present, records of these kinds use this backend. Untyped records match `working`. */
+  readonly kinds?: readonly MemoryKind[];
+  /** An embedding provider name, or `lexical` to disable embeddings for this backend. */
+  readonly embedder?: string;
+}
+
+export interface ChatMemoryConfig {
+  /** Ordered route declarations; the most specific matching scope/kind route wins. */
+  readonly backends?: readonly ChatMemoryBackendConfig[];
+}
+
 export interface ChatSetupConfig {
   readonly completedAt?: string;
   readonly projectId?: string;
@@ -111,6 +129,8 @@ export interface ChatConfig {
   readonly mcpDeferLoading?: boolean;
   /** Native TrajectDB closed-loop recording & recall configuration. */
   readonly trajectdb?: ChatTrajectDbConfig;
+  /** Memory backends used by chat; absent keeps the single workspace file store. */
+  readonly memory?: ChatMemoryConfig;
   /** Default local telemetry/diagnostics & update checks (true when omitted). */
   readonly telemetry?: boolean;
   /** Default reasoning/thinking effort ("off" | "low" | "medium" | "high" | "xhigh"). */
@@ -281,6 +301,36 @@ function pickChatGatewayConfig(raw: unknown): ChatGatewayConfig | undefined {
   return undefined;
 }
 
+const CHAT_MEMORY_SCOPES = ["global", "org", "workspace", "agent", "user", "session"] as const satisfies readonly MemoryScope[];
+const CHAT_MEMORY_KINDS = ["working", "episodic", "semantic", "procedural", "preference"] as const satisfies readonly MemoryKind[];
+
+function pickChatMemoryConfig(raw: unknown): ChatMemoryConfig | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  if (!Array.isArray(record.backends)) return undefined;
+  const backends: ChatMemoryBackendConfig[] = [];
+  for (const entry of record.backends) {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const value = entry as Record<string, unknown>;
+    if (value.type !== "file" || typeof value.path !== "string" || value.path.trim().length === 0) continue;
+    const scopes = Array.isArray(value.scopes)
+      ? value.scopes.filter((scope): scope is MemoryScope => (CHAT_MEMORY_SCOPES as readonly string[]).includes(scope as string))
+      : undefined;
+    const kinds = Array.isArray(value.kinds)
+      ? value.kinds.filter((kind): kind is MemoryKind => (CHAT_MEMORY_KINDS as readonly string[]).includes(kind as string))
+      : undefined;
+    const embedder = typeof value.embedder === "string" && value.embedder.trim().length > 0 ? value.embedder.trim() : undefined;
+    backends.push({
+      type: "file",
+      path: value.path.trim(),
+      ...(scopes !== undefined && scopes.length > 0 ? { scopes } : {}),
+      ...(kinds !== undefined && kinds.length > 0 ? { kinds } : {}),
+      ...(embedder !== undefined ? { embedder } : {}),
+    });
+  }
+  return backends.length > 0 ? { backends } : undefined;
+}
+
 export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {
   if (raw === undefined) {
     return {};
@@ -327,6 +377,10 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   const trajectdb = Object.hasOwn(chat, "trajectdb") ? pickChatTrajectDbConfig(chat.trajectdb) : undefined;
   if (trajectdb !== undefined) {
     out.trajectdb = trajectdb;
+  }
+  const memory = Object.hasOwn(chat, "memory") ? pickChatMemoryConfig(chat.memory) : undefined;
+  if (memory !== undefined) {
+    out.memory = memory;
   }
   if (typeof chat.preactionDeny === "boolean") out.preactionDeny = chat.preactionDeny;
   if (typeof chat.tokenBudget === "number" && Number.isFinite(chat.tokenBudget) && chat.tokenBudget > 0) {
@@ -941,8 +995,8 @@ function mergeBrowserConfig(
   };
 }
 
-function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway"> {
-  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway"> = {};
+function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway" | "memory"> {
+  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway" | "memory"> = {};
   const instructions = mergeOptionalRecord(user.instructions, project.instructions);
   if (instructions !== undefined) out.instructions = instructions;
   const terminalPreferences = mergeOptionalRecord(user.terminalPreferences, project.terminalPreferences);
@@ -952,6 +1006,10 @@ function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConf
   const gateway = mergeOptionalRecord(user.gateway, project.gateway);
   if (gateway !== undefined) {
     out.gateway = gateway;
+  }
+  const memory = mergeOptionalRecord(user.memory, project.memory);
+  if (memory !== undefined) {
+    out.memory = memory;
   }
   const setup = mergeSetupConfig(user.setup, project.setup);
   if (setup !== undefined) {
