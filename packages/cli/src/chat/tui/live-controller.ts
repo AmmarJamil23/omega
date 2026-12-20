@@ -5253,8 +5253,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     "tool-output"
   );
   const saveLongToolOutput = (tool: TuiTool, complete: string | undefined): TuiTool => {
-    if (complete === undefined || complete.length <= 16_384) return tool;
-    const written = writeToolOutputFile(toolOutputRoot, currentSessionId(), tool.id, complete);
+    if (complete === undefined) return tool;
+    const sanitized = safeTuiText(complete);
+    if (sanitized.length <= 16_384) return tool;
+    const written = writeToolOutputFile(toolOutputRoot, currentSessionId(), tool.id, sanitized);
     if (written === undefined) return tool;
     const artifact: StoredToolOutputArtifact = {
       artifactId: written.artifactId,
