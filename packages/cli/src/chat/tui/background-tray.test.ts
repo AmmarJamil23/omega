@@ -223,7 +223,7 @@ describe("persistent lane attention", () => {
     ], T0);
     const state = advanceTray(EMPTY_TRAY, observed, T0);
     expect(state.attention).toEqual({ needsYou: 1, readyToReview: 1 });
-    expect(trayView({ entries: [], attention: state.attention }, T0, 80).attention).toBe("1 needs you · 1 ready to review");
+    expect(trayView({ entries: [], ...(state.attention !== undefined ? { attention: state.attention } : {}) }, T0, 80).attention).toBe("1 needs you · 1 ready to review");
   });
 });
 
