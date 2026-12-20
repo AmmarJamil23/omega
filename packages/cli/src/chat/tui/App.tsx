@@ -5591,6 +5591,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           source={pagerSource}
           raw={rawMode}
           rows={Math.max(6, rows - 8)}
+          columns={cols}
           onClose={() => setPagerSource(undefined)}
           onToggleRaw={() => setRawSourceMode((v) => !v)}
         />
