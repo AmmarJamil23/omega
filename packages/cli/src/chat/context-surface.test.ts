@@ -895,10 +895,10 @@ describe("context chat surface", () => {
         "- Prefer the smallest safe patch.",
         "- Run the targeted check before handoff.",
         ""
-      ].join("\\n"));
+      ].join("\n"));
       const codexMemory = path.join(home, ".codex", "memories");
       mkdirSync(codexMemory, { recursive: true });
-      writeFileSync(path.join(codexMemory, "MEMORY.md"), "- Keep local memory private.\\n");
+      writeFileSync(path.join(codexMemory, "MEMORY.md"), "- Keep local memory private.\n");
       const memory = new InMemoryMemoryStore();
       const status = contextSurface(root, { home, memory });
       await expect(status.registry.dispatch("/import status --json", status.ctx)).resolves.toBe(true);
