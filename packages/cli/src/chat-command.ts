@@ -74,6 +74,7 @@ import { currentGitBranch } from "./chat/git-branch.js";
 import { createChatActiveTurnActivity } from "./chat/active-turn-activity.js";
 import { resolveChatHomeShortcut } from "./chat/home-shortcuts.js";
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "./chat/background-runtime.js";
+import { formatBackgroundExitNotice } from "./chat/background-tasks.js";
 import { checkManagedModePolicy } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
@@ -3291,6 +3292,13 @@ async function runChatCommand(
 
   if (operatorInputEnded && !stopping) {
     await settleLanesAfterInputEnded();
+  }
+
+  // Make the exit consequence visible before detachForExit aborts live transports. The durable
+  // records remain resumable, but a person should not have to discover that only after a stale row.
+  const backgroundExitNotice = formatBackgroundExitNotice(backgroundTasks, json);
+  if (backgroundExitNotice.length > 0) {
+    if (json) process.stderr.write(backgroundExitNotice); else writeOut(io, backgroundExitNotice);
   }
 
   if (!json && !oneShotFailed) {
