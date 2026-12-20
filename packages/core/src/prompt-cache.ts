@@ -149,6 +149,25 @@ export async function promptCacheHttpError(providerId: string, response: Respons
  */
 export const OMEGA_STABLE_CACHE_BREAKPOINT_KEY = "omegaStableCacheBreakpoint";
 
+/** Return a copy of tools sorted deterministically by name for stable prompt-cache prefixes. */
+export function orderedPromptTools<T extends { readonly name: string }>(tools: readonly T[] | undefined): T[] {
+  if (tools === undefined || tools.length < 2) return tools === undefined ? [] : [...tools];
+  return [...tools].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** Recursively sort object keys in a schema or wire object without mutating caller-owned data. */
+export function orderedPromptSchema<T extends JsonValue | undefined>(value: T): T {
+  if (value === null || value === undefined || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((entry) => orderedPromptSchema(entry)) as unknown as T;
+  const object = value as JsonObject;
+  const sorted: Record<string, JsonValue> = {};
+  for (const key of Object.keys(object).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const entry = object[key];
+    if (entry !== undefined) sorted[key] = orderedPromptSchema(entry);
+  }
+  return sorted as T;
+}
+
 /** Anchored match for Google Gemini and Vertex AI OpenAI-compatible endpoints (exact host or `<region>-aiplatform.googleapis.com`). */
 const GOOGLE_OPENAI_COMPATIBLE_HOST = /^(?:generativelanguage|(?:[a-z0-9-]+-)?aiplatform)\.googleapis\.com$/;
 
