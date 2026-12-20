@@ -375,6 +375,8 @@ export interface ExternalPlatformSlashCommandInput {
   readonly getModel: () => string;
   readonly getProviderId: () => string;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** Starts the local cited-research lane and writes its brief to the workspace when it settles. */
+  readonly startDeepResearchTask?: (question: string, json: boolean) => Promise<void>;
 }
 
 export type ChatExternalPlatformSlashCommands<Ctx> = readonly ChatSlashCommand<Ctx>[];
@@ -605,6 +607,17 @@ const EXTERNAL_PLATFORM_TERMINAL_UX_PARITY: ExternalPlatformTerminalUxParity = {
     }
   ],
   next: ["/platforms --parity --json", "/commands --json", "/queue --json", "/permissions --json", "/compact"]
+};
+
+const DEEP_RESEARCH_COMMAND: ExternalPlatformCommandSpec = {
+  name: "/deep-research",
+  summary: "run a cited local research brief in the background - /deep-research <question>",
+  category: "cloud-workflow",
+  argumentMode: { kind: "freeform" },
+  purpose: "Start Omega's local researcher lane and save a cited Markdown brief under research/.",
+  external: [],
+  local: ["/deep-research <question>", "/tasks --json", "/task <id> --json"],
+  next: ["/tasks --json", "/task <id> --json"]
 };
 
 const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
@@ -1056,18 +1069,6 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
     next: ["/agents --json", "/background coder <task>", "/tasks --json"]
   },
   {
-    name: "/deep-research",
-    summary: "deep research workflow posture - /deep-research <question>",
-    category: "cloud-workflow",
-    argumentMode: { kind: "freeform" },
-    inventoryOnly: true,
-    requiresHostedBackend: true,
-    purpose: "Map hosted deep research to Omega researcher lanes and MCP resource review.",
-    external: ["run hosted deep research when web access is configured"],
-    local: ["/background researcher <question>", "/resources --json", "/prompts --json", "/handoff --json"],
-    next: ["/background researcher <question>", "/resources --json"]
-  },
-  {
     name: "/run-skill-generator",
     summary: "skill generator posture - /run-skill-generator <goal>",
     category: "cloud-workflow",
@@ -1211,12 +1212,6 @@ const EXTERNAL_PLATFORM_WORKFLOW_PLAN_SPECS: Readonly<Record<string, ExternalPla
     recoverCommands: ["/tasks --json", "/cancel-task <id>", "/handoff --json"],
     next: ["/agents --json", "/background coder <task>", "/tasks --json"]
   },
-  "/deep-research": {
-    localCommands: ["/resources --json", "/prompts --json", "/background researcher <question>", "/tasks --json", "/handoff --json"],
-    verifyCommands: ["/tasks --json", "/resources --json", "/handoff --json"],
-    recoverCommands: ["/tasks --json", "/cancel-task <id>", "/handoff --json"],
-    next: ["/background researcher <question>", "/resources --json", "/tasks --json"]
-  },
   "/run-skill-generator": {
     localCommands: ["/skills --json", "/plan <skill goal>", "/review <skill goal>", "/commands --category capabilities --json"],
     verifyCommands: ["/skills --json", "/commands --category capabilities --json", "/review <skill goal>"],
@@ -1280,7 +1275,7 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/copy", omegaCommand: "/copy [N] --json", coverage: "native", note: "latest and Nth-latest response copy, single code-block copy (/copy code [n]), and the fallback posture are native" },
   { externalCommand: "/cost", omegaCommand: "/cost --json", coverage: "native", note: "cost is a native compact usage receipt" },
   { externalCommand: "/debug", omegaCommand: "/debug --json", coverage: "native", note: "debug/runtime posture is native and no-turn" },
-  { externalCommand: "/deep-research", omegaCommand: "/background researcher <question> | /resources --json", coverage: "posture", note: "hosted deep research requires backend support and is not exposed as an end-user slash command" },
+  { externalCommand: "/deep-research", omegaCommand: "/deep-research <question>", coverage: "workflow-equivalent", note: "local researcher lane writes a cited Markdown brief to research/<slug>.md and returns a read-back receipt" },
   { externalCommand: "/delete", omegaCommand: "/delete confirm [--json]", coverage: "native", note: "session deletion is native and requires explicit confirmation" },
   { externalCommand: "/desktop", omegaCommand: "/export [file]", coverage: "posture", note: "retired: there is no desktop app; typed, it answers one line pointing at /export" },
   { externalCommand: "/diff", omegaCommand: "/diff --json", coverage: "native", note: "recent edit/diff inspection is native" },
@@ -1406,7 +1401,29 @@ export function createExternalPlatformSlashCommands<Ctx>(
     }
   };
 
-  return [inventoryCommand, ...EXTERNAL_PLATFORM_COMMANDS
+  const deepResearchCommand: ChatSlashCommand<Ctx> = {
+    name: DEEP_RESEARCH_COMMAND.name,
+    summary: DEEP_RESEARCH_COMMAND.summary,
+    acceptsArgs: true,
+    source: "builtin",
+    resultChannel: { surface: "the background task list", inspect: "/tasks" },
+    run: async (line) => {
+      const parsed = parseExternalPlatformArgs(line, input.json, DEEP_RESEARCH_COMMAND);
+      if (!parsed.ok) {
+        writeOut(input.io, formatExternalPlatformArgumentError(line, parsed, DEEP_RESEARCH_COMMAND, externalPlatformWorkflowCockpit(input)));
+        return;
+      }
+      if (input.startDeepResearchTask === undefined) {
+        writeOut(input.io, parsed.json
+          ? `${JSON.stringify({ deepResearch: { ok: false, reason: "background_runtime_not_ready" } })}\n`
+          : "\n  Deep research is unavailable until the background runtime is ready.\n");
+        return;
+      }
+      await input.startDeepResearchTask(parsed.args.join(" "), parsed.json);
+    }
+  };
+
+  return [inventoryCommand, deepResearchCommand, ...EXTERNAL_PLATFORM_COMMANDS
     .filter((spec) => spec.inventoryOnly !== true)
     .map((spec): ChatSlashCommand<Ctx> => {
       const aliases = externalPlatformDispatchAliases(spec);
