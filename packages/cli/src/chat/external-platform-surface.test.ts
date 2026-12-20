@@ -954,8 +954,7 @@ describe("external platform slash commands", () => {
       "/rc",
       "/mobile",
       "/ios",
-      "/android",
-      "/remote"
+      "/android"
     ]) {
       expect(completionNames).not.toContain(token);
     }
@@ -966,8 +965,7 @@ describe("external platform slash commands", () => {
       { line: "/desktop --json", command: "/desktop", invokedAs: "/desktop" },
       { line: "/app --json", command: "/desktop", invokedAs: "/app" },
       { line: "/rc --json", command: "/remote-control", invokedAs: "/rc" },
-      { line: "/android --json", command: "/mobile", invokedAs: "/android" },
-      { line: "/remote ws://localhost:8787 --json", command: "/remote", invokedAs: "/remote" }
+      { line: "/android --json", command: "/mobile", invokedAs: "/android" }
     ]) {
       const receipt = await oneExternalPlatformReceipt(line);
       expect(receipt).toEqual(expect.objectContaining({
@@ -1564,30 +1562,6 @@ describe("external platform slash commands", () => {
       };
     }>;
     expect(receipts.map((entry) => entry.externalPlatform)).toEqual([
-      expect.objectContaining({
-        command: "/remote",
-        category: "continue-session",
-        requestedArgs: ["ws://localhost:8787"],
-        capability: expect.objectContaining({
-          localAlternatives: expect.arrayContaining(["/realtime --json", "/remote-control --json"])
-        }),
-        continuationSetup: expect.objectContaining({
-          protocol: "omega-chat-session-continuation/v0",
-          kind: "remote",
-          currentSessionId: "session-a",
-          resumableSessionsCommand: "/sessions --json",
-          currentResumeCommand: "/resume session-a --json",
-          handoffCommand: "/handoff --json",
-          exportCommand: "/export --json",
-          copyContextCommand: "/copy-context --json",
-          remoteEndpoint: "ws://localhost:8787",
-          remoteAttachCommand: "/realtime attach session-a --server ws://localhost:8787 --json",
-          socketOpened: false,
-          modelTurn: false,
-          localPreparation: expect.arrayContaining(["/realtime attach session-a --server ws://localhost:8787 --json"]),
-          next: ["/realtime attach session-a --server ws://localhost:8787 --json", "/realtime --json", "/remote-control --json", "/handoff --json"]
-        })
-      }),
       expect.objectContaining({
         command: "/unarchive",
         category: "continue-session",
