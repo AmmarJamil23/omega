@@ -325,6 +325,8 @@ export interface OmegaProvisionOrganizationMembersRequest {
 export interface OmegaCreateOrganizationInviteRequest {
   readonly email: string;
   readonly role: OmegaOrganizationRole;
+  /** Return the one-time token in the response instead of attempting email delivery. */
+  readonly manualDelivery?: boolean;
 }
 
 /**
