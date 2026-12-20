@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ModelPicker, modelPickerAction, connectProviderRowLabel, modelRowNote } from "./ModelPicker.js";
-import { modelsForVendor } from "../model-catalog.js";
+import { CUSTOM_MODEL_ENTRY, modelsForVendor } from "../model-catalog.js";
 import { resetProviderListedModels, setProviderListedModels } from "../../../connect/models-dev.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
@@ -186,6 +186,39 @@ describe("ModelPicker managed model policy", () => {
       stdin.write("\r");
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(onSelectModel).not.toHaveBeenCalled();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the custom model entry usable under an allowlist", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-model-picker-allowlist-"));
+    const managedPath = path.join(dir, "managed-settings.json");
+    writeFileSync(managedPath, JSON.stringify({ models: { allowlist: ["claude-*"] } }), "utf8");
+    setManagedSettingsSystemPathForTests(managedPath);
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={[{ vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-4-8", configured: true, via: "connect" }]}
+        currentVendor="anthropic"
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+      />
+    );
+    try {
+      stdin.write("\r");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+      stdin.write("/");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+      stdin.write("model-that-is-not-listed");
+      await vi.waitFor(() => {
+        const frame = lastFrame() ?? "";
+        expect(frame).toContain(CUSTOM_MODEL_ENTRY);
+        expect(frame).not.toContain("blocked:");
+      });
+      stdin.write("\r");
+      await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", CUSTOM_MODEL_ENTRY));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

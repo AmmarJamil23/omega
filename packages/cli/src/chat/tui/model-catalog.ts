@@ -184,9 +184,9 @@ export function modelRowsForVendor(
     return check.allowed ? undefined : check.reason;
   };
   return modelsForVendor(vendor, defaultModel, authMode).map((id) => {
-    const policyReason = managedPolicyReason(id);
+    const policyReason = isCustomModelEntry(id) ? undefined : managedPolicyReason(id);
     if (isCustomModelEntry(id)) {
-      return { id, custom: true, ...(policyReason !== undefined ? { managedPolicyReason: policyReason } : {}) };
+      return { id, custom: true };
     }
     const cost = estimateModelDailyCost(id, usageVolume, rateTable);
     // A rate is known only when the table carries this exact id; there is no family or prefix guess.
