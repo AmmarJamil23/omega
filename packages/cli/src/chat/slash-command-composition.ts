@@ -1970,6 +1970,7 @@ export function createChatSlashComposition(
     workflowGuide: {
       io: io,
       json: input.json,
+      workspaceRoot: input.workspaceRoot,
       getLastWorkflowReceipt: input.getLastWorkflowReceipt,
       getBackgroundTasks: () => input.backgroundTasks
     },
