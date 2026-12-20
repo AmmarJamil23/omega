@@ -9,7 +9,15 @@ import { forwardRequest } from "./proxy.js";
 const LIMIT = 2_000_000;
 const servers: Server[] = [];
 afterEach(async () => {
-  await Promise.all(servers.splice(0).map((server) => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); })));
+  await Promise.all(
+    servers.splice(0).map(
+      (server) =>
+        new Promise<void>((resolve) => {
+          server.closeAllConnections();
+          server.close(() => resolve());
+        }),
+    ),
+  );
 });
 
 async function listening(server: Server): Promise<number> {
@@ -29,14 +37,24 @@ async function setup() {
       return;
     }
     let bytes = 0;
-    req.on("data", (chunk: Buffer) => { bytes += chunk.byteLength; });
-    req.on("end", () => { res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify({ bytes })); });
+    req.on("data", (chunk: Buffer) => {
+      bytes += chunk.byteLength;
+    });
+    req.on("end", () => {
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ bytes }));
+    });
   });
   const upstreamPort = await listening(upstream);
   const front = createServer((req, res) => {
     void forwardRequest(req, res, {
-      upstream: { host: "127.0.0.1", port: upstreamPort }, authorization: null,
-      onUnavailable: (response, error) => { unavailable.push(error); response.writeHead(502); response.end(); }
+      upstream: { host: "127.0.0.1", port: upstreamPort },
+      authorization: null,
+      onUnavailable: (response, error) => {
+        unavailable.push(error);
+        response.writeHead(502);
+        response.end();
+      },
     });
   });
   return { url: `http://127.0.0.1:${await listening(front)}`, unavailable };
@@ -45,7 +63,12 @@ async function setup() {
 describe("a piped body Studio refuses before reading it", () => {
   it("reaches the caller as Studio's 413, and the caller's next requests are answered, not reset", async () => {
     const { url, unavailable } = await setup();
-    const post = (body: string) => fetch(`${url}/studio/v1/threads/import`, { method: "POST", headers: { "content-type": "application/json" }, body });
+    const post = (body: string) =>
+      fetch(`${url}/studio/v1/threads/import`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      });
     const refused = await post(" ".repeat(LIMIT + 1) + "{}");
     expect(refused.status).toBe(413);
     expect(await refused.json()).toEqual({ error: { code: "body_too_large" } });
