@@ -19,7 +19,7 @@ import { checkGitLauncher } from "./shell-line-git.js";
 import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
 import { fieldGlobSegments, matchGlobSegment } from "./shell-line-glob.js";
 import type { ShellFieldInfo } from "./shell-line-paths.js";
-import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, SHELL_PROGRAMS, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, stdinProgramGrammar } from "./shell-line-wrappers.js";
+import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, SHELL_PROGRAMS, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, shellProgramName, stdinProgramGrammar } from "./shell-line-wrappers.js";
 import { isCodeReadingInterpreterName } from "./sandbox-command-risk.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -131,7 +131,7 @@ export async function checkShellPrograms(
     }
     const words = fields.map((entry) => entry.literal);
     host.program?.(words.slice(i), wrapped || fed || hop > 0);
-    if (SHELL_PROGRAMS.has(name)) { await shell(host, fields, words, i, stdin, fed); return; }
+    if (SHELL_PROGRAMS.has(shellProgramName(name))) { await shell(host, fields, words, i, stdin, fed); return; }
     if (stdin !== undefined && stdin.trim().length > 0 && isCodeReadingInterpreterName(name) && readsProgramFromStdin(name, words, i)) {
       host.unresolve("unresolvable_shell_construct", `${name} executes code supplied via stdin`);
     }

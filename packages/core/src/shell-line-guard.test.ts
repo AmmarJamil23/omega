@@ -131,6 +131,8 @@ describe("shell-line guard — a denylisted program anywhere in the line is refu
     expect((await sandbox.inspectCommand({ command: "find", args: [".", "-delete"] })).refusal).toContain("denied by policy: rm");
     expect((await sandbox.inspectCommand({ command: "cmd.exe", args: ["/d", "/s", "/c", "rm -rf notes.txt"] })).refusal).toContain("denied by policy: rm");
     expect((await sandbox.inspectCommand({ command: "cmd.exe", args: ["/d", "/s", "/c", "r^m -rf notes.txt"] })).refusal).toContain("denied by policy: rm");
+    expect((await sandbox.inspectCommand({ command: "CMD.EXE", args: ["/d", "/s", "/c", "rm -rf notes.txt"] })).refusal).toContain("denied by policy: rm");
+    expect((await sandbox.inspectCommand({ command: "cmd.exe", args: ["/d", "/s", "/c", "%UNMODELED_CMD_VALUE%"] })).refusal).toContain("cmd.exe syntax cannot be checked safely");
     expect((await sandbox.inspectCommand({ command: "echo", args: ["rm", "-rf", "/"] })).refusal).toBeUndefined();
   });
 });

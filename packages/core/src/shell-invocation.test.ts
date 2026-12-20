@@ -29,6 +29,23 @@ describe("resolveSupportedShell", () => {
     });
   });
 
+  it("does not trust a ComSpec that names another interpreter", () => {
+    expect(
+      resolveSupportedShell("win32", {
+        ComSpec: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      }),
+    ).toMatchObject({
+      command: "cmd.exe",
+      args: ["/d", "/s", "/c"],
+    });
+    expect(
+      resolveSupportedShell("win32", {
+        ComSpec: "powershell.exe",
+        COMSPEC: "C:\\Windows\\System32\\cmd.exe",
+      }).command,
+    ).toBe("C:\\Windows\\System32\\cmd.exe");
+  });
+
   it("keeps bash login and non-login modes on POSIX hosts", () => {
     expect(resolveSupportedShell("darwin", {}, true)).toMatchObject({
       command: "bash",

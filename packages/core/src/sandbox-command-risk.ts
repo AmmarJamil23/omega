@@ -35,6 +35,7 @@ import { lexShellLine, type ShellToken, type ShellWord } from "./shell-line-lexe
 import {
   COMMAND_WRAPPERS,
   SHELL_PROGRAMS,
+  shellProgramName,
   argsReadProgramFromStdin,
   scanShellInvocation,
   scanWrapper,
@@ -223,7 +224,7 @@ export function isCodeReadingStdinProgram(programOrLine: string): boolean {
   if (effective === undefined) return false;
   return (
     isCodeReadingInterpreterName(effective.program) ||
-    SHELL_PROGRAMS.has(effective.program) ||
+    SHELL_PROGRAMS.has(shellProgramName(effective.program)) ||
     effective.program === "xargs"
   );
 }
@@ -655,7 +656,7 @@ function walkForRemoteInitializer(
       if (word.startsWith("-") || word.includes("$")) return anyLaterProgram(start + 1);
       const program = programBasename(word);
       const args = words.slice(start + 1);
-      if (SHELL_PROGRAMS.has(program)) {
+      if (SHELL_PROGRAMS.has(shellProgramName(program))) {
         const scan = scanShellInvocation(args, 0);
         const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
         return script !== undefined && lineRunsRemoteInitializer(script, level + 1);

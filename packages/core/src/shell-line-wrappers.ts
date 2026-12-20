@@ -73,6 +73,12 @@ export const COMMAND_WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
 /** Shells: `-c STRING` runs a command line; with no script operand they read commands from stdin. */
 export const SHELL_PROGRAMS: ReadonlySet<string> = new Set(["bash", "sh", "zsh", "dash", "ksh", "mksh", "yash", "ash", "posh", "csh", "tcsh", "fish", "cmd", "cmd.exe"]);
 
+/** Return a shell executable name independent of POSIX or Windows path separators and case. */
+export function shellProgramName(program: string): string {
+  const separator = Math.max(program.lastIndexOf("/"), program.lastIndexOf("\\"));
+  return program.slice(separator + 1).toLowerCase();
+}
+
 /**
  * Launchers whose argument grammar is not modelled: every word after them is treated as a possible
  * program, and a word holding a whole command line (`su -c 'rm f'`, `watch rm f`) is analysed as one.

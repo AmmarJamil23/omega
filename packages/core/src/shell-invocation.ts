@@ -16,7 +16,13 @@ export function resolveSupportedShell(
   loginShell = true,
 ): SupportedShellInvocation {
   if (platform === "win32") {
-    const command = env.ComSpec?.trim() || env.COMSPEC?.trim() || "cmd.exe";
+    // COMSPEC is an environment convention, not an arbitrary interpreter selector. Accept only
+    // the system command interpreter's basename so a poisoned environment cannot silently switch
+    // this tool to PowerShell or another parser that the guard does not understand.
+    const command =
+      [env.ComSpec, env.COMSPEC]
+        .map((value) => value?.trim())
+        .find((value) => value !== undefined && /(?:^|[\\/])cmd\.exe$/iu.test(value)) ?? "cmd.exe";
     return {
       command,
       args: ["/d", "/s", "/c"],

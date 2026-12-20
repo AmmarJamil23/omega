@@ -30,6 +30,7 @@ import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { maskedEventErrorText } from "./known-value-error-text.js";
 import { screenToolResultSecrets } from "./runtime-tool-result-screen.js";
 import { DockerSandbox, LocalSandbox } from "./sandbox.js";
+import { terminateProcessTree } from "./sandbox-process-tree.js";
 import { defineTool } from "./tools.js";
 import type { JsonObject, JsonValue, Sandbox, SandboxCommandResult, SandboxRunCommand, ToolDefinition, ToolExecutionContext } from "./types.js";
 
@@ -330,6 +331,7 @@ class ShellJobTable implements RunShellJobs {
 
   /** A job that settled after the run's end stopped waiting: what it left behind is killed at once. */
   private settleAfterClose(job: ShellJob): void {
+    if (job.spawn?.pid !== undefined) terminateProcessTree(job.spawn.pid, "SIGKILL");
     if (shouldPreserveContainerServices()) {
       job.orphanGroup = undefined;
       if (![...this.jobs.values()].some((other) => other.state === "running")) liveTables.delete(this);
@@ -365,6 +367,7 @@ class ShellJobTable implements RunShellJobs {
     job.endedBy ??= "kill";
     job.abort.abort(new Error("Stopped by shell_kill."));
     await settleWithin(job.settled, KILL_SETTLE_MS);
+    if (job.spawn?.pid !== undefined) terminateProcessTree(job.spawn.pid, "SIGKILL");
     if (job.orphanGroup !== undefined) { killRecordedGroup(job.orphanGroup, "SIGKILL"); job.orphanGroup = undefined; }
   }
 
@@ -390,6 +393,7 @@ class ShellJobTable implements RunShellJobs {
     const settled = await settleWithin(Promise.all(running.map((job) => job.settled)), timeoutMs);
     let reaped = 0;
     for (const job of this.jobs.values()) {
+      if (job.spawn?.pid !== undefined) terminateProcessTree(job.spawn.pid, "SIGKILL");
       const leftover = job.orphanGroup !== undefined ? killRecordedGroup(job.orphanGroup, "SIGKILL") : [];
       job.orphanGroup = undefined;
       if (job.endedBy !== "reap" && job.endedBy !== "run" && leftover.length === 0) continue;
@@ -422,6 +426,7 @@ class ShellJobTable implements RunShellJobs {
         job.abort.abort(new Error("The process is exiting."));
         // A running job's leader is alive, so its group id is its own. A Docker job's container goes with the runtime's reap only.
         if (job.spawn?.pid !== undefined && process.platform !== "win32") { try { process.kill(-job.spawn.pid, "SIGTERM"); } catch { /* already gone */ } }
+        if (job.spawn?.pid !== undefined) terminateProcessTree(job.spawn.pid, "SIGTERM");
       }
       if (job.orphanGroup !== undefined) killRecordedGroup(job.orphanGroup, "SIGTERM");
     }

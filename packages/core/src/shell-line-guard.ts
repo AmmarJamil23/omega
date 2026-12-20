@@ -34,7 +34,6 @@
  * followed. This module walks the line in order and owns what the line itself changes: variable
  * values (a literal `x=5` is bound from there on), loop values, functions.
  */
-import path from "node:path";
 import { ownField } from "./own-fields.js";
 import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
 import { expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
@@ -43,7 +42,7 @@ import { exclusionOperands, literalShellField, shellFieldInfo, ShellPathTracker,
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
-import { SHELL_PROGRAMS, scanShellInvocation } from "./shell-line-wrappers.js";
+import { SHELL_PROGRAMS, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
 export type ShellLineUnresolved = SandboxCommandUnresolved;
@@ -113,21 +112,64 @@ const MAX_UNRESOLVED = 8;
 /** Loop and variable values checked one by one (`for f in src/*.ts`); past this they stay unknown. */
 const MAX_LOOP_BINDINGS = 2048;
 
+interface CmdGuardLine {
+  readonly line: string;
+  readonly unsupported: boolean;
+}
+
+/**
+ * Make the cmd.exe command text safe for the POSIX-oriented structural walker. Backslashes are
+ * ordinary cmd characters (not escape characters), and percent expansion can change the program
+ * or introduce command operators. Known environment expansions are materialized; unknown or
+ * second-pass constructs are marked unsupported so a governed local command is refused rather than
+ * silently bypassing the denylist/path walk.
+ */
+function normalizeCmdCommandForGuard(command: string, policy: ShellLineGuardPolicy): CmdGuardLine {
+  let unsupported = false;
+  let line = command.replace(/\^([^\r\n])/gu, "$1");
+  line = line.replace(/%([^%\r\n]+)%/gu, (whole, rawName: string) => {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/u.test(rawName)) {
+      unsupported = true;
+      return whole;
+    }
+    if (rawName.toLowerCase() === "cd") return policy.cwd;
+    const entry = Object.entries(policy.env).find(([name]) => name.toLowerCase() === rawName.toLowerCase());
+    if (entry?.[1] !== undefined) return entry[1];
+    unsupported = true;
+    return whole;
+  });
+  // FOR variables (`%A`) and delayed expansion are cmd syntax the bash walker cannot model. CALL
+  // performs a second expansion pass, so even known values cannot make it safe to pre-parse.
+  if (/(?:^|[\s&|;()])%~?[A-Za-z0-9*](?=$|[\s&|;()])/u.test(line) || /![A-Za-z_][A-Za-z0-9_]*!/u.test(line)) unsupported = true;
+  if (/(?:^|[\s&|;()])call(?:\s|$)/iu.test(line)) unsupported = true;
+  // The POSIX lexer treats backslash as an escape; doubling preserves each Windows path separator
+  // when it removes shell quoting for the guard walk.
+  line = line.replace(/\\/gu, "\\\\");
+  return { line, unsupported };
+}
+
 /** Guard one argv the sandbox is about to spawn. Never throws for any input. */
 export async function guardShellCommand(argv: readonly string[], policy: ShellLineGuardPolicy): Promise<ShellLineVerdict> {
   const walk = new ShellLineWalk(policy, argv.join(" "));
   await walk.start();
   const processStdin = ownField(policy, "stdin");
   const program = argv[0];
-  if (program !== undefined && SHELL_PROGRAMS.has(path.basename(program))) {
+  if (program !== undefined && SHELL_PROGRAMS.has(shellProgramName(program))) {
     const scan = scanShellInvocation(argv, 1);
     if (scan.command !== undefined) {
-      const shellName = path.basename(program).toLowerCase();
-      const command = shellName === "cmd" || shellName === "cmd.exe"
-        ? argv[scan.command]!.replace(/\^([^\r\n])/gu, "$1")
-        : argv[scan.command]!;
-      await walk.line(command, argv.slice(scan.command + 1));
-      return walk.verdict(true);
+      const shellName = shellProgramName(program);
+      const cmdLine = shellName === "cmd" || shellName === "cmd.exe"
+        ? normalizeCmdCommandForGuard(argv[scan.command]!, policy)
+        : { line: argv[scan.command]!, unsupported: false };
+      if (cmdLine.unsupported) {
+        policy.onUnresolvableConstruct?.("cmd.exe uses an expansion or second-pass construct the guard cannot safely model");
+      }
+      await walk.line(cmdLine.line, argv.slice(scan.command + 1));
+      const verdict = walk.verdict(true);
+      if (cmdLine.unsupported && verdict.denied === undefined && (policy.denylist.length > 0 || policy.protectedPathOf !== undefined)) {
+        return { ...verdict, denied: { program, via: "cmd.exe syntax cannot be checked safely" } };
+      }
+      return verdict;
     }
   }
   await walk.argvCommand(argv.map(literalShellField), processStdin);
