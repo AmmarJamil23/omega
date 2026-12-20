@@ -198,7 +198,7 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     };
     const budgeted = createChatSessionBudgetedProvider(provider, () => spend);
     await budgeted.generate({
-      agent: { id: "fixture-agent", name: "Fixture", model: "fixture" },
+      agent: { id: "fixture-agent", name: "Fixture", model: "fixture", instructions: "test" },
       messages: [{ role: "user", content: "hi" }],
       tools: [],
       modalities: ["text"],
@@ -206,7 +206,7 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     expect(calls).toBe(1);
     expect(spend.cost).toMatchObject({ inputTokens: 2, outputTokens: 3 });
     await expect(budgeted.generate({
-      agent: { id: "fixture-agent", name: "Fixture", model: "fixture" },
+      agent: { id: "fixture-agent", name: "Fixture", model: "fixture", instructions: "test" },
       messages: [{ role: "user", content: "x".repeat(120) }],
       tools: [],
       modalities: ["text"],
