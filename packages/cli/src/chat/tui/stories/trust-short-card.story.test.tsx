@@ -69,6 +69,7 @@ describe("story: trust short-card", () => {
     expect(frame).toContain("trust this directory");
     expect(lines.every((line) => line.length <= 40)).toBe(true);
     expect(frame).toMatch(/Files here can steer the model/);
+    expect(frame).toMatch(/p preview/);
   });
 
   it("App gives the first-run trust card the 20x40 fullscreen viewport", async () => {

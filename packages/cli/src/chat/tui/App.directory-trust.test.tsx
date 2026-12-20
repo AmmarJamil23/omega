@@ -286,7 +286,7 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
     );
     await submitLine(stdin, lastFrame, "/trust");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-    expect(flat(lastFrame())).toContain("[ ] remember (space): keep this choice for next time");
+    expect(flat(lastFrame())).toContain("space remember");
     expect(flat(lastFrame())).not.toContain("next launch: saved");
   });
 
