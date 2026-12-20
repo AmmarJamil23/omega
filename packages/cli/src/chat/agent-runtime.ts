@@ -941,7 +941,7 @@ export function chatMemoryPolicy(
   profile: ChatMemoryProfile = "off",
   answerFromRecalledEvidence?: boolean,
   userId?: string,
-  overrides?: Pick<MemoryPolicy, "scopes" | "kinds">
+  overrides?: Partial<Pick<MemoryPolicy, "scopes" | "kinds">>
 ): MemoryPolicy {
   const conversation = profile === "conversational-fixed50" || profile === "conversational-model100";
   return {
