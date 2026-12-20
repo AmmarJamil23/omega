@@ -208,6 +208,10 @@ export interface RunWorkspaceLifecycleHooksInput {
   readonly toolResult?: unknown;
   readonly reason?: string;
   readonly message?: string;
+  /** Runtime identity copied into the hook payload for Claude Code-compatible scripts. */
+  readonly sessionId?: string;
+  readonly turn?: number;
+  readonly agentId?: string;
   readonly now?: () => Date;
   readonly onAudit?: (audit: LifecycleHookAuditRecord) => void;
 }
@@ -1095,6 +1099,11 @@ interface ParsedHookStdoutDecision {
   readonly updatedInput?: Record<string, unknown>;
 }
 
+function stringField(record: Record<string, unknown>, key: string): string | undefined {
+  const value = ownKeyValue(record, key);
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
 function parseHookStdoutDecision(stdout: string, event: LifecycleHookEvent): ParsedHookStdoutDecision | undefined {
   const trimmed = stdout.trim();
   if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
@@ -1109,15 +1118,24 @@ function parseHookStdoutDecision(stdout: string, event: LifecycleHookEvent): Par
   if (!isPlainRecord(parsed) || hasForbiddenKeys(parsed)) {
     return undefined;
   }
-  const decisionRaw = ownKeyValue(parsed, "decision");
-  const decision = decisionRaw === "allow" || decisionRaw === "block" || decisionRaw === "deny"
-    ? decisionRaw
+  const hookSpecificOutput = ownKeyValue(parsed, "hookSpecificOutput");
+  const hookOutput = isPlainRecord(hookSpecificOutput) && !hasForbiddenKeys(hookSpecificOutput)
+    ? hookSpecificOutput
     : undefined;
-  const reasonRaw = ownKeyValue(parsed, "reason");
-  const reason = typeof reasonRaw === "string" && reasonRaw.trim().length > 0 ? reasonRaw.trim() : undefined;
-  const messageRaw = ownKeyValue(parsed, "message");
-  const message = typeof messageRaw === "string" && messageRaw.trim().length > 0 ? messageRaw.trim() : undefined;
-  const updatedRaw = event === "PreToolUse" ? ownKeyValue(parsed, "updatedInput") : undefined;
+  const decisionRaw = ownKeyValue(parsed, "decision");
+  const permissionDecision = hookOutput === undefined ? undefined : ownKeyValue(hookOutput, "permissionDecision");
+  const decisionValue = decisionRaw ?? permissionDecision;
+  const decision = decisionValue === "allow" || decisionValue === "block" || decisionValue === "deny"
+    ? decisionValue
+    : decisionValue === "ask"
+      ? "block"
+      : undefined;
+  const reason = stringField(parsed, "reason")
+    ?? (hookOutput === undefined ? undefined : stringField(hookOutput, "permissionDecisionReason"));
+  const message = stringField(parsed, "message");
+  const updatedRaw = event === "PreToolUse"
+    ? ownKeyValue(parsed, "updatedInput") ?? (hookOutput === undefined ? undefined : ownKeyValue(hookOutput, "updatedInput"))
+    : undefined;
   const updatedInput = updatedRaw !== undefined ? sanitizeJsonObject(updatedRaw) : undefined;
   return {
     ...(decision !== undefined ? { decision } : {}),
@@ -1433,14 +1451,29 @@ export async function runWorkspaceLifecycleHooks(
   let updatedInput: Readonly<Record<string, unknown>> | undefined;
   let lastMessage: string | undefined;
   const outcomes: LifecycleHookExecutionOutcome[] = [];
+  const sessionId = input.sessionId ?? "unknown";
+  const turn = Number.isFinite(input.turn) ? Math.max(0, Math.trunc(input.turn!)) : 0;
+  const agentId = input.agentId ?? "main";
 
   for (const hook of matching) {
+    const scrubbedToolInput = currentToolInput === undefined ? undefined : scrubHookValue(currentToolInput, secretValues);
+    const scrubbedToolResult = input.toolResult === undefined ? undefined : scrubHookValue(input.toolResult, secretValues);
     const payload: Record<string, unknown> = {
+      // Keep Omega's original names and emit the Claude Code-compatible aliases together.
       event: input.event,
+      hookEventName: input.event,
+      hook_event_name: input.event,
       workspaceRoot: canonicalRoot,
-      ...(input.toolName !== undefined ? { toolName: input.toolName } : {}),
-      ...(currentToolInput !== undefined ? { toolInput: scrubHookValue(currentToolInput, secretValues) } : {}),
-      ...(input.toolResult !== undefined ? { toolResult: scrubHookValue(input.toolResult, secretValues) } : {}),
+      cwd: canonicalRoot,
+      workspace_root: canonicalRoot,
+      sessionId,
+      session_id: sessionId,
+      turn,
+      agentId,
+      agent_id: agentId,
+      ...(input.toolName !== undefined ? { toolName: input.toolName, tool_name: input.toolName } : {}),
+      ...(scrubbedToolInput !== undefined ? { toolInput: scrubbedToolInput, tool_input: scrubbedToolInput } : {}),
+      ...(scrubbedToolResult !== undefined ? { toolResult: scrubbedToolResult, tool_result: scrubbedToolResult } : {}),
       ...(input.reason !== undefined ? { reason: scrubHookValue(input.reason, secretValues) } : {}),
       ...(input.message !== undefined ? { message: scrubHookValue(input.message, secretValues) } : {}),
       timestamp: now().toISOString()
@@ -1545,6 +1578,9 @@ export function createChatLifecycleHooksMiddleware(
         ...(options.trusted !== undefined ? { trusted: options.trusted } : {}),
         toolName: call.name,
         toolInput,
+        sessionId: context.sessionId,
+        turn: context.turn,
+        agentId: context.agent.id,
         ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
       });
       if (result.blocked) {
@@ -1577,6 +1613,9 @@ export function createChatLifecycleHooksMiddleware(
           content: result.content,
           ...(result.error !== undefined ? { error: result.error } : {})
         },
+        sessionId: context.sessionId,
+        turn: context.turn,
+        agentId: context.agent.id,
         ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
       });
       return undefined;
@@ -1616,6 +1655,9 @@ export function createChatLifecycleHooksMiddleware(
         ...(options.trusted !== undefined ? { trusted: options.trusted } : {}),
         reason: "end_turn",
         message: messageText,
+        sessionId: context.sessionId,
+        turn: context.turn,
+        agentId: context.agent.id,
         ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
       });
       if (result.blocked) {
