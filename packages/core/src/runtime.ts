@@ -8017,7 +8017,7 @@ export class OmegaRuntime {
                 ...claim,
                 status: suppliedResult.ok ? "succeeded" : "failed",
                 result: suppliedResult.content as JsonValue,
-                ...(!suppliedResult.ok && suppliedResult.error !== undefined ? { error: suppliedResult.error } : {})
+                ...(!suppliedResult.ok && suppliedResult.error !== undefined ? { error: maskedEventErrorText(suppliedResult.error) } : {})
               });
               throwIfRuntimeAborted(runSignal);
               suppliedResult = {
