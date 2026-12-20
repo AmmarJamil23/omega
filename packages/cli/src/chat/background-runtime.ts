@@ -346,7 +346,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const getSubagents = input.getSubagents ?? (() => input.subagents ?? CHAT_SUBAGENTS);
   let acceptingBackgroundLaunches = true;
   const hostAdmission = input.hostAdmission ?? createHostResourceAdmission({
-    userId: input.userId,
+    ...(input.userId !== undefined ? { userId: input.userId } : {}),
     env: input.io.env ?? process.env,
     isOpen: () => acceptingBackgroundLaunches,
     onWait: (wait) => {
