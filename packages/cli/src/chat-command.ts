@@ -2982,6 +2982,7 @@ async function runChatCommand(
     // With learning OFF (the control), `correction` is still detected but `learnConvention` is never
     // called, so nothing is stored and later sessions recall nothing.
     let learned: ChatLearnedRecord | undefined;
+    let learningMemoryWarning: string | undefined;
     if (correction !== undefined && learningEnabled) {
       learned = await learnConvention({
         memory,
@@ -2989,7 +2990,8 @@ async function runChatCommand(
         projectId,
         sessionId: liveSessionId,
         runId: run.id,
-        correction
+        correction,
+        onRefusal: (message) => { learningMemoryWarning = message; }
       });
     }
 
@@ -3147,7 +3149,9 @@ async function runChatCommand(
       toolCalls,
       ...(learned !== undefined ? { learned } : {}),
       ...(checkpoint.record !== undefined ? { chatMemoryWrites: [checkpoint.record] } : {}),
-      ...(checkpoint.memoryWarning !== undefined ? { memoryWarning: checkpoint.memoryWarning } : {}),
+      ...([checkpoint.memoryWarning, learningMemoryWarning].filter((warning): warning is string => warning !== undefined).length > 0
+        ? { memoryWarning: [checkpoint.memoryWarning, learningMemoryWarning].filter((warning): warning is string => warning !== undefined).join("; ") }
+        : {}),
       ...(checkpoint.sessionWarning !== undefined ? { sessionWarning: checkpoint.sessionWarning } : {}),
       ...(sentinelRecord !== undefined ? { sentinelRecord } : {}),
       workflowReceipt,

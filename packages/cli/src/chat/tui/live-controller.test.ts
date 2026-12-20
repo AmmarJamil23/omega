@@ -7828,6 +7828,7 @@ describe("live TUI controller (real runtime turn)", () => {
       const provider = new SupportedCandidateResolutionProvider();
       const memory = createChatMemoryStore(path.join(directory, "chat-memory.json"));
       const c = collector();
+      const lifecycle: LiveControllerLifecycleEvent[] = [];
       const controller = createLiveTuiController({
         io: { provider, memory, sessionStore: new InMemoryDurableRunStore(), workspace: workspaceRoot },
         args: [
@@ -7837,6 +7838,7 @@ describe("live TUI controller (real runtime turn)", () => {
           "--max-retries", "0",
         ],
         workspaceRoot,
+        onLifecycleEvent: (event) => lifecycle.push(event),
       });
       c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
       await controller.start(c.handlers);
@@ -7848,7 +7850,7 @@ describe("live TUI controller (real runtime turn)", () => {
 
       await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(1), { timeout: 15_000 });
       expect(c.messages.filter((message) => message.role === "assistant").at(-1)?.text).toBe("FINAL ANSWER: 20");
-      expect(c.messages.some((message) => message.role === "system" && /turn error/i.test(message.text))).toBe(false);
+      expect(lifecycle.some((event) => event.stage === "turn.error")).toBe(false);
       expect((await memory.list()).some((record) => record.content.includes("From now on"))).toBe(false);
     } finally {
       await rm(directory, { recursive: true, force: true });
