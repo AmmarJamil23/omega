@@ -19,6 +19,7 @@
  */
 import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
+import { installBrokenPipeHandlers } from "./broken-pipe.js";
 import { paintStartupProgress } from "./startup-progress.js";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
@@ -217,14 +218,10 @@ if (!SKIP_CLI_MAIN && isMainModule()) {
 
 // A reader that closes the pipe early (`omega help --internal | head -2`) ends the command quietly, as other CLIs
 // do; Node printed an unhandled `write EPIPE` stack trace. Registered in the tick that calls `runMain()`, before
-// any of its writes can fail (a stream reports a write error on a later tick).
+// any of its writes can fail (a stream reports a write error on a later tick). Terminals report the same disconnect
+// as EIO, and stderr can be the stream that fails when output is redirected with `2>&1`.
 if (isMainModule()) {
-  process.stdout.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EPIPE") {
-      throw error;
-    }
-    process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
-  });
+  installBrokenPipeHandlers([process.stdout, process.stderr]);
 }
 
 /**
