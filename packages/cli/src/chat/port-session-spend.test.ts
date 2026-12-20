@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelProvider, ModelRequest, ModelUsage } from "@omega/core";
-import { ChatSessionSpendBudgetError, chatModelPrice, createChatSessionBudgetedProvider, createChatSessionSpend, priceChatTurn, type ChatSessionCost } from "./turn-cost.js";
+import { ChatSessionSpendBudgetError, chatModelPrice, countTurnRequest, createChatSessionBudgetedProvider, createChatSessionSpend, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./turn-cost.js";
 import { createSocietyUsageLedger } from "../society/society-usage-ledger.js";
 import { createUsageCountingProvider } from "../society/usage-counter.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
@@ -145,6 +145,65 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
         other: { requests: 0, inputTokens: 0, outputTokens: 0 }
       }
     });
+  });
+
+  it("keeps recording after /new or a resume replaces the session's usage ledger", () => {
+    const cost = freshCost();
+    const spend = createChatSessionSpend({ cost, getModel: () => "vertex:gemini-3.5-flash" });
+    spend.recordLead({ inputTokens: 10, outputTokens: 2 });
+    cost.usage = undefined; // what /new and /clear do
+    spend.recordLead({ inputTokens: 7, outputTokens: 1 });
+    expect(cost.usage?.lead).toEqual({ requests: 1, inputTokens: 7, outputTokens: 1 });
+    spend.add({ inputTokens: 3, outputTokens: 1 }, "lanes");
+    expect(cost.usage?.side.lanes).toEqual({ requests: 1, inputTokens: 3, outputTokens: 1 });
+  });
+
+  it("counts a turn's lead requests per model response, not per turn", () => {
+    const cost = freshCost();
+    const spend = createChatSessionSpend({ cost, getModel: () => "vertex:gemini-3.5-flash" });
+    const requests: ChatTurnRequests = {};
+    for (const inputTokens of [100, 200, 300]) countTurnRequest(requests, "lead", { inputTokens, outputTokens: 10 });
+    spend.settleTurn({ inputTokens: 600, outputTokens: 30 }, requests);
+    expect(cost.usage?.lead).toEqual({ requests: 3, inputTokens: 600, outputTokens: 30 });
+  });
+
+  it("splits a recovered turn between the lead's first pass and the recovery", () => {
+    const cost = freshCost();
+    const spend = createChatSessionSpend({ cost, getModel: () => "vertex:gemini-3.5-flash" });
+    const requests: ChatTurnRequests = {};
+    countTurnRequest(requests, "lead", { inputTokens: 100, outputTokens: 10 });
+    countTurnRequest(requests, "lead", { inputTokens: 150, outputTokens: 10 });
+    countTurnRequest(requests, "recovery", { inputTokens: 200, outputTokens: 20 });
+    // The turn's aggregate also carries a failed call that never produced a response reading.
+    spend.recordTurn({ inputTokens: 500, outputTokens: 45 }, requests, "recovery");
+    expect(cost.usage?.lead).toEqual({ requests: 2, inputTokens: 250, outputTokens: 20 });
+    expect(cost.usage?.side.recovery).toEqual({ requests: 1, inputTokens: 250, outputTokens: 25 });
+  });
+
+  it("counts a turn with no response readings once, under its source", () => {
+    const cost = freshCost();
+    const spend = createChatSessionSpend({ cost, getModel: () => "vertex:gemini-3.5-flash" });
+    spend.recordTurn({ inputTokens: 40, outputTokens: 5 }, {}, "failover");
+    expect(cost.usage?.lead.requests).toBe(0);
+    expect(cost.usage?.side.failover).toEqual({ requests: 1, inputTokens: 40, outputTokens: 5 });
+  });
+
+  it("writes child rows through an accessor-backed cost, across a reset of the rows", () => {
+    // The TUI hands the accumulator a view whose fields read and write its session cost.
+    const session: ChatSessionCost = { ...freshCost(), children: [] };
+    const view: ChatSessionCost = {
+      get inputTokens() { return session.inputTokens; }, set inputTokens(value) { session.inputTokens = value; },
+      get outputTokens() { return session.outputTokens; }, set outputTokens(value) { session.outputTokens = value; },
+      get usd() { return session.usd; }, set usd(value) { session.usd = value; },
+      get priced() { return session.priced; }, set priced(value) { session.priced = value; },
+      get children() { return (session.children ??= []); }, set children(value) { session.children = value; },
+    };
+    const spend = createChatSessionSpend({ cost: view, getModel: () => "vertex:gemini-3.5-flash" });
+    spend.add({ inputTokens: 10, outputTokens: 1 }, "lanes", { id: "bg-1", model: "vertex:gemini-3.5-flash" });
+    expect(session.children?.map((child) => child.id)).toEqual(["bg-1"]);
+    session.children = []; // what /new does
+    spend.add({ inputTokens: 5, outputTokens: 1 }, "lanes", { id: "bg-2", model: "vertex:gemini-3.5-flash" });
+    expect(session.children?.map((child) => child.id)).toEqual(["bg-2"]);
   });
 
   it("marks live society usage for aggregate sentinel settlement", () => {

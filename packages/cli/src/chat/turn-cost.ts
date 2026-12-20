@@ -236,6 +236,14 @@ export type ChatTurnCost =
   | { readonly usd: number; readonly cacheSavingsUsd?: number; readonly unpricedReason?: undefined }
   | { readonly usd?: undefined; readonly cacheSavingsUsd?: undefined; readonly unpricedReason: string };
 
+const LOCAL_ROUTE = /^(?:ollama|lmstudio|echo)(?:$|:)/iu;
+
+/** True when {@link priceChatTurn} prices this route at a vendor list price: not plan-billed, gateway-billed or local. */
+export function chatRouteListPriced(providerId: string, route?: ModelProvider["route"]): boolean {
+  const billing = routeBilling(route);
+  return billing !== "plan" && billing !== "gateway" && !LOCAL_ROUTE.test(route?.providerId ?? providerId);
+}
+
 /**
  * The price of one settled turn, the ONE function both chat surfaces call, by how the route it ran on is billed:
  *
@@ -268,7 +276,7 @@ export function priceChatTurn(input: {
   if (billing === "gateway") {
     return gatewayTurnCost(input.usage);
   }
-  if (/^(?:ollama|lmstudio|echo)(?:$|:)/iu.test(input.route?.providerId ?? input.providerId)) {
+  if (LOCAL_ROUTE.test(input.route?.providerId ?? input.providerId)) {
     return { unpricedReason: "local usage · unpriced" };
   }
   const usd = estimateChatTurnCostUsd(input.providerId, input.usage, input.model, input.route?.providerId);
@@ -283,6 +291,24 @@ export interface ChatUsageBucket {
   requests: number;
   inputTokens: number;
   outputTokens: number;
+}
+
+/** The work a lead turn's physical request was made for. */
+export type ChatTurnRequestSource = "lead" | "recovery" | "failover";
+
+/** A lead turn's model responses, counted as they arrive, by the work each was made for. */
+export type ChatTurnRequests = Partial<Record<ChatTurnRequestSource, ChatUsageBucket>>;
+
+/** Count one model response into a turn's request tally. */
+export function countTurnRequest(
+  requests: ChatTurnRequests,
+  source: ChatTurnRequestSource,
+  usage: TurnUsageTokens,
+): void {
+  const bucket = (requests[source] ??= { requests: 0, inputTokens: 0, outputTokens: 0 });
+  bucket.requests += 1;
+  bucket.inputTokens += tokens(usage.inputTokens);
+  bucket.outputTokens += tokens(usage.outputTokens);
 }
 
 /** The session request ledger shared by `/usage` and headless `--json` output. */
@@ -475,13 +501,18 @@ export interface ChatSessionSpend {
   recordLead(usage: TurnUsageTokens | undefined): void;
   /** Record a side request without adding its cost a second time. */
   recordSide(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource): void;
+  /**
+   * Record a settled lead turn by its physical requests (one per model response, under the lead, a retry's recovery
+   * or a failover), without adding its cost. With no per-request readings the turn counts once under `fallback`.
+   */
+  recordTurn(usage: TurnUsageTokens | undefined, requests: ChatTurnRequests | undefined, fallback?: ChatTurnRequestSource): void;
   /** Reserve a conservative side-call estimate before dispatch; the hold is replaced by reported usage on settle. */
   reserve(estimate: TurnUsageTokens): ChatSessionSpendReservation;
   /**
    * Settle a lead turn: add its run's own usage to the cost, and return the turn's whole usage (the lead's plus
    * everything added since the last settle, `mergeTurnUsage`) and its USD, `undefined` when the model has no rate.
    */
-  settleTurn(lead: (TurnUsageTokens & { readonly totalTokens?: number }) | undefined): {
+  settleTurn(lead: (TurnUsageTokens & { readonly totalTokens?: number }) | undefined, requests?: ChatTurnRequests): {
     readonly usage?: { readonly inputTokens: number; readonly outputTokens: number; readonly totalTokens?: number };
     readonly costUsd?: number;
     readonly unpricedReason?: string;
@@ -537,24 +568,51 @@ export function createChatSessionSpend(input: {
     { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, any: false };
   let societyStops: string[] = [];
   let pendingBilled = false;
-  const usageLedger = cost.usage ?? (cost.usage = zeroChatSessionUsage());
-  const addUsageToBucket = (bucket: ChatUsageBucket, usage: TurnUsageTokens): void => {
-    bucket.requests += 1;
-    bucket.inputTokens += tokens(usage.inputTokens);
-    bucket.outputTokens += tokens(usage.outputTokens);
-  };
-  const recordUsage = (usage: TurnUsageTokens, source: "lead" | ChatSessionSpendSource): void => {
-    if (source === "lead") {
-      addUsageToBucket(usageLedger.lead, usage);
-      return;
-    }
-    const bucket = source === "society" ? usageLedger.side.society
+  // Resolved on every write: `/new`, `/clear` and a resume replace `cost.usage`, and this accumulator outlives them.
+  const ledgerBucket = (source: "lead" | ChatSessionSpendSource): ChatUsageBucket => {
+    const usageLedger = cost.usage ?? (cost.usage = zeroChatSessionUsage());
+    if (source === "lead") return usageLedger.lead;
+    return source === "society" ? usageLedger.side.society
       : source === "lanes" ? usageLedger.side.lanes
         : source === "compaction" ? usageLedger.side.compaction
           : source === "recovery" ? usageLedger.side.recovery
             : source === "failover" ? usageLedger.side.failover
               : usageLedger.side.other;
-    addUsageToBucket(bucket, usage);
+  };
+  const recordUsage = (usage: TurnUsageTokens, source: "lead" | ChatSessionSpendSource): void => {
+    const bucket = ledgerBucket(source);
+    bucket.requests += 1;
+    bucket.inputTokens += tokens(usage.inputTokens);
+    bucket.outputTokens += tokens(usage.outputTokens);
+  };
+  // One lead turn counted by its physical requests; tokens the per-request readings miss stay under `fallback`.
+  const recordTurnRequests = (
+    usage: TurnUsageTokens | undefined,
+    requests: ChatTurnRequests | undefined,
+    fallback: ChatTurnRequestSource,
+  ): void => {
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let anyCounted = false;
+    for (const source of ["lead", "recovery", "failover"] as const) {
+      const counted = requests?.[source];
+      if (counted === undefined || counted.requests === 0) continue;
+      anyCounted = true;
+      const bucket = ledgerBucket(source);
+      bucket.requests += counted.requests;
+      bucket.inputTokens += counted.inputTokens;
+      bucket.outputTokens += counted.outputTokens;
+      inputTokens += counted.inputTokens;
+      outputTokens += counted.outputTokens;
+    }
+    if (usage === undefined) return;
+    if (!anyCounted) {
+      recordUsage(usage, fallback);
+      return;
+    }
+    const bucket = ledgerBucket(fallback);
+    bucket.inputTokens += Math.max(0, tokens(usage.inputTokens) - inputTokens);
+    bucket.outputTokens += Math.max(0, tokens(usage.outputTokens) - outputTokens);
   };
   let reservedInputTokens = 0;
   let reservedOutputTokens = 0;
@@ -672,9 +730,13 @@ export function createChatSessionSpend(input: {
     recordSide(usage, source = "side") {
       if (usage !== undefined) recordUsage(usage, source);
     },
-    settleTurn(lead) {
+    recordTurn(usage, requests, fallback = "lead") {
+      recordTurnRequests(usage, requests, fallback);
+    },
+    settleTurn(lead, requests) {
       const leadCost = lead === undefined ? undefined : addToCost(lead, input.foreground ?? { id: "foreground", model: input.getModel() });
-      if (lead !== undefined) recordUsage(lead, "lead");
+      if (requests !== undefined) recordTurnRequests(lead, requests, "lead");
+      else if (lead !== undefined) recordUsage(lead, "lead");
       const leadUsd = leadCost?.usd;
       const side = pending;
       pending = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, any: false };

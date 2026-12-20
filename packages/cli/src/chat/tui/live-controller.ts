@@ -77,8 +77,8 @@ import {
 import { hasFlag, numericValueAfter, valueAfter } from "../utils.js"; import { memoryRankingShape } from "../../memory-ranking-words.js";
 import { createIdentifierSuffix } from "../../identifiers.js";
 import { isHostedBackendUnavailableToken, renderUnknownSlashCommand } from "../command-palette.js";
-import type { ChatSessionCost, TurnUsageTokens } from "../turn-cost.js";
-import { addChatTurnCost, chatCacheStatus, chatModelPrice, priceChatTurn, recordChatCacheUsage } from "../turn-cost.js";
+import type { ChatSessionCost, ChatTurnRequests, TurnUsageTokens } from "../turn-cost.js";
+import { addChatTurnCost, chatCacheStatus, chatModelPrice, chatRouteListPriced, countTurnRequest, priceChatTurn, recordChatCacheUsage } from "../turn-cost.js";
 import { previewInputCost as estimateInputPreview } from "../input-cost-preview.js";
 import { createChatSessionSpend, formatSocietyBudgetStops, mergeTurnUsage, type ChatSessionSpend } from "../turn-cost.js";
 import { routeBilling } from "../../providers/resolve-selection.js";
@@ -3312,6 +3312,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let activePassObservedUsage: ReportedTurnUsage | undefined;
   let activePassStreamUsage: ReportedTurnUsage | undefined;
   let activePassResponseObserved = false;
+  // The submitted turn's physical requests, by the work each was made for: the lead's own tool loop until a retry
+  // resumes it (recovery) or a route failover rebinds it (failover). Reset when a turn is accepted.
+  let nextUsageSource: "recovery" | "failover" | undefined;
+  let turnRequests: ChatTurnRequests = {};
   let runTurn: ((
     input: RunInput,
     signal: AbortSignal,
@@ -7526,6 +7530,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           unpricedTurns: restoredUsage.unpricedTurns,
           unpricedReasons: [...restoredUsage.unpricedReasons],
           usage: restoredUsage.usage,
+          children: [],
           ...(restoredUsage.cacheReadInputTokens !== undefined ? { cacheReadInputTokens: restoredUsage.cacheReadInputTokens } : {}),
           ...(restoredUsage.cacheWriteInputTokens !== undefined ? { cacheWriteInputTokens: restoredUsage.cacheWriteInputTokens } : {}),
           ...(restoredUsage.cacheWrite1hInputTokens !== undefined ? { cacheWrite1hInputTokens: restoredUsage.cacheWrite1hInputTokens } : {}),
@@ -7627,6 +7632,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           sessionCost.unpricedTurns = next.unpricedTurns;
           sessionCost.unpricedReasons = [...next.unpricedReasons];
           sessionCost.usage = next.usage;
+          sessionCost.children = [];
           sessionCost.cacheReadInputTokens = next.cacheReadInputTokens ?? 0;
           sessionCost.cacheWriteInputTokens = next.cacheWriteInputTokens ?? 0;
           sessionCost.cacheWrite1hInputTokens = next.cacheWrite1hInputTokens ?? 0;
@@ -7661,9 +7667,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             get cacheWriteInputTokens() { return sessionCost.cacheWriteInputTokens ?? 0; }, set cacheWriteInputTokens(value) { sessionCost.cacheWriteInputTokens = value; },
             get cacheWrite1hInputTokens() { return sessionCost.cacheWrite1hInputTokens ?? 0; }, set cacheWrite1hInputTokens(value) { sessionCost.cacheWrite1hInputTokens = value; },
             get cacheSavingsUsd() { return sessionCost.cacheSavingsUsd ?? 0; }, set cacheSavingsUsd(value) { sessionCost.cacheSavingsUsd = value; },
-            ...(sessionCost.children !== undefined ? {
-              get children() { return sessionCost.children!; }, set children(value) { sessionCost.children = value; },
-            } : {}),
+            get children() { return (sessionCost.children ??= []); }, set children(value) { sessionCost.children = value; },
           },
           getModel: () => model,
           priceUsage: (usage, attribution) => priceChatTurn({
@@ -8494,6 +8498,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (response.usage !== undefined) {
                 activePassResponseObserved = true;
                 activePassObservedUsage = mergeReportedTurnUsage(activePassObservedUsage, response.usage);
+                countTurnRequest(turnRequests, nextUsageSource ?? "lead", response.usage);
               }
               // A completed provider request refreshes the prompt cache. Record the route/session pair
               // here rather than at submit time so a failed or still-running turn never starts the idle clock.
@@ -9472,7 +9477,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnError: unknown;
       let out: RunOutput | void = undefined;
       let turnUsageRecorded = false;
-      let nextUsageSource: "recovery" | "failover" | undefined;
+      nextUsageSource = undefined;
+      turnRequests = {};
       // A provider pass can fail before Core creates a RunOutput. Keep usage observed from
       // completed model responses (and from a provider error/stream snapshot) so a recovered
       // continuation cannot erase the failed pass from the session ledger.
@@ -12321,7 +12327,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             liveSessionCost.requests = requestLedgerFromTrace(lastTraceSink.events, {
               inputTokens: settledUsage?.inputTokens ?? 0,
               outputTokens: settledUsage?.outputTokens ?? 0
-            });
+            }, { listPriced: chatRouteListPriced(activeProviderId, liveProvider?.route) });
           }
           if (!signal.aborted && ownsTurn()) {
             for (const [index, text] of formatContextRecoveryNotices(lastTraceSink.events).entries()) {
@@ -12380,12 +12386,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
               toolResultCount + 1
             );
-            if (nextUsageSource !== undefined) {
-              sessionSpendFn()?.recordSide(usage, nextUsageSource);
-              nextUsageSource = undefined;
-            } else {
-              sessionSpendFn()?.recordLead(usage);
-            }
+            sessionSpendFn()?.recordTurn(usage, turnRequests, nextUsageSource ?? "lead");
+            nextUsageSource = undefined;
             refreshSessionCostFn(usage);
             const cache = cacheStatusFn();
             h.onStatus({
@@ -12523,12 +12525,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             turnUsageRecorded = true;
             sessionInputTokens += failedUsage.inputTokens ?? 0;
             sessionOutputTokens += failedUsage.outputTokens ?? 0;
-            if (nextUsageSource !== undefined) {
-              sessionSpendFn()?.recordSide(failedUsage, nextUsageSource);
-              nextUsageSource = undefined;
-            } else {
-              sessionSpendFn()?.recordLead(failedUsage);
-            }
+            sessionSpendFn()?.recordTurn(failedUsage, turnRequests, nextUsageSource ?? "lead");
+            nextUsageSource = undefined;
             refreshSessionCostFn(failedUsage);
             const cache = cacheStatusFn();
             h.onStatus({

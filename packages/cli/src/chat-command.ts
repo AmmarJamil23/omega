@@ -170,7 +170,7 @@ import {
   type OmegaTuiSelfAwarenessMcpServer
 } from "./chat/tui-self-awareness.js";
 import { memberSafeTools } from "./society/tool-member-runner.js";
-import { chatModelPrice, createChatSessionSpend, priceChatTurn, type ChatSessionCost } from "./chat/turn-cost.js";
+import { chatModelPrice, chatRouteListPriced, countTurnRequest, createChatSessionSpend, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./chat/turn-cost.js";
 import { previewInputCost as estimateInputPreview } from "./chat/input-cost-preview.js";
 import { createChatOmegaRuntime } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
@@ -2548,6 +2548,7 @@ async function runChatCommand(
     io.onTurnStart?.(turn, () => controller.abort());
 
     let lastCallContextTokens = 0;
+    const turnRequests: ChatTurnRequests = {};
     let turnRuntime!: Awaited<ReturnType<typeof runChatCommandTurnRuntime>>;
     const verifyGateSetting = oneShot ? chatVerifyGateSetting(args, config) : "off";
     const oneShotPidController = oneShot
@@ -2605,6 +2606,7 @@ async function runChatCommand(
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
             lastCallContextTokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0);
+            if (response.usage !== undefined) countTurnRequest(turnRequests, "lead", response.usage);
           },
           onModelStreamEvent: hooks.onModelStreamEvent,
           onToolExecutionSettled: (result, { call }) => instructionFileEvents.record(liveSessionId, result, call),
@@ -2722,7 +2724,9 @@ async function runChatCommand(
         perTurnSink.record(ev);
       }
       lastTraceSink = perTurnSink;
-      sessionCost.requests = requestLedgerFromTrace(perTurnSink.events);
+      sessionCost.requests = requestLedgerFromTrace(perTurnSink.events, undefined, {
+        listPriced: chatRouteListPriced(activeProviderId, activeProvider.route)
+      });
       // Keep the shared session trace bounded across long multi-hundred-turn sessions once this turn is sliced.
       if (sharedTraceSink.events.length > CHAT_TRACE_SINK_MAX_EVENTS) {
         sharedTraceSink.events.splice(0, sharedTraceSink.events.length - CHAT_TRACE_SINK_MAX_EVENTS);
@@ -2945,12 +2949,12 @@ async function runChatCommand(
     // Keep an unpriced-call notice even when other calls contributed known dollars.
     // SOC-S2 — the turn's whole usage: the lead's run plus every society, task-tree and background-lane call
     // added since the last turn (already in `sessionCost`); the sentinel and the cost card read this.
-    const settledTurn = sessionSpend.settleTurn(run.usage);
+    const settledTurn = sessionSpend.settleTurn(run.usage, turnRequests);
     sessionCost.requests = requestLedgerFromTrace(turnTraceEvents, {
       inputTokens: settledTurn.usage?.inputTokens ?? 0,
       outputTokens: settledTurn.usage?.outputTokens ?? 0,
       ...(settledTurn.costUsd !== undefined ? { costUsd: settledTurn.costUsd } : {})
-    });
+    }, { listPriced: chatRouteListPriced(activeProviderId, activeProvider.route) });
     const turnCostUsd = settledTurn.costUsd;
     const turnTokens = usageTokenCount(settledTurn.usage);
     const sentinelStatus = sentinel.observe({

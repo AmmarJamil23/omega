@@ -44,9 +44,18 @@ const KINDS = new Set<ChatRequestKind>([
  * Runtime traces already contain one `model.responded` event per provider response, including side
  * runs, so this avoids treating an aggregated RunOutput as one billable request.
  */
+export interface ChatRequestLedgerOptions {
+  /**
+   * Whether the turn's route is billed at a vendor list price. A plan, gateway or local route is not, so its rows
+   * carry only a cost the provider itself reported, never an estimate from the list.
+   */
+  readonly listPriced?: boolean;
+}
+
 export function requestLedgerFromTrace(
   events: readonly TraceEvent[],
   totals?: ChatRequestLedgerTotals,
+  options: ChatRequestLedgerOptions = {},
 ): readonly ChatRequestLedgerRow[] {
   const runs = new Map<string, RunContext>();
   for (const event of events) {
@@ -85,7 +94,7 @@ export function requestLedgerFromTrace(
       stringField(request, "model") ??
       "unknown";
     const provider = stringField(data, "providerName") ?? stringField(request, "providerId");
-    const kind = classifyResponse(data, context?.kind, context?.responses ?? rows.length);
+    const kind = classifyResponse(data, context?.kind);
     if (context !== undefined) {
       context.responses += 1;
     }
@@ -102,7 +111,9 @@ export function requestLedgerFromTrace(
       ...(cacheReadInputTokens !== undefined ? { cacheReadInputTokens } : {}),
       ...(cacheWriteInputTokens !== undefined ? { cacheWriteInputTokens } : {}),
     };
-    const costUsd = providerReportedCost ?? estimateCost(provider, model, costUsage);
+    const costUsd =
+      providerReportedCost ??
+      (options.listPriced === false ? undefined : estimateCost(provider, model, costUsage));
     rows.push({
       kind,
       model,
@@ -172,7 +183,6 @@ function classifyRun(
 function classifyResponse(
   data: Record<string, unknown>,
   runKind: ChatRequestKind | undefined,
-  responseIndex: number,
 ): ChatRequestKind {
   const explicit = stringField(data, "requestKind") ?? stringField(data, "kind");
   if (explicit !== undefined && KINDS.has(explicit as ChatRequestKind))
@@ -182,9 +192,8 @@ function classifyResponse(
   if (runKind !== undefined) return runKind;
   if (attempt !== undefined && attempt > 1) return "failover";
   if (count(data.retryAttempt) !== undefined || data.retry === true) return "retry";
-  // Multiple responses within one runtime run are physical model-loop requests. The first is the
-  // lead; later responses are continuations rather than silently disappearing from the ledger.
-  return responseIndex === 0 ? "lead" : "retry";
+  // Every response of the lead's tool loop is the lead's own request; only an explicit marker makes a retry.
+  return "lead";
 }
 
 function estimateCost(
