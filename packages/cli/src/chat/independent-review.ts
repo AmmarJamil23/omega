@@ -365,6 +365,7 @@ export async function runIndependentReview(input: RunIndependentReviewInput): Pr
       status: "timed_out",
       elapsedMs,
       timeoutMs,
+      findings: [],
       summary,
       reviewedAt,
       artifact: { stored: false, error: "review timed out before a verdict was produced" }
