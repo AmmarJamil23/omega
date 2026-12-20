@@ -93,7 +93,7 @@ function sanitizeValue(
       sourceRoot === undefined && targetRoot === undefined
         ? value
         : remapText(value, sourceRoot, targetRoot);
-    return SECRET_VALUE.test(remapped) ? "[redacted]" : remapped;
+    return regExpTest(SECRET_VALUE, remapped) ? "[redacted]" : remapped;
   }
   if (Array.isArray(value)) {
     return value.map((entry) => sanitizeValue(entry, sourceRoot, targetRoot, omitWorktrees));

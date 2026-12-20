@@ -161,4 +161,10 @@ describe("project archive", () => {
     expect(await projectArchiveCommand(["--help"], { print: (line) => lines.push(line) })).toBe(0);
     expect(lines[0]).toBe(projectArchiveHelp());
   });
+
+  it("uses the captured regex helper for secret-value sanitization", async () => {
+    const source = await readFile(new URL("./project-archive.ts", import.meta.url), "utf8");
+    expect(source).toContain("regExpTest(SECRET_VALUE, remapped)");
+    expect(source).not.toContain("SECRET_VALUE.test(");
+  });
 });
