@@ -9,6 +9,7 @@ import { FoldedEntryView, type FoldedKind } from "../tree/FoldedEntryView.js";
 import { useFrameItems } from "../tree/useFrameItems.js";
 import { laneMembers, SocietyCanvas } from "./SocietyCanvas.js";
 import { SocietyPanel } from "./SocietyPanel.js";
+import { SocietyScrubber } from "./SocietyScrubber.js";
 import { SocietyScreenModel, type SocietyScreenState } from "./society-model.js";
 import "./society.css";
 
