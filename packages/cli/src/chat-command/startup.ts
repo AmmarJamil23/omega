@@ -19,7 +19,6 @@ import {
   isInteractiveChatIo,
 } from "../chat/terminal-io.js";
 import type { ChatCommandIo } from "../chat/types.js";
-import { createSessionModelRateLimitPool, type SessionModelRateLimitPool } from "../chat/model-rate-limit.js";
 import { hasFlag, writeOut } from "../chat/utils.js";
 
 export type ChatCommandStartupResult =
@@ -101,7 +100,7 @@ export async function resolveChatCommandStartup(
   args: readonly string[],
   io: ChatCommandIo,
   quitCommands: ReadonlySet<string>,
-  options: { readonly oneShot?: boolean; readonly prompt?: string; readonly modelRateLimitPool?: SessionModelRateLimitPool } = {},
+  options: { readonly oneShot?: boolean; readonly prompt?: string } = {},
 ): Promise<ChatCommandStartupResult> {
   const startupJson = hasFlag(args, "--json");
   const startupActivityEnabled = !startupJson && isInteractiveChatIo(io) && isChatOutputTty(io);
@@ -115,8 +114,7 @@ export async function resolveChatCommandStartup(
   });
   startupActivity.start();
 
-  const modelRateLimitPool = options.modelRateLimitPool ?? createSessionModelRateLimitPool(io.env ?? process.env);
-  const runtimeOptions = { keylessScriptRefusal: true, modelRateLimitPool }; // a one-shot or --json launch never answers on the implicit echo; never the TUI
+  const runtimeOptions = { keylessScriptRefusal: true }; // a one-shot or --json launch never answers on the implicit echo; never the TUI
   let startup = await resolveChatStartupRuntime(args, io, runtimeOptions);
   let continuation: AsyncIterable<string> | undefined;
   while (!startup.ok) {

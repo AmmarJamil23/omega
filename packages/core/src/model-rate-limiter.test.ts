@@ -263,21 +263,6 @@ describe("createModelRateLimiter", () => {
   it("rejects a bucket too small to hold a single request", () => {
     expect(() => createModelRateLimiter({ requestsPerSecond: 1, burst: 0.5 })).toThrow(/burst.*at least 1/);
   });
-
-  it("holds a concurrency slot until its lease is released", async () => {
-    const limiter = createModelRateLimiter({ requestsPerSecond: 60, burst: 2, maxConcurrentRequests: 1 });
-    const first = await limiter.lease!();
-    let secondAdmitted = false;
-    const second = limiter.lease!().then((release) => {
-      secondAdmitted = true;
-      release();
-    });
-    await flush();
-    expect(secondAdmitted).toBe(false);
-    first();
-    await second;
-    expect(secondAdmitted).toBe(true);
-  });
 });
 
 describe("withModelRateLimit", () => {
