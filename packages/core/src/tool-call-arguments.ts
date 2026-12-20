@@ -38,7 +38,9 @@ function looksLikeControlProtocolText(value: string): boolean {
     let offset = text.indexOf(marker);
     while (offset >= 0) {
       const suffix = text.slice(offset + marker.length);
-      if ((offset === 0 && suffix.trim() === "") || isStructuralProtocolSuffix(suffix)) return true;
+      // A marker embedded in a command, prompt, or prose is valid user data. Only a
+      // marker that starts the whole value can be the provider's leaked envelope.
+      if (offset === 0 && (suffix.trim() === "" || isStructuralProtocolSuffix(suffix))) return true;
       offset = text.indexOf(marker, offset + marker.length);
     }
   }
