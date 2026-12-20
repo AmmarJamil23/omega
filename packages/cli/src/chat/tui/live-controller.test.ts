@@ -17360,7 +17360,19 @@ describe("live TUI controller — runtime-authoritative final answer", () => {
       onExit: () => {},
     };
     controller = createLiveTuiController({
-      io: { provider: new NarrateToolEmptyFinalProvider(), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      io: {
+        provider: new NarrateToolEmptyFinalProvider(),
+        memory: new InMemoryMemoryStore(),
+        workspace: process.cwd(),
+        env: {
+          ...process.env,
+          OMEGA_TUI_SIM_HARD_ISOLATION: "1",
+          OMEGA_TUI_SIM_ALLOWED_TOOLS: JSON.stringify(["file_read"]),
+          OMEGA_TUI_SIM_ALLOWED_BROWSER_ORIGINS: "[]",
+          OMEGA_TUI_SIM_SANDBOX_ENV: "{}",
+          OMEGA_TUI_SIM_SANDBOX_IMAGE: "omega-test-sandbox:latest",
+        },
+      },
       args: ["--model", "fixture"],
       workspaceRoot: process.cwd(),
       hardIsolationPreflight: preflightedDockerIsolation,
