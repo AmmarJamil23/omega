@@ -4626,7 +4626,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           messages={state.messages}
           columns={cols}
           resetKey={transcriptKey}
-          headerResetKey={transcriptHeaderKey}
+          {...(stdout?.isTTY === true ? { headerResetKey: transcriptHeaderKey } : {})}
           progressGrouping={progressGrouping}
           {...(verbose ? { outputMax: 1000 } : {})}
           {...(plain ? { plain: true } : {})}
