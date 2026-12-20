@@ -771,22 +771,34 @@ describe("re-review fixes: fd prefixes, globbed paths, argv evidence, shell rewi
     expect(files).toEqual(["out.txt", "todo.py"]);
   });
 
-  it("restores shell-written files on a file rewind once a path-less mutating call ran", async () => {
-    const dir = makeTempDir("omega-rewind-shell-");
-    writeFileSync(path.join(dir, "palette.txt"), "teal\n");
-    const store = createRewindCheckpointStore({ workspaceRoot: dir });
-    const middleware = createRewindCheckpointMiddleware({ store, tools: [] });
-    const context = { agent: { id: "agent" } } as never;
-    middleware.beforeAgent?.({ agentId: "agent" } as never);
-    await middleware.beforeTool?.({ id: "c1", name: "file_write", arguments: { path: "palette.txt" } } as never, context);
-    writeFileSync(path.join(dir, "palette.txt"), "coral\n");
-    await middleware.beforeTool?.({ id: "c2", name: "shell", arguments: { command: "echo made > gen.txt" } } as never, context);
-    writeFileSync(path.join(dir, "gen.txt"), "made\n");
+  it("keeps shell-written files on a default file rewind once a path-less mutating call ran, and restores them on opt-in", async () => {
+    const turnWithPathlessShell = async (prefix: string) => {
+      const dir = makeTempDir(prefix);
+      writeFileSync(path.join(dir, "palette.txt"), "teal\n");
+      const store = createRewindCheckpointStore({ workspaceRoot: dir });
+      const middleware = createRewindCheckpointMiddleware({ store, tools: [] });
+      const context = { agent: { id: "agent" } } as never;
+      middleware.beforeAgent?.({ agentId: "agent" } as never);
+      await middleware.beforeTool?.({ id: "c1", name: "file_write", arguments: { path: "palette.txt" } } as never, context);
+      writeFileSync(path.join(dir, "palette.txt"), "coral\n");
+      await middleware.beforeTool?.({ id: "c2", name: "shell", arguments: { command: "echo made > gen.txt" } } as never, context);
+      writeFileSync(path.join(dir, "gen.txt"), "made\n");
+      return { dir, store };
+    };
 
-    const restored = await store.restoreRewind(1, { dryRun: false, trimTurns: false });
+    // The shell call names no path, so what it wrote may be the person's: a default rewind leaves it and says so.
+    const scoped = await turnWithPathlessShell("omega-rewind-shell-");
+    const restored = await scoped.store.restoreRewind(1, { dryRun: false, trimTurns: false });
     expect(restored.applied).toBe(true);
-    expect(readFileSync(path.join(dir, "palette.txt"), "utf8")).toBe("teal\n");
-    expect(() => readFileSync(path.join(dir, "gen.txt"), "utf8")).toThrow();
+    expect(readFileSync(path.join(scoped.dir, "palette.txt"), "utf8")).toBe("teal\n");
+    expect(readFileSync(path.join(scoped.dir, "gen.txt"), "utf8")).toBe("made\n");
+    expect(restored.diff?.notRestoredByDefault).toContain("gen.txt");
+
+    const broad = await turnWithPathlessShell("omega-rewind-shell-broad-");
+    const restoredBroad = await broad.store.restoreRewind(1, { dryRun: false, trimTurns: false, includeUnscoped: true });
+    expect(restoredBroad.applied).toBe(true);
+    expect(readFileSync(path.join(broad.dir, "palette.txt"), "utf8")).toBe("teal\n");
+    expect(() => readFileSync(path.join(broad.dir, "gen.txt"), "utf8")).toThrow();
   });
 
   it("shows one final verdict that never hides a refuted or failed independent check behind a fast PASS", () => {
