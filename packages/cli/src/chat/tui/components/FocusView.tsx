@@ -25,7 +25,17 @@ export const FocusView = memo(function FocusView({ theme, messages, columns, out
         {items.length === 0 ? (
           <Text color={theme.muted}>nothing here yet — say something first.</Text>
         ) : (
-          items.map((item) => <FocusItemView key={item.id} item={item} theme={theme} columns={columns} outputMax={outputMax} plain={plain} progressGrouping={progressGrouping} />)
+          items.map((item) => (
+            <FocusItemView
+              key={item.kind === "message" ? item.message.id : item.id}
+              item={item}
+              theme={theme}
+              {...(columns !== undefined ? { columns } : {})}
+              {...(outputMax !== undefined ? { outputMax } : {})}
+              {...(plain ? { plain: true } : {})}
+              {...(!progressGrouping ? { progressGrouping: false } : {})}
+            />
+          ))
         )}
       </Box>
     </Box>
