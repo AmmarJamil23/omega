@@ -34,7 +34,19 @@ const SOCIETY: FoldedKind<StudioSocietyFrame, SocietyScreenState> = {
   scrubber: (frames, state, position, live, replaying, onScrub, onReplay, onStopReplay) => (
     <SocietyScrubber frames={frames} fold={state.fold} position={position} live={live} replaying={replaying} onScrub={onScrub} onReplay={onReplay} onStopReplay={onStopReplay} />
   ),
-  panel: (memberId, state, position, tab, selectTab, close) => <SocietyPanel memberId={memberId} fold={state.fold} board={state.board} boardMembers={state.boardMembers} position={position} tab={tab} selectTab={selectTab} close={close} />
+  panel: (memberId, state, position, tab, selectTab, close, runId) => (
+    <SocietyPanel
+      memberId={memberId}
+      fold={state.fold}
+      board={state.board}
+      boardMembers={state.boardMembers}
+      position={position}
+      tab={tab}
+      selectTab={selectTab}
+      close={close}
+      {...(runId === undefined ? {} : { runId })}
+    />
+  )
 };
 
 export function SocietyEntryView(props: EntryViewProps): ReactElement {
