@@ -131,7 +131,7 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
     const candidates = this.backends.filter(({ route }) => route === undefined || routeMayServeQuery(route, query));
     const responses = await Promise.all(candidates.map(async (backend) => {
       try {
-        return await backend.store.search(query, selection as Parameters<MemoryStore["search"]>[1]);
+        return await backend.store.search(queryForBackend(backend.route, query), selection as Parameters<MemoryStore["search"]>[1]);
       } catch (error) {
         this.warn(backend, "search", error);
         return [];
@@ -152,7 +152,10 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
     const candidates = this.backends.filter(({ route }) => route === undefined || scope === undefined || route.scopes === undefined || route.scopes.includes(scope));
     const responses = await Promise.all(candidates.map(async (backend) => {
       try {
-        return await backend.store.list(scope, options);
+        const records = await backend.store.list(scope, options);
+        return backend.route === undefined
+          ? records
+          : records.filter((record) => routeMatchesRecord(backend.route!, record.scope, record.kind ?? DEFAULT_KIND));
       } catch (error) {
         this.warn(backend, "list", error);
         return [];
@@ -253,6 +256,21 @@ function routeMayServeQuery(route: ChatMemoryBackendConfig, query: MemoryQuery):
   const kindMatches = route.kinds === undefined || query.kinds === undefined || query.kinds.length === 0
     || query.kinds.some((kind) => route.kinds!.includes(kind));
   return scopeMatches && kindMatches;
+}
+
+function queryForBackend(route: ChatMemoryBackendConfig | undefined, query: MemoryQuery): MemoryQuery {
+  if (route === undefined) return query;
+  const scopes = route.scopes === undefined ? query.scopes : query.scopes.filter((scope) => route.scopes!.includes(scope));
+  const kinds = route.kinds === undefined
+    ? query.kinds
+    : query.kinds === undefined || query.kinds.length === 0
+      ? route.kinds
+      : query.kinds.filter((kind) => route.kinds!.includes(kind));
+  return {
+    ...query,
+    scopes,
+    ...(kinds !== undefined ? { kinds } : {}),
+  };
 }
 
 function resolveBackendEmbedder(
