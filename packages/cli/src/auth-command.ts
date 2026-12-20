@@ -781,7 +781,19 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   let removedProviderAccounts = 0;
   let removedFromKeyring = false;
   if (stored !== undefined) {
-    const oauthProvider = stored.authMode === "oauth" ? resolveOAuthProviderConfig(vendor, { env }) : undefined;
+    let oauthProvider: ReturnType<typeof resolveOAuthProviderConfig>;
+    if (stored.authMode === "oauth") {
+      try {
+        oauthProvider = resolveOAuthProviderConfig(vendor, {
+          env,
+          ...(stored.meta?.snowflakeAccount !== undefined ? { account: stored.meta.snowflakeAccount } : {}),
+          ...(stored.meta?.enterpriseHost !== undefined ? { enterpriseUrl: stored.meta.enterpriseHost } : {})
+        });
+      } catch {
+        // Logout must always clear stored credentials even if provider env or config is missing/invalid.
+        oauthProvider = undefined;
+      }
+    }
     if (oauthProvider?.revokeUrl !== undefined) {
       await revokeOAuthToken({ provider: oauthProvider, accessToken: stored.secret.reveal(), fetch: io.fetch ?? fetch }).catch(() => undefined);
     }

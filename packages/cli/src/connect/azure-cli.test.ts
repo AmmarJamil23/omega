@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { clearAzureCliTokenCache, readAzureCliCredential, readAzureCliToken } from "./azure-cli.js";
+import { resolveConnectBackend } from "./backend.js";
+import { RedactedSecret } from "./redacted-secret.js";
+import { OmegaConnectStore } from "./store.js";
 
 describe("Azure CLI credential import", () => {
   afterEach(() => {
@@ -73,5 +79,48 @@ describe("Azure CLI credential import", () => {
     expect(result.ok).toBe(false);
     expect(run).not.toHaveBeenCalled();
     expect(result.reason).toContain("resource");
+  });
+
+  it("rejects malicious Azure resourceName in credential metadata or env before constructing endpoint URL", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-azure-resource-check-"));
+    try {
+      const store = new OmegaConnectStore({ dir });
+      await store.setCredential({
+        vendor: "azure",
+        authMode: "apiKey",
+        secret: new RedactedSecret("az-test-key-value"),
+        meta: { resourceName: "evil.com#" },
+      });
+      await expect(
+        resolveConnectBackend({
+          vendor: "azure",
+          env: {} as NodeJS.ProcessEnv,
+          store,
+        }),
+      ).rejects.toThrow(/Invalid Azure OpenAI resource name/i);
+
+      await store.setCredential({
+        vendor: "azure",
+        authMode: "apiKey",
+        secret: new RedactedSecret("az-test-key-value"),
+      });
+      await expect(
+        resolveConnectBackend({
+          vendor: "azure",
+          env: { AZURE_OPENAI_RESOURCE: "attacker.example/path?" } as NodeJS.ProcessEnv,
+          store,
+        }),
+      ).rejects.toThrow(/Invalid Azure OpenAI resource name/i);
+
+      const ok = await resolveConnectBackend({
+        vendor: "azure",
+        env: { AZURE_OPENAI_RESOURCE: "valid-azure-res-1" } as NodeJS.ProcessEnv,
+        store,
+      });
+      expect(ok.ok).toBe(true);
+      if (ok.ok) expect(ok.provider).toBeDefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

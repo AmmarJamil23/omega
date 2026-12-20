@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { connectHomeDir, type ConnectVendor } from "./store.js";
+import { ownField, regExpTest } from "../own-fields.js";
+import { connectHomeDir, isConnectVendor, type ConnectVendor } from "./store.js";
 
 /**
  * How a provider completes OAuth when no local browser / loopback callback is available
@@ -590,6 +591,125 @@ function recordValue(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+function ownProp(value: unknown, key: string): unknown {
+  return value !== null && typeof value === "object" ? ownField(value, key) : undefined;
+}
+
+const CONFIGURED_OAUTH_PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,63}$/u;
+const LOOPBACK_REDIRECT_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+/**
+ * Built-in vendor aliases, reserved Omega chat backend names (matching model-registry-overlay.ts),
+ * and Object.prototype keys that a config/plugin OAuth provider ID must never claim.
+ */
+const RESERVED_OAUTH_PROVIDER_IDS: ReadonlySet<string> = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+  // Reserved Omega chat backends (model-registry-overlay.ts:RESERVED_BACKEND_NAMES)
+  "gateway",
+  "vertex",
+  "echo",
+  "injected",
+  "claude-code",
+  // Built-in vendor aliases (vendor-metadata.ts:VENDOR_PROFILES[*].aliases)
+  "claude",
+  "codex",
+  "gpt",
+  "chatgpt-subscription",
+  "gemini",
+  "grok",
+  "dashscope",
+  "alibaba",
+  "tongyi",
+  "kimi",
+  "glm",
+  "zhipu",
+  "nim",
+  "nemotron",
+  "togetherai",
+  "fireworksai",
+  "pplx",
+  "sonar",
+  "lm-studio",
+  "lms",
+  "hf",
+  "solar",
+  "jamba",
+  "deep-infra",
+  "sambanova-cloud",
+  "aiml",
+  "naver",
+  "clovastudio",
+  "hyperclova",
+  "copilot",
+  "github",
+  "vertex-ai",
+  "gcp-vertex",
+  "azure-openai",
+  "azure-ai",
+  "do-genai",
+  "do-ai"
+]);
+
+function isAllowedConfiguredOAuthProviderId(id: string): boolean {
+  if (!regExpTest(CONFIGURED_OAUTH_PROVIDER_ID_PATTERN, id)) return false;
+  const lower = id.toLowerCase();
+  if (isConnectVendor(lower)) return false;
+  if (Object.hasOwn(CONNECT_OAUTH_PROVIDERS, lower)) return false;
+  if (RESERVED_OAUTH_PROVIDER_IDS.has(lower)) return false;
+  return true;
+}
+
+function assertHttpsOAuthUrl(
+  raw: string,
+  field: string,
+  vendor: string,
+  options: { readonly allowQueryAndHash?: boolean } = {}
+): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`OAuth ${field} for "${vendor}" is not a valid URL.`);
+  }
+  if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "") {
+    throw new Error(
+      `OAuth ${field} for "${vendor}" must use https:// without embedded credentials (got "${parsed.protocol}").`
+    );
+  }
+  if (options.allowQueryAndHash === false && (parsed.search !== "" || parsed.hash !== "")) {
+    throw new Error(`OAuth ${field} for "${vendor}" must not contain query parameters or fragments.`);
+  }
+  return raw;
+}
+
+function assertLoopbackRedirectUri(raw: string, vendor: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`OAuth redirectUri for "${vendor}" is not a valid URL.`);
+  }
+  if (
+    parsed.protocol !== "http:" ||
+    !LOOPBACK_REDIRECT_HOSTS.has(parsed.hostname.toLowerCase()) ||
+    parsed.username !== "" ||
+    parsed.password !== ""
+  ) {
+    throw new Error(
+      `OAuth redirectUri for "${vendor}" must use http:// with a loopback host (127.0.0.1, localhost, or [::1]).`
+    );
+  }
+  return raw;
+}
+
+function normalizeOAuthIssuer(raw: string, vendor: string): string {
+  const validated = assertHttpsOAuthUrl(raw, "issuer", vendor, { allowQueryAndHash: false });
+  const parsed = new URL(validated);
+  const normalizedPath = parsed.pathname.replace(/\/+$/u, "");
+  return `${parsed.origin}${normalizedPath}`;
+}
+
 function configuredOAuthEntries(env: NodeJS.ProcessEnv = process.env): readonly ConfiguredOAuthProviderEntry[] {
   let parsed: unknown;
   try {
@@ -599,9 +719,9 @@ function configuredOAuthEntries(env: NodeJS.ProcessEnv = process.env): readonly 
   }
   const root = recordValue(parsed);
   if (root === undefined) return [];
-  const rawProviders = root.providers;
+  const rawProviders = ownProp(root, "providers");
   const entries: Array<{ readonly id?: unknown; readonly value: unknown }> = Array.isArray(rawProviders)
-    ? rawProviders.map((value) => ({ value, id: recordValue(value)?.id }))
+    ? rawProviders.map((value) => ({ value, id: ownProp(recordValue(value), "id") }))
     : recordValue(rawProviders) !== undefined
       ? Object.entries(recordValue(rawProviders)!).map(([id, value]) => ({ id, value }))
       : [];
@@ -609,21 +729,25 @@ function configuredOAuthEntries(env: NodeJS.ProcessEnv = process.env): readonly 
   const seen = new Set<string>();
   for (const item of entries) {
     const value = recordValue(item.value);
-    const id = nonEmptyString(item.id ?? value?.id);
-    const oauth = recordValue(value?.oauth);
-    if (id === undefined || oauth === undefined || id.includes("\0") || /\s/u.test(id) || seen.has(id.toLowerCase())) continue;
-    if (CONNECT_OAUTH_PROVIDERS[id as ConnectVendor] !== undefined) continue;
-    const clientId = nonEmptyString(oauth.clientId ?? oauth.client_id);
-    const issuer = nonEmptyString(oauth.issuer);
-    const authorizeUrl = nonEmptyString(oauth.authorizeUrl ?? oauth.authorizationEndpoint ?? oauth.authorization_endpoint);
-    const tokenUrl = nonEmptyString(oauth.tokenUrl ?? oauth.tokenEndpoint ?? oauth.token_endpoint);
+    const id = nonEmptyString(item.id ?? ownProp(value, "id"));
+    const oauth = recordValue(ownProp(value, "oauth"));
+    if (id === undefined || oauth === undefined || !isAllowedConfiguredOAuthProviderId(id) || seen.has(id.toLowerCase())) continue;
+    const clientId = nonEmptyString(ownProp(oauth, "clientId") ?? ownProp(oauth, "client_id"));
+    const issuer = nonEmptyString(ownProp(oauth, "issuer"));
+    const authorizeUrl = nonEmptyString(
+      ownProp(oauth, "authorizeUrl") ?? ownProp(oauth, "authorizationEndpoint") ?? ownProp(oauth, "authorization_endpoint")
+    );
+    const tokenUrl = nonEmptyString(
+      ownProp(oauth, "tokenUrl") ?? ownProp(oauth, "tokenEndpoint") ?? ownProp(oauth, "token_endpoint")
+    );
     if (clientId === undefined || (issuer === undefined && (authorizeUrl === undefined || tokenUrl === undefined))) continue;
     seen.add(id.toLowerCase());
-    const label = nonEmptyString(value?.label);
-    const planLabel = nonEmptyString(value?.planLabel);
-    const baseUrl = nonEmptyString(value?.baseUrl);
-    const defaultModel = nonEmptyString(value?.defaultModel);
-    const kind = value?.kind === "anthropic" || value?.kind === "openai-compatible" ? value.kind : undefined;
+    const label = nonEmptyString(ownProp(value, "label"));
+    const planLabel = nonEmptyString(ownProp(value, "planLabel"));
+    const baseUrl = nonEmptyString(ownProp(value, "baseUrl"));
+    const defaultModel = nonEmptyString(ownProp(value, "defaultModel"));
+    const rawKind = ownProp(value, "kind");
+    const kind = rawKind === "anthropic" || rawKind === "openai-compatible" ? rawKind : undefined;
     result.push({
       id,
       ...(label !== undefined ? { label } : {}),
@@ -663,52 +787,78 @@ function configuredOAuthConfig(
   discovered?: Readonly<Record<string, unknown>>
 ): ConnectOAuthProviderConfig {
   const oauth = entry.oauth;
-  const authorizeUrl = endpointOverrides?.authorizeUrl
-    ?? nonEmptyString(oauth.authorizeUrl ?? oauth.authorizationEndpoint ?? oauth.authorization_endpoint)
-    ?? nonEmptyString(discovered?.authorization_endpoint)
+  const copyString = (key: string): string | undefined => nonEmptyString(ownProp(oauth, key));
+  const rawIssuer = copyString("issuer");
+  const issuer = rawIssuer !== undefined ? assertHttpsOAuthUrl(rawIssuer, "issuer", entry.id, { allowQueryAndHash: false }) : undefined;
+  const rawAuthorizeUrl = endpointOverrides?.authorizeUrl
+    ?? nonEmptyString(ownProp(oauth, "authorizeUrl") ?? ownProp(oauth, "authorizationEndpoint") ?? ownProp(oauth, "authorization_endpoint"))
+    ?? nonEmptyString(ownProp(discovered, "authorization_endpoint"))
     ?? "";
-  const tokenUrl = endpointOverrides?.tokenUrl
-    ?? nonEmptyString(oauth.tokenUrl ?? oauth.tokenEndpoint ?? oauth.token_endpoint)
-    ?? nonEmptyString(discovered?.token_endpoint)
+  const authorizeUrl = rawAuthorizeUrl.length > 0 ? assertHttpsOAuthUrl(rawAuthorizeUrl, "authorizeUrl", entry.id) : "";
+  const rawTokenUrl = endpointOverrides?.tokenUrl
+    ?? nonEmptyString(ownProp(oauth, "tokenUrl") ?? ownProp(oauth, "tokenEndpoint") ?? ownProp(oauth, "token_endpoint"))
+    ?? nonEmptyString(ownProp(discovered, "token_endpoint"))
     ?? "";
-  const deviceAuthorizationUrl = endpointOverrides?.deviceAuthorizationUrl
-    ?? nonEmptyString(oauth.deviceAuthorizationUrl ?? oauth.device_authorization_endpoint ?? oauth.device_endpoint)
-    ?? nonEmptyString(discovered?.device_authorization_endpoint);
-  const scopesRaw = oauth.scopes ?? oauth.scope ?? discovered?.scopes_supported;
+  const tokenUrl = rawTokenUrl.length > 0 ? assertHttpsOAuthUrl(rawTokenUrl, "tokenUrl", entry.id) : "";
+  const rawDeviceAuthorizationUrl = endpointOverrides?.deviceAuthorizationUrl
+    ?? nonEmptyString(ownProp(oauth, "deviceAuthorizationUrl") ?? ownProp(oauth, "device_authorization_endpoint") ?? ownProp(oauth, "device_endpoint"))
+    ?? nonEmptyString(ownProp(discovered, "device_authorization_endpoint"));
+  const deviceAuthorizationUrl =
+    rawDeviceAuthorizationUrl !== undefined
+      ? assertHttpsOAuthUrl(rawDeviceAuthorizationUrl, "deviceAuthorizationUrl", entry.id)
+      : undefined;
+  const rawVerificationUri = copyString("verificationUri");
+  const verificationUri =
+    rawVerificationUri !== undefined ? assertHttpsOAuthUrl(rawVerificationUri, "verificationUri", entry.id) : undefined;
+  const rawRevokeUrl = copyString("revokeUrl") ?? nonEmptyString(ownProp(discovered, "revocation_endpoint"));
+  const revokeUrl = rawRevokeUrl !== undefined ? assertHttpsOAuthUrl(rawRevokeUrl, "revokeUrl", entry.id) : undefined;
+  const rawRedirectUri = copyString("redirectUri");
+  const redirectUri = rawRedirectUri !== undefined ? assertLoopbackRedirectUri(rawRedirectUri, entry.id) : undefined;
+  const rawHeadlessRedirectUri = copyString("headlessRedirectUri");
+  const headlessRedirectUri =
+    rawHeadlessRedirectUri !== undefined
+      ? assertHttpsOAuthUrl(rawHeadlessRedirectUri, "headlessRedirectUri", entry.id)
+      : undefined;
+  const scopesRaw = ownProp(oauth, "scopes") ?? ownProp(oauth, "scope") ?? ownProp(discovered, "scopes_supported");
   const scopes = Array.isArray(scopesRaw)
     ? scopesRaw.filter((scope): scope is string => typeof scope === "string" && scope.trim().length > 0).map((scope) => scope.trim())
     : typeof scopesRaw === "string" ? scopesRaw.split(/\s+/u).filter(Boolean) : [];
-  const flow = nonEmptyString(oauth.flow ?? oauth.defaultFlow)?.toLowerCase();
+  const flow = nonEmptyString(ownProp(oauth, "flow") ?? ownProp(oauth, "defaultFlow"))?.toLowerCase();
   const hasDevice = deviceAuthorizationUrl !== undefined;
   const headlessMode = flow === "browser" ? (hasDevice ? "device-code" : "code-paste") : flow === "device" || hasDevice ? "device-code" : "code-paste";
   const defaultFlow = flow === "device" ? "device-code" : "browser";
-  const copyString = (key: string): string | undefined => nonEmptyString(oauth[key]);
+  const redirectHost = copyString("redirectHost");
+  const headlessExtraAuthorizeParams = recordValue(ownProp(oauth, "headlessExtraAuthorizeParams"));
+  const extraHeaders = recordValue(ownProp(oauth, "extraHeaders"));
+  const extraAuthorizeParams = recordValue(ownProp(oauth, "extraAuthorizeParams"));
+  const termsNotice = copyString("termsNotice");
   return {
     vendor: entry.id as ConnectVendor,
     label: entry.label ?? entry.id,
     ...(entry.baseUrl !== undefined ? { inferenceBaseUrl: entry.baseUrl } : {}),
     ...(entry.defaultModel !== undefined ? { defaultModel: entry.defaultModel } : {}),
-    clientId: nonEmptyString(oauth.clientId ?? oauth.client_id)!,
-    ...(nonEmptyString(oauth.issuer) !== undefined ? { issuer: nonEmptyString(oauth.issuer) } : {}),
+    clientId: nonEmptyString(ownProp(oauth, "clientId") ?? ownProp(oauth, "client_id"))!,
+    ...(issuer !== undefined ? { issuer } : {}),
     authorizeUrl,
     tokenUrl,
     ...(deviceAuthorizationUrl !== undefined ? { deviceAuthorizationUrl } : {}),
-    ...(copyString("verificationUri") !== undefined ? { verificationUri: copyString("verificationUri") } : {}),
-    ...(copyString("redirectUri") !== undefined ? { redirectUri: copyString("redirectUri") } : {}),
-    ...(copyString("redirectHost") === "localhost" || copyString("redirectHost") === "127.0.0.1" ? { redirectHost: copyString("redirectHost") as "localhost" | "127.0.0.1" } : {}),
-    ...(copyString("headlessRedirectUri") !== undefined ? { headlessRedirectUri: copyString("headlessRedirectUri") } : {}),
-    ...(recordValue(oauth.headlessExtraAuthorizeParams) !== undefined ? { headlessExtraAuthorizeParams: recordValue(oauth.headlessExtraAuthorizeParams) as Record<string, string> } : {}),
+    ...(revokeUrl !== undefined ? { revokeUrl } : {}),
+    ...(verificationUri !== undefined ? { verificationUri } : {}),
+    ...(redirectUri !== undefined ? { redirectUri } : {}),
+    ...(redirectHost === "localhost" || redirectHost === "127.0.0.1" ? { redirectHost: redirectHost as "localhost" | "127.0.0.1" } : {}),
+    ...(headlessRedirectUri !== undefined ? { headlessRedirectUri } : {}),
+    ...(headlessExtraAuthorizeParams !== undefined ? { headlessExtraAuthorizeParams: headlessExtraAuthorizeParams as Record<string, string> } : {}),
     scopes,
     headlessMode,
     defaultFlow,
-    supportsBrowserPkce: oauth.supportsBrowserPkce !== false,
-    ...(oauth.redirectParamName === "callback_url" ? { redirectParamName: "callback_url" as const } : {}),
-    ...(oauth.tokenContentType === "json" ? { tokenContentType: "json" as const } : {}),
-    ...(recordValue(oauth.extraHeaders) !== undefined ? { extraHeaders: recordValue(oauth.extraHeaders) as Record<string, string> } : {}),
-    ...(oauth.resultAuthMode === "apiKey" ? { resultAuthMode: "apiKey" as const } : {}),
-    ...(recordValue(oauth.extraAuthorizeParams) !== undefined ? { extraAuthorizeParams: recordValue(oauth.extraAuthorizeParams) as Record<string, string> } : {}),
+    supportsBrowserPkce: ownProp(oauth, "supportsBrowserPkce") !== false,
+    ...(ownProp(oauth, "redirectParamName") === "callback_url" ? { redirectParamName: "callback_url" as const } : {}),
+    ...(ownProp(oauth, "tokenContentType") === "json" ? { tokenContentType: "json" as const } : {}),
+    ...(extraHeaders !== undefined ? { extraHeaders: extraHeaders as Record<string, string> } : {}),
+    ...(ownProp(oauth, "resultAuthMode") === "apiKey" ? { resultAuthMode: "apiKey" as const } : {}),
+    ...(extraAuthorizeParams !== undefined ? { extraAuthorizeParams: extraAuthorizeParams as Record<string, string> } : {}),
     ...(entry.planLabel !== undefined ? { planLabel: entry.planLabel } : {}),
-    ...(nonEmptyString(oauth.termsNotice) !== undefined ? { termsNotice: nonEmptyString(oauth.termsNotice) } : {}),
+    ...(termsNotice !== undefined ? { termsNotice } : {}),
     confidence: "medium"
   } as ConnectOAuthProviderConfig;
 }
@@ -722,18 +872,28 @@ export async function resolveOAuthProviderConfigAsync(
     readonly enterpriseUrl?: string;
     readonly fetch?: typeof fetch;
     readonly oauthEndpoints?: Readonly<Pick<ConnectOAuthProviderConfig, "authorizeUrl" | "tokenUrl" | "deviceAuthorizationUrl">>;
+    readonly account?: string;
   } = {}
 ): Promise<ConnectOAuthProviderConfig | undefined> {
   const immediate = resolveOAuthProviderConfig(vendor, options);
   if (immediate !== undefined) return immediate;
   const env = options.env ?? process.env;
   const entry = configuredOAuthProvider(vendor, env);
-  if (entry === undefined || nonEmptyString(entry.oauth.issuer) === undefined) return undefined;
-  const issuer = new URL(nonEmptyString(entry.oauth.issuer)!);
-  const metadataUrls = [
-    new URL(".well-known/oauth-authorization-server", issuer.toString()).toString(),
-    new URL(".well-known/openid-configuration", issuer.toString()).toString()
-  ];
+  const rawIssuer = entry !== undefined ? nonEmptyString(ownProp(entry.oauth, "issuer")) : undefined;
+  if (entry === undefined || rawIssuer === undefined) return undefined;
+  const expectedIssuer = normalizeOAuthIssuer(rawIssuer, vendor);
+  const issuer = new URL(expectedIssuer);
+  const issuerPath = issuer.pathname.replace(/\/+$/u, "");
+  const metadataUrls =
+    issuerPath.length > 0
+      ? [
+          `${issuer.origin}/.well-known/oauth-authorization-server${issuerPath}`,
+          `${issuer.origin}${issuerPath}/.well-known/openid-configuration`
+        ]
+      : [
+          `${issuer.origin}/.well-known/oauth-authorization-server`,
+          `${issuer.origin}/.well-known/openid-configuration`
+        ];
   const fetchImpl = options.fetch ?? fetch;
   let metadata: Record<string, unknown> | undefined;
   let lastStatus = "";
@@ -747,6 +907,15 @@ export async function resolveOAuthProviderConfigAsync(
   }
   if (metadata === undefined) {
     throw new Error(`OAuth discovery failed for ${vendor} (${lastStatus || "no response"}).`);
+  }
+  const rawMetadataIssuer = nonEmptyString(ownProp(metadata, "issuer"));
+  if (rawMetadataIssuer === undefined) {
+    throw new Error(`OAuth discovery for ${vendor} did not return a matching issuer (RFC 8414 §3.3).`);
+  }
+  if (normalizeOAuthIssuer(rawMetadataIssuer, vendor) !== expectedIssuer) {
+    throw new Error(
+      `OAuth discovery issuer mismatch for ${vendor}: expected "${expectedIssuer}", got "${rawMetadataIssuer}".`
+    );
   }
   const discovered = configuredOAuthConfig(entry, options.oauthEndpoints, metadata);
   if (discovered.authorizeUrl.length === 0 || discovered.tokenUrl.length === 0) {
@@ -774,8 +943,9 @@ export function resolveOAuthProviderConfig(
   } = {}
 ): ConnectOAuthProviderConfig | undefined {
   const env = options.env ?? process.env;
-  const builtIn = CONNECT_OAUTH_PROVIDERS[vendor];
-  const configured = builtIn === undefined ? configuredOAuthProvider(vendor, env) : undefined;
+  const builtIn = Object.hasOwn(CONNECT_OAUTH_PROVIDERS, vendor) ? CONNECT_OAUTH_PROVIDERS[vendor] : undefined;
+  const configured =
+    builtIn === undefined && isAllowedConfiguredOAuthProviderId(vendor) ? configuredOAuthProvider(vendor, env) : undefined;
   const base = builtIn ?? (configured === undefined ? undefined : configuredOAuthConfig(configured, options.oauthEndpoints));
   if (base === undefined) return undefined;
 
@@ -844,8 +1014,11 @@ export function resolveOAuthProviderConfig(
 
 /** Return the vendor-specific OAuth terms notice for `vendor`, or `undefined` if OAuth is unsupported. */
 export function oauthTermsNoticeForVendor(vendor: ConnectVendor, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const configuredNotice = configuredOAuthProvider(vendor, env)?.oauth.termsNotice;
-  return CONNECT_OAUTH_PROVIDERS[vendor]?.termsNotice ?? (typeof configuredNotice === "string" ? configuredNotice : undefined);
+  const builtIn = Object.hasOwn(CONNECT_OAUTH_PROVIDERS, vendor) ? CONNECT_OAUTH_PROVIDERS[vendor] : undefined;
+  if (builtIn !== undefined) return builtIn.termsNotice;
+  if (!isAllowedConfiguredOAuthProviderId(vendor)) return undefined;
+  const configuredNotice = ownProp(configuredOAuthProvider(vendor, env)?.oauth, "termsNotice");
+  return typeof configuredNotice === "string" ? configuredNotice : undefined;
 }
 
 /** Built-in client IDs that must never be sent upstream. */

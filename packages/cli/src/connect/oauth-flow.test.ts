@@ -6,6 +6,7 @@ import {
   generatePkce,
   parseChatGptAccountId,
   refreshTokens,
+  runDeviceCodeLogin,
   runOAuthLogin,
   safeStateEqual,
   OAuthError
@@ -357,5 +358,122 @@ describe("runOAuthLogin (loopback flow, offline)", () => {
       preconnect?.destroy();
       callbackSock?.destroy();
     }
+  });
+
+  it("rejects non-loopback redirectUri, host, and redirectHost before binding", async () => {
+    for (const badRedirect of [
+      "https://attacker.example/steal",
+      "http://attacker.example:1455/callback",
+      "http://0.0.0.0:1455/callback",
+      "https://127.0.0.1:1455/callback",
+      "file:///etc/passwd"
+    ]) {
+      await expect(
+        runOAuthLogin({
+          provider: { ...TEST_PROVIDER, redirectUri: badRedirect },
+          openBrowser: () => {
+            throw new Error("browser must not open for invalid redirectUri");
+          }
+        })
+      ).rejects.toThrow(/loopback/i);
+    }
+
+    for (const badHost of ["0.0.0.0", "attacker.example", "::"]) {
+      await expect(
+        runOAuthLogin({
+          provider: TEST_PROVIDER,
+          host: badHost,
+          openBrowser: () => {
+            throw new Error("browser must not open for invalid host");
+          }
+        })
+      ).rejects.toThrow(/loopback/i);
+    }
+
+    await expect(
+      runOAuthLogin({
+        provider: { ...TEST_PROVIDER, redirectHost: "attacker.example" as "localhost" },
+        openBrowser: () => {
+          throw new Error("browser must not open for invalid redirectHost");
+        }
+      })
+    ).rejects.toThrow(/loopback/i);
+  });
+
+  it("redacts provider.clientSecret in exchangeCodeForTokens and refreshTokens error bodies", async () => {
+    const clientSecret = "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7654";
+    const providerWithSecret = { ...TEST_PROVIDER, clientSecret };
+    const echoSecretFetch = (async () =>
+      new Response(`invalid_client: rejected client_secret=${clientSecret}`, { status: 401 })) as unknown as typeof fetch;
+
+    await expect(
+      exchangeCodeForTokens({
+        provider: providerWithSecret,
+        code: "auth-code-123",
+        verifier: "pkce-verifier-456",
+        redirectUri: "http://127.0.0.1:1455/callback",
+        fetch: echoSecretFetch,
+        now: () => 1_700_000_000_000
+      })
+    ).rejects.toSatisfy((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      return msg.includes("401") && !msg.includes(clientSecret);
+    });
+
+    await expect(
+      refreshTokens({
+        provider: providerWithSecret,
+        refreshToken: "rt-secret-789",
+        fetch: echoSecretFetch,
+        now: () => 1_700_000_000_000
+      })
+    ).rejects.toSatisfy((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      return msg.includes("401") && !msg.includes(clientSecret);
+    });
+  });
+
+  it("redacts devicePkce.verifier in runDeviceCodeLogin poll error bodies", async () => {
+    let capturedVerifier = "";
+    const deviceProvider = {
+      ...TEST_PROVIDER,
+      deviceAuthorizationUrl: "https://example.test/oauth/device/code",
+      devicePkce: true,
+      headlessMode: "device-code" as const
+    };
+    const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/device/code")) {
+        return new Response(
+          JSON.stringify({
+            device_code: "dev-code-abc",
+            user_code: "USER-1234",
+            verification_uri: "https://example.test/device",
+            expires_in: 600,
+            interval: 1
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      const rawBody = String(init?.body ?? "");
+      capturedVerifier = rawBody.startsWith("{")
+        ? String((JSON.parse(rawBody) as { code_verifier?: string }).code_verifier ?? "")
+        : (new URLSearchParams(rawBody).get("code_verifier") ?? "");
+      return new Response(`server echoed bad verifier: ${capturedVerifier}`, { status: 500 });
+    }) as unknown as typeof fetch;
+
+    let thrown: unknown;
+    try {
+      await runDeviceCodeLogin({
+        provider: deviceProvider,
+        fetch: fetchImpl,
+        pollIntervalMs: 1
+      });
+    } catch (err) {
+      thrown = err;
+    }
+    expect(capturedVerifier.length).toBeGreaterThan(20);
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).not.toContain(capturedVerifier);
   });
 });

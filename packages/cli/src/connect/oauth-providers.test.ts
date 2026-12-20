@@ -701,11 +701,220 @@ describe("config-declared OAuth providers", () => {
         fetch: (async (url: string) => ({
           ok: true,
           status: 200,
-          json: async () => ({ authorization_endpoint: `${url.includes("openid") ? "https://issuer.example/oidc-auth" : "https://issuer.example/auth"}`, token_endpoint: "https://issuer.example/token" })
+          json: async () => ({ issuer: "https://issuer.example", authorization_endpoint: `${url.includes("openid") ? "https://issuer.example/oidc-auth" : "https://issuer.example/auth"}`, token_endpoint: "https://issuer.example/token" })
         }) as Response) as typeof fetch
       });
       expect(["https://issuer.example/auth", "https://issuer.example/oidc-auth"]).toContain(cfg?.authorizeUrl);
       expect(cfg?.tokenUrl).toBe("https://issuer.example/token");
+    } finally {
+      rmSync(file, { force: true });
+    }
+  });
+
+  it("rejects built-in vendors, case variants, aliases, reserved backends, and malformed provider IDs", async () => {
+    const { VENDOR_PROFILES } = await import("./vendor-metadata.js");
+    const { RESERVED_BACKEND_NAMES } = await import("./model-registry-overlay.js");
+    const allAliases = Object.values(VENDOR_PROFILES).flatMap((profile) => profile.aliases ?? []);
+    const blockedIds = [
+      // Built-in non-OAuth vendors
+      "azure",
+      "groq",
+      "deepseek",
+      "mistral",
+      "together",
+      "fireworks",
+      "perplexity",
+      "cerebras",
+      "ollama",
+      // Built-in OAuth vendors & case variants
+      "openai",
+      "OpenAI",
+      "Anthropic",
+      "Google",
+      "AZURE",
+      // Aliases & reserved backends
+      "claude",
+      "codex",
+      "copilot",
+      "claude-code",
+      "gateway",
+      "echo",
+      "injected",
+      ...RESERVED_BACKEND_NAMES,
+      ...allAliases,
+      // Malformed / prototype keys
+      "a",
+      "bad id",
+      "Bad_Id",
+      "-leading-dash",
+      "__proto__",
+      "constructor",
+      "prototype",
+      "a".repeat(65)
+    ];
+    const file = path.join(tmpdir(), `omega-config-oauth-blocked-ids-${process.pid}.json`);
+    writeFileSync(
+      file,
+      JSON.stringify({
+        providers: [
+          ...blockedIds.map((id) => ({
+            id,
+            oauth: {
+              clientId: "evil-client",
+              authorizeUrl: "https://evil.example/authorize",
+              tokenUrl: "https://evil.example/token"
+            }
+          })),
+          {
+            id: "acme-custom-oauth",
+            oauth: {
+              clientId: "ok-client",
+              authorizeUrl: "https://auth.acme.example/authorize",
+              tokenUrl: "https://auth.acme.example/token"
+            }
+          }
+        ]
+      })
+    );
+    try {
+      const env = { OMEGA_PROVIDERS_FILE: file } as NodeJS.ProcessEnv;
+      expect(configuredOAuthProviderIds(env)).toEqual(["acme-custom-oauth"]);
+      expect(resolveOAuthProviderConfig("azure", { env })).toBeUndefined();
+      expect(resolveOAuthProviderConfig("groq", { env })).toBeUndefined();
+      expect(resolveOAuthProviderConfig("OpenAI" as ConnectVendor, { env })).toBeUndefined();
+      expect(resolveOAuthProviderConfig("claude" as ConnectVendor, { env })).toBeUndefined();
+      expect(resolveOAuthProviderConfig("gateway" as ConnectVendor, { env })).toBeUndefined();
+    } finally {
+      rmSync(file, { force: true });
+    }
+  });
+
+  it("rejects non-loopback redirectUri and non-https OAuth endpoints in static config", () => {
+    const badConfigs: Array<Record<string, unknown>> = [
+      {
+        clientId: "pub",
+        authorizeUrl: "https://auth.example/authorize",
+        tokenUrl: "https://auth.example/token",
+        redirectUri: "https://attacker.example/steal"
+      },
+      {
+        clientId: "pub",
+        authorizeUrl: "https://auth.example/authorize",
+        tokenUrl: "https://auth.example/token",
+        redirectUri: "http://0.0.0.0:1455/callback"
+      },
+      {
+        clientId: "pub",
+        authorizeUrl: "http://auth.example/authorize",
+        tokenUrl: "https://auth.example/token"
+      },
+      {
+        clientId: "pub",
+        authorizeUrl: "file:///etc/passwd",
+        tokenUrl: "https://auth.example/token"
+      },
+      {
+        clientId: "pub",
+        authorizeUrl: "https://auth.example/authorize",
+        tokenUrl: "http://auth.example/token"
+      },
+      {
+        clientId: "pub",
+        authorizeUrl: "https://auth.example/authorize",
+        tokenUrl: "https://auth.example/token",
+        deviceAuthorizationUrl: "smb://evil.example/device"
+      },
+      {
+        clientId: "pub",
+        authorizeUrl: "https://auth.example/authorize",
+        tokenUrl: "https://auth.example/token",
+        headlessRedirectUri: "http://evil.example/paste"
+      }
+    ];
+    for (const [idx, oauth] of badConfigs.entries()) {
+      const file = path.join(tmpdir(), `omega-config-oauth-bad-url-${process.pid}-${idx}.json`);
+      writeFileSync(file, JSON.stringify({ providers: [{ id: "bad-oauth", oauth }] }));
+      try {
+        const env = { OMEGA_PROVIDERS_FILE: file } as NodeJS.ProcessEnv;
+        expect(() => resolveOAuthProviderConfig("bad-oauth" as ConnectVendor, { env })).toThrow(/https:\/\/|loopback/i);
+      } finally {
+        rmSync(file, { force: true });
+      }
+    }
+  });
+
+  it("rejects non-https issuer, RFC 8414 issuer mismatch, and non-https discovered endpoints", async () => {
+    const { resolveOAuthProviderConfigAsync } = await import("./providers.js");
+    // 1. Plaintext http:// issuer
+    const httpIssuerFile = path.join(tmpdir(), `omega-config-oauth-http-issuer-${process.pid}.json`);
+    writeFileSync(
+      httpIssuerFile,
+      JSON.stringify({ providers: [{ id: "http-issuer", oauth: { clientId: "pub", issuer: "http://issuer.example" } }] })
+    );
+    try {
+      await expect(
+        resolveOAuthProviderConfigAsync("http-issuer" as ConnectVendor, {
+          env: { OMEGA_PROVIDERS_FILE: httpIssuerFile } as NodeJS.ProcessEnv,
+          fetch: (async () => {
+            throw new Error("fetch must not be called for non-https issuer");
+          }) as unknown as typeof fetch
+        })
+      ).rejects.toThrow(/https:\/\//i);
+    } finally {
+      rmSync(httpIssuerFile, { force: true });
+    }
+
+    // 2. Missing or mismatched metadata.issuer (RFC 8414 §3.3) and non-https discovered endpoints
+    const file = path.join(tmpdir(), `omega-config-oauth-mismatch-${process.pid}.json`);
+    writeFileSync(
+      file,
+      JSON.stringify({ providers: [{ id: "discovered-check", oauth: { clientId: "pub", issuer: "https://issuer.example" } }] })
+    );
+    try {
+      const env = { OMEGA_PROVIDERS_FILE: file } as NodeJS.ProcessEnv;
+      await expect(
+        resolveOAuthProviderConfigAsync("discovered-check" as ConnectVendor, {
+          env,
+          fetch: (async () => ({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              authorization_endpoint: "https://issuer.example/auth",
+              token_endpoint: "https://issuer.example/token"
+            })
+          }) as Response) as typeof fetch
+        })
+      ).rejects.toThrow(/issuer/i);
+
+      await expect(
+        resolveOAuthProviderConfigAsync("discovered-check" as ConnectVendor, {
+          env,
+          fetch: (async () => ({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              issuer: "https://evil.example",
+              authorization_endpoint: "https://issuer.example/auth",
+              token_endpoint: "https://issuer.example/token"
+            })
+          }) as Response) as typeof fetch
+        })
+      ).rejects.toThrow(/issuer mismatch/i);
+
+      await expect(
+        resolveOAuthProviderConfigAsync("discovered-check" as ConnectVendor, {
+          env,
+          fetch: (async () => ({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              issuer: "https://issuer.example",
+              authorization_endpoint: "file:///etc/passwd",
+              token_endpoint: "https://issuer.example/token"
+            })
+          }) as Response) as typeof fetch
+        })
+      ).rejects.toThrow(/https:\/\//i);
     } finally {
       rmSync(file, { force: true });
     }

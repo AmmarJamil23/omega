@@ -5,7 +5,7 @@ import type { ConnectCredential } from "./store.js";
 import type { ForeignCredentialResult } from "./foreign-readers.js";
 
 export const AZURE_COGNITIVE_SERVICES_SCOPE = "https://cognitiveservices.azure.com/.default";
-const AZURE_RESOURCE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9-]*$/u;
+export const AZURE_RESOURCE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9-]*$/u;
 const AZURE_TOKEN_CACHE_LEEWAY_MS = 5 * 60_000;
 const execFileAsync = promisify(execFile);
 

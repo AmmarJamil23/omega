@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { AddressInfo } from "node:net";
+import { ownField } from "../own-fields.js";
 import { RedactedSecret } from "./redacted-secret.js";
 import type { ConnectOAuthProviderConfig, OAuthHeadlessMode } from "./providers.js";
 
@@ -390,7 +391,12 @@ export async function exchangeCodeForTokens(options: {
     body
   });
   if (!response.ok) {
-    const detail = await safeText(response, [options.code, options.verifier]);
+    const secrets = [
+      options.code,
+      options.verifier,
+      ...(options.provider.clientSecret !== undefined ? [options.provider.clientSecret] : [])
+    ];
+    const detail = await safeText(response, secrets);
     throw new OAuthError(`token exchange failed: ${response.status} ${detail}`, response.status);
   }
   const json = (await tokenResponseJson(
@@ -447,7 +453,11 @@ export async function refreshTokens(options: {
     ...(options.signal !== undefined ? { signal: options.signal } : {})
   });
   if (!response.ok) {
-    const detail = await safeText(response, [options.refreshToken]);
+    const secrets = [
+      options.refreshToken,
+      ...(options.provider.clientSecret !== undefined ? [options.provider.clientSecret] : [])
+    ];
+    const detail = await safeText(response, secrets);
     // invalid_grant ⇒ the session is dead; the caller must re-login (never a silent stale retry).
     throw new OAuthError(`token refresh failed: ${response.status} ${detail}`, response.status);
   }
@@ -486,11 +496,42 @@ export async function revokeOAuthToken(options: {
   }
 }
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+
+function isLoopbackHost(host: string): boolean {
+  return LOOPBACK_HOSTS.has(host.trim().toLowerCase());
+}
+
+function validateLoopbackRedirectUri(raw: string): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new OAuthError(`OAuth loopback redirectUri is not a valid URL: "${raw}".`);
+  }
+  if (
+    parsed.protocol !== "http:" ||
+    !isLoopbackHost(parsed.hostname) ||
+    parsed.username !== "" ||
+    parsed.password !== ""
+  ) {
+    throw new OAuthError(
+      `OAuth loopback redirectUri must use http:// with a loopback host (127.0.0.1, localhost, or [::1]); got "${raw}".`
+    );
+  }
+  return parsed;
+}
+
 /** Run the full loopback PKCE or implicit login and return tokens. Throws OAuthError on failure. */
 export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAuthTokenResult> {
   const fetchImpl = options.fetch ?? fetch;
   const now = options.now ?? (() => epochNow());
   const host = options.host ?? "127.0.0.1";
+  if (!isLoopbackHost(host)) {
+    throw new OAuthError(
+      `OAuth loopback host must be a loopback address (127.0.0.1, localhost, or ::1); got "${host}".`
+    );
+  }
   const log = options.log ?? (() => undefined);
   const pkce = generatePkce();
   if (options.signal?.aborted === true) {
@@ -500,17 +541,28 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
   // A provider may pin the EXACT redirect its OAuth client is registered with (fixed port+path, e.g.
   // Codex's http://localhost:1455/auth/callback); otherwise an OS-assigned port + /callback (RFC 8252).
   // A pinned port already in use surfaces as a bind error.
-  const fixed = options.provider.redirectUri !== undefined ? new URL(options.provider.redirectUri) : undefined;
+  const fixed = options.provider.redirectUri !== undefined ? validateLoopbackRedirectUri(options.provider.redirectUri) : undefined;
+  const rawRedirectHost = options.provider.redirectHost ?? host;
+  if (!isLoopbackHost(rawRedirectHost)) {
+    throw new OAuthError(
+      `OAuth loopback redirectHost must be a loopback address (127.0.0.1, localhost, or [::1]); got "${rawRedirectHost}".`
+    );
+  }
   // IMPORTANT: bind the IPv4 loopback (127.0.0.1), NOT the redirect URL's hostname. A pinned redirect
   // says `localhost`, but binding "localhost" can resolve to IPv6 ::1 while the browser connects to
   // IPv4 127.0.0.1 → ECONNREFUSED. The redirect_uri host (what the provider validates) stays as registered;
   // only the bind target is forced to 127.0.0.1, which "localhost" resolves to in browsers.
-  const bindHost = host;
-  const bindPort = fixed !== undefined ? Number(fixed.port) : 0;
+  const bindHost = host.trim() === "[::1]" ? "::1" : host.trim();
+  const bindPort = fixed !== undefined && fixed.port !== "" ? Number(fixed.port) : 0;
   const callbackPath = fixed?.pathname ?? options.provider.callbackPath ?? "/callback";
   const { server, port } = await startLoopbackServer(bindHost, bindPort);
-  const redirectHost = options.provider.redirectHost ?? host;
-  const redirectUri = fixed?.toString() ?? `http://${redirectHost}:${port}${callbackPath}`;
+  const redirectHost = rawRedirectHost.trim() === "::1" ? "[::1]" : rawRedirectHost.trim();
+  const redirectUri =
+    fixed !== undefined
+      ? fixed.port !== ""
+        ? fixed.toString()
+        : `http://${fixed.hostname}:${port}${callbackPath}${fixed.search}`
+      : `http://${redirectHost}:${port}${callbackPath}`;
   const dynamic = dynamicOpenAiChatGptParams(options.provider);
   const authorizeUrl = buildAuthorizeUrl(options.provider, redirectUri, pkce, dynamic.params);
 
@@ -729,7 +781,12 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
     } else {
       // RFC 8628 returns 400 JSON with `error: "authorization_pending"` or `"slow_down"`.
       // OpenAI's deviceauth endpoint uses 403/404 while the user is still authorizing.
-      const rawText = await safeText(pollResp, [deviceCode, userCode]);
+      const pollSecrets = [
+        deviceCode,
+        userCode,
+        ...(devicePkce !== undefined ? [devicePkce.verifier] : [])
+      ];
+      const rawText = await safeText(pollResp, pollSecrets);
       if (isOpenAiDeviceAuth && (pollResp.status === 403 || pollResp.status === 404)) {
         await untilCancelled(sleep(intervalMs));
         continue;
@@ -1081,6 +1138,8 @@ function waitForImplicitCallback(
       reject(new OAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`, 408));
     }, timeoutMs);
     const onAbort = (): void => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       reject(new OAuthLoginCancelledError());
     };
@@ -1091,7 +1150,8 @@ function waitForImplicitCallback(
       signal?.removeEventListener("abort", onAbort);
     });
     server.on("request", (req, res) => {
-      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      const reqUrl = ownField(req, "url");
+      const url = new URL(typeof reqUrl === "string" ? reqUrl : "/", "http://127.0.0.1");
       if (req.method === "GET" && url.pathname === callbackPath) {
         res.writeHead(200, { "content-type": "text/html", connection: "close" });
         res.end(
@@ -1111,8 +1171,12 @@ function waitForImplicitCallback(
         return;
       }
       const chunks: Buffer[] = [];
+      let totalBytes = 0;
       req.on("data", (chunk: Buffer) => {
-        if (Buffer.byteLength(Buffer.concat(chunks)) < 65_536) chunks.push(chunk);
+        if (totalBytes + chunk.byteLength <= 65_536) {
+          chunks.push(chunk);
+          totalBytes += chunk.byteLength;
+        }
       });
       req.on("end", () => {
         let payload: Record<string, unknown>;

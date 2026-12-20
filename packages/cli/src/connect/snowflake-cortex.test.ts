@@ -1,4 +1,11 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
+import { authCommand } from "../auth-command.js";
+import { RedactedSecret } from "./redacted-secret.js";
+import { OmegaConnectStore } from "./store.js";
 import {
   CONNECT_OAUTH_VENDORS,
   normalizeSnowflakeAccount,
@@ -130,5 +137,49 @@ describe("Snowflake Cortex OAuth", () => {
       "api-key",
       "gateway",
     ]);
+  });
+
+  it("logs out of snowflake-cortex cleanly without SNOWFLAKE_ACCOUNT in env (with or without stored meta)", async () => {
+    const sink = () => {
+      const chunks: string[] = [];
+      return {
+        stream: new Writable({
+          write(chunk, _enc, cb) {
+            chunks.push(String(chunk));
+            cb();
+          },
+        }),
+        text: () => chunks.join(""),
+      };
+    };
+
+    for (const meta of [{ snowflakeAccount: "acme-org" }, undefined] as const) {
+      const home = mkdtempSync(path.join(tmpdir(), "omega-snowflake-logout-"));
+      try {
+        const store = new OmegaConnectStore({ dir: home });
+        await store.setCredential({
+          vendor: "snowflake-cortex",
+          authMode: "oauth",
+          secret: new RedactedSecret("sf-access-token"),
+          refreshToken: new RedactedSecret("sf-refresh-token"),
+          ...(meta !== undefined ? { meta } : {}),
+        });
+        const out = sink();
+        const err = sink();
+        const code = await authCommand(["logout", "snowflake-cortex"], {
+          stdout: out.stream,
+          stderr: err.stream,
+          env: {} as NodeJS.ProcessEnv,
+          store,
+          isTty: false,
+        });
+        expect(code).toBe(0);
+        expect(err.text()).toBe("");
+        const after = await store.load();
+        expect(after.credentials["snowflake-cortex"]).toBeUndefined();
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    }
   });
 });

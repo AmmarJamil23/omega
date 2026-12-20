@@ -1,3 +1,5 @@
+import { ownField } from "../own-fields.js";
+
 /**
  * Exchanges a GitLab OAuth token for the short-lived AI Gateway token used by
  * Duo Agent Platform's OpenAI-compatible proxy.
@@ -36,8 +38,8 @@ async function parseDirectAccess(response: Response): Promise<DirectAccessRespon
     return undefined;
   }
   if (typeof raw !== "object" || raw === null) return undefined;
-  const token = (raw as { readonly token?: unknown }).token;
-  const headers = (raw as { readonly headers?: unknown }).headers;
+  const token = ownField(raw, "token");
+  const headers = ownField(raw, "headers");
   if (typeof token !== "string" || token.trim().length === 0) return undefined;
   if (typeof headers !== "object" || headers === null || Array.isArray(headers)) return undefined;
   const safeHeaders: Record<string, string> = {};
