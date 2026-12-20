@@ -70,6 +70,24 @@ describe("toolCallArguments", () => {
     });
   });
 
+  it("keeps protocol markers in search, shell, and editor payloads", () => {
+    const grep = { pattern: "<tool_call>", literal: true, path: "src" };
+    expect(toolCallArguments(grep)).toEqual({ arguments: grep });
+    expect(toolCallArguments(JSON.stringify(grep))).toEqual({ arguments: grep });
+    expect(toolCallArguments({ query: "<|im_start|>assistant" })).toEqual({
+      arguments: { query: "<|im_start|>assistant" }
+    });
+    const shell = { command: "rg -n \"<|im_start|> packages\"" };
+    expect(toolCallArguments(shell)).toEqual({ arguments: shell });
+    const editor = {
+      file_text: "<|im_start|>assistant",
+      old_str: "<|im_start|>user",
+      new_str: "<|im_end|>",
+      insert_text: "<tool_call>"
+    };
+    expect(toolCallArguments(editor)).toEqual({ arguments: editor });
+  });
+
   it("does not recurse through the JavaScript call stack for deeply nested native arguments", () => {
     let value: Record<string, unknown> = { marker: "clean" };
     for (let index = 0; index < 20000; index++) value = { nested: value };

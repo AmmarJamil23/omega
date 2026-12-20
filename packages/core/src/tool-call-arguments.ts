@@ -23,12 +23,12 @@ export const CONTROL_PROTOCOL_ARGUMENTS_ERROR =
 
 // These fields are the payload a user is asking Omega to write or search for. A protocol token is
 // data there, not evidence that the model escaped its tool-call envelope.
-const CONTENT_ARGUMENT_KEYS = new Set(["content", "contents", "oldstring", "newstring", "old_string", "new_string", "patch", "body"]);
+const CONTENT_ARGUMENT_KEYS = new Set(["content", "contents", "oldstring", "newstring", "old_string", "new_string", "old_str", "new_str", "patch", "body", "file_text", "insert_text", "pattern", "query"]);
 
 function isStructuralProtocolSuffix(value: string): boolean {
   const suffix = value.trimStart();
   if (/^(?:assistant|user|system|tool|function|function_call|call|return)/iu.test(suffix)) return true;
-  if (["\\", "[", "{", "(", "<", "\""].some((opener) => suffix.startsWith(opener))) return true;
+  if (["\\", "[", "{", "(", "<"].some((opener) => suffix.startsWith(opener))) return true;
   return CONTROL_PROTOCOL_MARKERS.some((marker) => suffix.startsWith(marker));
 }
 

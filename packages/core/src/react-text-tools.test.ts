@@ -95,7 +95,7 @@ describe("text tool calling", () => {
     expect(parseReActText("Action: search_notes\nAction Input:\n```json\n{\"query\": \"budget\"}\n```", ["search_notes"])).toMatchObject({ kind: "action", input: { query: "budget" } });
     const bad = await failure(async () => parseReActText("Action: search_notes\nAction Input: {\"query\": ", ["search_notes"]));
     expect(bad.code).toBe("invalid_action_input");
-    const marker = await failure(async () => parseReActText("Action: search_notes\nAction Input: {\"query\": \"<|im_start|>assistant\"}", ["search_notes"]));
+    const marker = await failure(async () => parseReActText("Action: search_notes\nAction Input: {\"name\": \"<|im_start|>assistant\"}", ["search_notes"]));
     expect(marker.code).toBe("protocol_marker");
   });
 
