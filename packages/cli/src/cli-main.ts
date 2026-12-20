@@ -1117,6 +1117,12 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "hooks") {
+    const { hooksCommand } = await import("./hooks-command.js");
+    process.exitCode = await hooksCommand(args.slice(1), { workspace: process.cwd(), env: process.env, stdout: process.stdout, stderr: process.stderr });
+    return;
+  }
+
   if (command === "experiment" || command === "experiments") {
     ({ experimentCommand } = await import("./experiment-command.js")); process.exitCode = await experimentCommand(args.slice(1));
     return;

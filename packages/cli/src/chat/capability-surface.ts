@@ -5,6 +5,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
 import { setMcpServerEnabled } from "../mcp-command.js";
+import { inspectWorkspaceLifecycleHooks, latestLifecycleHookAudit } from "./lifecycle-hooks.js";
 import { discoverSkillFileInventory, type ChatSkillFileInventory } from "./file-backed-inventory.js";
 import { mcpBridgeToolOutages, mcpServerToolPrefix, type ChatMcpBridgeDiagnostic } from "./mcp-bridge.js";
 import type { McpSmartRoutingPlan } from "./mcp-tool-selection.js";
@@ -451,12 +452,27 @@ export function createCapabilitySlashCommands<Ctx>(
             return;
           }
           const hookState = input.getHookState();
+          const inspected = inspectWorkspaceLifecycleHooks({
+            workspaceRoot: input.workspaceRoot,
+            env: input.io.env ?? process.env
+          });
+          const hooks = [...(inspected.hooksByEvent?.entries() ?? [])].flatMap(([event, entries]) => entries.map((hook, index) => ({
+            event,
+            name: hook.name ?? `${event} hook #${index + 1}`,
+            matcher: hook.matchers.join(", "),
+            enabled: hook.enabled,
+            ...(inspected.skipped !== undefined ? { skipReason: inspected.skipped === "untrusted_workspace" ? "folder not trusted" : inspected.skipped } : {})
+          })));
           writeOut(input.io, formatHooksStatus({
             json: parsed.json,
             preactionDeny: input.preactionDeny,
             approvals: hookState.approvals,
             extraReadDirs: hookState.extraReadDirs,
             statusline: hookState.statusline,
+            workspaceRoot: input.workspaceRoot,
+            hooks,
+            ...(inspected.skipped !== undefined ? { skipped: inspected.skipped === "untrusted_workspace" ? "folder not trusted" : inspected.skipped } : {}),
+            ...(latestLifecycleHookAudit(input.workspaceRoot) !== undefined ? { lastAudit: latestLifecycleHookAudit(input.workspaceRoot) } : {}),
             ...themeOpts(input.io)
           }));
         }

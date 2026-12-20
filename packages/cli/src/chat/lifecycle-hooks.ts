@@ -40,9 +40,9 @@ const STOP_VETO_REASON_KEY = "omega.lifecycle-hooks.stop-veto-reason";
 
 const FORBIDDEN_JSON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const ALLOWED_ROOT_META_KEYS = new Set(["hooks", "version", "$schema"]);
-const ALLOWED_RULE_KEYS = new Set(["matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "hooks"]);
-const ALLOWED_FLAT_RULE_KEYS = new Set(["event", "matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "hooks"]);
-const ALLOWED_INNER_HOOK_KEYS = new Set(["type", "command", "args", "timeoutMs", "timeout", "enabled"]);
+const ALLOWED_RULE_KEYS = new Set(["name", "matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "hooks"]);
+const ALLOWED_FLAT_RULE_KEYS = new Set(["event", "name", "matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "hooks"]);
+const ALLOWED_INNER_HOOK_KEYS = new Set(["name", "type", "command", "args", "timeoutMs", "timeout", "enabled"]);
 const REGEX_LITERAL_PATTERN = /^\/(.+)\/([imsu]*)$/u;
 const REGEX_FLAG_CHAR_PATTERN = /^[imsu]*$/u;
 const GLOB_ESCAPE_PATTERN = /[.+^${}()|[\]\\]/gu;
@@ -78,6 +78,7 @@ export type LifecycleHookSkipReason =
 
 export interface ParsedLifecycleHook {
   readonly event: LifecycleHookEvent;
+  readonly name?: string;
   readonly matchers: readonly string[];
   readonly command: string | readonly string[];
   readonly args?: readonly string[];
@@ -140,6 +141,44 @@ export interface LifecycleHookAuditRecord {
   readonly blocked: boolean;
   readonly blockReason?: string;
   readonly errors?: readonly string[];
+  /** The last matching hook outcome, retained for the live `/hooks` receipt. */
+  readonly lastOutcome?: Pick<LifecycleHookExecutionOutcome, "event" | "outcome" | "elapsedMs" | "decision" | "reason"> & { readonly matcher?: string };
+}
+
+const latestLifecycleHookAudits = new Map<string, LifecycleHookAuditRecord>();
+
+function emitLifecycleHookAudit(
+  workspaceRoot: string,
+  audit: LifecycleHookAuditRecord,
+  onAudit?: (audit: LifecycleHookAuditRecord) => void
+): void {
+  const key = canonicalWorkspaceRoot(workspaceRoot);
+  const previous = latestLifecycleHookAudits.get(key);
+  latestLifecycleHookAudits.set(key, audit.lastOutcome === undefined && previous?.lastOutcome !== undefined
+    ? { ...audit, lastOutcome: previous.lastOutcome }
+    : audit);
+  onAudit?.(audit);
+}
+
+/** Return the most recent lifecycle-hook audit for a workspace in this chat process. */
+export function latestLifecycleHookAudit(workspaceRoot: string): LifecycleHookAuditRecord | undefined {
+  return latestLifecycleHookAudits.get(canonicalWorkspaceRoot(workspaceRoot));
+}
+
+function hookAuditOutcome(
+  outcome: LifecycleHookExecutionOutcome | undefined,
+  matcher?: string
+): LifecycleHookAuditRecord["lastOutcome"] | undefined {
+  return outcome === undefined
+    ? undefined
+    : {
+        event: outcome.event,
+        outcome: outcome.outcome,
+        elapsedMs: outcome.elapsedMs,
+        ...(outcome.decision !== undefined ? { decision: outcome.decision } : {}),
+        ...(outcome.reason !== undefined ? { reason: outcome.reason } : {}),
+        ...(matcher !== undefined ? { matcher } : {})
+      };
 }
 
 export interface RunLifecycleHooksResult {
@@ -425,6 +464,11 @@ function parseRuleListForEvent(
         errors.push(`${entryLabel} contains unsupported field "${key}".`);
       }
     }
+    const rawName = ownKeyValue(entry, "name");
+    if (rawName !== undefined && (typeof rawName !== "string" || rawName.trim().length === 0 || rawName.length > 120)) {
+      errors.push(`${entryLabel}.name must be a non-empty string up to 120 characters.`);
+    }
+    const name = typeof rawName === "string" ? rawName : undefined;
     const matchers = parseMatchers(ownKeyValue(entry, "matcher"), entryLabel, errors);
     const outerEnabledRaw = ownKeyValue(entry, "enabled");
     if (outerEnabledRaw !== undefined && typeof outerEnabledRaw !== "boolean") {
@@ -457,6 +501,11 @@ function parseRuleListForEvent(
             errors.push(`${subLabel} contains unsupported field "${key}".`);
           }
         }
+        const innerNameRaw = ownKeyValue(sub, "name");
+        if (innerNameRaw !== undefined && (typeof innerNameRaw !== "string" || innerNameRaw.trim().length === 0 || innerNameRaw.length > 120)) {
+          errors.push(`${subLabel}.name must be a non-empty string up to 120 characters.`);
+        }
+        const innerName = typeof innerNameRaw === "string" ? innerNameRaw : undefined;
         const innerEnabledRaw = ownKeyValue(sub, "enabled");
         if (innerEnabledRaw !== undefined && typeof innerEnabledRaw !== "boolean") {
           errors.push(`${subLabel}.enabled must be a boolean.`);
@@ -467,6 +516,7 @@ function parseRuleListForEvent(
         if (outerValid && errors.length === subErrorStart && matchers !== undefined && cmd !== undefined && timeoutMs !== undefined) {
           target.push({
             event,
+            ...(innerName !== undefined ? { name: innerName } : name !== undefined ? { name } : {}),
             matchers,
             command: cmd.command,
             ...(cmd.args !== undefined ? { args: cmd.args } : {}),
@@ -483,6 +533,7 @@ function parseRuleListForEvent(
     if (errors.length === entryErrorStart && matchers !== undefined && cmd !== undefined && timeoutMs !== undefined) {
       target.push({
         event,
+        ...(name !== undefined ? { name } : {}),
         matchers,
         command: cmd.command,
         ...(cmd.args !== undefined ? { args: cmd.args } : {}),
@@ -902,6 +953,29 @@ export function loadWorkspaceLifecycleHooks(input: {
 }
 
 /**
+ * Read hook metadata for a status surface without executing hooks. Untrusted workspaces keep
+ * their normal skip result, while a trusted parse supplies names and matchers for inventory.
+ */
+export function inspectWorkspaceLifecycleHooks(input: {
+  readonly workspaceRoot: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly trusted?: boolean;
+}): LoadWorkspaceHooksResult {
+  const actual = loadWorkspaceLifecycleHooks(input);
+  if (actual.skipped !== "untrusted_workspace") {
+    return actual;
+  }
+  const parsed = loadWorkspaceLifecycleHooks({ ...input, trusted: true });
+  return {
+    ...actual,
+    hooksByEvent: parsed.hooksByEvent,
+    totalHooks: parsed.totalHooks,
+    errors: parsed.errors,
+    partial: parsed.partial
+  };
+}
+
+/**
  * Construct a strict secret-scrubbed environment for hook subprocesses.
  * Copies ONLY allowlisted safe shell/system keys plus `OMEGA_HOOK_EVENT` and `OMEGA_WORKSPACE_ROOT`.
  */
@@ -1291,7 +1365,7 @@ export async function runWorkspaceLifecycleHooks(
       hooksExecuted: 0,
       blocked: false
     };
-    input.onAudit?.(audit);
+    emitLifecycleHookAudit(input.workspaceRoot, audit, input.onAudit);
     return {
       event: input.event,
       trusted: false,
@@ -1314,7 +1388,7 @@ export async function runWorkspaceLifecycleHooks(
       blocked: false,
       ...(loaded.errors !== undefined ? { errors: loaded.errors } : {})
     };
-    input.onAudit?.(audit);
+    emitLifecycleHookAudit(input.workspaceRoot, audit, input.onAudit);
     return {
       event: input.event,
       trusted: true,
@@ -1340,7 +1414,7 @@ export async function runWorkspaceLifecycleHooks(
       blocked: false,
       ...auditConfigErrors
     };
-    input.onAudit?.(audit);
+    emitLifecycleHookAudit(input.workspaceRoot, audit, input.onAudit);
     return {
       event: input.event,
       trusted: true,
@@ -1392,9 +1466,10 @@ export async function runWorkspaceLifecycleHooks(
         hooksExecuted: outcomes.length,
         blocked: true,
         blockReason,
+        lastOutcome: hookAuditOutcome(outcome, hook.matchers.join(", ")),
         ...auditConfigErrors
       };
-      input.onAudit?.(audit);
+      emitLifecycleHookAudit(input.workspaceRoot, audit, input.onAudit);
       return {
         event: input.event,
         trusted: true,
@@ -1420,9 +1495,10 @@ export async function runWorkspaceLifecycleHooks(
     hooksEvaluated: eventHooks.length,
     hooksExecuted: outcomes.length,
     blocked: false,
+    ...(outcomes.length > 0 ? { lastOutcome: hookAuditOutcome(outcomes[outcomes.length - 1], matching[matching.length - 1]?.matchers.join(", ")) } : {}),
     ...auditConfigErrors
   };
-  input.onAudit?.(audit);
+  emitLifecycleHookAudit(input.workspaceRoot, audit, input.onAudit);
   return {
     event: input.event,
     trusted: true,
