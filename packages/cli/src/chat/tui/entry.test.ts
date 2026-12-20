@@ -9,6 +9,7 @@ import {
   hasManagedTuiDaemonConfiguration,
   installTuiLifecycleCleanup,
   installTuiUnhandledRejectionHandler,
+  loadTuiLaunchPrerequisites,
   setTuiStdoutNonBlocking,
   isManagedTuiDaemonAvailable,
   isManagedTuiLoopbackHostname,
@@ -390,6 +391,33 @@ describe("managed TUI transport selection", () => {
     ).resolves.toBeUndefined();
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("starts managed health and connect-store loading before awaiting either result", async () => {
+    const client = {} as ManagedTuiClient;
+    let releaseManaged!: (value: ManagedTuiClient) => void;
+    let releaseConnect!: () => void;
+    let connectStarted = false;
+
+    const prerequisites = loadTuiLaunchPrerequisites(
+      () => new Promise<ManagedTuiClient>((resolve) => {
+        releaseManaged = resolve;
+      }),
+      () => {
+        connectStarted = true;
+        return new Promise<undefined>((resolve) => {
+          releaseConnect = resolve;
+        });
+      },
+    );
+
+    expect(connectStarted).toBe(true);
+    releaseManaged(client);
+    releaseConnect();
+    await expect(prerequisites).resolves.toEqual({
+      managedClient: client,
+      connectConfig: undefined,
+    });
   });
 });
 

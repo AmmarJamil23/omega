@@ -39,7 +39,12 @@ import { profileConnectStore } from "../profiles.js";
 import { vertexCredentialPresent } from "../vertex-backend.js";
 import { loadGatewayAuth } from "../../gateway-auth-store.js";
 import { CONNECT_VENDORS, defaultModelForVendor } from "../../connect/backend.js";
-import { hasUsableStoredCredential, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
+import {
+  hasUsableStoredCredential,
+  isUnusedClaudeToken,
+  type ConnectConfig,
+  type ConnectVendor,
+} from "../../connect/store.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
 import {
   nodeTerminalBackgroundIo,
@@ -261,6 +266,25 @@ export async function createManagedTuiClientForHealthyEndpoint(
   } catch {
     return undefined;
   }
+}
+
+export interface TuiLaunchPrerequisites {
+  readonly managedClient: ManagedTuiClient | undefined;
+  readonly connectConfig: ConnectConfig | undefined;
+}
+
+/** Start independent startup I/O together so a managed health check cannot delay local login loading. */
+export async function loadTuiLaunchPrerequisites(
+  loadManagedClient: () => Promise<ManagedTuiClient | undefined>,
+  loadConnectConfig: () => Promise<ConnectConfig | undefined>,
+): Promise<TuiLaunchPrerequisites> {
+  const managedClientPromise = loadManagedClient();
+  const connectConfigPromise = loadConnectConfig();
+  const [managedClient, connectConfig] = await Promise.all([
+    managedClientPromise,
+    connectConfigPromise,
+  ]);
+  return { managedClient, connectConfig };
 }
 
 type TuiTerminationSignal = "SIGTERM" | "SIGHUP" | "disconnect";
@@ -625,10 +649,15 @@ export async function prepareChatTuiLaunch(
   const managedDaemonConfigured = !demo && remoteWorkspace === undefined && hasManagedTuiDaemonConfiguration(args, managedEnv);
   const managedConfig = demo || remoteWorkspace !== undefined ? undefined : resolveManagedTuiDaemon(args, managedEnv);
   const managedBearer = managedConfig === undefined ? undefined : readManagedTuiBearer(managedEnv);
-  const managedClient = await createManagedTuiClientForHealthyEndpoint(
-    managedConfig,
-    managedBearer,
-    io.fetch !== undefined ? { fetchImpl: io.fetch } : {}
+  const { managedClient, connectConfig } = await loadTuiLaunchPrerequisites(
+    () => createManagedTuiClientForHealthyEndpoint(
+      managedConfig,
+      managedBearer,
+      io.fetch !== undefined ? { fetchImpl: io.fetch } : {}
+    ),
+    () => demo
+      ? Promise.resolve(undefined)
+      : profileConnectStore(managedEnv).load().catch(() => undefined),
   );
   // A prior machine-wide login (a usable stored credential in ~/.omega/connect.json) means the user is
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
@@ -637,22 +666,17 @@ export async function prepareChatTuiLaunch(
   let globalCredentialStored = false;
   let storedDefaultVendor: ConnectVendor | undefined;
   let storedDefaultModel: string | undefined;
-  if (!demo) {
-    try {
-      const connectConfig = await profileConnectStore(managedEnv).load();
-      globalCredentialStored = hasUsableStoredCredential(connectConfig);
-      if (globalCredentialStored) {
-        const firstVendor = CONNECT_VENDORS.find((v) => {
-          const cred = connectConfig.credentials[v];
-          return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode);
-        });
-        if (firstVendor !== undefined) {
-          storedDefaultVendor = firstVendor;
-          storedDefaultModel = defaultModelForVendor(firstVendor, connectConfig.credentials[firstVendor]?.authMode);
-        }
+  if (connectConfig !== undefined) {
+    globalCredentialStored = hasUsableStoredCredential(connectConfig);
+    if (globalCredentialStored) {
+      const firstVendor = CONNECT_VENDORS.find((v) => {
+        const cred = connectConfig.credentials[v];
+        return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode);
+      });
+      if (firstVendor !== undefined) {
+        storedDefaultVendor = firstVendor;
+        storedDefaultModel = defaultModelForVendor(firstVendor, connectConfig.credentials[firstVendor]?.authMode);
       }
-    } catch {
-      globalCredentialStored = false;
     }
   }
   const hasExplicitOrAutoRoute =
