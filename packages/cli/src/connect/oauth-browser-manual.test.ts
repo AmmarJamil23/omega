@@ -10,25 +10,31 @@ describe("browser OAuth manual fallback", () => {
     const messages: string[] = [];
     const result = await runOAuthLogin({
       provider: CONNECT_OAUTH_PROVIDERS.openrouter!,
-      openBrowser: (url) => { authorizeUrl = url; },
-      log: (line) => { messages.push(line); },
+      openBrowser: (url) => {
+        authorizeUrl = url;
+      },
+      log: (line) => {
+        messages.push(line);
+      },
       prompt: async () => {
         const callback = new URL(new URL(authorizeUrl).searchParams.get("callback_url")!);
         callback.searchParams.set("code", "pasted-browser-code");
         return callback.toString();
       },
-      fetch: (async () => Response.json({ key: FAKE_KEY })) as unknown as typeof fetch
+      fetch: (async () => Response.json({ key: FAKE_KEY })) as unknown as typeof fetch,
     });
 
     expect(messages[0]).toContain("\u001b]8;;");
     expect(messages[0]).toContain(authorizeUrl);
     expect(result.accessToken.reveal()).toBe(FAKE_KEY);
 
-    await expect(runOAuthLogin({
-      provider: CONNECT_OAUTH_PROVIDERS.openrouter!,
-      openBrowser: () => undefined,
-      prompt: async () => "code-without-state",
-      fetch: (async () => Response.json({ key: FAKE_KEY })) as unknown as typeof fetch
-    })).rejects.toThrow(/state mismatch/i);
+    await expect(
+      runOAuthLogin({
+        provider: CONNECT_OAUTH_PROVIDERS.openrouter!,
+        openBrowser: () => undefined,
+        prompt: async () => "code-without-state",
+        fetch: (async () => Response.json({ key: FAKE_KEY })) as unknown as typeof fetch,
+      }),
+    ).rejects.toThrow(/state mismatch/i);
   });
 });

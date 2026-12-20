@@ -6,7 +6,9 @@ import {
   withChatExplorationBudget,
 } from "./exploration-budget.js";
 
-function contextWithBudget(budget: ReturnType<typeof createChatExplorationBudget>): ToolExecutionContext {
+function contextWithBudget(
+  budget: ReturnType<typeof createChatExplorationBudget>,
+): ToolExecutionContext {
   return { runContext: { explorationBudget: budget } } as ToolExecutionContext;
 }
 
@@ -17,7 +19,10 @@ function readTool(execute: ToolDefinition["execute"]): ToolDefinition {
 describe("chat exploration budget", () => {
   it("scales with request size and explicit file targets", () => {
     const short = estimateChatExplorationCalls("fix the bug");
-    const targeted = estimateChatExplorationCalls("Inspect packages/cli/src/chat/live.ts and packages/core/src/runtime.ts, then fix the issue. " + "x".repeat(360));
+    const targeted = estimateChatExplorationCalls(
+      "Inspect packages/cli/src/chat/live.ts and packages/core/src/runtime.ts, then fix the issue. " +
+        "x".repeat(360),
+    );
 
     expect(short).toBe(4);
     expect(targeted).toBeGreaterThan(short);
@@ -46,7 +51,9 @@ describe("chat exploration budget", () => {
       await tool.execute({ path: `file-${index}.ts` }, context);
     }
 
-    await expect(tool.execute({ path: "one-more.ts" }, context)).rejects.toThrow("Exploration budget exhausted");
+    await expect(tool.execute({ path: "one-more.ts" }, context)).rejects.toThrow(
+      "Exploration budget exhausted",
+    );
     expect(execute).toHaveBeenCalledTimes(budget.limit);
   });
 

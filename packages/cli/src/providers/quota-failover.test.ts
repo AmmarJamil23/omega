@@ -36,19 +36,34 @@ describe("quota-aware provider accounts", () => {
   });
 
   it("skips an account until its persisted cooldown expires", () => {
-    expect(availableQuotaAccounts([account("a", 2_000), account("b")], 1_000).map((item) => item.id)).toEqual(["b"]);
-    expect(availableQuotaAccounts([account("a", 2_000)], 2_000).map((item) => item.id)).toEqual(["a"]);
+    expect(
+      availableQuotaAccounts([account("a", 2_000), account("b")], 1_000).map((item) => item.id),
+    ).toEqual(["b"]);
+    expect(availableQuotaAccounts([account("a", 2_000)], 2_000).map((item) => item.id)).toEqual([
+      "a",
+    ]);
   });
 
   it("marks the failed key and switches to the next key in order", async () => {
-    const error = Object.assign(new Error("insufficient_quota"), { status: 429, retryAfterMs: 5_000 });
+    const error = Object.assign(new Error("insufficient_quota"), {
+      status: 429,
+      retryAfterMs: 5_000,
+    });
     const markExhausted = vi.fn();
     const first = account("first");
     const second = account("second");
     const fallback = withQuotaAccountFallback({
       candidates: [
-        { account: first, provider: provider("openrouter-model", async () => { throw error; }) },
-        { account: second, provider: provider("openrouter-model", async () => ({ content: "ok" })) },
+        {
+          account: first,
+          provider: provider("openrouter-model", async () => {
+            throw error;
+          }),
+        },
+        {
+          account: second,
+          provider: provider("openrouter-model", async () => ({ content: "ok" })),
+        },
       ],
       markExhausted,
     });
@@ -62,7 +77,14 @@ describe("quota-aware provider accounts", () => {
   it("does not expose the account id in the exhausted error", async () => {
     const accountId = "acct_secret-account-id";
     const fallback = withQuotaAccountFallback({
-      candidates: [{ account: account(accountId), provider: provider("model", async () => { throw new Error("insufficient_quota"); }) }],
+      candidates: [
+        {
+          account: account(accountId),
+          provider: provider("model", async () => {
+            throw new Error("insufficient_quota");
+          }),
+        },
+      ],
       markExhausted: () => undefined,
     });
     const error = await fallback.generate(request).catch((caught: unknown) => caught);
@@ -70,7 +92,8 @@ describe("quota-aware provider accounts", () => {
   });
 
   it("uses the default cooldown when a provider gives no reset hint", () => {
-    expect(quotaExhaustedUntil({ status: 429, message: "insufficient_quota" }, 10)).toBe(10 + 60 * 60 * 1000);
+    expect(quotaExhaustedUntil({ status: 429, message: "insufficient_quota" }, 10)).toBe(
+      10 + 60 * 60 * 1000,
+    );
   });
-
 });

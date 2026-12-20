@@ -24,7 +24,12 @@ describe("ProviderKeyOverlay", () => {
   it("cancels with Ctrl-C", async () => {
     const onCancel = vi.fn();
     const { stdin } = render(
-      <ProviderKeyOverlay theme={defaultTuiTheme} provider="my-provider" onSubmit={vi.fn()} onCancel={onCancel} />,
+      <ProviderKeyOverlay
+        theme={defaultTuiTheme}
+        provider="my-provider"
+        onSubmit={vi.fn()}
+        onCancel={onCancel}
+      />,
     );
     stdin.write("\x03");
     await vi.waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));

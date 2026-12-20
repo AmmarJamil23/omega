@@ -2,13 +2,7 @@ import { modelListPrice, accrueSpend, ZERO_SPEND, type TraceEvent } from "@omega
 
 /** The user-facing category for one physical model request in the last chat turn. */
 export type ChatRequestKind =
-  | "lead"
-  | "retry"
-  | "failover"
-  | "recovery"
-  | "compaction"
-  | "orchestration tool"
-  | "helper";
+  "lead" | "retry" | "failover" | "recovery" | "compaction" | "orchestration tool" | "helper";
 
 /** A redacted, per-request spend row. It contains counts and identifiers, never prompt content. */
 export interface ChatRequestLedgerRow {
@@ -36,7 +30,13 @@ interface RunContext {
 }
 
 const KINDS = new Set<ChatRequestKind>([
-  "lead", "retry", "failover", "recovery", "compaction", "orchestration tool", "helper"
+  "lead",
+  "retry",
+  "failover",
+  "recovery",
+  "compaction",
+  "orchestration tool",
+  "helper",
 ]);
 
 /**
@@ -44,7 +44,10 @@ const KINDS = new Set<ChatRequestKind>([
  * Runtime traces already contain one `model.responded` event per provider response, including side
  * runs, so this avoids treating an aggregated RunOutput as one billable request.
  */
-export function requestLedgerFromTrace(events: readonly TraceEvent[], totals?: ChatRequestLedgerTotals): readonly ChatRequestLedgerRow[] {
+export function requestLedgerFromTrace(
+  events: readonly TraceEvent[],
+  totals?: ChatRequestLedgerTotals,
+): readonly ChatRequestLedgerRow[] {
   const runs = new Map<string, RunContext>();
   for (const event of events) {
     if (event.kind !== "run.started") continue;
@@ -55,7 +58,7 @@ export function requestLedgerFromTrace(events: readonly TraceEvent[], totals?: C
     runs.set(event.runId, {
       ...(kind !== undefined ? { kind } : {}),
       requests: [],
-      responses: 0
+      responses: 0,
     });
   }
 
@@ -63,18 +66,24 @@ export function requestLedgerFromTrace(events: readonly TraceEvent[], totals?: C
   for (const event of events) {
     if (event.kind !== "model.requested") continue;
     const context = runs.get(event.runId);
-    if (context !== undefined) context.requests = [...context.requests, event.data as Record<string, unknown>];
+    if (context !== undefined)
+      context.requests = [...context.requests, event.data as Record<string, unknown>];
   }
   for (const event of events) {
     if (event.kind !== "model.responded") continue;
     const data = event.data as Record<string, unknown>;
     const context = runs.get(event.runId);
-    const request = context === undefined
-      ? undefined
-      : context.requests[context.responses] ?? context.requests.at(-1);
+    const request =
+      context === undefined
+        ? undefined
+        : (context.requests[context.responses] ?? context.requests.at(-1));
     const usage = objectField(data, "usage");
     if (usage === undefined) continue;
-    const model = stringField(data, "responseModel") ?? stringField(request, "requestModel") ?? stringField(request, "model") ?? "unknown";
+    const model =
+      stringField(data, "responseModel") ??
+      stringField(request, "requestModel") ??
+      stringField(request, "model") ??
+      "unknown";
     const provider = stringField(data, "providerName") ?? stringField(request, "providerId");
     const kind = classifyResponse(data, context?.kind, context?.responses ?? rows.length);
     if (context !== undefined) {
@@ -91,7 +100,7 @@ export function requestLedgerFromTrace(events: readonly TraceEvent[], totals?: C
       outputTokens,
       ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
       ...(cacheReadInputTokens !== undefined ? { cacheReadInputTokens } : {}),
-      ...(cacheWriteInputTokens !== undefined ? { cacheWriteInputTokens } : {})
+      ...(cacheWriteInputTokens !== undefined ? { cacheWriteInputTokens } : {}),
     };
     const costUsd = providerReportedCost ?? estimateCost(provider, model, costUsage);
     rows.push({
@@ -103,13 +112,16 @@ export function requestLedgerFromTrace(events: readonly TraceEvent[], totals?: C
       ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
       ...(cacheReadInputTokens !== undefined ? { cacheReadInputTokens } : {}),
       ...(cacheWriteInputTokens !== undefined ? { cacheWriteInputTokens } : {}),
-      ...(costUsd !== undefined ? { costUsd } : {})
+      ...(costUsd !== undefined ? { costUsd } : {}),
     });
   }
   return totals === undefined ? rows : reconcileLedger(rows, totals);
 }
 
-function reconcileLedger(rows: readonly ChatRequestLedgerRow[], totals: ChatRequestLedgerTotals): readonly ChatRequestLedgerRow[] {
+function reconcileLedger(
+  rows: readonly ChatRequestLedgerRow[],
+  totals: ChatRequestLedgerTotals,
+): readonly ChatRequestLedgerRow[] {
   const inputTokens = rows.reduce((sum, row) => sum + row.inputTokens, 0);
   const outputTokens = rows.reduce((sum, row) => sum + row.outputTokens, 0);
   const missingInput = Math.max(0, totals.inputTokens - inputTokens);
@@ -117,37 +129,54 @@ function reconcileLedger(rows: readonly ChatRequestLedgerRow[], totals: ChatRequ
   const knownCost = rows.reduce((sum, row) => sum + (row.costUsd ?? 0), 0);
   const totalCost = totals.costUsd;
   const missingCost = totalCost === undefined ? undefined : Math.max(0, totalCost - knownCost);
-  const normalizedRows = totalCost !== undefined && knownCost > totalCost && knownCost > 0
-    ? rows.map((row) => row.costUsd === undefined ? row : { ...row, costUsd: row.costUsd * totalCost / knownCost })
-    : rows;
-  if (missingInput === 0 && missingOutput === 0 && (missingCost === undefined || missingCost === 0) && normalizedRows === rows) return rows;
-  if (missingInput === 0 && missingOutput === 0 && (missingCost === undefined || missingCost === 0)) return normalizedRows;
+  const normalizedRows =
+    totalCost !== undefined && knownCost > totalCost && knownCost > 0
+      ? rows.map((row) =>
+          row.costUsd === undefined
+            ? row
+            : { ...row, costUsd: (row.costUsd * totalCost) / knownCost },
+        )
+      : rows;
+  if (
+    missingInput === 0 &&
+    missingOutput === 0 &&
+    (missingCost === undefined || missingCost === 0) &&
+    normalizedRows === rows
+  )
+    return rows;
+  if (missingInput === 0 && missingOutput === 0 && (missingCost === undefined || missingCost === 0))
+    return normalizedRows;
   const residual: ChatRequestLedgerRow = {
     kind: "orchestration tool",
     model: "unattributed",
     inputTokens: missingInput,
     outputTokens: missingOutput,
-    ...(missingCost !== undefined ? { costUsd: missingCost } : {})
+    ...(missingCost !== undefined ? { costUsd: missingCost } : {}),
   };
   return [...normalizedRows, residual];
 }
 
-function classifyRun(agentId: string | undefined, agentName: string | undefined): ChatRequestKind | undefined {
+function classifyRun(
+  agentId: string | undefined,
+  agentName: string | undefined,
+): ChatRequestKind | undefined {
   const text = `${agentId ?? ""} ${agentName ?? ""}`.toLowerCase();
   if (/compact|summar|fold/.test(text)) return "compaction";
   if (/recover|recovery/.test(text)) return "recovery";
   if (/helper|selector|emulat/.test(text)) return "helper";
-  if (/society|task.?tree|wide.?research|delegate|orchestrat/.test(text)) return "orchestration tool";
+  if (/society|task.?tree|wide.?research|delegate|orchestrat/.test(text))
+    return "orchestration tool";
   return undefined;
 }
 
 function classifyResponse(
   data: Record<string, unknown>,
   runKind: ChatRequestKind | undefined,
-  responseIndex: number
+  responseIndex: number,
 ): ChatRequestKind {
   const explicit = stringField(data, "requestKind") ?? stringField(data, "kind");
-  if (explicit !== undefined && KINDS.has(explicit as ChatRequestKind)) return explicit as ChatRequestKind;
+  if (explicit !== undefined && KINDS.has(explicit as ChatRequestKind))
+    return explicit as ChatRequestKind;
   const router = objectField(data, "modelRouter");
   const attempt = count(router?.attempt);
   if (runKind !== undefined) return runKind;
@@ -167,16 +196,24 @@ function estimateCost(
     readonly reasoningTokens?: number;
     readonly cacheReadInputTokens?: number;
     readonly cacheWriteInputTokens?: number;
-  }
+  },
 ): number | undefined {
   if (provider === undefined) return undefined;
   const price = modelListPrice(`${provider}:${model}`) ?? modelListPrice(model);
-  return price === undefined ? undefined : accrueSpend(ZERO_SPEND, usage, `${provider}:${model}`, { [`${provider}:${model}`]: price }).usd;
+  return price === undefined
+    ? undefined
+    : accrueSpend(ZERO_SPEND, usage, `${provider}:${model}`, { [`${provider}:${model}`]: price })
+        .usd;
 }
 
-function objectField(source: Record<string, unknown> | undefined, key: string): Record<string, unknown> | undefined {
+function objectField(
+  source: Record<string, unknown> | undefined,
+  key: string,
+): Record<string, unknown> | undefined {
   const value = source?.[key];
-  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
 }
 
 function stringField(source: Record<string, unknown> | undefined, key: string): string | undefined {

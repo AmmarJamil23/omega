@@ -6,16 +6,17 @@ export function formatContextRecoveryNotices(events: readonly TraceEvent[]): str
     if (event.kind === "context.fresh_start") {
       const attempt = nonNegativeInteger(event.data.attempt);
       return [
-        `Context recovery: Omega started a fresh attempt${attempt === undefined ? "" : ` (${attempt})`} from a compressed brief. Files and task state were kept; the stuck conversation was reset.`
+        `Context recovery: Omega started a fresh attempt${attempt === undefined ? "" : ` (${attempt})`} from a compressed brief. Files and task state were kept; the stuck conversation was reset.`,
       ];
     }
     if (event.kind === "context.escalated") {
-      const reason = typeof event.data.reason === "string"
-        ? event.data.reason
-        : "the automatic fresh-start limit was reached";
+      const reason =
+        typeof event.data.reason === "string"
+          ? event.data.reason
+          : "the automatic fresh-start limit was reached";
       return [
         `Context recovery stopped this run: ${reason}`,
-        "Next: review the last answer, then use /checkpoint-fresh to continue from a compact task brief, or /new to start over."
+        "Next: review the last answer, then use /checkpoint-fresh to continue from a compact task brief, or /new to start over.",
       ];
     }
     return [];

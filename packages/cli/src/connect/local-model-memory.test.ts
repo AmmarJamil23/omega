@@ -1,25 +1,35 @@
 import { describe, expect, it } from "vitest";
 import { probeLocalModelMemory } from "./local-model-memory.js";
 
-function ollamaFixture(options: { readonly contextLength?: number; readonly spill?: boolean } = {}): typeof fetch {
+function ollamaFixture(
+  options: { readonly contextLength?: number; readonly spill?: boolean } = {},
+): typeof fetch {
   return (async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.endsWith("/api/show")) {
-      return new Response(JSON.stringify({
-        size_bytes: 5 * 1024 ** 3,
-        model_info: {
-          "llama.context_length": options.contextLength ?? 32_768,
-          "llama.block_count": 32,
-          "llama.embedding_length": 4_096,
-          "llama.attention.head_count": 32,
-          "llama.attention.head_count_kv": 8,
-        },
-        details: { quantization_level: "Q4_K_M" },
-      }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          size_bytes: 5 * 1024 ** 3,
+          model_info: {
+            "llama.context_length": options.contextLength ?? 32_768,
+            "llama.block_count": 32,
+            "llama.embedding_length": 4_096,
+            "llama.attention.head_count": 32,
+            "llama.attention.head_count_kv": 8,
+          },
+          details: { quantization_level: "Q4_K_M" },
+        }),
+        { status: 200 },
+      );
     }
     if (url.endsWith("/api/ps")) {
       const size = 5 * 1024 ** 3;
-      return new Response(JSON.stringify({ models: [{ model: "qwen3:8b", size, size_vram: options.spill ? size / 2 : size }] }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          models: [{ model: "qwen3:8b", size, size_vram: options.spill ? size / 2 : size }],
+        }),
+        { status: 200 },
+      );
     }
     throw new Error(`unexpected URL: ${url}`);
   }) as typeof fetch;

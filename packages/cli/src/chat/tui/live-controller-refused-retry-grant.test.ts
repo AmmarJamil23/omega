@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ModelProviderHttpError, InMemoryMemoryStore, type ModelProvider, type ModelStreamEvent } from "@omega/core";
+import {
+  ModelProviderHttpError,
+  InMemoryMemoryStore,
+  type ModelProvider,
+  type ModelStreamEvent,
+} from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers } from "./types.js";
 
@@ -50,7 +55,9 @@ describe("live chat controller refused-request retry grant", () => {
       onStreamEnd: () => {},
       onTool: () => {},
       onThinking: () => {},
-      onStatus: (status) => { if (status.statusLabel !== undefined) statuses.push(status.statusLabel); },
+      onStatus: (status) => {
+        if (status.statusLabel !== undefined) statuses.push(status.statusLabel);
+      },
       onApproval: () => {},
       onModelOptions: () => {},
       onExit: () => {},

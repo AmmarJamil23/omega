@@ -62,9 +62,10 @@ export function loadOmegaIgnore(root: string, home = os.homedir()): OmegaIgnoreM
     isIgnored,
     isIgnoredAbsolute: async (absolutePath: string) => {
       const resolved = path.resolve(absolutePath);
-      if (resolved !== workspace && !resolved.startsWith(`${workspace}${path.sep}`)) return undefined;
+      if (resolved !== workspace && !resolved.startsWith(`${workspace}${path.sep}`))
+        return undefined;
       return isIgnored(path.relative(workspace, resolved));
-    }
+    },
   };
 }
 
@@ -87,9 +88,7 @@ function parseIgnoreFile(file: string): IgnoreRule[] {
     const rooted = pattern.startsWith("/");
     const body = pattern.replace(/^\/+|\/+$/gu, "");
     if (body.length === 0) continue;
-    const glob = directoryOnly
-      ? toIgnoreGlob(body, rooted)
-      : toIgnoreGlob(body, rooted);
+    const glob = directoryOnly ? toIgnoreGlob(body, rooted) : toIgnoreGlob(body, rooted);
     rules.push({ glob, negated, source: `${OMEGA_IGNORE_FILE}: ${trimmed}` });
   }
   return rules;
@@ -103,7 +102,12 @@ function toIgnoreGlob(pattern: string, rooted: boolean): string {
 
 function normalizeRelativePath(value: string): string | undefined {
   const normalized = value.replace(/\\/gu, "/").replace(/^\.\//u, "").replace(/\/+$/u, "");
-  if (normalized.length === 0 || normalized === "." || normalized.startsWith("/") || normalized.split("/").some((part) => part === "..")) {
+  if (
+    normalized.length === 0 ||
+    normalized === "." ||
+    normalized.startsWith("/") ||
+    normalized.split("/").some((part) => part === "..")
+  ) {
     return undefined;
   }
   return normalized;

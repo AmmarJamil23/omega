@@ -1,11 +1,21 @@
-import { buildFreshStartBrief, type AgentSpec, type DurableRunStore, type Message, type OmegaTranscriptTurnInput } from "@omega/core";
+import {
+  buildFreshStartBrief,
+  type AgentSpec,
+  type DurableRunStore,
+  type Message,
+  type OmegaTranscriptTurnInput,
+} from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { createForkedSession, persistTranscript } from "./session-controls.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
-import { buildWorkflowCockpitSummary, formatWorkflowCockpitSummary, type ChatWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
+import {
+  buildWorkflowCockpitSummary,
+  formatWorkflowCockpitSummary,
+  type ChatWorkflowCockpitSummary,
+} from "./workflow-cockpit-summary.js";
 
 const FRESH_START_PROTOCOL = "omega-chat-fresh-start/v0";
 const FRESH_START_COMMANDS = ["/checkpoint-fresh", "/continue-fresh", "/fresh-start"] as const;
@@ -25,38 +35,54 @@ export interface FreshStartSlashCommandInput {
   readonly afterFreshStart: (turns: number) => Promise<void> | void;
 }
 
-export function createFreshStartSlashCommand<Ctx>(input: FreshStartSlashCommandInput): ChatSlashCommand<Ctx> {
+export function createFreshStartSlashCommand<Ctx>(
+  input: FreshStartSlashCommandInput,
+): ChatSlashCommand<Ctx> {
   return {
     name: "/checkpoint-fresh",
     aliases: ["/continue-fresh", "/fresh-start"],
     summary: "checkpoint this task and continue in a fresh session from a compact brief",
     acceptsArgs: true,
     source: "builtin",
-    match: (line) => FRESH_START_COMMANDS.includes(slashToken(line) as typeof FRESH_START_COMMANDS[number]),
+    match: (line) =>
+      FRESH_START_COMMANDS.includes(slashToken(line) as (typeof FRESH_START_COMMANDS)[number]),
     run: async (line) => {
       const json = input.json || line.trim().split(/\s+/).includes("--json");
-      const values = line.trim().split(/\s+/).slice(1).filter((value) => value !== "--json");
-      const workflow = input.getLastWorkflowReceipt !== undefined
-        ? buildWorkflowCockpitSummary(input.getLastWorkflowReceipt())
-        : undefined;
+      const values = line
+        .trim()
+        .split(/\s+/)
+        .slice(1)
+        .filter((value) => value !== "--json");
+      const workflow =
+        input.getLastWorkflowReceipt !== undefined
+          ? buildWorkflowCockpitSummary(input.getLastWorkflowReceipt())
+          : undefined;
       if (values.length > 0) {
         writeOut(input.io, formatFreshStartError(json, line.trim()));
         return;
       }
       const source = liveChatSessionRef(input.sessionStore) ?? {
         sessionId: input.sessionId,
-        recordId: input.sessionRecordId
+        recordId: input.sessionRecordId,
       };
       const turns = transcriptTurns(input.history);
-      const goalMessage = input.history.find((message) => message.role === "user" && typeof message.content === "string");
-      const goal = goalMessage !== undefined && typeof goalMessage.content === "string" ? goalMessage.content.trim() : undefined;
+      const goalMessage = input.history.find(
+        (message) => message.role === "user" && typeof message.content === "string",
+      );
+      const goal =
+        goalMessage !== undefined && typeof goalMessage.content === "string"
+          ? goalMessage.content.trim()
+          : undefined;
       if (goal === undefined || goal.length === 0) {
-        writeOut(input.io, formatFreshStartResult({
-          json,
-          ok: false,
-          reason: "no-task",
-          ...(workflow !== undefined ? { workflow } : {})
-        }));
+        writeOut(
+          input.io,
+          formatFreshStartResult({
+            json,
+            ok: false,
+            reason: "no-task",
+            ...(workflow !== undefined ? { workflow } : {}),
+          }),
+        );
         return;
       }
 
@@ -67,7 +93,7 @@ export function createFreshStartSlashCommand<Ctx>(input: FreshStartSlashCommandI
         stuckReason: "operator requested a checkpoint and fresh session",
         turns,
         lessons: [],
-        keepRecent: 0
+        keepRecent: 0,
       });
       const seed: Message = { role: "user", content: renderFreshStartSeed(brief) };
       const fork = await createForkedSession(
@@ -77,49 +103,64 @@ export function createFreshStartSlashCommand<Ctx>(input: FreshStartSlashCommandI
         input.projectId,
         [],
         "",
-        input.userId
+        input.userId,
       );
       if (!fork.ok || fork.durableRunId === undefined) {
-        writeOut(input.io, formatFreshStartResult({
-          json,
-          ok: false,
-          reason: fork.reason ?? "session-create-failed",
-          ...(workflow !== undefined ? { workflow } : {})
-        }));
+        writeOut(
+          input.io,
+          formatFreshStartResult({
+            json,
+            ok: false,
+            reason: fork.reason ?? "session-create-failed",
+            ...(workflow !== undefined ? { workflow } : {}),
+          }),
+        );
         return;
       }
 
-      switchLiveChatSession(input.sessionStore, { sessionId: fork.sessionId, recordId: fork.durableRunId });
+      switchLiveChatSession(input.sessionStore, {
+        sessionId: fork.sessionId,
+        recordId: fork.durableRunId,
+      });
       input.history.length = 0;
       input.history.push(seed);
       await persistTranscript(input.sessionStore, fork.durableRunId, input.history);
       await input.afterFreshStart(1);
-      writeOut(input.io, formatFreshStartResult({
-        json,
-        ok: true,
-        sessionId: fork.sessionId,
-        previousSessionId: source.sessionId,
-        turns: 1,
-        ...(workflow !== undefined ? { workflow } : {})
-      }));
-    }
+      writeOut(
+        input.io,
+        formatFreshStartResult({
+          json,
+          ok: true,
+          sessionId: fork.sessionId,
+          previousSessionId: source.sessionId,
+          turns: 1,
+          ...(workflow !== undefined ? { workflow } : {}),
+        }),
+      );
+    },
   };
 }
 
 function transcriptTurns(history: readonly Message[]): OmegaTranscriptTurnInput[] {
   return history.flatMap((message, index) => {
-    if ((message.role !== "user" && message.role !== "assistant") || typeof message.content !== "string") return [];
-    return [{
-      sequence: index + 1,
-      at: new Date(0).toISOString(),
-      direction: message.role === "user" ? "supervisor_to_worker" : "worker_to_supervisor",
-      kind: message.role === "user" ? "question" : "answer",
-      intent: message.role === "user" ? "request" : "response",
-      status: "acknowledged" as const,
-      contentSummary: message.content.slice(0, 2_000),
-      evidenceRefs: [],
-      artifactRefs: []
-    }];
+    if (
+      (message.role !== "user" && message.role !== "assistant") ||
+      typeof message.content !== "string"
+    )
+      return [];
+    return [
+      {
+        sequence: index + 1,
+        at: new Date(0).toISOString(),
+        direction: message.role === "user" ? "supervisor_to_worker" : "worker_to_supervisor",
+        kind: message.role === "user" ? "question" : "answer",
+        intent: message.role === "user" ? "request" : "response",
+        status: "acknowledged" as const,
+        contentSummary: message.content.slice(0, 2_000),
+        evidenceRefs: [],
+        artifactRefs: [],
+      },
+    ];
   });
 }
 
@@ -133,10 +174,15 @@ function renderFreshStartSeed(brief: {
   const lines = [
     "[CHECKPOINTED FRESH SESSION]",
     `Goal: ${brief.goal}`,
-    `This is a clean continuation of the checkpointed task (attempt ${brief.attemptNumber}). Preserve the user's goal and continue working; do not restart discovery from scratch.`
+    `This is a clean continuation of the checkpointed task (attempt ${brief.attemptNumber}). Preserve the user's goal and continue working; do not restart discovery from scratch.`,
   ];
-  if (brief.keyFacts.length > 0) lines.push("Key facts:\n" + brief.keyFacts.map((fact) => `- ${fact}`).join("\n"));
-  if (brief.lessonsLearned.length > 0) lines.push("Lessons from the prior attempt:\n" + brief.lessonsLearned.map((lesson) => `- ${lesson}`).join("\n"));
+  if (brief.keyFacts.length > 0)
+    lines.push("Key facts:\n" + brief.keyFacts.map((fact) => `- ${fact}`).join("\n"));
+  if (brief.lessonsLearned.length > 0)
+    lines.push(
+      "Lessons from the prior attempt:\n" +
+        brief.lessonsLearned.map((lesson) => `- ${lesson}`).join("\n"),
+    );
   lines.push(`New approach: ${brief.frameShift}`);
   return lines.join("\n\n");
 }
@@ -157,11 +203,15 @@ function formatFreshStartResult(input: {
         ok: input.ok,
         ...(input.reason !== undefined ? { reason: input.reason } : {}),
         ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-        ...(input.previousSessionId !== undefined ? { previousSessionId: input.previousSessionId } : {}),
+        ...(input.previousSessionId !== undefined
+          ? { previousSessionId: input.previousSessionId }
+          : {}),
         ...(input.turns !== undefined ? { turns: input.turns } : {}),
         modelTurn: false,
-        ...(input.workflow !== undefined ? { workflow: input.workflow, workflowCleared: true } : {})
-      }
+        ...(input.workflow !== undefined
+          ? { workflow: input.workflow, workflowCleared: true }
+          : {}),
+      },
     })}\n`;
   }
   if (!input.ok) {
@@ -171,8 +221,10 @@ function formatFreshStartResult(input: {
     "",
     `  Checkpointed task and switched to fresh session ${input.sessionId}.`,
     "  The prior session remains available from /sessions; this session starts from a compact task brief.",
-    ...(input.workflow !== undefined ? [`  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`] : []),
-    ""
+    ...(input.workflow !== undefined
+      ? [`  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`]
+      : []),
+    "",
   ].join("\n");
 }
 

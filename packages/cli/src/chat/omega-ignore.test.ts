@@ -14,10 +14,17 @@ describe(".omegaignore", () => {
     const home = await mkdtemp(path.join(os.tmpdir(), "omega-ignore-home-"));
     roots.push(root, home);
     await writeFile(path.join(home, ".omegaignore"), "*.local\n", "utf8");
-    await writeFile(path.join(root, ".omegaignore"), "customer-data/\n!customer-data/example.txt\n", "utf8");
+    await writeFile(
+      path.join(root, ".omegaignore"),
+      "customer-data/\n!customer-data/example.txt\n",
+      "utf8",
+    );
     const ignore = loadOmegaIgnore(root, home);
 
-    expect(ignore.files).toEqual([path.join(home, ".omegaignore"), path.join(root, ".omegaignore")]);
+    expect(ignore.files).toEqual([
+      path.join(home, ".omegaignore"),
+      path.join(root, ".omegaignore"),
+    ]);
     expect(ignore.isIgnored("config.local")).toContain(".omegaignore");
     expect(ignore.isIgnored("customer-data/private.json")).toContain(".omegaignore");
     expect(ignore.isIgnored("customer-data/example.txt")).toBeUndefined();
@@ -34,7 +41,9 @@ describe(".omegaignore", () => {
     await writeFile(path.join(root, "README.md"), "safe\n", "utf8");
 
     const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
-    await expect(sandbox.readFile("customer-data/account.json")).rejects.toThrow(/ignored by \.omegaignore/iu);
+    await expect(sandbox.readFile("customer-data/account.json")).rejects.toThrow(
+      /ignored by \.omegaignore/iu,
+    );
     await expect(sandbox.readFile("private.env")).rejects.toThrow(/ignored by \.omegaignore/iu);
     await expect(sandbox.listFiles(".")).resolves.not.toContain("private.env");
     await expect(sandbox.listFiles(".")).resolves.not.toContain("customer-data");

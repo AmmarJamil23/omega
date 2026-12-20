@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { deriveStickyPromptCacheKey } from "@omega/core";
 
 vi.mock("./omega-runtime.js", () => ({
-  CHAT_ALPHA_PARITY_COST_OPTIONS: { contextOverflowRefillFraction: 0.5, cacheSafeOverflowTrim: true },
+  CHAT_ALPHA_PARITY_COST_OPTIONS: {
+    contextOverflowRefillFraction: 0.5,
+    cacheSafeOverflowTrim: true,
+  },
 }));
 
 import { chatPromptCacheOptions } from "./prompt-cache-options.js";

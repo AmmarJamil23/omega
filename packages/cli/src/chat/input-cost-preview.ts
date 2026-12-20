@@ -15,7 +15,11 @@ export function estimateInputTokens(chars: number): number {
   return chars <= 0 ? 0 : Math.ceil(chars / 4);
 }
 
-export function estimateInputCost(chars: number, price?: OmegaModelPrice, priceUnknownReason?: string): ChatInputCostPreview | undefined {
+export function estimateInputCost(
+  chars: number,
+  price?: OmegaModelPrice,
+  priceUnknownReason?: string,
+): ChatInputCostPreview | undefined {
   const tokens = estimateInputTokens(chars);
   if (tokens === 0) {
     return undefined;
@@ -23,15 +27,14 @@ export function estimateInputCost(chars: number, price?: OmegaModelPrice, priceU
   return {
     chars,
     tokens,
-    ...(price !== undefined ? { costUsd: tokens * price.inputPerMillionUsd / 1_000_000 } : {}),
-    ...(price === undefined && priceUnknownReason !== undefined ? { priceUnknownReason } : {})
+    ...(price !== undefined ? { costUsd: (tokens * price.inputPerMillionUsd) / 1_000_000 } : {}),
+    ...(price === undefined && priceUnknownReason !== undefined ? { priceUnknownReason } : {}),
   };
 }
 
 export function formatInputCostPreview(preview: ChatInputCostPreview): string {
-  const cost = preview.costUsd === undefined
-    ? "cost unavailable"
-    : `~$${preview.costUsd.toFixed(4)} input`;
+  const cost =
+    preview.costUsd === undefined ? "cost unavailable" : `~$${preview.costUsd.toFixed(4)} input`;
   return `attachment · ~${preview.tokens.toLocaleString("en-US")} tokens · ${cost}`;
 }
 
@@ -44,7 +47,7 @@ export async function previewInputCost(
   input: string,
   sandbox: LocalSandbox,
   price?: OmegaModelPrice,
-  priceUnknownReason?: string
+  priceUnknownReason?: string,
 ): Promise<ChatInputCostPreview | undefined> {
   const trimmed = input.trim();
   if (/^\/load(?:\s|$)/u.test(trimmed)) {

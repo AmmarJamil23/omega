@@ -21,11 +21,17 @@ export interface SessionModelRateLimitPool {
   wrap(provider: ModelProvider): ModelProvider;
 }
 
-function positiveNumber(value: string | undefined, name: string, integer: boolean): number | undefined {
+function positiveNumber(
+  value: string | undefined,
+  name: string,
+  integer: boolean,
+): number | undefined {
   if (value === undefined || value.trim() === "") return undefined;
   const parsed = Number(value.trim());
   if (!Number.isFinite(parsed) || parsed <= 0 || (integer && !Number.isSafeInteger(parsed))) {
-    throw new RangeError(`${name} must be ${integer ? "a positive integer" : "a positive number"}, got ${value}.`);
+    throw new RangeError(
+      `${name} must be ${integer ? "a positive integer" : "a positive number"}, got ${value}.`,
+    );
   }
   return parsed;
 }
@@ -34,10 +40,15 @@ export function resolveModelRateLimitConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): ModelRateLimitConfig {
   return {
-    requestsPerMinute: positiveNumber(env[OMEGA_MODEL_REQUESTS_PER_MINUTE_ENV], OMEGA_MODEL_REQUESTS_PER_MINUTE_ENV, false)
-      ?? DEFAULT_MODEL_REQUESTS_PER_MINUTE,
-    maxConcurrentRequests: positiveNumber(env[OMEGA_MODEL_MAX_CONCURRENCY_ENV], OMEGA_MODEL_MAX_CONCURRENCY_ENV, true)
-      ?? DEFAULT_MODEL_MAX_CONCURRENCY,
+    requestsPerMinute:
+      positiveNumber(
+        env[OMEGA_MODEL_REQUESTS_PER_MINUTE_ENV],
+        OMEGA_MODEL_REQUESTS_PER_MINUTE_ENV,
+        false,
+      ) ?? DEFAULT_MODEL_REQUESTS_PER_MINUTE,
+    maxConcurrentRequests:
+      positiveNumber(env[OMEGA_MODEL_MAX_CONCURRENCY_ENV], OMEGA_MODEL_MAX_CONCURRENCY_ENV, true) ??
+      DEFAULT_MODEL_MAX_CONCURRENCY,
   };
 }
 

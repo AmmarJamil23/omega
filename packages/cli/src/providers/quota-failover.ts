@@ -11,7 +11,8 @@ import type { ProviderAccount } from "./account.js";
 /** A missing provider reset hint gets a bounded cooldown rather than a permanent lockout. */
 export const DEFAULT_QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
 
-const QUOTA_TEXT = /insufficient[_ ]quota|exceeded your current quota|out of credits?|insufficient (?:credits?|balance|funds)|usage[_ -]?limit|plan[_ -]?limit|quota(?:\b|_)/iu;
+const QUOTA_TEXT =
+  /insufficient[_ ]quota|exceeded your current quota|out of credits?|insufficient (?:credits?|balance|funds)|usage[_ -]?limit|plan[_ -]?limit|quota(?:\b|_)/iu;
 
 export interface QuotaAccountProvider {
   readonly account: ProviderAccount;
@@ -27,7 +28,12 @@ export function isCredentialQuotaExhaustion(error: unknown): boolean {
     if (entry === null || (typeof entry !== "object" && typeof entry !== "function")) continue;
     if (seen.has(entry)) continue;
     seen.add(entry);
-    const record = entry as { message?: unknown; status?: unknown; cause?: unknown; errors?: unknown };
+    const record = entry as {
+      message?: unknown;
+      status?: unknown;
+      cause?: unknown;
+      errors?: unknown;
+    };
     const message = typeof record.message === "string" ? record.message : "";
     const status = typeof record.status === "number" ? record.status : undefined;
     if (QUOTA_TEXT.test(message) || status === 402) return true;
@@ -53,7 +59,8 @@ function findRetryAfterMs(error: unknown): number | undefined {
     if (seen.has(entry)) continue;
     seen.add(entry);
     const retryAfterMs = (entry as { retryAfterMs?: unknown }).retryAfterMs;
-    if (typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs) && retryAfterMs >= 0) return retryAfterMs;
+    if (typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs) && retryAfterMs >= 0)
+      return retryAfterMs;
     const cause = (entry as { cause?: unknown }).cause;
     if (cause !== undefined) pending.push(cause);
   }
@@ -61,10 +68,14 @@ function findRetryAfterMs(error: unknown): number | undefined {
 }
 
 /** Accounts that can be tried now, preserving the provider store's default-first order. */
-export function availableQuotaAccounts(accounts: readonly ProviderAccount[], now = Date.now()): readonly ProviderAccount[] {
-  return accounts.filter((account) =>
-    (account.status === "active" || account.status === "unverified") &&
-    (account.quotaExhaustedUntil === undefined || account.quotaExhaustedUntil <= now)
+export function availableQuotaAccounts(
+  accounts: readonly ProviderAccount[],
+  now = Date.now(),
+): readonly ProviderAccount[] {
+  return accounts.filter(
+    (account) =>
+      (account.status === "active" || account.status === "unverified") &&
+      (account.quotaExhaustedUntil === undefined || account.quotaExhaustedUntil <= now),
   );
 }
 
@@ -78,7 +89,8 @@ export interface QuotaAccountFallbackOptions {
  * model id; account ids are internal to the fallback chain and never reach provider error text.
  */
 export function withQuotaAccountFallback(options: QuotaAccountFallbackOptions): ModelProvider {
-  if (options.candidates.length === 0) throw new Error("Cannot build a quota fallback with no accounts.");
+  if (options.candidates.length === 0)
+    throw new Error("Cannot build a quota fallback with no accounts.");
   const states = options.candidates.map((candidate) => ({
     accountId: candidate.account.id,
     until: 0,
@@ -118,11 +130,18 @@ export function withQuotaAccountFallback(options: QuotaAccountFallbackOptions): 
       const state = byProviderId.get(providerId);
       if (state === undefined || !isCredentialQuotaExhaustion(error)) return;
       state.until = Math.max(state.until, quotaExhaustedUntil(error));
-      void Promise.resolve(options.markExhausted(state.accountId, state.until)).catch(() => undefined);
+      void Promise.resolve(options.markExhausted(state.accountId, state.until)).catch(
+        () => undefined,
+      );
     },
   });
   // withModelFallbacks takes its public id from the primary. Restore the route's original model id
   // after using internal ids to identify each account in the failure callback.
-  Object.defineProperty(composite, "id", { value: options.candidates[0]!.provider.id, writable: true, configurable: true, enumerable: true });
+  Object.defineProperty(composite, "id", {
+    value: options.candidates[0]!.provider.id,
+    writable: true,
+    configurable: true,
+    enumerable: true,
+  });
   return composite;
 }

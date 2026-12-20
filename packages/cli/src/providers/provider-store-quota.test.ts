@@ -20,8 +20,12 @@ describe("OmegaProviderStore quota cooldowns", () => {
       const view = await store.list();
       expect(view.accounts[0]).toMatchObject({ id: created.id, quotaExhaustedUntil: 123_456 });
       expect(await (await store.resolveSecret(created.id))?.kind).toBe("api-key");
-      expect((await store.resolveSecret(created.id))?.kind === "api-key" &&
-        (await store.resolveSecret(created.id) as { kind: "api-key"; secret: RedactedSecret }).secret.reveal()).toBe("sk-stays-private");
+      expect(
+        (await store.resolveSecret(created.id))?.kind === "api-key" &&
+          (
+            (await store.resolveSecret(created.id)) as { kind: "api-key"; secret: RedactedSecret }
+          ).secret.reveal(),
+      ).toBe("sk-stays-private");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

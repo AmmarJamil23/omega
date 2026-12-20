@@ -7,7 +7,7 @@ const AGENT: AgentSpec = {
   id: "omega-chat",
   name: "Omega Chat",
   instructions: "test",
-  model: "fixture"
+  model: "fixture",
 };
 
 describe("checkpoint-fresh slash command", () => {
@@ -15,17 +15,24 @@ describe("checkpoint-fresh slash command", () => {
     const store = new InMemoryDurableRunStore();
     const history: Message[] = [
       { role: "user", content: "Fix the parser and keep the existing API." },
-      { role: "assistant", content: "I inspected the parser and found a failing edge case." }
+      { role: "assistant", content: "I inspected the parser and found a failing edge case." },
     ];
     const current = await store.create({
       agent: AGENT,
       input: { input: "", sessionId: "current-session", workspaceId: "project" },
-      metadata: { chatSessionId: "current-session", projectId: "project" }
+      metadata: { chatSessionId: "current-session", projectId: "project" },
     });
     const output: string[] = [];
     let resetTurns = 0;
     const command = createFreshStartSlashCommand({
-      io: { stdout: { write: (value: string) => { output.push(value); return true; } } },
+      io: {
+        stdout: {
+          write: (value: string) => {
+            output.push(value);
+            return true;
+          },
+        },
+      },
       json: false,
       sessionStore: store,
       agent: AGENT,
@@ -33,7 +40,9 @@ describe("checkpoint-fresh slash command", () => {
       sessionRecordId: current.id,
       projectId: "project",
       history,
-      afterFreshStart: (turns) => { resetTurns = turns; }
+      afterFreshStart: (turns) => {
+        resetTurns = turns;
+      },
     });
 
     await command.run("/checkpoint-fresh", undefined as never);
@@ -41,7 +50,9 @@ describe("checkpoint-fresh slash command", () => {
     expect(resetTurns).toBe(1);
     expect(history).toHaveLength(1);
     expect(history[0]?.content).toContain("Fix the parser and keep the existing API.");
-    expect(output.join(""), output.join("")).toContain("Checkpointed task and switched to fresh session");
+    expect(output.join(""), output.join("")).toContain(
+      "Checkpointed task and switched to fresh session",
+    );
 
     const records = await store.list();
     expect(records).toHaveLength(2);
@@ -49,6 +60,8 @@ describe("checkpoint-fresh slash command", () => {
     expect(fresh).toBeDefined();
     const loaded = await loadSessionTranscript(store, fresh!.metadata?.chatSessionId as string);
     expect(loaded.ok).toBe(true);
-    expect(loaded.ok && loaded.history[0]?.content).toContain("Fix the parser and keep the existing API.");
+    expect(loaded.ok && loaded.history[0]?.content).toContain(
+      "Fix the parser and keep the existing API.",
+    );
   });
 });

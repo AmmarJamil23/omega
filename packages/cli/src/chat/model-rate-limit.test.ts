@@ -10,7 +10,11 @@ import {
   resolveModelRateLimitConfig,
 } from "./model-rate-limit.js";
 
-function provider(modelId: string, accountId = "acct-1", generate: ModelProvider["generate"] = async () => ({ content: "ok" })): ModelProvider {
+function provider(
+  modelId: string,
+  accountId = "acct-1",
+  generate: ModelProvider["generate"] = async () => ({ content: "ok" }),
+): ModelProvider {
   return {
     id: `openai:${modelId}`,
     supports: ["text"],
@@ -25,10 +29,12 @@ describe("session model rate-limit pool", () => {
       requestsPerMinute: DEFAULT_MODEL_REQUESTS_PER_MINUTE,
       maxConcurrentRequests: DEFAULT_MODEL_MAX_CONCURRENCY,
     });
-    expect(resolveModelRateLimitConfig({
-      [OMEGA_MODEL_REQUESTS_PER_MINUTE_ENV]: "120",
-      [OMEGA_MODEL_MAX_CONCURRENCY_ENV]: "8",
-    })).toEqual({ requestsPerMinute: 120, maxConcurrentRequests: 8 });
+    expect(
+      resolveModelRateLimitConfig({
+        [OMEGA_MODEL_REQUESTS_PER_MINUTE_ENV]: "120",
+        [OMEGA_MODEL_MAX_CONCURRENCY_ENV]: "8",
+      }),
+    ).toEqual({ requestsPerMinute: 120, maxConcurrentRequests: 8 });
   });
 
   it.each([
@@ -50,20 +56,25 @@ describe("session model rate-limit pool", () => {
 
   it("shares one concurrency slot across model calls for the same account", async () => {
     let releaseFirst!: () => void;
-    const firstStarted = new Promise<void>((resolve) => { releaseFirst = resolve; });
-    let calls = 0;
-    const make = (model: string) => provider(model, "acct-shared", async () => {
-      calls += 1;
-      if (calls === 1) await firstStarted;
-      return { content: "ok" };
+    const firstStarted = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
     });
+    let calls = 0;
+    const make = (model: string) =>
+      provider(model, "acct-shared", async () => {
+        calls += 1;
+        if (calls === 1) await firstStarted;
+        return { content: "ok" };
+      });
     const pool = createSessionModelRateLimitPool({
       [OMEGA_MODEL_REQUESTS_PER_MINUTE_ENV]: "6000",
       [OMEGA_MODEL_MAX_CONCURRENCY_ENV]: "1",
     });
     const request: ModelRequest = {
       agent: { id: "test", name: "test", model: "openai", instructions: "Answer." },
-      messages: [], tools: [], modalities: ["text"]
+      messages: [],
+      tools: [],
+      modalities: ["text"],
     };
     const flush = async (): Promise<void> => {
       for (let i = 0; i < 32; i += 1) await Promise.resolve();

@@ -4,7 +4,12 @@ import path from "node:path";
 import { LocalSandbox } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
-import { estimateInputCost, estimateInputTokens, formatInputCostPreview, previewInputCost } from "./input-cost-preview.js";
+import {
+  estimateInputCost,
+  estimateInputTokens,
+  formatInputCostPreview,
+  previewInputCost,
+} from "./input-cost-preview.js";
 
 describe("input cost preview", () => {
   it("uses a stable conservative four-characters-per-token estimate", () => {
@@ -14,10 +19,15 @@ describe("input cost preview", () => {
     expect(estimateInputCost(8, { inputPerMillionUsd: 2, outputPerMillionUsd: 4 })).toEqual({
       chars: 8,
       tokens: 2,
-      costUsd: 0.000004
+      costUsd: 0.000004,
     });
-    expect(formatInputCostPreview({ chars: 8, tokens: 2, priceUnknownReason: "price unknown for this model" }))
-      .toContain("~2 tokens");
+    expect(
+      formatInputCostPreview({
+        chars: 8,
+        tokens: 2,
+        priceUnknownReason: "price unknown for this model",
+      }),
+    ).toContain("~2 tokens");
   });
 
   it("previews both /load content and @file context without reading a model", async () => {
@@ -29,12 +39,12 @@ describe("input cost preview", () => {
       await expect(previewInputCost("/load prompt.txt", sandbox, price)).resolves.toEqual({
         chars: 8,
         tokens: 2,
-        costUsd: 0.000002
+        costUsd: 0.000002,
       });
       await expect(previewInputCost("summarize @prompt.txt", sandbox, price)).resolves.toEqual({
         chars: expect.any(Number),
         tokens: expect.any(Number),
-        costUsd: expect.any(Number)
+        costUsd: expect.any(Number),
       });
     } finally {
       await rm(root, { recursive: true, force: true });

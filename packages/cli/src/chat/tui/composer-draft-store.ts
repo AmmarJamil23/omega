@@ -18,16 +18,20 @@ export interface ComposerDraftStore {
 /** Drafts are keyed by a digest so a session id can never become a path component. */
 function omegaHome(env: NodeJS.ProcessEnv): string {
   const override = env.OMEGA_HOME?.trim();
-  const base = override === undefined || override.length === 0
-    ? path.join(env.HOME?.trim() || homedir(), ".omega")
-    : path.resolve(override);
+  const base =
+    override === undefined || override.length === 0
+      ? path.join(env.HOME?.trim() || homedir(), ".omega")
+      : path.resolve(override);
   const profile = env.OMEGA_PROFILE?.trim().toLowerCase();
   return profile !== undefined && /^(?!default$)[a-z0-9][a-z0-9_-]{0,63}$/.test(profile)
     ? path.join(base, "profiles", profile)
     : base;
 }
 
-export function tuiComposerDraftFilePath(sessionId: string, env: NodeJS.ProcessEnv = process.env): string {
+export function tuiComposerDraftFilePath(
+  sessionId: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   const key = createHash("sha256").update(sessionId).digest("hex");
   return path.join(omegaHome(env), "composer-drafts", `${key}.json`);
 }
@@ -39,7 +43,8 @@ function stringOrUndefined(value: unknown): string | undefined {
 function parseDraft(raw: string): ComposerDraft | undefined {
   try {
     const value = JSON.parse(raw) as Record<string, unknown>;
-    if (value === null || typeof value !== "object" || typeof value.text !== "string") return undefined;
+    if (value === null || typeof value !== "object" || typeof value.text !== "string")
+      return undefined;
     const pastes = Array.isArray(value.pastes)
       ? value.pastes.flatMap((entry): CollapsedPaste[] => {
           if (entry === null || typeof entry !== "object") return [];
@@ -94,17 +99,27 @@ export function fileComposerDraftStore(
         // A same-directory rename makes a complete draft visible after a crash, never a partial JSON.
         renameSync(temporary, file);
       } catch {
-        try { rmSync(`${file}.${process.pid}.tmp`, { force: true }); } catch { /* fail-soft */ }
+        try {
+          rmSync(`${file}.${process.pid}.tmp`, { force: true });
+        } catch {
+          /* fail-soft */
+        }
       }
     },
     clear: (sessionId) => {
-      try { rmSync(fileFor(sessionId), { force: true }); } catch { /* fail-soft */ }
+      try {
+        rmSync(fileFor(sessionId), { force: true });
+      } catch {
+        /* fail-soft */
+      }
     },
   };
 }
 
 /** Test and embedded surfaces can opt into the same behavior without touching disk. */
-export function memoryComposerDraftStore(initial: ReadonlyMap<string, ComposerDraft> = new Map()): ComposerDraftStore {
+export function memoryComposerDraftStore(
+  initial: ReadonlyMap<string, ComposerDraft> = new Map(),
+): ComposerDraftStore {
   const drafts = new Map(initial);
   return {
     load: (sessionId) => drafts.get(sessionId),

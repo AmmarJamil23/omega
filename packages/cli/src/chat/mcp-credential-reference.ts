@@ -39,7 +39,7 @@ export function isMcpCredentialReference(value: string): boolean {
 export function resolveMcpCredentialValue(
   value: string,
   env: NodeJS.ProcessEnv,
-  secretLookup: (name: string) => string | undefined
+  secretLookup: (name: string) => string | undefined,
 ): string | undefined {
   const secret = SECRET_REFERENCE.exec(value);
   if (secret !== null) return nonEmpty(secretLookup(secret[1]!));
@@ -63,7 +63,7 @@ export function resolveMcpCredentialValue(
 export function resolveMcpCredentialMap(
   values: Readonly<Record<string, string>>,
   env: NodeJS.ProcessEnv,
-  secretLookup: (name: string) => string | undefined
+  secretLookup: (name: string) => string | undefined,
 ): Record<string, string> {
   const resolved: Record<string, string> = {};
   for (const [name, value] of Object.entries(values)) {

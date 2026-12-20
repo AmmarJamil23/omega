@@ -40,7 +40,10 @@ interface MutableChatExplorationBudget extends ChatExplorationBudget {
 }
 
 function targetFilesInRequest(request: string): string[] {
-  const matches = request.match(/(?<![\w])(?:\.{0,2}\/)?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.[A-Za-z0-9]{1,8}(?![\w])/g) ?? [];
+  const matches =
+    request.match(
+      /(?<![\w])(?:\.{0,2}\/)?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.[A-Za-z0-9]{1,8}(?![\w])/g,
+    ) ?? [];
   return [...new Set(matches)].slice(0, 8);
 }
 
@@ -52,7 +55,10 @@ export function estimateChatExplorationCalls(request: string): number {
   const normalized = request.trim();
   const targetBonus = Math.min(MAX_TARGET_FILE_BONUS, targetFilesInRequest(normalized).length * 2);
   const requestBonus = Math.min(8, Math.floor(normalized.length / CALLS_PER_REQUEST_CHUNK));
-  return Math.min(MAX_EXPLORATION_CALLS, Math.max(MIN_EXPLORATION_CALLS, MIN_EXPLORATION_CALLS + requestBonus + targetBonus));
+  return Math.min(
+    MAX_EXPLORATION_CALLS,
+    Math.max(MIN_EXPLORATION_CALLS, MIN_EXPLORATION_CALLS + requestBonus + targetBonus),
+  );
 }
 
 function operationKey(toolName: string, input: JsonObject): string {
@@ -64,12 +70,16 @@ function operationKey(toolName: string, input: JsonObject): string {
 
 function operationLabel(toolName: string, input: JsonObject): string {
   const path = typeof input.path === "string" && input.path.trim().length > 0 ? input.path : ".";
-  const query = typeof input.query === "string" && input.query.trim().length > 0 ? ` query=${input.query}` : "";
+  const query =
+    typeof input.query === "string" && input.query.trim().length > 0 ? ` query=${input.query}` : "";
   return `${toolName} ${path}${query}`.slice(0, 240);
 }
 
 function budgetExhaustedNotice(budget: ChatExplorationBudget): string {
-  const targets = budget.targetFiles.length === 0 ? "no explicit file targets" : `targets: ${budget.targetFiles.join(", ")}`;
+  const targets =
+    budget.targetFiles.length === 0
+      ? "no explicit file targets"
+      : `targets: ${budget.targetFiles.join(", ")}`;
   return `Exploration budget exhausted (${budget.used}/${budget.limit} calls; ${targets}). Use the evidence already gathered or narrow the next task before exploring more files.`;
 }
 
@@ -78,11 +88,14 @@ function repeatedRouteNotice(budget: ChatExplorationBudget, operation: string): 
 }
 
 function budgetFromRunContext(runContext: object | undefined): ChatExplorationBudget | undefined {
-  if (runContext === undefined || runContext === null || typeof runContext !== "object") return undefined;
+  if (runContext === undefined || runContext === null || typeof runContext !== "object")
+    return undefined;
   const candidate = (runContext as Record<string, unknown>)[RUN_CONTEXT_KEY];
   if (candidate === null || typeof candidate !== "object") return undefined;
   const budget = candidate as Partial<ChatExplorationBudget>;
-  return typeof budget.claim === "function" && typeof budget.limit === "number" ? candidate as ChatExplorationBudget : undefined;
+  return typeof budget.claim === "function" && typeof budget.limit === "number"
+    ? (candidate as ChatExplorationBudget)
+    : undefined;
 }
 
 export function createChatExplorationBudget(request: string): ChatExplorationBudget {
@@ -132,7 +145,8 @@ export function withChatExplorationBudget(tools: readonly ToolDefinition[]): Too
         const budget = budgetFromRunContext(context.runContext);
         if (budget !== undefined) {
           const claim = budget.claim(tool.name, input);
-          if (!claim.allowed) throw new Error(claim.notice ?? "Exploration call refused by the task-aware budget.");
+          if (!claim.allowed)
+            throw new Error(claim.notice ?? "Exploration call refused by the task-aware budget.");
         }
         return tool.execute(input, context);
       },

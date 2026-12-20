@@ -7,6 +7,8 @@ export function chatPromptCacheOptions(sessionId: string) {
   return {
     promptCacheKey: deriveStickyPromptCacheKey(sessionId),
     ...(refillFraction !== undefined ? { contextOverflowRefillFraction: refillFraction } : {}),
-    ...(CHAT_ALPHA_PARITY_COST_OPTIONS.cacheSafeOverflowTrim ? { cacheSafeOverflowTrim: true } : {}),
+    ...(CHAT_ALPHA_PARITY_COST_OPTIONS.cacheSafeOverflowTrim
+      ? { cacheSafeOverflowTrim: true }
+      : {}),
   };
 }
