@@ -577,7 +577,7 @@ describe("ModelPicker — refresh model list row and new-model marks", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI — pick a model"));
     stdin.write("/");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
-    stdin.write("gpt-5.5-pro");
+    stdin.write("5.5-pro");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("not available on this account"));
     stdin.write("\r");
     await new Promise((resolve) => setTimeout(resolve, 20));
