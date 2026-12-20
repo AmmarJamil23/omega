@@ -343,6 +343,42 @@ describe("omega plugins enable / disable / remove", () => {
   });
 });
 
+describe("foreign plugin adapters", () => {
+  it("installs a Claude Code plugin and reports its compatibility grade", async () => {
+    const root = tmp("omega-claude-plugin-");
+    mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
+    mkdirSync(path.join(root, "skills", "review"), { recursive: true });
+    mkdirSync(path.join(root, "commands"), { recursive: true });
+    mkdirSync(path.join(root, "agents"), { recursive: true });
+    mkdirSync(path.join(root, "hooks"), { recursive: true });
+    writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "Review Tools", version: "1.0.0", description: "Review helpers" }));
+    writeFileSync(path.join(root, ".mcp.json"), JSON.stringify({ mcpServers: { review: { command: "node", args: ["server.mjs"], env: { REVIEW_TOKEN: "${REVIEW_TOKEN}" } } } }));
+    writeFileSync(path.join(root, "server.mjs"), "// MCP server\n");
+    writeFileSync(path.join(root, "skills", "review", "SKILL.md"), "---\nname: review\ndescription: Review changes\n---\nReview the change carefully.\n");
+    writeFileSync(path.join(root, "commands", "review.md"), "Review the current diff and report actionable findings.");
+    writeFileSync(path.join(root, "agents", "reviewer.md"), "---\nname: reviewer\ndescription: Review agent\n---\nReview files and report findings.");
+    writeFileSync(path.join(root, "hooks", "hooks.json"), JSON.stringify({ hooks: {} }));
+    const h = harness();
+    expect(await pluginCommand(["add", root, "--yes"], h.io)).toBe(0);
+    const plugin = readPluginRegistry(h.env).plugins[0];
+    expect(plugin?.id).toBe("claude.review-tools");
+    expect(plugin?.manifest.compatibility).toMatchObject({ source: "claude-code", grade: "partial", imported: ["mcpServers", "skills", "commands", "agents"] });
+    expect(h.out()).toContain("compatibility grade: partial");
+    expect(h.out()).toContain("Not loaded: hooks/hooks.json");
+  });
+
+  it("accepts Codex and Gemini extension manifests without requiring an Omega manifest", async () => {
+    for (const [file, name, id] of [[".codex-plugin/plugin.json", "Codex Helpers", "codex.codex-helpers"], ["gemini-extension.json", "Gemini Helpers", "gemini.gemini-helpers"]] as const) {
+      const root = tmp(`omega-${name.toLowerCase().replaceAll(" ", "-")}-`);
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), JSON.stringify({ name, version: "1.0.0", description: "helpers" }));
+      const h = harness();
+      expect(await pluginCommand(["add", root, "--yes"], h.io)).toBe(0);
+      expect(readPluginRegistry(h.env).plugins[0]?.id).toBe(id);
+    }
+  });
+});
+
 describe("omega plugins usage", () => {
   it("prints help and rejects an unknown subcommand", async () => {
     const h = harness();

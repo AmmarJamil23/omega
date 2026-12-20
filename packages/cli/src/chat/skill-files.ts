@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { ownField, regExpTest } from "../own-fields.js";
+import { installedPluginRoots } from "../plugin-runtime-roots.js";
 
 /**
  * SKILL.md skill folders (the Agent Skills layout: `<root>/<name>/SKILL.md`) for `omega chat` and `omega run`.
@@ -172,6 +173,11 @@ function rootCandidates(workspaceRoot: string, env: NodeJS.ProcessEnv): { readon
     // $HOME/.omega), do not leak the host user's ambient ~/.claude/skills into the session unless
     // CLAUDE_CONFIG_DIR was explicitly provided.
     roots.push({ scope: "user", dir: path.join(home, ".claude", "skills") });
+  }
+  // Installed foreign plugins are already fingerprint-verified by `omega plugins add`; their skill
+  // folders use the same guidance-only loader as native SKILL.md files, without repository trust.
+  for (const plugin of installedPluginRoots(env, { includeNeedsConfig: true })) {
+    roots.push({ scope: "user", dir: path.join(plugin.root, "skills") });
   }
   roots.push({ scope: "project", dir: path.join(workspaceRoot, ".omega", "skills") });
   roots.push({ scope: "project", dir: path.join(workspaceRoot, ".claude", "skills") });
