@@ -449,7 +449,7 @@ function buildAutoLocal(settings: Settings, options: MemoryEmbedderSelectionOpti
     for (const candidate of candidates) {
       try {
         const response = await fetchImpl(`${candidate.url}/models`, {
-          headers: candidate.apiKey === undefined ? undefined : { authorization: `Bearer ${candidate.apiKey}` },
+          ...(candidate.apiKey !== undefined ? { headers: { authorization: `Bearer ${candidate.apiKey}` } } : {}),
           signal: AbortSignal.timeout(LOCAL_AUTO_PROBE_TIMEOUT_MS)
         });
         if (response.ok) return candidate;
