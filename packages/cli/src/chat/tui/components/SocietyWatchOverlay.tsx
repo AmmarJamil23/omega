@@ -15,6 +15,7 @@ import { Box, Text, useInput } from "ink";
 import type { WithTheme } from "../types.js";
 import type { SocietyStatus } from "../../../society/contract.js";
 import type {
+  SocietyBoardApprovalGroup,
   SocietyBoardModel,
   SocietyBoardGroupBy,
   SocietyBoardMember,
@@ -47,6 +48,8 @@ export interface SocietyWatchOverlayProps extends WithTheme {
   readonly control?: TuiSocietyControl;
   /** W2-12 — motion level; `off` freezes the live per-member elapsed clock. Default: full. */
   readonly motion?: MotionLevel;
+  /** Pending approvals are collapsed here as one row per fingerprint, not one row per member. */
+  readonly approvalGroups?: readonly SocietyBoardApprovalGroup[];
   readonly onClose: () => void;
 }
 
@@ -132,7 +135,7 @@ function MemberSection({ theme, member, index, total, selected, expanded, now }:
  * state and the dismiss/nav keys while mounted (App stands its global handler down, same as every
  * overlay). Live elapsed clocks tick through motion.ts.
  */
-function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion = DEFAULT_MOTION_LEVEL, onClose }: SocietyWatchOverlayProps) {
+function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion = DEFAULT_MOTION_LEVEL, approvalGroups = [], onClose }: SocietyWatchOverlayProps) {
   const members = watchMembers(ledger);
   const total = members.length;
   const working = watchRunningCount(ledger);
@@ -171,6 +174,16 @@ function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion 
         {/* "all joined" is a claim about members; with none in the ledger yet it contradicted "0 members". */}
         <Text color={working > 0 || total === 0 ? theme.accent : theme.success}>{working > 0 ? `${working} working` : total === 0 ? "forming" : "all joined"}</Text>
       </Box>
+      {approvalGroups.length > 0 ? (
+        <Box flexDirection="column" marginTop={1}>
+          <Text color={theme.highlight} bold>{`⚑ needs you · ${approvalGroups.length} approval group${approvalGroups.length === 1 ? "" : "s"}`}</Text>
+          {approvalGroups.map((group) => (
+            <Text key={group.fingerprint} color={theme.text} wrap="truncate-end">
+              {`  ${group.tool} · ${group.risk} risk · ${group.count} waiting`}
+            </Text>
+          ))}
+        </Box>
+      ) : null}
       <Box flexDirection="column" marginTop={1}>
         {total === 0 ? (
           <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text>
@@ -300,7 +313,7 @@ function BoardTeamRow({ theme, group, rollup, selected, expanded }: WithTheme & 
   );
 }
 
-function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, onClose }: SocietyWatchOverlayProps & { readonly board: SocietyBoardModel }) {
+function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, approvalGroups, onClose }: SocietyWatchOverlayProps & { readonly board: SocietyBoardModel }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [groupBy, setGroupBy] = useState<SocietyBoardGroupBy>("node");
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
@@ -330,6 +343,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, on
   const memberCount = view.totals.members;
   const running = view.rollups.byStatus.find((rollup) => rollup.key === "running")?.total ?? 0;
   const cap = view.totals.spendCapUsd;
+  const groups = approvalGroups ?? view.approvalGroups;
 
   useInput((ch, key) => {
     const activeInputMode = inputModeRef.current;
@@ -452,6 +466,9 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, on
       {confirmStop !== undefined ? <Text color={theme.warn}>{"stop this member? y/n"}</Text> : null}
       {notice !== undefined ? <Text color={theme.muted}>{notice}</Text> : null}
       {view.needsYou.length > 0 ? <Text color={theme.warn}>{`⚑ Needs-you · ${view.needsYou.length}`}</Text> : null}
+      {groups.map((group) => (
+        <Text key={group.fingerprint} color={theme.text} wrap="truncate-end">{`  ${group.tool} · ${group.risk} risk · ${group.count} waiting`}</Text>
+      ))}
       <Box flexDirection="column" marginTop={1}>
         {memberCount === 0 ? <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text> : displayRows.map((row, index) =>
           row.kind === "team"
