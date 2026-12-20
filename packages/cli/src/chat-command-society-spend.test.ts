@@ -220,9 +220,9 @@ describe("omega chat line mode (S2-spend-b, lead ruling 312 (3b)): a society che
   it("a plain turn of 120 in / 40 out / 25000 total (thinking) passes --token-budget 20000: the next turn's society starts no call", async () => {
     const { text, later } = await afterFirstTurn({ inputTokens: IN, outputTokens: OUT, totalTokens: 25_000 });
     expect(text, "the sentinel counts the billed total").toMatch(/sentinel alert[^\n]*25\.0k tok/);
-    expect(later.length, "the task tree's planner and lanes ran").toBeGreaterThan(0);
+    expect(later, "a session already past its budget starts no call, not even the task tree's planner").toEqual([]);
     expect(later.filter(isSocietyCall).map((request) => request.agent?.id), "the society sends no roster, plan, member or synthesis call").toEqual([]);
-    expect(text).toMatch(/1 society stopped at the session token budget; their finished work was kept/);
+    expect(text).toMatch(/stopped before this turn at the session token budget/);
   }, 120_000);
 
   it("control: the same turn with no reported total counts 160 of 20000, and the society runs", async () => {
@@ -236,8 +236,8 @@ describe("omega chat line mode (S2-spend-b, lead ruling 312 (3b)): a society che
   it("/new resets /cost but not the budget check: after a turn of 15000 in / 6000 out past --token-budget 20000, /new, then the society starts no call", async () => {
     const { text, later } = await afterFirstTurn({ inputTokens: 15_000, outputTokens: 6_000 }, ["/new", "/tokens"]);
     expect(tokensLine(text), "/new reset /cost; the sentinel kept the first turn").toEqual({ input: 0, output: 0, sentinel: "21.0k tok" });
-    expect(later.length, "the task tree's planner and lanes ran").toBeGreaterThan(0);
+    expect(later, "a session already past its budget starts no call, not even the task tree's planner").toEqual([]);
     expect(later.filter(isSocietyCall).map((request) => request.agent?.id), "the society sends no roster, plan, member or synthesis call").toEqual([]);
-    expect(text).toMatch(/1 society stopped at the session token budget; their finished work was kept/);
+    expect(text).toMatch(/stopped before this turn at the session token budget/);
   }, 120_000);
 });

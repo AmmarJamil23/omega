@@ -433,10 +433,16 @@ export function createChatSessionBudgetedProvider(
       const spend = getSpend();
       if (spend === undefined) return;
       const estimate = estimateRequestTokens(request.messages, request.maxOutputTokens ?? 1024, request.tools);
-      reservations.set(request, spend.reserve({
-        inputTokens: estimate.inputTokens,
-        outputTokens: estimate.reservedOutputTokens,
-      }));
+      try {
+        reservations.set(request, spend.reserve({
+          inputTokens: estimate.inputTokens,
+          outputTokens: estimate.reservedOutputTokens,
+        }));
+      } catch (error) {
+        // A society's ledger refuses its members past the budget and reports the stop; its calls only hold budget.
+        if (options.countUsage === false && error instanceof ChatSessionSpendBudgetError) return;
+        throw error;
+      }
     },
     (request) => reservations.get(request)?.release(),
   );
