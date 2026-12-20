@@ -367,7 +367,7 @@ The sinks (`packages/core/src/tracing.ts:46-133`, `packages/core/src/file-trace-
 note: request 2 tool_choice not set
 note: request 2 adds user "No flights found. Suggest a nearby airport instead."
 finalize: request 2 tool_choice "none"
-finalize: request 2 system prompt adds [FINAL RESPONSE REQUIRED]
+finalize: request 2 adds a developer message: [FINAL RESPONSE REQUIRED]
 ```
 
 The test also returns `{ action: "continue", messages }` with two messages: both are added, and the next request still allows tool calls. Use a returned message to steer the model from what a tool returned, and `finalize` to stop a run that has what it needs. `onToolResult` cannot change the tool result itself. To edit a call's arguments before it runs, or replace its result, use [run middleware](middleware-and-wrappers.md#run-middleware).
@@ -794,7 +794,7 @@ LangChain reports a run through callback handler methods. In Omega, a run hook o
 
 <details><summary>Source</summary>
 
-The trace kinds (`packages/core/src/types.ts:2424-2587`); `run.failed` (`packages/core/src/runtime.ts:9080-9084`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:323-337`); the tool context has no event emitter (`packages/core/src/types.ts:1677-1741`).
+The trace kinds (`packages/core/src/types.ts:2424-2587`); `run.failed` (`packages/core/src/runtime.ts:9080-9084`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:334-352`); the tool context has no event emitter (`packages/core/src/types.ts:1677-1741`).
 
 </details>
 

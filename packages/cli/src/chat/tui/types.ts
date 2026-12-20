@@ -52,6 +52,8 @@ export interface TuiToolCard {
   readonly diffTruncated?: boolean;
   /** Total line count of the full diff before truncation. */
   readonly diffTotalLines?: number;
+  /** Trusted controller-provided host where this tool executed. */
+  readonly executionTarget?: string;
 }
 
 export interface TuiCompactionSummary {
@@ -112,6 +114,8 @@ export interface TuiTool {
   readonly summary?: string;
   readonly elapsedMs?: number;
   readonly interactiveView?: TuiInteractiveView;
+  /** Trusted controller-provided host where this tool executed. */
+  readonly executionTarget?: string;
 }
 
 export type TuiWorkflowMode = ChatWorkflowMode;
@@ -338,6 +342,8 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   readonly command: string;
   /** Separate lane provenance, including legacy approvals; sanitize at paint, never join to command. */
   readonly origin?: string;
+  /** Trusted controller-provided host where this approval will execute. */
+  readonly executionTarget?: string;
   readonly risk: string;
   readonly factor?: string;
   /** Server or gate context that supplements the actionable command preview. */
