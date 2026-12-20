@@ -76,7 +76,7 @@ describe("chat welcome surface (restrained premium launcher)", () => {
       expect(text).toContain("What do you want done?");
       expect(text).toContain("2 PDFs → compare them in one table — shows the plan first");
       expect(text).toContain("1 spreadsheet → merge + summary sheet — shows the plan first");
-      expect(text).toContain("notes → turn them into a weekly report — shows the plan first");
+      expect(text).toContain("1 note → turn them into a weekly report — shows the plan first");
       expect(text).not.toContain("What do you want to build?");
       expect(text).not.toContain("/init");
     } finally {
