@@ -67,7 +67,7 @@ import {
   type TraceSink,
   withModelProviderOperationDeadline
 } from "@omega/core";
-import { chatRequestedModel, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
+import { chatRequestedModel, formatChatProjectPrerequisites, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
 import {
   createChatToolRuntime,
   filterBenchmarkIsolationTools,
@@ -5917,6 +5917,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return;
         }
         const rt = startup.runtime;
+        if (rt.projectPrerequisites.length > 0) {
+          h.onMessage({
+            id: `sys-project-prerequisites-${createIdentifierSuffix()}`,
+            role: "system",
+            text: formatChatProjectPrerequisites(rt.projectPrerequisites)
+          });
+        }
         const tuiLaunchPolicy = evaluateChatManagedLaunchPolicy({
           args: activeBootArgs,
           workspaceRoot: options.workspaceRoot,
