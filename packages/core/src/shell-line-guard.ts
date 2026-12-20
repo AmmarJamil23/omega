@@ -397,7 +397,10 @@ class ShellLineWalk implements ShellProgramHost {
   async zshOnlyConstructs(text: string): Promise<void> {
     for (const construct of zshOnlyConstructs(text)) {
       this.unresolve("unresolvable_shell_construct", construct.detail);
-      if (construct.body !== undefined && !this.isDenied()) await this.line(construct.body, undefined);
+      if (construct.body !== undefined && !this.isDenied()) {
+        await this.line(construct.body, undefined);
+        if (!this.isDenied()) await this.zshOnlyConstructs(construct.body);
+      }
     }
   }
 

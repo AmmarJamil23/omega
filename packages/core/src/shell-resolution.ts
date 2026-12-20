@@ -143,8 +143,8 @@ export function resolveShell(options: ShellResolutionOptions = {}): ResolvedShel
 /**
  * Convert a host-resolved shell into the command name a non-local sandbox can resolve itself.
  * Host absolute paths (for example `/bin/zsh` on macOS) are not valid paths in Docker or remote
- * sandboxes. The selected shell name is carried into the sandbox so both OMEGA_SHELL and a supported
- * SHELL preference remain consistent across execution targets.
+ * sandboxes. An explicit OMEGA_SHELL override is carried by portable name; an ambient SHELL
+ * preference deliberately remains the sandbox-safe bash default.
  */
 export function resolveShellForTarget(
   options: ShellResolutionOptions = {},
