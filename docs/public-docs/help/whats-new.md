@@ -80,8 +80,8 @@ The local Telegram bot keeps a separate conversation for each sender, so two mem
 
 Source:
 
-- `packages/cli/src/gateway/gateway-sessions.ts:1-15`
-- `packages/cli/src/gateway/gateway-sessions.ts:28-38`
+- `packages/cli/src/gateway/gateway-sessions.ts:1-16`
+- `packages/cli/src/gateway/gateway-sessions.ts:29-39`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1320`
+- `packages/cli/src/cli-main.ts:1330`
 
 </details>
 

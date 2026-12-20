@@ -254,13 +254,13 @@ Fields: `provider`, `resolveModelProvider`, `orgModelPolicy`, `fallbackProviders
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/agent-mailbox-guards.ts`; reached from `new FileAgentMailboxStore().acknowledgeDelivery(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `takeover`.
+Fields: `takeover`, `caller`, `requireCaller`, `requireRecipientMatch`.
 
 ## AgentMailboxClaimOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/agent-mailbox.ts`; reached from `new FileAgentMailboxStore().claimNextDelivery(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `leaseMs`, `now`, `metadata`.
+Fields: `leaseMs`, `now`, `metadata`, `caller`.
 
 ## AgentMailboxCloseOptions
 
@@ -274,6 +274,12 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/agent-mailb
 
 Fields: `sessionId`, `status`, `statuses`, `fromId`, `toId`, `participantId`, `claimedById`, `intent`, `taskId`, `conversationId`, `threadId`, `availableOnly`, `includeExpired`, `now`, `limit`.
 
+## AgentMailboxDeliveryOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/agent-mailbox.ts`; reached from `new FileAgentMailboxStore().appendDelivery(options) (@future-agi/omega-core API imported by a docs example)`.
+
+Fields: `caller`.
+
 ## AgentMailboxSessionFilter
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/agent-mailbox.ts`; reached from `new FileAgentMailboxStore().listSessions(filter) (@future-agi/omega-core API imported by a docs example)`.
@@ -284,7 +290,7 @@ Fields: `status`, `participantId`, `role`, `conversationId`, `taskId`, `traceId`
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/agent-mailbox.ts`; reached from `CreateAgentMailboxSessionInput.policy`.
 
-Fields: `maxPendingDeliveries`, `requireAcknowledgement`, `defaultClaimLeaseMs`, `maxDeliveryAttempts`, `allowedIntentKinds`, `metadata`.
+Fields: `maxPendingDeliveries`, `requireAcknowledgement`, `defaultClaimLeaseMs`, `maxDeliveryAttempts`, `allowedIntentKinds`, `allowedPeerEdges`, `metadata`.
 
 ## AgentNodeSolverOptions
 
@@ -2090,7 +2096,7 @@ Fields: `baseUrl`, `region`, `refusalMessage`, `token`, `fetch`, `timeoutMs`.
 
 Import from `@future-agi/omega-agent-server`; declared in `packages/agent-server/src/deploy/client.ts`; reached from `new DeploymentClient().create(input) (PUBLIC_SDK_VALUE_EXPORTS)`.
 
-Fields: `name (from ControlPlaneDeployOptions)`, `image (from ControlPlaneDeployOptions)`, `region (from ControlPlaneDeployOptions)`, `refusalMessage (from ControlPlaneDeployOptions)`, `bundle (from ControlPlaneDeployOptions)`, `imageCredential (from ControlPlaneDeployOptions)`, `env (from ControlPlaneDeployOptions)`, `secretRefs (from ControlPlaneDeployOptions)`, `secrets (from ControlPlaneDeployOptions)`, `studio (from ControlPlaneDeployOptions)`, `timeoutMs (from ControlPlaneDeployOptions)`, `pollMs (from ControlPlaneDeployOptions)`, `onAccessToken (from ControlPlaneDeployOptions)`, `onStatus (from ControlPlaneDeployOptions)`.
+Fields: `name (from ControlPlaneDeployOptions)`, `image (from ControlPlaneDeployOptions)`, `region (from ControlPlaneDeployOptions)`, `size (from ControlPlaneDeployOptions)`, `refusalMessage (from ControlPlaneDeployOptions)`, `bundle (from ControlPlaneDeployOptions)`, `imageCredential (from ControlPlaneDeployOptions)`, `env (from ControlPlaneDeployOptions)`, `secretRefs (from ControlPlaneDeployOptions)`, `secrets (from ControlPlaneDeployOptions)`, `studio (from ControlPlaneDeployOptions)`, `timeoutMs (from ControlPlaneDeployOptions)`, `pollMs (from ControlPlaneDeployOptions)`, `onAccessToken (from ControlPlaneDeployOptions)`, `onStatus (from ControlPlaneDeployOptions)`.
 
 ## DeploymentEnvChangeOptions
 
@@ -2151,6 +2157,12 @@ Fields: `min`, `max`, `expectedGeneration`, `idempotencyKey (from DeploymentChan
 Import from `@future-agi/omega-agent-server`; declared in `packages/agent-server/src/deploy/client.ts`; reached from `new DeploymentClient().changeSize(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
 
 Fields: `size`, `idempotencyKey (from DeploymentChangeOptions)`.
+
+## DeploymentSizesOptions
+
+Import from `@future-agi/omega-agent-server`; declared in `packages/agent-server/src/deploy/client.ts`; reached from `new DeploymentClient().sizes(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `includeGpu`.
 
 ## DesignCurriculumOptions
 
@@ -2912,7 +2924,7 @@ Fields: `botToken`, `webhookSecret`, `verifyToken`, `phoneNumberId`.
 
 Import from `@future-agi/omega-gateway`; declared in `packages/gateway/src/runner.ts`; reached from `createGatewayRunner(options) (@future-agi/omega-gateway API imported by a docs example)`.
 
-Fields: `brain`, `authorize`, `gate`, `sessionKey`, `resolveAccount`, `onEvent`, `dedupeCap`.
+Fields: `brain`, `dedupeStore`, `authorize`, `gate`, `sessionKey`, `resolveAccount`, `onEvent`, `dedupeCap`.
 
 ## GatewayWebhookRegistryOptions
 
@@ -5516,7 +5528,7 @@ Fields: `providers`, `tools`, `artifactService`, `artifactAppName`, `skills`, `m
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/runtime.ts`; reached from `new OmegaRuntime().run(options)`.
 
-Fields: `priorToolOffers`, `toolErrors`, `toolRetry`, `onModelRefusal`, `model`, `subagentModelPolicy`, `subagentModelId`, `onModelStreamEvent`, `onModelResponse`, `onModelFailure`, `onToolPlan`, `onToolExecutionStarted`, `onToolExecutionSettled`, `onToolResult`, `onTurnCommitted`, `onToolApprovalPending`, `pendingToolTurn`, `receiptCarry`, `signal`, `initialToolChoice`, `parallelToolCalls`, `initialReasoningEffort`, `modelSettings`, `maxToolCalls`, `toolCallBudget`, `strictToolAllowlist`, `suppressEmbodimentEpisodeWrites`, `suppressAdaptiveToolObservations`, `skipAdversarialVerify`, `completionContract`, `continueOnOutputTruncation`, `cacheSafeOverflowTrim`, `contextOverflowRefillFraction`, `onContextWindowExceeded`, `failOnOutputTruncation`, `verifyBeforeFinish`, `budgetWarning`, `requestBodyLimitBytes`, `verifyGate`, `epistemicLedger`, `pidBudgetController`, `promptCacheKey`, `workspaceTransactions`, `contractVerifier`, `preFinishCheck`, `completionAudit`, `actionFollowThrough`, `journal`, `agents`, `streamReadOnlyVerificationTurns (from OmegaRuntimeRunOptions)`, `onSelectedToolPlan (from OmegaRuntimeRunOptions)`, `deadline (from OmegaRuntimeRunOptions)`, `deadlineFinishNudge (from OmegaRuntimeRunOptions)`, `deadlineCounters (from OmegaRuntimeRunOptions)`, `onBeforeCompact (from OmegaRuntimeRunOptions)`, `outputTruncation (from OmegaRuntimeRunOptions)`, `runContext (from OmegaRuntimeRunOptions)`, `dedupeIdenticalMutations (from OmegaRuntimeRunOptions)`, `modelRetry (from OmegaRuntimeRunOptions)`, `inputAuthoredByOwner (from OmegaRuntimeRunOptions)`, `beforeFirstModelDispatch (from OmegaRuntimeRunOptions)`, `rawStringToolResults (from OmegaRuntimeRunOptions)`.
+Fields: `priorToolOffers`, `toolErrors`, `toolRetry`, `onModelRefusal`, `model`, `subagentModelPolicy`, `subagentModelId`, `onModelStreamEvent`, `onModelResponse`, `onModelFailure`, `onToolPlan`, `onToolExecutionStarted`, `onToolExecutionSettled`, `onToolResult`, `onTurnCommitted`, `onToolApprovalPending`, `pendingToolTurn`, `receiptCarry`, `signal`, `shellJobs`, `initialToolChoice`, `parallelToolCalls`, `initialReasoningEffort`, `modelSettings`, `maxToolCalls`, `toolCallBudget`, `strictToolAllowlist`, `suppressEmbodimentEpisodeWrites`, `suppressAdaptiveToolObservations`, `skipAdversarialVerify`, `completionContract`, `continueOnOutputTruncation`, `cacheSafeOverflowTrim`, `contextOverflowRefillFraction`, `onContextWindowExceeded`, `failOnOutputTruncation`, `verifyBeforeFinish`, `budgetWarning`, `requestBodyLimitBytes`, `verifyGate`, `epistemicLedger`, `pidBudgetController`, `promptCacheKey`, `workspaceTransactions`, `contractVerifier`, `preFinishCheck`, `completionAudit`, `actionFollowThrough`, `journal`, `agents`, `streamReadOnlyVerificationTurns (from OmegaRuntimeRunOptions)`, `onSelectedToolPlan (from OmegaRuntimeRunOptions)`, `deadline (from OmegaRuntimeRunOptions)`, `deadlineFinishNudge (from OmegaRuntimeRunOptions)`, `deadlineCounters (from OmegaRuntimeRunOptions)`, `onBeforeCompact (from OmegaRuntimeRunOptions)`, `outputTruncation (from OmegaRuntimeRunOptions)`, `runContext (from OmegaRuntimeRunOptions)`, `dedupeIdenticalMutations (from OmegaRuntimeRunOptions)`, `modelRetry (from OmegaRuntimeRunOptions)`, `inputAuthoredByOwner (from OmegaRuntimeRunOptions)`, `beforeFirstModelDispatch (from OmegaRuntimeRunOptions)`, `rawStringToolResults (from OmegaRuntimeRunOptions)`.
 
 ## OmegaSchemaMigrationPlanOptions
 
@@ -7148,7 +7160,7 @@ Fields: `store`, `runId`, `epochId`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/runtime-middleware.ts`; reached from `moderationMiddleware() (@future-agi/omega-core API imported by a docs example) result (documented by a fields region)`.
 
-Fields: `name`, `beforeAgent`, `afterAgent`, `beforeModel`, `afterModel`, `wrapModelCall`, `externalToolExecution`, `wrapToolCall`, `wrapToolExecution`, `beforeTool`, `afterTool`.
+Fields: `name`, `beforeAgent`, `afterAgent`, `beforeModel`, `afterModel`, `wrapModelCall`, `externalToolExecution`, `wrapToolCall`, `wrapToolExecution`, `editsArguments`, `beforeTool`, `afterTool`.
 
 ## RuntimeModelRetryOptions
 

@@ -3880,6 +3880,7 @@ interface OmegaRuntimeRunOptions {
     readonly promptCacheKey?: string;
     readonly receiptCarry?: SocietyReceiptCarry;
     readonly requestBodyLimitBytes?: number | false;
+    readonly shellJobs?: RunShellJobs;
     readonly signal?: AbortSignal;
     readonly skipAdversarialVerify?: boolean;
     readonly strictToolAllowlist?: boolean;
@@ -4574,6 +4575,20 @@ interface RunOutput {
 // @public
 export function runOutputToJson(output: RunOutput): JsonObject;
 
+// @public (undocumented)
+interface RunShellJobs {
+    list(): ShellJobSummary[];
+    readonly persistent: boolean;
+    poll(jobId: string, cursor?: {
+        readonly stdout: number;
+        readonly stderr: number;
+    }): ShellJobPoll;
+    reap(options?: {
+        readonly timeoutMs?: number;
+    }): Promise<ShellJobReapReport>;
+    stop(jobId: string): Promise<ShellJobSummary>;
+}
+
 // @public
 interface RuntimeBeforeCompactContext {
     // (undocumented)
@@ -4726,6 +4741,7 @@ interface RuntimeMiddleware {
     }>;
     readonly beforeModel?: (request: ModelRequest, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<ModelRequest | RuntimeMiddlewareModelLimit | RuntimeMiddlewareJump>;
     readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit | RuntimeMiddlewareToolCallResult>;
+    readonly editsArguments?: boolean | ((call: ToolCall, context: RuntimeMiddlewareContext) => boolean);
     readonly externalToolExecution?: boolean;
     readonly name: string;
     readonly wrapModelCall?: (request: ModelRequest, next: (request?: ModelRequest) => Promise<ModelResponse>, context: RuntimeMiddlewareContext) => Promise<ModelResponse>;
@@ -5294,6 +5310,55 @@ interface SemanticDistillerPort {
         content: string;
     }[], goal: string): Promise<DistilledLesson[]>;
     readonly id: string;
+}
+
+// @public
+interface ShellJobPoll {
+    // (undocumented)
+    readonly cursor: {
+        readonly stdout: number;
+        readonly stderr: number;
+    };
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly exitCode?: number;
+    // (undocumented)
+    readonly jobId: string;
+    // (undocumented)
+    readonly more?: boolean;
+    // (undocumented)
+    readonly state: ShellJobState;
+    // (undocumented)
+    readonly stderr: string;
+    // (undocumented)
+    readonly stdout: string;
+    // (undocumented)
+    readonly timedOut?: boolean;
+}
+
+// @public
+interface ShellJobReapReport {
+    readonly incomplete: readonly string[];
+    readonly reaped: number;
+}
+
+// @public
+type ShellJobState = "running" | "exited" | "killed" | "timed_out" | "failed";
+
+// @public
+interface ShellJobSummary {
+    readonly command: string;
+    readonly commandLine?: string;
+    // (undocumented)
+    readonly exitCode?: number;
+    // (undocumented)
+    readonly jobId: string;
+    readonly pid?: number;
+    // (undocumented)
+    readonly startedAt: string;
+    // (undocumented)
+    readonly state: ShellJobState;
 }
 
 // @public

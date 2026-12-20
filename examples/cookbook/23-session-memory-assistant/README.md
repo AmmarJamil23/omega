@@ -102,7 +102,7 @@ Before the run, the runtime searches the store with the user's input as the quer
 
 <details><summary>Source</summary>
 
-Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:4104-4188`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9714-9767`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:13201-13211`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7637-7639`). An enabled policy whose `scopes` list `session` gets the working-memory block and its update tool unless `workingMemory` is `false` (`packages/memory/src/types.ts:88-89`).
+Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:4104-4188`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9737-9790`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:13201-13211`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7637-7639`). An enabled policy whose `scopes` list `session` gets the working-memory block and its update tool unless `workingMemory` is `false` (`packages/memory/src/types.ts:88-89`).
 
 </details>
 
@@ -168,7 +168,7 @@ The user's question stays the only user message, which is why the scripted turn 
 
 <details><summary>Source</summary>
 
-The system message: `packages/core/src/runtime.ts:10654-10660`. The rendered block: `packages/memory/src/stores/memory.ts:5672-5697`.
+The system message: `packages/core/src/runtime.ts:10806-10812`. The rendered block: `packages/memory/src/stores/memory.ts:5672-5697`.
 
 </details>
 
@@ -195,7 +195,7 @@ Pass the same `sessionId` on every turn. Without one, the runtime mints a new `s
 
 <details><summary>Source</summary>
 
-`runAgent` splits off `run` and passes it to `app.run`: `packages/core/src/framework.ts:8548-8556`, `packages/core/src/framework.ts:2959-2978`. A run with no `sessionId` gets a new one: `packages/core/src/runtime.ts:2752`.
+`runAgent` splits off `run` and passes it to `app.run`: `packages/core/src/framework.ts:8548-8556`, `packages/core/src/framework.ts:2959-2978`. A run with no `sessionId` gets a new one: `packages/core/src/runtime.ts:2758`.
 
 </details>
 

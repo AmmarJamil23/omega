@@ -3664,6 +3664,9 @@ export interface AgentMailboxAcknowledgement {
 
 // @public (undocumented)
 export interface AgentMailboxAcknowledgementGuardOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
+    readonly requireCaller?: boolean;
+    readonly requireRecipientMatch?: boolean;
     // (undocumented)
     readonly takeover?: AgentMailboxClaimTakeover;
 }
@@ -3676,6 +3679,7 @@ export function agentMailboxClaimHolderId(delivery: AgentMailboxDelivery): strin
 
 // @public (undocumented)
 export interface AgentMailboxClaimOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
     // (undocumented)
     readonly leaseMs?: number;
     // (undocumented)
@@ -3789,6 +3793,11 @@ export interface AgentMailboxDeliveryFilter {
 export function agentMailboxDeliveryInteractionEventToJson(delivery: AgentMailboxDelivery): JsonObject;
 
 // @public (undocumented)
+export interface AgentMailboxDeliveryOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
+}
+
+// @public (undocumented)
 export type AgentMailboxDeliveryStatus = "queued" | "claimed" | "acknowledged" | "blocked" | "failed" | "cancelled" | "expired";
 
 // @public (undocumented)
@@ -3826,7 +3835,7 @@ export function agentMailboxDeliveryToInteractionEvent(delivery: AgentMailboxDel
 export function agentMailboxDeliveryToJson(delivery: AgentMailboxDelivery): AgentMailboxDelivery;
 
 // @public
-export type AgentMailboxGuardCode = "agent_mailbox_session_closed" | "agent_mailbox_session_archived" | "agent_mailbox_acknowledgement_not_claimant" | "agent_mailbox_pending_limit" | "agent_mailbox_intent_not_allowed" | "agent_mailbox_acknowledgements_owed";
+export type AgentMailboxGuardCode = "agent_mailbox_session_closed" | "agent_mailbox_session_archived" | "agent_mailbox_acknowledgement_not_claimant" | "agent_mailbox_pending_limit" | "agent_mailbox_intent_not_allowed" | "agent_mailbox_peer_not_allowed" | "agent_mailbox_caller_required" | "agent_mailbox_caller_mismatch" | "agent_mailbox_acknowledgements_owed";
 
 // @public (undocumented)
 export class AgentMailboxGuardError extends Error {
@@ -3853,6 +3862,12 @@ export interface AgentMailboxParticipant {
 
 // @public (undocumented)
 export type AgentMailboxParticipantRole = "main" | "worker" | "reviewer" | "integrator" | "observer" | "tool" | "human" | "custom";
+
+// @public (undocumented)
+export interface AgentMailboxPeerEdge {
+    readonly fromId: string;
+    readonly toId: string;
+}
 
 // @public (undocumented)
 export interface AgentMailboxSession {
@@ -3908,6 +3923,7 @@ export interface AgentMailboxSessionFilter {
 export interface AgentMailboxSessionPolicy {
     // (undocumented)
     readonly allowedIntentKinds?: readonly AgentMessageIntent[];
+    readonly allowedPeerEdges?: readonly AgentMailboxPeerEdge[];
     // (undocumented)
     readonly defaultClaimLeaseMs?: number;
     // (undocumented)
@@ -3982,7 +3998,7 @@ export interface AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -16927,6 +16943,9 @@ export function classifyBrowserNavigateRisk(url: string, config: BrowserGovernan
 
 // @public (undocumented)
 export function classifyFailureTaxonomy(signal: ValueFreeExecutionSignal): FailureTaxonomyBucket | null;
+
+// @public
+export function classifyGitLocalOperationRisk(command: string): OmegaCommandRiskAssessment;
 
 // @public
 export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): OmegaCommandRiskAssessment;
@@ -34536,7 +34555,7 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -40735,7 +40754,7 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -66413,6 +66432,7 @@ export interface OmegaRuntimeRunOptions {
     readonly promptCacheKey?: string;
     readonly receiptCarry?: SocietyReceiptCarry;
     readonly requestBodyLimitBytes?: number | false;
+    readonly shellJobs?: RunShellJobs;
     readonly signal?: AbortSignal;
     readonly skipAdversarialVerify?: boolean;
     readonly strictToolAllowlist?: boolean;
@@ -82894,6 +82914,9 @@ export interface RtcSessionDescriptionLike {
     readonly type: "offer" | "answer" | "pranswer" | "rollback";
 }
 
+// @public
+export const RUN_BLOCKING_SHELL_JOBS: unique symbol;
+
 // @public (undocumented)
 export const RUN_CONTROL_ACTIONS: readonly RunControlAction[];
 
@@ -83972,18 +83995,25 @@ export function runSandboxConformance(provider: SandboxProvider, options: Sandbo
 // @public
 export function runSessionIds(events: readonly TraceEvent[]): Map<string, string>;
 
-// @public
+// @public (undocumented)
 export interface RunShellJobs {
     list(): ShellJobSummary[];
+    readonly persistent: boolean;
+    poll(jobId: string, cursor?: {
+        readonly stdout: number;
+        readonly stderr: number;
+    }): ShellJobPoll;
     reap(options?: {
         readonly timeoutMs?: number;
     }): Promise<ShellJobReapReport>;
+    stop(jobId: string): Promise<ShellJobSummary>;
 }
 
 // @public
 export interface RunShellJobsOptions {
     readonly maxRetained?: number;
     readonly onEvent?: (kind: "shell.orphan_reaped" | "shell.job.reap_incomplete", data: JsonObject) => void | Promise<void>;
+    readonly persistent?: boolean;
 }
 
 // @public
@@ -88354,6 +88384,31 @@ export class ShellJobError extends Error {
 export type ShellJobErrorCode = "not_found" | "background_unavailable" | "background_unsupported" | "too_many_jobs";
 
 // @public
+export interface ShellJobPoll {
+    // (undocumented)
+    readonly cursor: {
+        readonly stdout: number;
+        readonly stderr: number;
+    };
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly exitCode?: number;
+    // (undocumented)
+    readonly jobId: string;
+    // (undocumented)
+    readonly more?: boolean;
+    // (undocumented)
+    readonly state: ShellJobState;
+    // (undocumented)
+    readonly stderr: string;
+    // (undocumented)
+    readonly stdout: string;
+    // (undocumented)
+    readonly timedOut?: boolean;
+}
+
+// @public
 export interface ShellJobReapReport {
     readonly incomplete: readonly string[];
     readonly reaped: number;
@@ -88365,10 +88420,12 @@ export type ShellJobState = "running" | "exited" | "killed" | "timed_out" | "fai
 // @public
 export interface ShellJobSummary {
     readonly command: string;
+    readonly commandLine?: string;
     // (undocumented)
     readonly exitCode?: number;
     // (undocumented)
     readonly jobId: string;
+    readonly pid?: number;
     // (undocumented)
     readonly startedAt: string;
     // (undocumented)

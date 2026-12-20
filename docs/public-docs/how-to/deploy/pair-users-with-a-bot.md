@@ -110,7 +110,7 @@ Without `--account`, the account is `owner`. `omega gateway status` lists the pe
 
 <details><summary>Source</summary>
 
-The runner passes the gate's account to the brain as `accountId`: `packages/gateway/src/runner.ts:122-127`, `packages/gateway/src/runner.ts:162-176`. The gate and its default `allowPlatforms`: `packages/gateway/src/gate.ts:75-108`. The file stores, the gateway home and the shared salt: `packages/gateway/src/fs-stores.ts:23-26`, `packages/gateway/src/fs-stores.ts:54-63`, `packages/gateway/src/fs-stores.ts:114-145`. The code's alphabet and length: `packages/gateway/src/pairing.ts:41-52`; its 15-minute lifetime: `packages/gateway/src/pairing.ts:104`. The CLI's `approve` and its default account: `packages/cli/src/gateway/gateway-manage.ts:136-156`, `packages/cli/src/gateway/gateway-manage.ts:33`.
+The runner passes the gate's account to the brain as `accountId`: `packages/gateway/src/runner.ts:142-147`, `packages/gateway/src/runner.ts:181-195`. The gate and its default `allowPlatforms`: `packages/gateway/src/gate.ts:75-108`. The file stores, the gateway home and the shared salt: `packages/gateway/src/fs-stores.ts:24-27`, `packages/gateway/src/fs-stores.ts:55-64`, `packages/gateway/src/fs-stores.ts:184-215`. The code's alphabet and length: `packages/gateway/src/pairing.ts:41-52`; its 15-minute lifetime: `packages/gateway/src/pairing.ts:104`. The CLI's `approve` and its default account: `packages/cli/src/gateway/gateway-manage.ts:136-156`, `packages/cli/src/gateway/gateway-manage.ts:33`.
 
 </details>
 
