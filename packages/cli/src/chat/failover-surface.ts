@@ -46,6 +46,7 @@ export function createFailoverSlashCommand<Ctx>(
         writeOut(input.io, formatFailoverStatus(line.trim(), current, parsed.json));
         return;
       }
+      if (parsed.action !== "set") return;
       const next: ChatFailoverRuntimeState = {
         enabled: parsed.enabled ?? current.enabled,
         chain: parsed.chain ?? current.chain,
@@ -113,9 +114,8 @@ function parseFailoverArgs(line: string, globalJson: boolean): ParsedFailoverArg
 }
 
 function formatFailoverStatus(command: string, state: ChatFailoverRuntimeState, json: boolean, changed = false): string {
-  const chain = parseProviderFailoverChain(state.chain).ok
-    ? parseProviderFailoverChain(state.chain).entries.map(formatChainEntry)
-    : [];
+  const parsedChain = parseProviderFailoverChain(state.chain);
+  const chain = parsedChain.ok ? parsedChain.entries.map(formatChainEntry) : [];
   const payload = {
     protocol: FAILOVER_STATUS_PROTOCOL,
     command,
