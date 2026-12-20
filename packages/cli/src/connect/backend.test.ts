@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -271,6 +271,49 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
 
     expect(refreshCalls).toBe(1);
     expect(chatAuthorization).toBe("Bearer fresh-xai-access");
+    // The rotated tokens are written back, so the next launch does not spend the rotated refresh token again.
+    const saved = JSON.parse(readFileSync(path.join(home, "providers.json"), "utf8")) as {
+      secrets: Record<string, { access?: string; refresh?: string }>;
+    };
+    expect(saved.secrets[accountId]).toMatchObject({ access: "fresh-xai-access", refresh: "rotated-xai-refresh" });
+  });
+
+  it("never rotates a plan sign-in that ran out onto a metered key", async () => {
+    writeFileSync(path.join(home, "providers.json"), JSON.stringify({
+      version: 2,
+      accounts: [
+        { id: "acct_xai_plan", providerId: "xai", label: "xAI subscription", authMethod: "oauth", scope: "local", createdAt: new Date(0).toISOString(), status: "active", provenance: "providers-v2" },
+        { id: "acct_xai_key", providerId: "xai", label: "xAI key", authMethod: "api-key", scope: "local", createdAt: new Date(1).toISOString(), status: "active", provenance: "providers-v2" }
+      ],
+      defaults: { xai: "acct_xai_plan" },
+      secrets: {
+        acct_xai_plan: { kind: "oauth", access: "plan-access", refresh: "plan-refresh", expiresAt: Date.now() + 3_600_000 },
+        acct_xai_key: { kind: "api-key", secret: "xai-metered-key" }
+      }
+    }));
+    chmodSync(path.join(home, "providers.json"), 0o600);
+    const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    const authorizations: string[] = [];
+    const fakeFetch = (async (_url: string | URL, init?: RequestInit) => {
+      authorizations.push(new Headers(init?.headers).get("authorization") ?? "");
+      return new Response(JSON.stringify({ error: { message: "insufficient_quota: plan usage exhausted", type: "insufficient_quota" } }), {
+        status: 429,
+        headers: { "content-type": "application/json" }
+      });
+    }) as unknown as typeof fetch;
+    const result = await resolveConnectBackend({ vendor: "xai", store, env: {} as NodeJS.ProcessEnv, fetch: fakeFetch });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.authMode).toBe("oauth");
+    await expect(result.provider.generate({
+      agent: { ...agent, model: result.model },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"]
+    })).rejects.toThrow();
+    expect(authorizations.length).toBeGreaterThan(0);
+    expect(authorizations).not.toContain("Bearer xai-metered-key");
   });
 
   it("refreshes an expired auth.json OAuth credential before its first request", async () => {
@@ -325,6 +368,14 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
 
     expect(refreshCalls).toBe(1);
     expect(chatAuthorization).toBe("Bearer fresh-google-access");
+    const saved = JSON.parse(readFileSync(path.join(home, "auth.json"), "utf8")) as {
+      providers: Record<string, { accessToken?: string; refreshToken?: string; clientId?: string }>;
+    };
+    expect(saved.providers.google).toMatchObject({
+      accessToken: "fresh-google-access",
+      refreshToken: "rotated-google-refresh",
+      clientId: "test-google-client"
+    });
   });
 
   it("bridges image tool results for a route-proven bare Gemini backend", async () => {
