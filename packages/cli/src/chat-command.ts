@@ -75,6 +75,7 @@ import { createChatActiveTurnActivity } from "./chat/active-turn-activity.js";
 import { resolveChatHomeShortcut } from "./chat/home-shortcuts.js";
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "./chat/background-runtime.js";
 import { formatBackgroundExitNotice } from "./chat/background-tasks.js";
+import { defaultPackageScriptCommand } from "./chat/package-scripts.js";
 import { checkManagedModePolicy } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
@@ -1760,6 +1761,7 @@ async function runChatCommand(
   //     the interactive confirm path AND stored additively on the --json turn record).
   let lastCognitionClass: CognitionClassification | undefined;
   lastWorkflowReceipt = restoreWorkflowReceipt(sessionRecord);
+  const backgroundVerificationCommand = config.setup?.commands?.test?.trim() || defaultPackageScriptCommand(workspaceRoot, "test");
   const backgroundRuntime = await createChatBackgroundRuntime({
     app,
     provider: reasoningProvider,
@@ -1778,6 +1780,7 @@ async function runChatCommand(
     projectId,
     ...(userId !== undefined ? { userId } : {}),
     workspaceRoot,
+    ...(backgroundVerificationCommand !== undefined ? { verificationCommand: backgroundVerificationCommand } : {}),
     getAgentSpec: () => agent.spec,
     getHistory: () => history,
     // GATE-CT-018 — a lane inherits the conversation's declines.

@@ -21,6 +21,7 @@ import {
   type ChatSessionBackgroundArtifactProvenance,
   type ChatSessionBackgroundTaskRecord
 } from "./session-controls.js";
+import type { BackgroundBestOfMetadata } from "./background-best-of-n.js";
 
 export const BACKGROUND_LANE_PROTOCOL = "omega-chat-background-lane/v0";
 
@@ -48,6 +49,8 @@ export interface ChatBackgroundArtifact {
    * Only set for environmental blocks — never for by-design read-only agents.
    */
   readonly worktreeUnavailableReason?: string;
+  /** Best-of-N evidence: a group artifact carries the one mergeable winner. */
+  readonly bestOf?: BackgroundBestOfMetadata;
 }
 
 export type ChatBackgroundArtifactProvenance = ChatSessionBackgroundArtifactProvenance;
@@ -194,6 +197,8 @@ export interface ChatBackgroundTask {
   scriptLane?: ChatBackgroundScriptLaneRef;
   /** In-process script refusal reported by the background admission gate. */
   scriptLaneRefusal?: { readonly reason: ScriptLaneRefusalReason; readonly error: string; readonly dispatchAdmitted: boolean };
+  /** Best-of-N group or hidden attempt metadata. */
+  bestOf?: BackgroundBestOfMetadata;
 }
 
 /** Derive the shared attention state from the facts held by a background lane. */
@@ -222,7 +227,7 @@ export interface ChatBackgroundArtifactProvenanceInput {
 }
 
 type ParsedBackgroundCommand =
-  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string }
+  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string; readonly tries: number }
   | { readonly ok: false; readonly reason: string };
 
 export function parseBackgroundCommand(
@@ -235,15 +240,35 @@ export function parseBackgroundCommand(
   }
   const [first = "", ...rest] = trimmed.split(/\s+/);
   const explicit = agents.find((agent) => agent.id === first);
-  if (explicit !== undefined) {
-    const task = rest.join(" ").trim();
-    return task.length > 0 ? { ok: true, agent: explicit, task } : { ok: false, reason: "missing_task" };
-  }
   const fallback = agents.find((agent) => agent.id === "researcher") ?? agents[0];
-  if (fallback === undefined) {
+  const agent = explicit ?? fallback;
+  if (agent === undefined) {
     return { ok: false, reason: "no_agents" };
   }
-  return { ok: true, agent: fallback, task: trimmed };
+  const body = explicit === undefined ? [first, ...rest] : rest;
+  let tries = 1;
+  const taskTokens: string[] = [];
+  for (let index = 0; index < body.length; index += 1) {
+    const token = body[index] ?? "";
+    const inline = /^--tries=(\d+)$/u.exec(token);
+    if (token === "--tries" || inline !== null) {
+      const rawTries = inline?.[1] ?? body[++index];
+      if (rawTries === undefined || !/^\d+$/u.test(rawTries)) {
+        return { ok: false, reason: "invalid_tries" };
+      }
+      tries = Number(rawTries);
+      if (!Number.isSafeInteger(tries) || tries < 1 || tries > 3) {
+        return { ok: false, reason: "tries_must_be_between_1_and_3" };
+      }
+      continue;
+    }
+    taskTokens.push(token);
+  }
+  if (tries > 1 && agent.id !== "coder") {
+    return { ok: false, reason: "tries_requires_coder" };
+  }
+  const task = taskTokens.join(" ").trim();
+  return task.length > 0 ? { ok: true, agent, task, tries } : { ok: false, reason: "missing_task" };
 }
 
 export function formatBackgroundUsage(
@@ -252,10 +277,14 @@ export function formatBackgroundUsage(
   reason: string
 ): string {
   const roster = agents.map((agent) => agent.id).join("|");
+  const usage = `/background [${roster}] [--tries 1..3] <task>`;
   if (json) {
-    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage: `/background [${roster}] <task>` } })}\n`;
+    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage } })}\n`;
   }
-  return `\n  /background [${roster}] <task> — start a background lane. Then use /tasks to inspect results.\n`;
+  const detail = reason === "best_of_requires_verification_command"
+    ? "Best-of-N coding needs a configured project test command; set setup.commands.test first."
+    : reason.startsWith("tries_") ? "Best-of-N is limited to coder lanes with 1–3 attempts." : "";
+  return `\n  ${usage} — start a background lane. ${detail}${detail.length > 0 ? " " : ""}Then use /tasks to inspect results.\n`;
 }
 
 /**
@@ -351,13 +380,49 @@ export function formatBackgroundExitNotice(
   ].join("\n");
 }
 
+export function formatBackgroundBestOfStarted(
+  task: ChatBackgroundTask,
+  descriptor: ChatSubAgentDescriptor,
+  tries: number,
+  verifyCommand: string,
+  json: boolean
+): string {
+  if (json) {
+    return `${JSON.stringify({ background: {
+      protocol: BACKGROUND_LANE_PROTOCOL,
+      ok: true,
+      id: task.id,
+      agent: task.target,
+      task: task.task,
+      status: task.status,
+      mode: "best-of",
+      tries,
+      verifyCommand,
+      scope: descriptor.scope,
+      inspectCommand: `/task ${task.id}`,
+      mergeCommand: `/merge-task ${task.id}`
+    } })}\n`;
+  }
+  return [
+    "",
+    `  background best-of-${tries} ${task.id} started → ${descriptor.name}`,
+    `    task     : ${task.task}`,
+    `    verify   : ${verifyCommand}`,
+    "    attempts : same task and check in isolated worktrees",
+    "    inspect  : /tasks · /task <id>",
+    "    merge    : /merge-task <id> routes the winning diff through the main governed turn",
+    ""
+  ].join("\n");
+}
+
 export function formatBackgroundTasks(
   tasks: readonly ChatBackgroundTask[],
   json: boolean,
   options: { readonly workflow?: ChatWorkflowCockpitSummary } = {}
 ): string {
-  const counts = backgroundTaskCounts(tasks);
-  const orderedTasks = tasks
+  const visibleTasks = tasks.filter((task) => task.bestOf?.hidden !== true);
+  const counts = backgroundTaskCounts(visibleTasks);
+  const orderedTasks = visibleTasks
     .map((task, index) => ({ task, index, attention: backgroundTaskAttention(task) }))
     .sort((a, b) => a.attention.priority - b.attention.priority || a.index - b.index)
     .map(({ task }) => task);
@@ -410,7 +475,10 @@ export function formatBackgroundTasks(
     const execution = backgroundObjectField(task, "executionReceipt")
       ?? backgroundObjectField(backgroundObjectField(task, "workflowRun"), "executionReceipt");
     const receipt = execution !== undefined ? `\n      execution: ${executionReceiptSummary(execution)}` : "";
-    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${tail}${source}${receipt}${workflowLaneRows(task)}`;
+    const bestOf = task.bestOf?.role === "group"
+      ? `\n      best-of : ${task.bestOf.tries} attempts · winner ${task.bestOf.winnerId ?? "pending"} · ${task.bestOf.attempts?.filter((attempt) => attempt.passed).length ?? 0} passed`
+      : "";
+    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${tail}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
   return `\n  background tasks: ${counts.running} running · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}\n`;
 }
@@ -520,7 +588,8 @@ export function backgroundTaskFromArtifact(artifact: ChatBackgroundArtifact): Ch
     ...(artifact.artifactOnly === true ? { artifactOnly: true } : {}),
     ...(artifact.worktreeUnavailableReason !== undefined
       ? { worktreeUnavailableReason: artifact.worktreeUnavailableReason }
-      : {})
+      : {}),
+    ...(artifact.bestOf !== undefined ? { bestOf: artifact.bestOf } : {})
   };
   const worktree = backgroundObjectField(artifact, "worktree");
   if (worktree !== undefined) {
@@ -569,7 +638,8 @@ export function backgroundTaskFromRecord(
         : {}),
     ...(transcript !== undefined ? { transcript } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
-    ...(scriptLane !== undefined ? { scriptLane } : {})
+    ...(scriptLane !== undefined ? { scriptLane } : {}),
+    ...(record.bestOf !== undefined ? { bestOf: record.bestOf } : artifact?.bestOf !== undefined ? { bestOf: artifact.bestOf } : {})
   };
   return task;
 }
@@ -608,7 +678,8 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
       : {}),
     ...(transcript !== undefined ? { transcript } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
-    ...(scriptLane !== undefined ? { scriptLane } : {})
+    ...(scriptLane !== undefined ? { scriptLane } : {}),
+    ...(task.bestOf !== undefined ? { bestOf: task.bestOf } : {})
   };
 }
 
@@ -733,6 +804,11 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
     `    agent     : ${artifact.agent}`,
     `    scope     : ${artifact.scope} · ${liveWorktree !== undefined || artifact.worktree !== undefined ? "isolated worktree" : "artifact-only"}`,
     `    task      : ${artifact.task}`,
+    ...(artifact.bestOf?.role === "group"
+      ? [`    best-of   : ${artifact.bestOf.tries} attempts · winner ${artifact.bestOf.winnerId ?? "pending"}`,
+         `    verify    : ${artifact.bestOf.verifyCommand}`,
+         ...(artifact.bestOf.attempts ?? []).map((attempt) => `      attempt ${attempt.attempt}: ${attempt.passed ? "passed" : "failed"} · ${attempt.id}${attempt.diffSize === null ? "" : ` · diff ${attempt.diffSize} lines`}`)]
+      : []),
     ...(source !== undefined ? [source] : []),
     `    created   : ${artifact.createdAt}`,
     ...(liveWorktree !== undefined
@@ -1027,6 +1103,13 @@ export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtif
     `Background task: ${artifact.taskId}`,
     `Agent: ${artifact.agent}`,
     `Scope: ${artifact.scope}${artifact.worktree !== undefined ? " isolated-worktree" : " artifact-only"}`,
+    ...(artifact.bestOf?.role === "group"
+      ? [
+          `Best-of-${artifact.bestOf.tries} selection: ${artifact.bestOf.winnerId ?? "no winner"}`,
+          `Verification command: ${artifact.bestOf.verifyCommand}`,
+          `Verification attempts: ${(artifact.bestOf.attempts ?? []).map((attempt) => `${attempt.id}=${attempt.passed ? "pass" : "fail"}`).join(", ")}`
+        ]
+      : []),
     `Original request to answer before this turn ends: ${artifact.task}`,
     ...(artifact.worktree !== undefined
       ? [
