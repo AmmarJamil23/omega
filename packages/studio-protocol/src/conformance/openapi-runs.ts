@@ -318,7 +318,7 @@ export const STUDIO_RUN_OPERATIONS: readonly StudioOperation[] = [
     responses: {
       200: { description: "The control was delivered or queued, with one chained society.control receipt.", body: "StudioSocietyControlResult" },
       400: error("The body is not a valid society control or the action is not valid for a member."), ...guarded, 404: noRun,
-      409: error("society_run_settled: the society run has already ended."),
+      409: error("run_not_steerable: the society run has already ended (details.settled is true)."),
     }
   },
   {
@@ -328,7 +328,7 @@ export const STUDIO_RUN_OPERATIONS: readonly StudioOperation[] = [
     responses: {
       200: { description: "The control was delivered or queued, with one chained society.control receipt.", body: "StudioSocietyControlResult" },
       400: error("The body is not a valid society control or the action is not valid for a swarm."), ...guarded, 404: noRun,
-      409: error("society_run_settled: the society run has already ended."),
+      409: error("run_not_steerable: the society run has already ended (details.settled is true)."),
     }
   },
   {
