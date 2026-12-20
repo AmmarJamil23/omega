@@ -12109,7 +12109,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 text: formatTuiRecallSourcesLine(
                   turnRecalledFactCount,
                   searchedSessions,
-                  turnRecalledPlaybooks.map((playbook) => ({ ...playbook, outcome }))
+                  turnRecalledPlaybooks.map((playbook) => ({
+                    ...playbook,
+                    ...(outcome !== undefined ? { outcome } : {})
+                  }))
                 )
               });
             }
