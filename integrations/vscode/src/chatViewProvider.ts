@@ -311,7 +311,7 @@ export function renderChatWebviewHtml(nonce: string): string {
       const glyph = status === "completed" ? "✓" : status === "in_progress" ? "⟳" : "○";
       row.className = "plan-entry";
       row.dataset.status = status;
-      row.textContent = `${glyph} ${typeof entry.content === "string" ? entry.content : "Untitled step"}`;
+      row.textContent = glyph + " " + (typeof entry.content === "string" ? entry.content : "Untitled step");
       list.appendChild(row);
     }
     activePlan.append(heading, list);
