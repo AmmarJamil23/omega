@@ -115,6 +115,7 @@ import {
 } from "@omega/core";
 import {
   chatAgent,
+  chatMemoryPolicy,
   chatMemberBaseAgentSpec,
   createChatViewImageTool,
   resolveMemoryStorePath,
@@ -4116,6 +4117,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liveToolSurface: ChatToolSurface | undefined;
   // the chat's `--user`, resolved once at startup beside `workspaceId`; absent names no user.
   let userId: string | undefined;
+  let liveConfiguredMemoryPolicy: ChatOperatingEnvironment["memoryPolicy"];
   let liveRegisteredSlashCommandsFn: () => readonly string[] = () =>
     TUI_NATIVE_COMMANDS.map((command) => command.name);
   let liveSelfAwarenessMcpFn: () => {
@@ -4222,6 +4224,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     browserAutonomy: browserAutonomyFn(),
     ...chatOrganAwarenessFromManifest(runtimeCapabilityManifest),
     ...(liveToolSurface !== undefined ? { toolSurface: liveToolSurface } : {}),
+    memoryPolicy: chatMemoryPolicy("off", undefined, userId, liveConfiguredMemoryPolicy),
     ...(userId !== undefined ? { userId } : {}),
     tuiSelfAwareness: liveSelfAwarenessSnapshot(modelId),
     ...(tuiSelfAwarenessDetail !== undefined ? { tuiSelfAwarenessDetail } : {}),
@@ -5917,6 +5920,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return;
         }
         const rt = startup.runtime;
+        liveConfiguredMemoryPolicy = rt.config.memoryPolicy === undefined
+          ? undefined
+          : rt.config.memoryPolicy;
         const tuiLaunchPolicy = evaluateChatManagedLaunchPolicy({
           args: activeBootArgs,
           workspaceRoot: options.workspaceRoot,
@@ -6324,6 +6330,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(brain !== undefined ? { brain } : {}),
           workspaceId,
           ...(userId !== undefined ? { userId } : {}),
+          ...(liveConfiguredMemoryPolicy !== undefined ? { memoryPolicy: liveConfiguredMemoryPolicy } : {}),
           agentId: CHAT_AGENT_ID,
           getSessionId: () => currentSessionId(),
         });

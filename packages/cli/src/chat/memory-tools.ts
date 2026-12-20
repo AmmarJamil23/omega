@@ -26,6 +26,7 @@ import {
 } from "@omega/core";
 import { MAX_EVENT_TIME_FACT_CHARS, proposeEventTimeEnvelope } from "@omega/memory";
 import { holdsField, ownCopy, ownField, setOwn } from "../own-fields.js";
+import type { ChatMemoryPolicy } from "./config.js";
 import { requiredStringArg } from "./utils.js"; import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
 import type { SocietyBrain } from "../society/brain.js";
 import { rememberToolMaskedFields } from "./memory-masked-notice.js"; import { rememberToolSecretsField } from "./tool-secret-notice.js";
@@ -53,6 +54,8 @@ export interface ChatMemoryToolsDeps {
    * skips the brain copy (it holds no owner); recall and forget search user scope too, as this owner.
    */
   readonly userId?: string;
+  /** Optional chat-config visibility filter applied to deliberate recall queries. */
+  readonly memoryPolicy?: ChatMemoryPolicy;
 }
 export const ASSISTANT_REMEMBER_ORIGIN = "assistant-remember-tool";
 const AUTO_EVENT_TIME_WARNING = "OMEGA_MEMORY_AUTO_EVENT_TIME_UNRECOGNISED";
@@ -111,16 +114,21 @@ function scopedRecallQuery(
     ...planned.retrieval,
     ...(strategy !== undefined ? { strategy } : {})
   };
+  const defaultScopes = [
+    "workspace" as const,
+    ...(userId !== undefined ? ["user" as const] : []),
+    ...(sessionId !== undefined ? ["session" as const] : [])
+  ];
+  const scopes = deps.memoryPolicy?.scopes === undefined
+    ? defaultScopes
+    : defaultScopes.filter((scope) => deps.memoryPolicy!.scopes!.includes(scope));
   return {
     ...planned,
     // Omitted entirely when it would be empty, so the default path's query is byte-identical to the
     // one this function built before strategies existed.
     ...(Object.keys(retrieval).length > 0 ? { retrieval } : {}),
-    scopes: [
-      "workspace" as const,
-      ...(userId !== undefined ? ["user" as const] : []),
-      ...(sessionId !== undefined ? ["session" as const] : [])
-    ],
+    scopes,
+    ...(deps.memoryPolicy?.kinds !== undefined ? { kinds: [...deps.memoryPolicy.kinds] } : {}),
     workspaceId: deps.workspaceId,
     ...(sessionId !== undefined ? { sessionId } : {}),
     ...(userId !== undefined ? { ownerId: userId } : {})
