@@ -42,7 +42,7 @@ export const Transcript = memo(function Transcript({ theme, messages, columns, h
       ) : null}
       {/* Static uses an independently measured layout tree. Bind its width before measuring indents,
           list markers and card padding, or terminal soft wraps invalidate Ink's emitted line count. */}
-      <Static key={resetKey} items={messages} {...(style !== undefined ? { style } : {})}>
+      <Static key={resetKey} items={[...messages]} {...(style !== undefined ? { style } : {})}>
         {(message) => (
           <MessageLine
             key={message.id}
