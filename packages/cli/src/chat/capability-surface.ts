@@ -5,6 +5,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
 import { setMcpServerEnabled } from "../mcp-command.js";
+import { pluginCommand } from "../plugin-command.js";
 import { discoverSkillFileInventory, type ChatSkillFileInventory } from "./file-backed-inventory.js";
 import { mcpBridgeToolOutages, mcpServerToolPrefix, type ChatMcpBridgeDiagnostic } from "./mcp-bridge.js";
 import type { McpSmartRoutingPlan } from "./mcp-tool-selection.js";
@@ -113,6 +114,8 @@ export interface ChatCapabilitySlashCommandInput {
   readonly getMcpDiagnostics?: () => readonly ChatMcpBridgeDiagnostic[];
   /** Omega MCP v3.1 smart tool routing plan reader (progressive deferLoading + token savings). */
   readonly getMcpSmartRouting?: () => McpSmartRoutingPlan | undefined;
+  /** Manage installed plugins and optionally apply the change to the running MCP bridge. */
+  readonly managePlugins?: (argv: readonly string[], write: (text: string) => void) => Promise<number>;
 }
 
 /** The configured MCP servers to DISPLAY: the live reader when wired, else the startup snapshot. */
@@ -355,15 +358,19 @@ export function createCapabilitySlashCommands<Ctx>(
     ],
     skills: {
       name: "/skills",
+      aliases: ["/reload-skills"],
       summary: "learning, skills, and capability-growth surfaces",
       acceptsArgs: true,
       source: "builtin",
       run: (line) => {
+        const skillLine = line.trim().toLowerCase().startsWith("/reload-skills")
+          ? `/skills${line.trim().slice("/reload-skills".length)}`
+          : line;
         // `/skills sign|add|activate|deactivate|remove|rollback|verify` is the signed-pack lifecycle;
         // bare `/skills` (and `--json`) stays the learning / capability-growth status.
-        if (SKILLS_LIFECYCLE_SUBCOMMANDS.has(parseSkillsCommand(line).sub)) {
+        if (SKILLS_LIFECYCLE_SUBCOMMANDS.has(parseSkillsCommand(skillLine).sub)) {
           runSkillsCommand({
-            line,
+            line: skillLine,
             workspaceRoot: input.workspaceRoot,
             sessionId: "chat",
             json: input.json,
@@ -372,7 +379,7 @@ export function createCapabilitySlashCommands<Ctx>(
           });
           return;
         }
-        const parsed = parseJsonOnlyCapabilityArgs(line, input.json, "/skills");
+        const parsed = parseJsonOnlyCapabilityArgs(skillLine, input.json, "/skills");
         if (!parsed.ok) {
           writeOut(input.io, formatCapabilityArgumentError(parsed.token, parsed.args, parsed.json));
           return;
@@ -419,24 +426,42 @@ export function createCapabilitySlashCommands<Ctx>(
       },
       {
         name: "/plugins",
-        summary: "show plugin/tool extension surfaces",
+        aliases: ["/plugin", "/reload-plugins"],
+        summary: "inspect and manage installed plugins live",
         acceptsArgs: true,
         source: "builtin",
-        run: (line) => {
-          const parsed = parseJsonOnlyCapabilityArgs(line, input.json, "/plugins");
-          if (!parsed.ok) {
-            writeOut(input.io, formatCapabilityArgumentError(parsed.token, parsed.args, parsed.json));
+        run: async (line) => {
+          const parts = line.trim().split(/\s+/u);
+          const token = parts[0]?.toLowerCase() ?? "/plugins";
+          const args = parts.slice(1).filter((arg) => arg !== "--json");
+          const json = input.json || parts.includes("--json");
+          const write = (text: string) => writeOut(input.io, text);
+          if (token === "/reload-plugins") {
+            if (input.managePlugins === undefined) {
+              write("Plugin reload is available only in the interactive chat session.\n");
+              return;
+            }
+            await input.managePlugins(["reload", ...(json ? ["--json"] : [])], write);
             return;
           }
-          writeOut(input.io, formatIntegrationStatus("plugins", {
-            json: parsed.json,
-            workspaceRoot: input.workspaceRoot,
-            mcpServerCount: configuredMcpServers(input).length,
-            mcpToolCount: input.mcpToolNames.size,
-            // REVIEW-20 — this note renders on both surfaces; the live re-bridge exists only in the TUI.
-            notes: ["built-in governed tools", "project slash-command manifests", "MCP tools load live via /mcp reconnect <name> (interactive TUI) or at the next start"],
-            ...themeOpts(input.io)
-          }));
+          const commandArgs = args.length === 0 ? ["list"] : args;
+          const pluginVerb = commandArgs[0]?.toLowerCase();
+          const supportedVerbs = new Set(["list", "ls", "inspect", "get", "verify", "enable", "disable", "remove", "uninstall", "rm", "add", "install", "reload"]);
+          if (pluginVerb !== undefined && !supportedVerbs.has(pluginVerb)) {
+            writeOut(input.io, formatCapabilityArgumentError(token, args.join(" "), json));
+            return;
+          }
+          const effectiveArgs = json && !commandArgs.includes("--json") ? [...commandArgs, "--json"] : commandArgs;
+          const mutates = effectiveArgs[0] === "enable" || effectiveArgs[0] === "disable" || effectiveArgs[0] === "reload";
+          if (mutates && input.managePlugins !== undefined) {
+            await input.managePlugins(effectiveArgs, write);
+            return;
+          }
+          await pluginCommand(effectiveArgs, {
+            env: input.io.env ?? process.env,
+            cwd: input.workspaceRoot,
+            stdout: write
+          });
         }
       },
       {

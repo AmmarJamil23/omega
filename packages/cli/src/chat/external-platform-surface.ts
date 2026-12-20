@@ -1427,7 +1427,12 @@ export function createExternalPlatformSlashCommands<Ctx>(
     }
   };
 
-  return [inventoryCommand, ...EXTERNAL_PLATFORM_COMMANDS
+  // Plugin lifecycle commands are implemented by the capability surface. Keeping the old
+  // receipt-only entries here would claim their names first and make the real commands unreachable.
+  const commandSpecs = EXTERNAL_PLATFORM_COMMANDS.filter((spec) =>
+    !["/plugin", "/reload-plugins", "/reload-skills"].includes(spec.name)
+  );
+  return [inventoryCommand, ...commandSpecs
     .filter((spec) => spec.inventoryOnly !== true)
     .map((spec): ChatSlashCommand<Ctx> => {
       const aliases = externalPlatformDispatchAliases(spec);
