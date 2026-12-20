@@ -170,7 +170,12 @@ describe("Living Memory + Dreaming + TrajectDB end-to-end synergy", () => {
 
   it("records recalled playbook outcomes and keeps lifecycle state through /dream", async () => {
     const memory = new InMemoryMemoryStore({ tenancy: "multi-tenant" });
-    const tenant = { scope: "workspace" as const, workspaceId: "proj-playbooks", agentId: "omega-chat" };
+    const tenant = {
+      scope: "workspace" as const,
+      orgId: "org-playbooks",
+      workspaceId: "proj-playbooks",
+      agentId: "omega-chat"
+    };
     const episode = await recordActionEpisode(memory, tenant, {
       episodeId: "episode-playbook",
       goal: "Deploy the worker safely",
