@@ -116,6 +116,20 @@ describe("workflow guide surface", () => {
     expect(parsed.workflowGuide.acceptance.join(" ")).toContain("omega-chat-diff-review/v0");
   });
 
+  it("routes /first-task to the folder-first starter guide", async () => {
+    const out = capture();
+    const registry = new ChatSlashRegistry<undefined>();
+    registry.register(createWorkflowGuideSlashCommand({ io: { stdout: out.stdout }, json: false }));
+
+    await expect(registry.dispatch("/first-task", undefined)).resolves.toBe(true);
+
+    expect(out.text()).toContain("workflow: first-task");
+    expect(out.text()).toContain("starter tasks:");
+    expect(out.text()).toContain("documents → compare them in one table — shows the plan first");
+    expect(out.text()).toContain("spreadsheets → merge + summary sheet — shows the plan first");
+    expect(out.text()).toContain("notes → turn them into a weekly report — shows the plan first");
+  });
+
   it("supports list and alias forms in human and JSON modes", async () => {
     vi.stubEnv("OMEGA_MAINTAINER", "1"); // OT-FIX-TUI-1-c: this view names maintainer commands only for OMEGA_MAINTAINER=1 (maintainer-gate-named-views.test.ts covers it without).
     onTestFinished(() => { vi.unstubAllEnvs(); });
