@@ -2,6 +2,7 @@
 // the check or line it points at, and that nothing depends on this machine.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { VENDOR_PROFILES } from "../../../../../../packages/cli/dist/connect/backend.js";
 import { main } from "./transcripts.ts";
 
 test("omega doctor on a fresh setup: eleven checks in four groups, one warning, exit 0", async () => {
@@ -23,11 +24,14 @@ test("a stdio command missing from PATH and an unfilled placeholder each fail, a
 });
 
 test("--fix points a chat pinned to echo at the connected vendor, keeping a backup", async () => {
+  // doctor --fix writes the vendor's current default model, so the expectation follows the CLI's own table.
+  const model = VENDOR_PROFILES.anthropic.defaultModel;
+  const modelPattern = model.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   const { transcript, runs } = await main("doctor-fix");
   assert.deepEqual(runs.slice(1).map((run) => run.status), [0, 0]);
   assert.match(transcript, /▲ chat default model · chat pinned to the offline 'echo' model while anthropic is connected/u);
-  assert.match(transcript, /✓ fixed: .* → wrote anthropic\/claude-sonnet-4-6 \(backed up to \.\/\.omega\/chat\.config\.json\.bak\)/u);
-  assert.match(transcript, /"backend": "anthropic",\n {2}"model": "claude-sonnet-4-6"\n\}$/u);
+  assert.match(transcript, new RegExp(`✓ fixed: .* → wrote anthropic/${modelPattern} \\(backed up to \\./\\.omega/chat\\.config\\.json\\.bak\\)`, "u"));
+  assert.match(transcript, new RegExp(`"backend": "anthropic",\\n {2}"model": "${modelPattern}"\\n\\}$`, "u"));
 });
 
 test("--json: an omega-doctor-report/v1 with the same eleven check ids", async () => {
