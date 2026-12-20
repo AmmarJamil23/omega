@@ -9,7 +9,7 @@ import {
   type TraceEvent,
 } from "@omega/core";
 import type { ChatActiveTurnActivity } from "../chat/active-turn-activity.js";
-import { isTransientChatError, retryDelayMs } from "../chat/retry-policy.js";
+import { isTransientChatError, isTransientChatErrorForRetryWindow, retryDelayMs } from "../chat/retry-policy.js";
 import { TurnRetryWindowExpiredError } from "../chat/tui/turn-retry.js";
 import {
   handleStreamRender,
@@ -258,13 +258,14 @@ export async function runChatCommandTurnRuntime(
       break;
     }
     const transientFailure = runError !== undefined && isTransientChatError(runError);
+    const retryWindowFailure = runError !== undefined && isTransientChatErrorForRetryWindow(runError);
     const traceFreeFailure = streamed.length === 0 && completedContent.length === 0 && toolCalls.length === 0;
     const withinNormalBudget = transientFailure && attempt <= input.maxRetries;
-    const withinRetryWindow = transientFailure
+    const withinRetryWindow = retryWindowFailure
       && traceFreeFailure
       && retryWindowMs > 0
       && input.maxRetries > 0
-      && attempt > input.maxRetries;
+      && (attempt > input.maxRetries || !transientFailure);
     if (withinNormalBudget || withinRetryWindow) {
       input.activity.stop();
       const detail = cutForDisplay(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError)), 60);

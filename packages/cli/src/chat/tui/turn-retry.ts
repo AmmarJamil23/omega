@@ -10,7 +10,7 @@
  *    safe while the failed attempt left no trace (no streamed text, no executed tools). Anything
  *    else falls through to the caller's classified error copy.
  */
-import { isModelTransportFinal, MODEL_PROVIDER_OPERATION_DEADLINE_ERROR_CODE } from "@omega/core";
+import { isModelTransportFinal, isModelTransportRetriesExhausted, MODEL_PROVIDER_OPERATION_DEADLINE_ERROR_CODE } from "@omega/core";
 import { isTransientChatError, isTransientChatErrorForRetryWindow, retryDelayMs } from "../retry-policy.js";
 
 /** One retry-wait notification: retry N of M is about to run after `delayMs`. */
@@ -149,7 +149,8 @@ export async function runTurnWithRetry<T>(options: RunTurnWithRetryOptions<T>): 
         && maxRetries > 0
         && noTrace
         && (isTransientChatErrorForRetryWindow(error) || (!isModelTransportFinal(error) && isTransient(error)))
-        && (retry > maxRetries || retryWindowAllowed);
+        && (retry > maxRetries || retryWindowAllowed ||
+          (options.planRecovery === undefined && isModelTransportRetriesExhausted(error)));
       if (!willRetry && retryWindowCandidate) {
         const failedAt = now();
         retryWindowStartedAt ??= failedAt;

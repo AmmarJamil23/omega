@@ -115,7 +115,7 @@ describe("runTurnWithRetry", () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
-  it("reopens an exhausted transport pass inside the bounded retry window", async () => {
+  it("reopens an exhausted transport pass inside the bounded retry window without a recovery hook", async () => {
     let calls = 0;
     const physical: ModelProvider = {
       id: "fixture",
@@ -141,7 +141,6 @@ describe("runTurnWithRetry", () => {
       maxRetries: 1,
       retryWindowMs: 1000,
       signal: new AbortController().signal,
-      planRecovery: () => ({ retry: false, retryWindow: true }),
       now: () => 0,
       sleep: instantSleep,
       onRetryWait: (wait) => waits.push(wait),

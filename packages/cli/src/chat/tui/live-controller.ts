@@ -1753,6 +1753,18 @@ function societyLiveProgressLabel(tree: SocietyTree): string | undefined {
   return `agents working — ${done} of ${total} done`;
 }
 
+export function shouldUseTuiRetryWindow(input: {
+  readonly error: unknown;
+  readonly retryWindowMs: number;
+  readonly failoverProviderPresent: boolean;
+  readonly attemptLeftNoTrace: boolean;
+}): boolean {
+  return input.retryWindowMs > 0
+    && !input.failoverProviderPresent
+    && input.attemptLeftNoTrace
+    && isTransientChatErrorForRetryWindow(input.error);
+}
+
 export interface LiveControllerOptions {
   readonly io: ChatCommandIo;
   readonly args: readonly string[];
@@ -10371,9 +10383,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   // in-memory turn pending without replaying output or tools.
                   return {
                     retry: false,
-                    ...(turnRetryWindowMs > 0 && failoverProvider === undefined && attemptLeftNoTrace && isTransientChatErrorForRetryWindow(error)
-                      ? { retryWindow: true }
-                      : {}),
+                    ...(shouldUseTuiRetryWindow({
+                      error,
+                      retryWindowMs: turnRetryWindowMs,
+                      failoverProviderPresent: failoverProvider !== undefined,
+                      attemptLeftNoTrace,
+                    }) ? { retryWindow: true } : {}),
                   };
                 },
                 onRetryWait: (retryWait) => {

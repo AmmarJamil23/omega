@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markModelTransportFinal } from "@omega/core";
+import { markModelTransportFinal, ModelProviderHttpError } from "@omega/core";
 import {
   CHAT_RETRY_DELAY_CAP_MS,
   DEFAULT_CHAT_MAX_RETRIES,
@@ -55,6 +55,29 @@ describe("chat retry policy", () => {
     expect(isTransientChatErrorForRetryWindow(markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503 })))).toBe(false);
     expect(isTransientChatErrorForRetryWindow(markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503, replaySafe: false }), true))).toBe(false);
     expect(isTransientChatErrorForRetryWindow(markModelTransportFinal(Object.assign(new Error("401 Unauthorized"), { status: 401 }), true))).toBe(false);
+  });
+
+  it("refuses bounded-window replays after dispatched or unknown gateway requests", () => {
+    const dispatched = markModelTransportFinal(new ModelProviderHttpError(
+      "Model provider fixture failed: 503",
+      503,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { dispatched: true },
+    ), true);
+    const unknown = markModelTransportFinal(new ModelProviderHttpError(
+      "Model provider fixture failed: 503",
+      503,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { dispatched: "unknown" },
+    ), true);
+    expect(isTransientChatErrorForRetryWindow(dispatched)).toBe(false);
+    expect(isTransientChatErrorForRetryWindow(unknown)).toBe(false);
   });
 
   it("uses typed transport metadata through runtime wrappers", () => {

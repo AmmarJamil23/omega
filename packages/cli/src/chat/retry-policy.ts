@@ -2,6 +2,7 @@ import {
   DEFAULT_MODEL_TRANSPORT_RETRY_POLICY,
   isModelTransportFinal,
   isModelTransportRetriesExhausted,
+  modelRequestDispatchState,
   isTransientModelError,
   modelRetryDelayMs
 } from "@omega/core";
@@ -64,6 +65,12 @@ export function isTransientChatErrorForRetryWindow(error: unknown): boolean {
 }
 
 function classifyTransientChatError(error: unknown, allowExhaustedFinal: boolean): boolean {
+  if (allowExhaustedFinal) {
+    // A request with captured gateway authority may already have reached the provider. The
+    // bounded turn retry is only safe when that authority explicitly proves it did not dispatch.
+    const dispatched = modelRequestDispatchState(error);
+    if (dispatched === true || dispatched === "unknown") return false;
+  }
   if (isModelTransportFinal(error) && !(allowExhaustedFinal && isModelTransportRetriesExhausted(error))) return false;
   const chain = errorCauseChain(error);
   if (chain.some((entry) => {

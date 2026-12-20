@@ -1,4 +1,4 @@
-import type { RunOutput } from "@omega/core";
+import { createRetryingModelProvider, type ModelProvider, type RunOutput } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import type { ChatActiveTurnActivity, ChatActiveTurnActivityUpdate } from "../chat/active-turn-activity.js";
 import type { ChatCommandIo } from "../chat/types.js";
@@ -105,6 +105,54 @@ describe("chat command turn runtime", () => {
       expect.objectContaining({ phase: "composing", toolCount: 1 }),
     ]));
     expect(stopped()).toBeGreaterThan(0);
+  });
+
+  it("reopens a classic turn after its transport wrapper exhausts retries", async () => {
+    let physicalCalls = 0;
+    const physical: ModelProvider = {
+      id: "fixture",
+      supports: ["text"],
+      generate: async () => {
+        physicalCalls += 1;
+        if (physicalCalls <= 2) throw Object.assign(new Error("503 Service Unavailable"), { status: 503 });
+        return { content: "recovered" } as never;
+      },
+    };
+    const provider = createRetryingModelProvider(physical, {
+      maxRetries: 1,
+      baseDelayMs: 0,
+      maxDelayMs: 0,
+      jitter: "none",
+      resendGatewayErrorStatus: true,
+      sleep: async () => undefined,
+    });
+    const { io, text } = makeIo();
+    const { activity } = makeActivity();
+    let runs = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller: new AbortController(),
+      json: false,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 1,
+      retryWindowMs: 1000,
+      now: () => 0,
+      sleep: async () => undefined,
+      run: async () => {
+        runs += 1;
+        await provider.generate({ messages: [{ role: "user", content: "hi" }] } as never);
+        return makeRunOutput({ id: "run-recovered", content: "recovered" });
+      },
+    });
+
+    expect(result.runError).toBeUndefined();
+    expect(result.output?.id).toBe("run-recovered");
+    expect(runs).toBe(2);
+    expect(physicalCalls).toBe(3);
+    expect(text()).toContain("retrying 1 (1.0s left)");
   });
 
   it("retries transient failures and resets per-attempt stream accumulators", async () => {
