@@ -15,7 +15,7 @@ describe("loadTuiLaunchPrerequisites", () => {
       }),
       () => {
         connectStarted = true;
-        return new Promise<undefined>((resolve) => {
+        return new Promise<void>((resolve) => {
           releaseConnect = resolve;
         });
       },
