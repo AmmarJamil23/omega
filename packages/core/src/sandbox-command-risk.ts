@@ -657,7 +657,7 @@ function walkForRemoteInitializer(
       const program = programBasename(word);
       const args = words.slice(start + 1);
       if (SHELL_PROGRAMS.has(shellProgramName(program))) {
-        const scan = scanShellInvocation(args, 0);
+        const scan = scanShellInvocation(args, 0, program);
         const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
         return script !== undefined && lineRunsRemoteInitializer(script, level + 1);
       }

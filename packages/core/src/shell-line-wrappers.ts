@@ -175,7 +175,12 @@ export interface ShellInvocationScan {
 }
 
 /** Scan a shell's options (`bash -lc`, `sh -e -c`, `bash -o pipefail -c`, `bash --rcfile f script`). */
-export function scanShellInvocation(words: readonly (string | undefined)[], start: number): ShellInvocationScan {
+export function scanShellInvocation(
+  words: readonly (string | undefined)[],
+  start: number,
+  shellProgram?: string,
+): ShellInvocationScan {
+  const isCmdShell = shellProgram !== undefined && ["cmd", "cmd.exe"].includes(shellProgramName(shellProgram));
   let command = false;
   let stdinFlag = false;
   let i = start;
@@ -184,12 +189,19 @@ export function scanShellInvocation(words: readonly (string | undefined)[], star
     if (word === undefined) return { stdin: false, uncertain: true };
     if (command) return { command: i, stdin: false, uncertain: false };
     if (word === "-" || word === "--") { i += 1; break; }
-    // cmd.exe uses slash-prefixed switches; /c and /k carry the command line that follows.
-    const cmdOption = word.toLowerCase();
-    if (cmdOption === "/c" || cmdOption === "/k") { command = true; i += 1; continue; }
-    if (["/d", "/s", "/q", "/a", "/u"].includes(cmdOption) || /^\/(?:f|e|v):(?:on|off)$/u.test(cmdOption)) {
-      i += 1;
-      continue;
+    if (isCmdShell && word.startsWith("/")) {
+      // cmd.exe uses slash-prefixed switches; /c and /k carry the command line that follows.
+      const cmdOption = word.toLowerCase();
+      if (cmdOption === "/c" || cmdOption === "/k") { command = true; i += 1; continue; }
+      if (["/d", "/s", "/q", "/a", "/u", "/?"].includes(cmdOption)
+        || /^\/(?:f|e|v):(?:on|off)$/u.test(cmdOption)
+        || /^\/t:[0-9a-f]{2}$/u.test(cmdOption)) {
+        i += 1;
+        continue;
+      }
+      // Do not treat an unrecognised cmd.exe switch as a script operand. The guard will refuse a
+      // command whose syntax cannot be checked instead of allowing a later /c command to skip it.
+      return { stdin: false, uncertain: true };
     }
     if (word.startsWith("--") && word.length > 2) {
       if (word.startsWith("--command=")) return { inlineCommand: word.slice("--command=".length), stdin: false, uncertain: false };

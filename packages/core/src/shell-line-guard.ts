@@ -155,7 +155,15 @@ export async function guardShellCommand(argv: readonly string[], policy: ShellLi
   const processStdin = ownField(policy, "stdin");
   const program = argv[0];
   if (program !== undefined && SHELL_PROGRAMS.has(shellProgramName(program))) {
-    const scan = scanShellInvocation(argv, 1);
+    const scan = scanShellInvocation(argv, 1, program);
+    if (scan.uncertain && (shellProgramName(program) === "cmd" || shellProgramName(program) === "cmd.exe")) {
+      policy.onUnresolvableConstruct?.("cmd.exe options or command syntax cannot be checked safely");
+      const verdict = walk.verdict(true);
+      if (policy.denylist.length > 0 || policy.protectedPathOf !== undefined) {
+        return { ...verdict, denied: { program, via: "cmd.exe syntax cannot be checked safely" } };
+      }
+      return verdict;
+    }
     if (scan.command !== undefined) {
       const shellName = shellProgramName(program);
       const cmdLine = shellName === "cmd" || shellName === "cmd.exe"

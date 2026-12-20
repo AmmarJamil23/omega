@@ -227,7 +227,7 @@ async function shell(
   stdin: string | undefined,
   fed: boolean
 ): Promise<void> {
-  const scan = scanShellInvocation(words, at + 1);
+  const scan = scanShellInvocation(words, at + 1, words[at]);
   if (scan.uncertain) {
     host.unresolve("unresolvable_shell_construct", "a nested shell whose command could not be read");
     await denyAny(host, fields.slice(at + 1));

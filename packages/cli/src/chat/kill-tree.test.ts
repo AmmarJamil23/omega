@@ -42,12 +42,12 @@ describe("parsePsProcessTable", () => {
 describe("parseWindowsProcessTable", () => {
   it("keeps parent relationships so Windows command trees can be selected", () => {
     const rows = parseWindowsProcessTable(JSON.stringify([
-      { ProcessId: 201, ParentProcessId: 100, CommandLine: "C:/Windows/System32/cmd.exe /d /s /c ping 127.0.0.1" },
+      { ProcessId: 201, ParentProcessId: 100, CommandLine: "C:/Windows/System32/cmd.exe /d /s /c ping 127.0.0.1", CreationDate: "old" },
       { ProcessId: 202, ParentProcessId: 201, CommandLine: "ping.exe 127.0.0.1" },
       { ProcessId: 301, ParentProcessId: 100, CommandLine: null }
     ]));
     expect(rows).toEqual([
-      { pid: 201, pgid: 201, ppid: 100, command: "C:/Windows/System32/cmd.exe /d /s /c ping 127.0.0.1" },
+      { pid: 201, pgid: 201, ppid: 100, command: "C:/Windows/System32/cmd.exe /d /s /c ping 127.0.0.1", creationTime: "old" },
       { pid: 202, pgid: 202, ppid: 201, command: "ping.exe 127.0.0.1" },
       { pid: 301, pgid: 301, ppid: 100, command: "" }
     ]);
@@ -170,6 +170,22 @@ describe("killProcessGroups", () => {
     const result = await killProcessGroups([201], TABLE, { kill: fabric.kill, sleep: instantSleep });
     expect(result).toEqual({ targetedGroups: 1, killedProcesses: 0, escalatedGroups: 0 });
     expect(fabric.sent).toHaveLength(0);
+  });
+
+  it("does not taskkill a PID that was recycled between process snapshots", async () => {
+    const rows: readonly PsProcessRow[] = [
+      { pid: 201, pgid: 201, ppid: ROOT, command: "cmd.exe /d /s /c ping", creationTime: "old" }
+    ];
+    const treeSignals: Array<{ pid: number; signal: NodeJS.Signals }> = [];
+    const result = await killProcessGroups([201], rows, {
+      platform: "win32",
+      listProcessTable: () => [{ ...rows[0]!, creationTime: "new" }],
+      kill: () => undefined,
+      killTree: (pid, signal) => treeSignals.push({ pid, signal }),
+      sleep: instantSleep
+    });
+    expect(result).toEqual({ targetedGroups: 0, killedProcesses: 0, escalatedGroups: 0 });
+    expect(treeSignals).toEqual([]);
   });
 
   it("uses the Windows tree operation and counts descendants as owned processes", async () => {

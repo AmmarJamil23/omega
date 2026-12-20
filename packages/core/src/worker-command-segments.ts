@@ -95,7 +95,7 @@ function collectInvocation(
   const program = baseName(literals[start]);
   if (program === undefined) return false;
   if (SHELL_PROGRAMS.has(shellProgramName(program))) {
-    const scan = scanShellInvocation(literals, start + 1);
+    const scan = scanShellInvocation(literals, start + 1, program);
     const script = scan.inlineCommand ?? (scan.command !== undefined ? literals[scan.command] : undefined);
     if (script === undefined) return false;
     collect(lexShellLine(script).tokens, depth + 1, all, leaves);

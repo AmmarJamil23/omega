@@ -45,6 +45,25 @@ async function eventuallyAsync(check: () => Promise<boolean>, ms = 10_000): Prom
 }
 
 describe("shell background start", () => {
+  it("does not terminate a recycled PID from a finished job", async () => {
+    const killed: Array<{ pid: number; signal: NodeJS.Signals }> = [];
+    const jobs = table({ terminateProcessTree: (pid, signal) => killed.push({ pid, signal }) });
+    const sandbox = {
+      mode: "local",
+      [SANDBOX_BACKGROUND_RUN]: async (command: SandboxRunCommand) => {
+        const observer = (command as unknown as Record<symbol, unknown>)[Symbol.for("omega.sandbox.spawn-observer")];
+        if (typeof observer === "function") observer({ pid: 4242 });
+        return { exitCode: 0, stdout: "", stderr: "", timedOut: false };
+      },
+      run: async () => { throw new Error("blocking run not expected"); },
+      readFile: async () => "", writeFile: async () => undefined, listFiles: async () => []
+    } as unknown as Sandbox;
+    const tools = toolsOf();
+    await call(tools, "shell", { command: "echo done", background: true }, contextOf(sandbox, jobs));
+    await jobs.reap();
+    expect(killed).toEqual([]);
+  });
+
   it("1: a background start reports running within one second and carries no exitCode", async () => {
     const tools = toolsOf(), context = contextOf(local());
     const started = Date.now();

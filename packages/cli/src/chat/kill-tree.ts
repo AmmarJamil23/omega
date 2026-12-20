@@ -1,5 +1,5 @@
 /**
- * Kill-tree (W2-05) — find and honestly stop the governed shell children an interrupted turn (or a
+ * Kill-tree — find and honestly stop the governed shell children an interrupted turn (or a
  * `/processes` row kill) leaves running.
  *
  * WHY this exists: the sandbox owns each governed command as a POSIX process group or a Windows
@@ -27,6 +27,8 @@ export interface PsProcessRow {
   readonly pgid: number;
   readonly ppid: number;
   readonly command: string;
+  /** Windows process creation identity, when the CIM query supplied it. */
+  readonly creationTime?: string;
 }
 
 /** Injectable effect seams; every field has a real default (ps / process.kill / setTimeout). */
@@ -87,14 +89,15 @@ export function parseWindowsProcessTable(text: string): PsProcessRow[] {
     const entries = Array.isArray(parsed) ? parsed : [parsed];
     return entries.flatMap((entry): PsProcessRow[] => {
       if (entry === null || typeof entry !== "object") return [];
-      const value = entry as { ProcessId?: unknown; ParentProcessId?: unknown; CommandLine?: unknown };
+      const value = entry as { ProcessId?: unknown; ParentProcessId?: unknown; CommandLine?: unknown; CreationDate?: unknown };
       const pid = typeof value.ProcessId === "number" ? value.ProcessId : Number(value.ProcessId);
       const ppid = typeof value.ParentProcessId === "number" ? value.ParentProcessId : Number(value.ParentProcessId);
       if (!Number.isInteger(pid) || pid <= 0 || !Number.isInteger(ppid) || ppid < 0) return [];
       const command = typeof value.CommandLine === "string" ? value.CommandLine.trim() : "";
+      const creationTime = typeof value.CreationDate === "string" ? value.CreationDate : undefined;
       // Windows has no POSIX pgid. Treat each process as its own leader and let taskkill /T
       // own the descendants when this row is selected.
-      return [{ pid, pgid: pid, ppid, command }];
+      return [{ pid, pgid: pid, ppid, command, ...(creationTime !== undefined ? { creationTime } : {}) }];
     });
   } catch {
     return [];
@@ -111,7 +114,7 @@ export function readProcessTable(): PsProcessRow[] {
           "-NoProfile",
           "-NonInteractive",
           "-Command",
-          "$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress"
+          "$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,CreationDate | ConvertTo-Json -Compress"
         ],
         { encoding: "utf8", timeout: 2_000, maxBuffer: 4 * 1024 * 1024 }
       );
@@ -252,6 +255,28 @@ export async function killProcessGroups(
   const sleep = io.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const graceMs = io.graceMs ?? DEFAULT_GRACE_MS;
   const uniqueLeaders = [...new Set(leaders)].filter((pid) => Number.isInteger(pid) && pid > 0);
+  let activeLeaders = uniqueLeaders;
+  let activeRows = rows;
+  // Re-read Windows process creation identities immediately before signaling. A PID can be
+  // recycled after the first snapshot; taskkill would otherwise terminate the replacement.
+  if (platform === "win32" && io.listProcessTable !== undefined && uniqueLeaders.length > 0) {
+    try {
+      const currentRows = [...io.listProcessTable()];
+      activeLeaders = uniqueLeaders.filter((leader) => {
+        const before = rows.find((row) => row.pid === leader);
+        const current = currentRows.find((row) => row.pid === leader);
+        return before !== undefined
+          && current !== undefined
+          && before.creationTime !== undefined
+          && current.creationTime !== undefined
+          && before.creationTime === current.creationTime;
+      });
+      activeRows = currentRows;
+    } catch {
+      activeLeaders = [];
+      activeRows = [];
+    }
+  }
   const alive = (pid: number): boolean => {
     try {
       kill(pid, 0);
@@ -282,8 +307,8 @@ export async function killProcessGroups(
   };
 
   const memberOf = new Map<number, number[]>();
-  for (const leader of uniqueLeaders) {
-    memberOf.set(leader, collectProcessGroupMembers(rows, [leader], platform));
+  for (const leader of activeLeaders) {
+    memberOf.set(leader, collectProcessGroupMembers(activeRows, [leader], platform));
   }
   const aliveBefore = new Set<number>();
   for (const members of memberOf.values()) {
@@ -294,10 +319,10 @@ export async function killProcessGroups(
     }
   }
   if (aliveBefore.size === 0) {
-    return { targetedGroups: uniqueLeaders.length, killedProcesses: 0, escalatedGroups: 0 };
+    return { targetedGroups: activeLeaders.length, killedProcesses: 0, escalatedGroups: 0 };
   }
 
-  for (const leader of uniqueLeaders) {
+  for (const leader of activeLeaders) {
     signalGroup(leader, "SIGTERM");
   }
   await sleep(graceMs);
@@ -320,7 +345,7 @@ export async function killProcessGroups(
       }
     }
   }
-  return { targetedGroups: uniqueLeaders.length, killedProcesses: aliveBefore.size, escalatedGroups };
+  return { targetedGroups: activeLeaders.length, killedProcesses: aliveBefore.size, escalatedGroups };
 }
 
 /**
@@ -338,12 +363,13 @@ export async function killGovernedShellTree(opts: {
   if (hints.length === 0) {
     return { targetedGroups: 0, killedProcesses: 0, escalatedGroups: 0 };
   }
-  const rows = io.listProcessTable !== undefined ? [...io.listProcessTable()] : readProcessTable();
+  const listProcessTable = io.listProcessTable ?? readProcessTable;
+  const rows = [...listProcessTable()];
   const targets = selectGovernedShellChildren(rows, { rootPid: opts.rootPid, commandHints: hints });
   if (targets.length === 0) {
     return { targetedGroups: 0, killedProcesses: 0, escalatedGroups: 0 };
   }
-  return killProcessGroups(targets.map((t) => t.pid), rows, io);
+  return killProcessGroups(targets.map((t) => t.pid), rows, { ...io, listProcessTable });
 }
 
 /** Convenience for the `/processes` snapshot: the live governed shell children (no hint filter). */

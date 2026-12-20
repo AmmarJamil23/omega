@@ -91,6 +91,8 @@ export interface RunShellJobsOptions {
   readonly maxRetained?: number;
   /** Receives the table's trace events (`shell.orphan_reaped`, `shell.job.reap_incomplete`). */
   readonly onEvent?: (kind: "shell.orphan_reaped" | "shell.job.reap_incomplete", data: JsonObject) => void | Promise<void>;
+  /** Optional process-tree terminator used by deterministic lifecycle tests. */
+  readonly terminateProcessTree?: (pid: number, signal: NodeJS.Signals) => void;
 }
 
 /** One run's background shell jobs. */
@@ -250,6 +252,10 @@ class ShellJobTable implements RunShellJobs {
     installExitHook();
   }
 
+  private terminateProcessTree(pid: number, signal: NodeJS.Signals): void {
+    (this.options.terminateProcessTree ?? terminateProcessTree)(pid, signal);
+  }
+
   list(): ShellJobSummary[] {
     return [...this.jobs.values()].map((job) => ({
       jobId: job.id, state: job.state, command: job.name, startedAt: job.startedAt,
@@ -331,7 +337,6 @@ class ShellJobTable implements RunShellJobs {
 
   /** A job that settled after the run's end stopped waiting: what it left behind is killed at once. */
   private settleAfterClose(job: ShellJob): void {
-    if (job.spawn?.pid !== undefined) terminateProcessTree(job.spawn.pid, "SIGKILL");
     if (shouldPreserveContainerServices()) {
       job.orphanGroup = undefined;
       if (![...this.jobs.values()].some((other) => other.state === "running")) liveTables.delete(this);
@@ -367,7 +372,6 @@ class ShellJobTable implements RunShellJobs {
     job.endedBy ??= "kill";
     job.abort.abort(new Error("Stopped by shell_kill."));
     await settleWithin(job.settled, KILL_SETTLE_MS);
-    if (job.spawn?.pid !== undefined) terminateProcessTree(job.spawn.pid, "SIGKILL");
     if (job.orphanGroup !== undefined) { killRecordedGroup(job.orphanGroup, "SIGKILL"); job.orphanGroup = undefined; }
   }
 
@@ -393,7 +397,10 @@ class ShellJobTable implements RunShellJobs {
     const settled = await settleWithin(Promise.all(running.map((job) => job.settled)), timeoutMs);
     let reaped = 0;
     for (const job of this.jobs.values()) {
-      if (job.spawn?.pid !== undefined) terminateProcessTree(job.spawn.pid, "SIGKILL");
+      // A settled job's numeric PID may already belong to an unrelated process. The abort above
+      // handles every running job; only an entry still marked running can safely receive a final
+      // tree kill after the bounded wait.
+      if (job.state === "running" && job.spawn?.pid !== undefined) this.terminateProcessTree(job.spawn.pid, "SIGKILL");
       const leftover = job.orphanGroup !== undefined ? killRecordedGroup(job.orphanGroup, "SIGKILL") : [];
       job.orphanGroup = undefined;
       if (job.endedBy !== "reap" && job.endedBy !== "run" && leftover.length === 0) continue;
@@ -426,7 +433,7 @@ class ShellJobTable implements RunShellJobs {
         job.abort.abort(new Error("The process is exiting."));
         // A running job's leader is alive, so its group id is its own. A Docker job's container goes with the runtime's reap only.
         if (job.spawn?.pid !== undefined && process.platform !== "win32") { try { process.kill(-job.spawn.pid, "SIGTERM"); } catch { /* already gone */ } }
-        if (job.spawn?.pid !== undefined) terminateProcessTree(job.spawn.pid, "SIGTERM");
+        if (job.spawn?.pid !== undefined) this.terminateProcessTree(job.spawn.pid, "SIGTERM");
       }
       if (job.orphanGroup !== undefined) killRecordedGroup(job.orphanGroup, "SIGTERM");
     }

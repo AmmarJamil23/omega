@@ -6819,7 +6819,7 @@ function assertEveryProgramAllowlisted(input: AllowlistGuardInput, dockerCliExec
     }
   }
   if (startsShell) {
-    const scan = scanShellInvocation(argv, 1);
+    const scan = scanShellInvocation(argv, 1, argv[0]);
     const options = argv.slice(1, scan.command ?? argv.length);
     if (scan.command === undefined || options.some((word) => word === "--rcfile" || word === "--init-file" || word === "--login" || /^-[^-]*[il]/.test(word))) {
       throw refuse(`${argv[0]} runs commands the line does not hold or reads startup files (only \`${argv[0]} -c <line>\`, not a login or interactive shell, is checked; the shell tool runs \`-c\` with \`loginShell: false\`)`);
