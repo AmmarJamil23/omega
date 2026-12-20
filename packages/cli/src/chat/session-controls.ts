@@ -10,6 +10,7 @@ import type {
   MessageRole
 } from "@omega/core";
 import type { ChatPinnedContext } from "./context-files.js";
+import { isChatMemoryMode, type ChatMemoryMode } from "./memory-mode.js";
 import {
   parseBackgroundTaskOrigin,
   sanitizeBackgroundTaskOrigin,
@@ -157,6 +158,7 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
   readonly startedAt: string;
   readonly carriedTurns: number;
+  readonly memoryMode?: ChatMemoryMode;
   readonly completedAt?: string;
   readonly result?: string;
   readonly error?: string;
@@ -1285,6 +1287,8 @@ function normalizeBackgroundTaskRecords(
     const transcript = parseLaneTranscript(ownField(record, "transcript"));
     const workflowRun = parseBackgroundWorkflowRunRef(ownField(record, "workflowRun"));
     const scriptLane = parseBackgroundScriptLaneRef(ownField(record, "scriptLane"));
+    const persistedMemoryMode = ownField(record, "memoryMode");
+    const memoryMode: ChatMemoryMode | undefined = isChatMemoryMode(persistedMemoryMode) ? persistedMemoryMode : undefined;
     normalized.push({
       id: record.id,
       target: record.target,
@@ -1292,6 +1296,7 @@ function normalizeBackgroundTaskRecords(
       status: record.status,
       startedAt: record.startedAt,
       carriedTurns: normalizeNonNegativeInt(record.carriedTurns),
+      ...(memoryMode !== undefined ? { memoryMode } : {}),
       ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
       ...(record.result !== undefined ? { result: record.result } : {}),
       ...(record.error !== undefined ? { error: record.error } : {}),
@@ -1334,6 +1339,8 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const transcript = parseLaneTranscript(ownField(entry, "transcript"));
   const workflowRun = parseBackgroundWorkflowRunRef(ownField(entry, "workflowRun"));
   const scriptLane = parseBackgroundScriptLaneRef(ownField(entry, "scriptLane"));
+  const persistedMemoryMode = ownField(entry, "memoryMode");
+  const memoryMode: ChatMemoryMode | undefined = isChatMemoryMode(persistedMemoryMode) ? persistedMemoryMode : undefined;
   if (
     id === undefined ||
     target === undefined ||
@@ -1350,6 +1357,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     status: invalidOrigin && status === "running" ? "stale" : status,
     startedAt,
     carriedTurns: carriedTurns === undefined ? 0 : normalizeNonNegativeInt(carriedTurns),
+    ...(memoryMode !== undefined ? { memoryMode } : {}),
     ...(completedAt !== undefined ? { completedAt } : {}),
     ...(result !== undefined ? { result } : {}),
     ...(error !== undefined ? { error } : invalidOrigin
