@@ -7,7 +7,7 @@
 //
 // Browser-safe: no Node or `@omega/core` imports at runtime (core types only).
 
-import type { Charter, RunSocietyTreeOptions, SocietyCandidate, SocietyTreeResult } from "@omega/core";
+import type { Charter, RunSocietyTreeOptions, SocietyCandidate, SocietyTreeResult, SocietyTreeStreamEvent } from "@omega/core";
 import { isJsonObject, type JsonObject } from "./json.js";
 
 export const STUDIO_SOCIETY_ENTRY_KIND = "society";
@@ -78,6 +78,52 @@ export interface StudioSocietyEndFrame extends FrameBase {
 }
 
 export type StudioSocietyFrame = StudioSocietyStartFrame | StudioSocietyEventFrame | StudioSocietyBidFrame | StudioSocietyFormedFrame | StudioSocietyEndFrame;
+
+/** Metadata shared by the incremental board and the canonical society stream. */
+export interface SocietyBoardEventMetadata extends JsonObject {
+  readonly memberId?: string;
+  readonly agentId?: string;
+  readonly taskId?: string;
+  readonly subtaskId?: string;
+  readonly objective?: string;
+  readonly role?: string;
+  readonly team?: string;
+  readonly squad?: string;
+  readonly text?: string;
+  readonly line?: string;
+  readonly summary?: string;
+  readonly detail?: string;
+  readonly note?: string;
+  readonly reason?: string;
+  readonly action?: string;
+  readonly control?: string;
+  readonly placement?: string;
+  readonly driver?: string;
+  readonly host?: string;
+  readonly steerId?: string;
+  readonly attempt?: number;
+  readonly tokens?: number;
+  readonly tokensDelta?: number;
+  readonly tokenDelta?: number;
+  readonly usd?: number;
+  readonly usdDelta?: number;
+  readonly costUsd?: number;
+  readonly spendUsd?: number;
+  readonly budgetUsd?: number;
+  readonly spendCapUsd?: number;
+  readonly capUsd?: number;
+  readonly ok?: boolean;
+  readonly success?: boolean;
+  readonly awaitingApproval?: boolean;
+  readonly overBudget?: boolean;
+  readonly budgetExceeded?: boolean;
+}
+
+/** A board accepts the canonical event plus the control kind introduced by the board protocol. */
+export type SocietyBoardEvent = Omit<SocietyTreeStreamEvent, "kind" | "metadata"> & {
+  readonly kind: string;
+  readonly metadata?: SocietyBoardEventMetadata | null;
+};
 
 /** The society step's output: how the society ended. */
 export interface StudioSocietyResult {

@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { SocietyBoardModel, type SocietyBoardEvent } from "./society-board.js";
+
+const protocol = "omega-society-tree-event/v0" as const;
+
+function event(
+  sequence: number,
+  kind: string,
+  memberId: string,
+  metadata: Record<string, string | number | boolean> = {},
+  nodeId = `node-${memberId}`,
+): SocietyBoardEvent {
+  return {
+    protocol,
+    runId: "run",
+    sequence,
+    timestamp: new Date(1_000 + sequence).toISOString(),
+    kind,
+    nodeId,
+    metadata: { memberId, ...metadata },
+  };
+}
+
+describe("SocietyBoardModel", () => {
+  it("applies member events incrementally and returns a bounded window", () => {
+    const model = new SocietyBoardModel({ clock: () => 10_000 });
+    for (let i = 0; i < 5_000; i += 1) {
+      model.apply(
+        event(i, "agent.task.delegated", `member-${i}`, {
+          objective: `task-${i}`,
+          role: i % 2 === 0 ? "builder" : "reviewer",
+          tokens: 3,
+          usd: 0.01,
+        }),
+      );
+    }
+
+    const view = model.view({ rows: 40 });
+    expect(view.rows).toHaveLength(40);
+    expect(view.totalRows).toBe(5_000);
+    expect(view.totals.members).toBe(5_000);
+    expect(model.members.size).toBe(5_000);
+    expect(model.members.get("member-1")?.lines).toHaveLength(1);
+    expect(model.totals.tokens).toBe(15_000);
+  });
+
+  it("keeps the needs-you set insertion ordered for failures and approvals", () => {
+    const model = new SocietyBoardModel({ clock: () => 10_000 });
+    model.apply(event(0, "agent.task.delegated", "first", { objective: "one" }));
+    model.apply(event(1, "agent.approval.requested", "second", { text: "waiting" }));
+    model.apply(event(2, "agent.task.completed", "first", { ok: false, summary: "failed" }));
+
+    expect([...model.needsYou]).toEqual(["second", "first"]);
+    expect(model.view({ filter: { needsYou: true }, rows: 40 }).rows.map((row) => row.id)).toEqual([
+      "first",
+      "second",
+    ]);
+  });
+
+  it("restores a snapshot exactly before replaying the remaining stream", () => {
+    const all = Array.from({ length: 240 }, (_, sequence) =>
+      event(
+        sequence,
+        sequence % 3 === 0 ? "agent.task.delegated" : "agent.task.progress",
+        `member-${sequence % 24}`,
+        sequence % 3 === 0
+          ? { objective: `task-${sequence}`, role: sequence % 2 === 0 ? "build" : "verify" }
+          : { text: `line-${sequence}` },
+      ),
+    );
+    const full = new SocietyBoardModel({ clock: () => 10_000 });
+    for (const item of all) full.apply(item);
+
+    const partial = new SocietyBoardModel({ clock: () => 10_000 });
+    for (const item of all.slice(0, 120)) partial.apply(item);
+    const resumed = SocietyBoardModel.restore(partial.snapshot(), { clock: () => 10_000 });
+    for (const item of all.slice(120)) resumed.apply(item);
+
+    expect(resumed.snapshot()).toEqual(full.snapshot());
+  });
+
+  it("retains only the configured line ring", () => {
+    const model = new SocietyBoardModel({ clock: () => 10_000, lineCap: 3 });
+    model.apply(event(0, "agent.task.delegated", "member", { objective: "start" }));
+    model.apply(event(1, "agent.task.progress", "member", { text: "one" }));
+    model.apply(event(2, "agent.task.progress", "member", { text: "two" }));
+    model.apply(event(3, "agent.task.progress", "member", { text: "three" }));
+
+    expect(model.members.get("member")?.lines.map((line) => line.text)).toEqual([
+      "one",
+      "two",
+      "three",
+    ]);
+    expect(model.snapshot().members[0]?.lines).toHaveLength(3);
+  });
+
+  it("flags a quiet running member as stalled without scanning during apply", () => {
+    let now = 1_000;
+    const model = new SocietyBoardModel({ clock: () => now, stallAfterMs: 100 });
+    model.apply(event(0, "agent.task.delegated", "quiet", { objective: "wait" }));
+    now = 1_200;
+
+    expect(model.view({ rows: 1 }).rows[0]?.status).toBe("stalled");
+    expect([...model.needsYou]).toEqual(["quiet"]);
+  });
+});
