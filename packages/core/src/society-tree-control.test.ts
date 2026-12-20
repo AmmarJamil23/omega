@@ -211,6 +211,26 @@ describe("society tree member control", () => {
         (event) => event.kind === "agent.control" && event.metadata?.["action"] === "stopped",
       ),
     ).toBe(true);
+    const delegated = result.events.find(
+      (event) => event.kind === "agent.task.delegated" && event.metadata?.["subtaskId"] === "first",
+    );
+    const stopped = result.events.find(
+      (event) => event.kind === "agent.control" && event.metadata?.["action"] === "stopped",
+    );
+    expect(stopped?.metadata).toMatchObject({
+      taskId: taskId(1),
+      subtaskId: "first",
+      memberId: delegated?.metadata?.["memberId"],
+      reason: "member exceeded its budget",
+    });
+  });
+
+  it("answers not_running for a steer to a member that is not running", async () => {
+    const control = createSocietyTreeControl();
+    await expect(control.steer(taskId(9), "look at the tests first")).resolves.toEqual({
+      status: "not_running",
+      runId: taskId(9),
+    });
   });
 
   it("emits abandoned when a member ignores its abort grace period", async () => {

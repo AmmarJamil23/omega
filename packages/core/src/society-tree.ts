@@ -40,6 +40,7 @@
 import { createSocietyDeadlineError } from "./society-deadline-error.js";
 import { assertManagedSocietyMemberRoute, currentManagedMemberTaskPin, ManagedSocietyMemberModelDenied } from "./managed-member-model-scope.js";
 import { createId } from "./id.js";
+import { steerRun, type RunSteerOutcome } from "./run-steer.js";
 import { ownField } from "./own-fields.js";
 import {
   runSociety,
@@ -144,8 +145,8 @@ export type SocietyTreeEventKind =
   | "agent.control"
   | "agent.mesh.message";
 
-/** Actions the in-process control seam emits; `steered` comes from the member's steer lane instead. */
-export type SocietyTreeControlAction = Exclude<SocietyControlAction, "steered">;
+/** Actions the in-process control seam emits. */
+export type SocietyTreeControlAction = SocietyControlAction;
 
 /** Host-side controls for member boundaries and swarm admission. */
 export interface SocietyTreeControl {
@@ -161,6 +162,8 @@ export interface SocietyTreeControl {
   readonly stop: (taskId: string, reason?: string) => void;
   /** Abort the whole tree using the existing run-level signal. */
   readonly stopAll: (reason?: string) => void;
+  /** Queue a note for one member's next provider input through its steer lane. */
+  readonly steer: (taskId: string, note: string) => Promise<RunSteerOutcome>;
 }
 
 type SocietyTreeControlWaiter = { readonly resolve: () => void; readonly reject: (error: unknown) => void };
@@ -172,7 +175,7 @@ interface SocietyTreeControlState {
   readonly aborters: Map<string, (reason?: unknown) => void>;
   readonly waiters: Map<string, Set<SocietyTreeControlWaiter>>;
   readonly abandoned: Set<string>;
-  readonly nodeByTask: Map<string, string>;
+  readonly tasks: Map<string, SocietyMemberTaskLifecycleInput>;
   held: boolean;
   active: boolean;
   defaultNodeId?: string;
@@ -192,7 +195,7 @@ function controlStateFor(control: SocietyTreeControl): SocietyTreeControlState {
     aborters: new Map(),
     waiters: new Map(),
     abandoned: new Set(),
-    nodeByTask: new Map(),
+    tasks: new Map(),
     held: false,
     active: false,
   };
@@ -246,7 +249,13 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
     emit("stopping", "swarm", undefined, reason);
     state.abortAll?.(reason);
   };
-  return { pause, resume, hold, release, stop, stopAll };
+  const steer = async (taskId: string, note: string): Promise<RunSteerOutcome> => {
+    const outcome = await steerRun(taskId, { message: note, from: state.actor });
+    // The member's own trace keeps the redacted receipt; the stream never carries the note text.
+    if (outcome.status === "delivered") emit("steered", "member", taskId, "delivered");
+    return outcome;
+  };
+  return { pause, resume, hold, release, stop, stopAll, steer };
 }
 
 /** Create a control handle to pass as `RunSocietyTreeOptions.control`. */
@@ -258,7 +267,7 @@ export function createSocietyTreeControl(options: { readonly actor?: string } = 
     aborters: new Map(),
     waiters: new Map(),
     abandoned: new Set(),
-    nodeByTask: new Map(),
+    tasks: new Map(),
     held: false,
     active: false,
   };
@@ -272,7 +281,7 @@ async function awaitSocietyTreeControlBoundary(
   input: SocietyMemberTaskLifecycleInput,
   signal: AbortSignal | undefined
 ): Promise<void> {
-  state.nodeByTask.set(input.taskId, input.nodeId);
+  state.tasks.set(input.taskId, input);
   if (!state.held && !state.paused.has(input.taskId)) return;
   await new Promise<void>((resolve, reject) => {
     const waiters = state.waiters.get(input.taskId) ?? new Set<SocietyTreeControlWaiter>();
@@ -299,17 +308,21 @@ function bindSocietyTreeControl(
   state.defaultNodeId = defaultNodeId;
   state.abortAll = abortAll;
   state.emit = (action, scope, taskId, reason) => {
+    const task = taskId === undefined ? undefined : state.tasks.get(taskId);
     const metadata: JsonObject = {
       action,
       actor: state.actor,
       scope,
       ...(taskId !== undefined ? { taskId } : {}),
+      // Board views key members by memberId; carry it once the member has reached its task boundary.
+      ...(task?.assignee !== undefined ? { memberId: task.assignee } : {}),
+      ...(task !== undefined ? { subtaskId: task.subtaskId } : {}),
       // The stream contract always carries a reason, so derived views never drop the event.
       reason: reason ?? "",
     };
     recordTreeEvent(options, {
       kind: "agent.control",
-      nodeId: taskId === undefined ? defaultNodeId : (state.nodeByTask.get(taskId) ?? defaultNodeId),
+      nodeId: task?.nodeId ?? defaultNodeId,
       metadata,
     });
   };
@@ -1736,7 +1749,7 @@ async function executeNodeTree(
   let memberLifecycleFailure: { readonly error: unknown } | undefined;
   const memberTaskControl = controlState === undefined ? undefined : {
     register: (input: SocietyMemberTaskLifecycleInput, abort: (reason?: unknown) => void): void => {
-      controlState.nodeByTask.set(input.taskId, input.nodeId);
+      controlState.tasks.set(input.taskId, input);
       controlState.aborters.set(input.taskId, abort);
       const reason = controlState.stopReasons.get(input.taskId);
       if (reason !== undefined) abort(controlAbortError(reason));
