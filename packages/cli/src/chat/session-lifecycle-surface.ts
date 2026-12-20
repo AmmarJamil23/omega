@@ -813,11 +813,12 @@ function formatOffloadReview(
   }
   const short = shortHandoffId(record.id);
   if (record.status === "completed" && review !== undefined) {
+    const artifact = record.artifact;
     return [
       "",
       `  offload ${short} — completed`,
       `  ${record.runId !== undefined ? `run ${record.runId} · ` : ""}artifact ready${review.mergeReviewed ? ` (merge receipt ${review.mergeReceiptId})` : ""}`,
-      ...(record.artifact.patchPath === undefined ? [] : [`  patch: ${record.artifact.patchPath}`]),
+      ...(artifact?.patchPath === undefined ? [] : [`  patch: ${artifact.patchPath}`]),
       "  review it like any background result: this is artifact-only — no direct merge landed.",
       ""
     ].join("\n");

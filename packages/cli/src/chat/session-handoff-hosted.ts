@@ -36,6 +36,7 @@ interface CommandResult {
   readonly exitCode: number;
   readonly stderr: string;
   readonly timedOut: boolean;
+  readonly cancelled?: boolean;
   readonly truncated?: boolean;
 }
 
@@ -177,7 +178,7 @@ export function createHostedSessionHandoffFire(options: HostedSessionHandoffRunn
         "--durable", "--json", "--run-store", ".omega/handoff-runs.json"
       ], {
         cwd: repoDir,
-        env: options.runEnv,
+        ...(options.runEnv === undefined ? {} : { env: options.runEnv }),
         timeoutMs,
         maxOutputBytes: 2 * 1024 * 1024
       });

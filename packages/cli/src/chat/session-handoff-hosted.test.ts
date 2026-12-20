@@ -92,7 +92,10 @@ describe("hosted session handoff runner", () => {
       sandboxFactory: async () => { created = true; return new FakeSandbox(); }
     });
 
-    await expect(fire(record({ repositoryUrl: undefined, commitSha: undefined }))).rejects.toThrow("missing the sealed repository URL");
+    const missingMetadata = record();
+    delete (missingMetadata as { repositoryUrl?: string }).repositoryUrl;
+    delete (missingMetadata as { commitSha?: string }).commitSha;
+    await expect(fire(missingMetadata)).rejects.toThrow("missing the sealed repository URL");
     expect(created).toBe(false);
     expect(existsSync(path.join(workspaceRoot, ".omega"))).toBe(false);
   });
