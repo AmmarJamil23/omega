@@ -56,6 +56,7 @@ function capabilityCommands(input: {
   readonly env?: NodeJS.ProcessEnv;
   /** f0000 — the live configured-server reader (a server added after startup). */
   readonly getMcpServers?: () => readonly { readonly name: string; readonly command?: string; readonly enabled?: boolean }[];
+  readonly managePlugins?: (argv: readonly string[], write: (text: string) => void) => Promise<number>;
 } = {}) {
   const out = capture();
   const tools: ToolDefinition[] = [
@@ -123,6 +124,7 @@ function capabilityCommands(input: {
       ]
     },
     ...(input.getMcpServers !== undefined ? { getMcpServers: input.getMcpServers } : {}),
+    ...(input.managePlugins !== undefined ? { managePlugins: input.managePlugins } : {}),
     tools,
     mcpToolNames: input.mcpToolNames ?? new Set(["demo_echo"]),
     mcpNotes: [],
@@ -423,6 +425,31 @@ describe("capability chat surface", () => {
     await expect(dispatchCapabilityCommand(human.commands, "/autonomy")).resolves.toBe(true);
     expect(human.out.text()).toContain("workflow       : needs setup: next action Inspect /capabilities --json and /tools --json before claiming full capability integration.");
     expect(human.out.text()).toContain("inspect=/route last --json");
+  });
+
+  it("routes plugin lifecycle aliases to the real plugin manager", async () => {
+    const calls: string[][] = [];
+    const managed = capabilityCommands({
+      managePlugins: async (argv, write) => {
+        calls.push([...argv]);
+        write(JSON.stringify({ ok: true, argv }) + "\n");
+        return 0;
+      }
+    });
+    await expect(dispatchCapabilityCommand(managed.commands, "/plugin enable acme.demo --json")).resolves.toBe(true);
+    expect(calls).toEqual([["enable", "acme.demo", "--json"]]);
+    expect(parseOnlyJsonLine(managed.out.text())).toMatchObject({ ok: true, argv: ["enable", "acme.demo", "--json"] });
+
+    const reload = capabilityCommands({ managePlugins: async (argv, write) => { calls.push([...argv]); write("reloaded\n"); return 0; } });
+    await expect(dispatchCapabilityCommand(reload.commands, "/reload-plugins")).resolves.toBe(true);
+    expect(calls.at(-1)).toEqual(["reload"]);
+    expect(reload.out.text()).toContain("reloaded");
+  });
+
+  it("reload-skills uses the real skills surface instead of a retirement receipt", async () => {
+    const { commands, out } = capabilityCommands();
+    await expect(dispatchCapabilityCommand(commands, "/reload-skills --json")).resolves.toBe(true);
+    expect(parseOnlyJsonLine(out.text())).toHaveProperty("skills");
   });
 
   it("rejects invalid capability args as handled command errors without emitting receipts", async () => {

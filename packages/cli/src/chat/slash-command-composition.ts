@@ -232,6 +232,8 @@ export interface ChatSlashCompositionInput {
   readonly getMcpDiagnostics?: () => readonly ChatMcpBridgeDiagnostic[];
   /** Omega MCP v3.1 smart tool routing plan reader (progressive deferLoading + token savings). */
   readonly getMcpSmartRouting?: () => McpSmartRoutingPlan | undefined;
+  /** Manage installed plugins and apply changes to the running MCP bridge. */
+  readonly managePlugins?: (argv: readonly string[], write: (text: string) => void) => Promise<number>;
   /** Native OMEGA-VERIFY-TREE controller for `/verify [off|fast|deep|status]` and `/status`. */
   readonly verifyTree?: VerifyTreeController;
   /** Session-granted or contacted `web_fetch` egress hosts shown by `/permissions` (active route AC3). */
@@ -466,6 +468,7 @@ export function createChatSlashComposition(
     ...(input.getMcpServers !== undefined ? { getMcpServers: input.getMcpServers } : {}),
     ...(input.getMcpDiagnostics !== undefined ? { getMcpDiagnostics: input.getMcpDiagnostics } : {}),
     ...(input.getMcpSmartRouting !== undefined ? { getMcpSmartRouting: input.getMcpSmartRouting } : {}),
+    ...(input.managePlugins !== undefined ? { managePlugins: input.managePlugins } : {}),
     createMcpClient: (server) => io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env),
     subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
     learningEnabled: input.learningEnabled,
@@ -870,7 +873,8 @@ export function createChatSlashComposition(
     projectId: input.projectId,
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    pluginCommandsOwned: true
   });
   const agentControlSlashCommand = createAgentControlSlashCommand<ChatSlashContext>({
     io: io,
