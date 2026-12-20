@@ -142,7 +142,7 @@ export interface NestedRuntimeCallControls {
   /** The runtime's registry, with verification observation if enabled. */
   readonly getRegistry: () => ToolRegistry;
   /** The runtime's `toolTimeoutMs`. */
-  readonly timeoutMs: number | undefined;
+  readonly timeoutMs?: number;
   /** Optional per-tool timeout default, used before the runtime-wide default. */
   readonly timeoutMsForTool?: (name: string) => number | undefined;
   /** Hard ceiling for this call, including tool annotations and model requests. */
