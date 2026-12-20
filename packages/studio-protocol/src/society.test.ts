@@ -58,6 +58,21 @@ describe("society frames (hand-written, deterministic)", () => {
     expect(parseStudioSocietyFrame({ ...ev, type: "chart" })).toBeUndefined();
   });
 
+  it("round-trips an agent.control event without changing the studio-society/1 frame", () => {
+    const all = frames();
+    const control: StudioSocietyFrame = {
+      protocol: P, society: S, frame: all.length, after: 6, type: "event", runId: "tree-run", sequence: 7,
+      timestamp: "2026-10-14T00:00:00.000Z", kind: "agent.control", nodeId: "team-a",
+      metadata: { action: "steered", actor: "user:operator", taskId: "subtask-1", scope: "member", reason: "add evidence" },
+    };
+    expect(parseStudioSocietyFrame(JSON.parse(JSON.stringify(control)))).toEqual(control);
+    expect(studioSocietyFrameOfFrame({ mode: "custom", data: { name: "omega.society", data: control } })).toEqual(control);
+    const end = all.at(-1)!;
+    const replayEnd = end.type === "end" ? { ...end, frame: all.length + 1, after: 7, events: 8 } : end;
+    const replay = [...all.slice(0, -1), control, replayEnd];
+    expect(foldStudioSociety(replay)).toMatchObject({ events: 8, lastSequence: 7, contiguous: true, ended: true });
+  });
+
   it("fold the society as the first N frames left it: members, roles once formed, bids, held tasks and messages", () => {
     const all = frames();
     const early = foldStudioSociety(all.slice(0, 7));
