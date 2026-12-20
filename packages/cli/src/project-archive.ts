@@ -1,4 +1,4 @@
-import { chmod, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDurableRunRecord, type DurableRunRecord, type JsonObject } from "@omega/core";
 import { knownSecretValues, stringifyRedacted } from "./connect/known-secret-values.js";
@@ -119,11 +119,19 @@ function safeJson<T>(value: T, sourceRoot?: string, targetRoot?: string, omitWor
 }
 
 function projectConfig(value: unknown, sourceRoot: string): Record<string, unknown> | undefined {
+  return filterProjectConfig(value, sourceRoot);
+}
+
+function filterProjectConfig(
+  value: unknown,
+  sourceRoot?: string,
+  targetRoot?: string,
+): Record<string, unknown> | undefined {
   if (!isRecord(value)) return undefined;
   const selected: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
     if (CONFIG_KEYS.has(key) && !regExpTest(DROPPED_KEYS, key) && !regExpTest(SECRET_KEY, key)) {
-      selected[key] = sanitizeValue(child, sourceRoot, undefined, false);
+      selected[key] = sanitizeValue(child, sourceRoot, targetRoot, false);
     }
   }
   return JSON.parse(stringifyRedacted(selected, [])) as Record<string, unknown>;
@@ -201,10 +209,13 @@ async function assertRealDirectory(directory: string): Promise<void> {
     throw new Error(`omega project: expected a real directory: ${directory}`);
 }
 
-async function assertArchiveParent(file: string): Promise<void> {
-  await assertRealDirectory(path.dirname(file));
-  if (await exists(file))
-    throw new Error(`omega project export: refusing to overwrite existing archive ${file}`);
+async function resolveArchiveOutput(file: string): Promise<string> {
+  const parent = await realpath(path.dirname(file));
+  await assertRealDirectory(parent);
+  const output = path.join(parent, path.basename(file));
+  if (await exists(output))
+    throw new Error(`omega project export: refusing to overwrite existing archive ${output}`);
+  return output;
 }
 
 async function readJsonFile(file: string): Promise<unknown> {
@@ -242,8 +253,7 @@ export async function exportProjectArchive(
 ): Promise<{ readonly archive: string; readonly sessions: number }> {
   const root = path.resolve(cwd);
   await assertRealDirectory(root);
-  const output = path.resolve(root, archiveFile);
-  await assertArchiveParent(output);
+  const output = await resolveArchiveOutput(path.resolve(root, archiveFile));
   const sessions = (await readSessions(root))
     .slice(0, MAX_SESSIONS)
     .map((record) => archiveRecord(record, root));
@@ -395,7 +405,7 @@ export async function importProjectArchive(
     );
   }
   if (archive.config !== undefined) {
-    const config = safeJson(archive.config, undefined, root, false);
+    const config = filterProjectConfig(archive.config, undefined, root) ?? {};
     await writeFile(projectChatConfigPath(root), `${JSON.stringify(config, null, 2)}\n`, {
       encoding: "utf8",
       mode: 0o600,
@@ -412,6 +422,7 @@ export function projectArchiveHelp(): string {
     "",
     "Export or import a portable local project snapshot.",
     "Snapshots carry chat sessions, transcripts, resumable background task/artifact records, and .omega/chat.config.json.",
+    "Messages containing credential-like values are replaced in full before they are archived.",
     "Credentials, connectors, skills, memory, external run history, and live worktrees are never carried.",
     "Import targets the current directory and refuses to overwrite existing managed .omega state.",
     "",

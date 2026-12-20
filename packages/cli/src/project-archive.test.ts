@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -104,6 +104,9 @@ describe("project archive", () => {
     const archive = path.join(root, "project.omega.json");
     await exportProjectArchive(archive, source);
     const archiveText = await readFile(archive, "utf8");
+    const archiveValue = JSON.parse(archiveText) as { config: Record<string, unknown> };
+    archiveValue.config.randomKey = "must-not-travel";
+    await writeFile(archive, `${JSON.stringify(archiveValue, null, 2)}\n`);
     expect(archiveText).not.toContain("sk-this-must-not-travel");
     expect(archiveText).not.toContain("mcpServers");
     expect(archiveText).not.toContain("worktree");
@@ -137,6 +140,23 @@ describe("project archive", () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  it("resolves a symlinked archive parent before writing", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "omega-project-archive-link-"));
+    const source = path.join(root, "source");
+    const output = path.join(root, "output");
+    const alias = path.join(root, "alias");
+    await mkdir(path.join(source, ".omega"), { recursive: true });
+    await mkdir(output, { recursive: true });
+    await symlink(output, alias);
+    await writeFile(path.join(source, ".omega", "chat-sessions.json"), "[]\n");
+
+    const archive = await exportProjectArchive(path.join(alias, "project.omega.json"), source);
+
+    expect(archive.archive).toBe(path.join(output, "project.omega.json"));
+    expect(await readFile(archive.archive, "utf8")).toContain("omega-project-snapshot/v1");
+    await rm(root, { recursive: true, force: true });
+  });
+
   it("refuses an existing managed target without changing it", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "omega-project-archive-target-"));
     const source = path.join(root, "source");
@@ -157,6 +177,7 @@ describe("project archive", () => {
 
   it("documents the project snapshot commands and owns command help", async () => {
     expect(projectArchiveHelp()).toContain("omega project import <archive>");
+    expect(projectArchiveHelp()).toContain("replaced in full");
     const lines: string[] = [];
     expect(await projectArchiveCommand(["--help"], { print: (line) => lines.push(line) })).toBe(0);
     expect(lines[0]).toBe(projectArchiveHelp());
