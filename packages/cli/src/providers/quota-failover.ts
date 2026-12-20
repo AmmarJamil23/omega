@@ -20,7 +20,7 @@ const QUOTA_TEXT =
 class QuotaAccountCoolingDownError extends Error {
   readonly status = 429;
   constructor(readonly retryAfterMs: number) {
-    super("Provider account quota is exhausted until its reset.");
+    super("Provider account is out of credit until its quota resets.");
     this.name = "QuotaAccountCoolingDownError";
   }
 }
@@ -125,28 +125,43 @@ export function withQuotaAccountFallback(options: QuotaAccountFallbackOptions): 
   const states = options.candidates.map((candidate) => ({
     accountId: candidate.account.id,
     until: 0,
+    // The account's last own provider error, reported when a request is refused only by cooldowns.
+    lastError: undefined as unknown,
     providerId: `${candidate.provider.id}\u001f${candidate.account.id}`,
     provider: candidate.provider,
   }));
   const byProviderId = new Map(states.map((state) => [state.providerId, state]));
+  const soonestCoolingState = () =>
+    states.reduce((soonest, state) => (state.until < soonest.until ? state : soonest));
   const gated = states.map((state) => {
     const provider = state.provider;
     const gate = (): void => {
-      if (state.until > Date.now())
-        throw new QuotaAccountCoolingDownError(state.until - Date.now());
+      const now = Date.now();
+      if (state.until <= now) return;
+      // Every account cooling down: the one whose reset comes first is still tried, so a topped-up
+      // account is found instead of every request being refused unseen until the cooldowns lapse.
+      if (states.every((other) => other.until > now) && soonestCoolingState() === state) return;
+      throw new QuotaAccountCoolingDownError(state.until - now);
+    };
+    const succeeded = (): void => {
+      state.until = 0;
+      state.lastError = undefined;
     };
     return {
       ...provider,
       id: state.providerId,
       generate: async (request: Parameters<ModelProvider["generate"]>[0]) => {
         gate();
-        return await provider.generate(request);
+        const response = await provider.generate(request);
+        succeeded();
+        return response;
       },
       ...(provider.stream !== undefined
         ? {
             async *stream(request: Parameters<NonNullable<ModelProvider["stream"]>>[0]) {
               gate();
               yield* provider.stream!(request);
+              succeeded();
             },
           }
         : {}),
@@ -156,8 +171,13 @@ export function withQuotaAccountFallback(options: QuotaAccountFallbackOptions): 
     shouldFallback: isCredentialQuotaExhaustion,
     onFailure: ({ providerId, error }) => {
       const state = byProviderId.get(providerId);
-      if (state === undefined || !isCredentialQuotaExhaustion(error)) return;
-      state.until = Math.max(state.until, quotaExhaustedUntil(error));
+      // A refusal by the gate is not a provider answer: it neither extends nor re-persists the cooldown.
+      if (state === undefined || error instanceof QuotaAccountCoolingDownError) return;
+      state.lastError = error;
+      if (!isCredentialQuotaExhaustion(error)) return;
+      // An account already cooling down (the soonest one, tried again) keeps its reset and its persisted record.
+      if (state.until > Date.now()) return;
+      state.until = quotaExhaustedUntil(error);
       void Promise.resolve(options.markExhausted(state.accountId, state.until)).catch(
         () => undefined,
       );
@@ -178,7 +198,7 @@ export function withQuotaAccountFallback(options: QuotaAccountFallbackOptions): 
     try {
       return await generate(request);
     } catch (error) {
-      throw lastAccountError(error);
+      throw lastAccountError(error, states);
     }
   };
   const stream = composite.stream;
@@ -187,16 +207,21 @@ export function withQuotaAccountFallback(options: QuotaAccountFallbackOptions): 
       try {
         yield* stream(request);
       } catch (error) {
-        throw lastAccountError(error);
+        throw lastAccountError(error, states);
       }
     };
   }
   return composite;
 }
 
-function lastAccountError(error: unknown): unknown {
+function lastAccountError(
+  error: unknown,
+  states: readonly { readonly lastError: unknown }[],
+): unknown {
   if (!(error instanceof ModelFallbackError)) return error;
   const errors = error.failures.map((failure) => failure.error);
   const providerErrors = errors.filter((entry) => !(entry instanceof QuotaAccountCoolingDownError));
-  return providerErrors.at(-1) ?? errors.at(-1) ?? error;
+  // Refused only by cooldowns: the accounts' own last errors still say why (out of credit, and its status).
+  const remembered = states.map((state) => state.lastError).filter((entry) => entry !== undefined);
+  return providerErrors.at(-1) ?? remembered.at(-1) ?? errors.at(-1) ?? error;
 }

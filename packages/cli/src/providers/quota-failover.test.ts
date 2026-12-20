@@ -179,6 +179,90 @@ describe("quota-aware provider accounts", () => {
     ).toEqual(["ready"]);
   });
 
+  it("tries the soonest account again once every account is out of credit, and reaches it after a top-up", async () => {
+    const markExhausted = vi.fn();
+    let toppedUp = false;
+    const calls = { a: 0, b: 0 };
+    const make = (id: "a" | "b") =>
+      provider("model", async () => {
+        calls[id] += 1;
+        if (!toppedUp)
+          throw Object.assign(new Error(`insufficient_quota (${id})`), { status: 429 });
+        return { content: `ok from ${id}` };
+      });
+    const fallback = withQuotaAccountFallback({
+      candidates: [
+        { account: account("a"), provider: make("a") },
+        { account: account("b"), provider: make("b") },
+      ],
+      markExhausted,
+    });
+    const first = await fallback.generate(request).catch((caught: unknown) => caught);
+    expect((first as Error).message).toBe("insufficient_quota (b)");
+    expect(markExhausted).toHaveBeenCalledTimes(2);
+
+    // Still out of credit: a provider is asked, its own diagnosis reaches the turn, and no cooldown is re-written.
+    const again = await fallback.generate(request).catch((caught: unknown) => caught);
+    expect(decorateTurnError((again as Error).message)).toContain("out of credit");
+    expect((again as Error).message).toMatch(/^insufficient_quota \((a|b)\)$/u);
+    expect(calls.a + calls.b).toBe(3);
+    expect(markExhausted).toHaveBeenCalledTimes(2);
+
+    toppedUp = true;
+    await expect(fallback.generate(request)).resolves.toEqual({
+      content: expect.stringMatching(/^ok from (a|b)$/u),
+    });
+    await expect(fallback.generate(request)).resolves.toEqual({
+      content: expect.stringMatching(/^ok from (a|b)$/u),
+    });
+    expect(markExhausted).toHaveBeenCalledTimes(2);
+  });
+
+  it("streams through the soonest account once every account is out of credit", async () => {
+    let toppedUp = false;
+    const streaming = (id: string): ModelProvider => ({
+      id: "model",
+      supports: ["text"],
+      generate: async () => ({ content: id }),
+      async *stream() {
+        if (!toppedUp)
+          throw Object.assign(new Error(`insufficient_quota (${id})`), { status: 429 });
+        yield { kind: "model.stream.completed", response: { content: `ok from ${id}` } };
+      },
+    });
+    const markExhausted = vi.fn();
+    const fallback = withQuotaAccountFallback({
+      candidates: [
+        { account: account("a"), provider: streaming("a") },
+        { account: account("b"), provider: streaming("b") },
+      ],
+      markExhausted,
+    });
+    const drain = async () => {
+      const events: unknown[] = [];
+      for await (const event of fallback.stream!(request)) events.push(event);
+      return events;
+    };
+    const refused = await drain().catch((caught: unknown) => caught);
+    expect(decorateTurnError((refused as Error).message)).toContain("out of credit");
+    toppedUp = true;
+    const events = await drain();
+    expect(events).toHaveLength(1);
+    expect(markExhausted).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads a cooldown refusal as out of credit", () => {
+    // Every account cooling down with no provider error kept: the refusal itself must still read as credit.
+    expect(
+      isCredentialQuotaExhaustion({
+        message: "Provider account is out of credit until its quota resets.",
+      }),
+    ).toBe(true);
+    expect(
+      decorateTurnError("Provider account is out of credit until its quota resets."),
+    ).toContain("out of credit");
+  });
+
   it("uses the default cooldown when a provider gives no reset hint", () => {
     expect(quotaExhaustedUntil({ status: 429, message: "insufficient_quota" }, 10)).toBe(
       10 + 60 * 60 * 1000,
