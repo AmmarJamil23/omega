@@ -883,9 +883,13 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     // the operator opts in with OMEGA_BACKGROUND_LANE_VERIFY=1.
     const laneVerifies = (input.io.env ?? process.env).OMEGA_BACKGROUND_LANE_VERIFY === "1";
     // Both lane types label requests from shared tools; the worktree gate keeps its own grant policy.
+    const onApproval = (origin: string | undefined): void => {
+      if (origin === undefined) delete record.approvalOrigin;
+      else record.approvalOrigin = origin;
+    };
     const laneConfirm = createdLane === undefined
-      ? laneScopeAtChatGate(input, record.id, sub.spec.name, laneSignal)
-      : laneOriginConfirm(record.id, sub.spec.name, laneSignal);
+      ? laneScopeAtChatGate(input, record.id, sub.spec.name, laneSignal, onApproval)
+      : laneOriginConfirm(record.id, sub.spec.name, laneSignal, onApproval);
     let dispatchAdmitted = false;
     record.promise = runTurnWithRetry({
       run: () => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(laneConfirm, () => laneGate.throughFirstModelCall(laneSignal, (leftProvider) => { // each attempt waits its turn before `run` assembles context
@@ -1476,7 +1480,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         }
       }
     };
-    const approvalScope = laneScopeAtChatGate(input, record.id, spec.target, signal);
+    const approvalScope = laneScopeAtChatGate(input, record.id, spec.target, signal, (origin) => {
+      if (origin === undefined) delete record.approvalOrigin;
+      else record.approvalOrigin = origin;
+    });
     const allowsAutoEdit = input.permissionMode?.() === "auto-edit";
     record.promise = Promise.resolve()
       .then(() => runAsBackgroundLane(() => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(approvalScope, () => spec.run(ctx)))))
@@ -1660,22 +1667,40 @@ interface CreatedBackgroundApp {
 }
 
 /** A private grant scope with the same request provenance as an isolated lane. */
-function laneScopeAtChatGate(input: ChatBackgroundRuntimeInput, executionId: string, name: string, signal: AbortSignal): LaneApprovalScope {
+function laneScopeAtChatGate(
+  input: ChatBackgroundRuntimeInput,
+  executionId: string,
+  name: string,
+  signal: AbortSignal,
+  onApproval?: (origin: string | undefined) => void,
+): LaneApprovalScope {
   const io = input.approvalIo ?? input.io;
   return {
     io: { ...io, getControlPromptSignal: () => signal },
     isTty: input.isTty && (io.confirm !== undefined || (!input.json && hasControlPromptTransport(io))),
-    confirm: laneOriginConfirm(executionId, name, signal),
+    confirm: laneOriginConfirm(executionId, name, signal, onApproval),
     commandPrefixes: new Set(),
     orchestration: { approved: false },
     grants: new WeakSet(),
   };
 }
 
-function laneOriginConfirm(executionId: string, name: string, signal: AbortSignal): LaneConfirm {
+function laneOriginConfirm(
+  executionId: string,
+  name: string,
+  signal: AbortSignal,
+  onApproval?: (origin: string | undefined) => void,
+): LaneConfirm {
   const origin = `background lane ${executionId} · ${name}`;
   return (confirm) => laneApprovalChannel({
-    confirm: async (request) => !signal.aborted && (await confirm(withConfirmSignal(request, signal))) === true && !signal.aborted
+    confirm: async (request) => {
+      onApproval?.(origin);
+      try {
+        return !signal.aborted && (await confirm(withConfirmSignal(request, signal))) === true && !signal.aborted;
+      } finally {
+        onApproval?.(undefined);
+      }
+    }
   }, origin, { executionId, name }).io.confirm!;
 }
 
