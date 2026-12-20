@@ -4,6 +4,8 @@ import type { TuiModelOption, WithTheme } from "../types.js";
 import { modelRowsForVendor, isCustomModelEntry } from "../model-catalog.js";
 import { parseMouseEvent } from "../mouse.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
+import { consentShortcutsArmed } from "../consent-gesture.js";
+import { asConsentKey } from "../terminal-input-guard.js";
 import { assessModelSwitchCost, type ModelSwitchCostAssessment } from "../model-switch-action.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
 
@@ -59,6 +61,25 @@ export function modelPickerAction(ch: string, key: PickerKey, sel: number, count
   }
 
   return { kind: "noop" };
+}
+
+export type ExpensiveConfirmAction = "accept" | "cheaper" | "cancel" | "noop";
+
+/** Pure key dispatch for the one-key actions on the expensive-model confirmation card. */
+export function expensiveConfirmAction(
+  ch: string,
+  key: PickerKey,
+  armed: boolean,
+  hasCheaper: boolean
+): ExpensiveConfirmAction {
+  if (key.escape === true) { return "cancel"; }
+  if (key.ctrl === true && ch === "c") { return "cancel"; }
+  if (key.ctrl === true || key.meta === true) { return "noop"; }
+  if (key.return === true) { return "accept"; }
+  if (ch === "n" || ch === "N") { return "cancel"; }
+  if (armed && (ch === "y" || ch === "Y")) { return "accept"; }
+  if (armed && hasCheaper && (ch === "c" || ch === "C")) { return "cheaper"; }
+  return "noop";
 }
 
 /**
@@ -201,6 +222,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   const [vendorForModels, setVendorForModels] = useState<TuiModelOption | undefined>(undefined);
   const [modelSel, setModelSel] = useState(0);
   const [confirm, setConfirm] = useState<ExpensiveConfirm | undefined>(undefined);
+  const confirmShownAtRef = useRef(Date.now());
   // `/` opens a type-to-filter over the active list (undefined = not filtering), so a large catalog stays
   // reachable without scrolling through all of it. The same state is reused at both picker levels.
   const [modelFilter, setModelFilter] = useState<string | undefined>(undefined);
@@ -277,7 +299,11 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       candidates: allModelRows.map((r) => r.id).filter((m) => !isCustomModelEntry(m)),
       rates: modelRates
     });
-    if (assessment.expensive) { setConfirm({ modelId, assessment }); return; }
+    if (assessment.expensive) {
+      confirmShownAtRef.current = Date.now();
+      setConfirm({ modelId, assessment });
+      return;
+    }
     onSelectModel?.(vendor, modelId);
   }
 
@@ -322,17 +348,23 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       return;
     }
     if (confirm !== undefined && vendorForModels !== undefined) {
-      // Expensive-pick confirm: enter/y proceeds, c switches to the cheaper suggestion, esc/n backs out.
-      if (key.escape || ch === "n" || ch === "N") { setConfirm(undefined); return; }
-      if (key.return || ch === "y" || ch === "Y") {
+      // Expensive-pick confirm: Enter is explicit; one-key shortcuts wait for the card to settle so a
+      // key that arrived with the picker cannot switch models accidentally.
+      const armed = consentShortcutsArmed({
+        shownMs: Date.now() - confirmShownAtRef.current,
+        strayText: false,
+        arrivalBarrier: false
+      });
+      const action = expensiveConfirmAction(ch, asConsentKey(key), armed, confirm.assessment.cheaper !== undefined);
+      if (action === "cancel") { setConfirm(undefined); return; }
+      if (action === "accept") {
         onSelectModel?.(vendorForModels.vendor, confirm.modelId);
         setConfirm(undefined);
         return;
       }
-      if (!key.ctrl && !key.meta && (ch === "c" || ch === "C") && confirm.assessment.cheaper !== undefined) {
+      if (action === "cheaper" && confirm.assessment.cheaper !== undefined) {
         onSelectModel?.(vendorForModels.vendor, confirm.assessment.cheaper.modelId);
         setConfirm(undefined);
-        return;
       }
       return;
     }

@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ModelPicker, modelPickerAction, connectProviderRowLabel, modelRowNote } from "./ModelPicker.js";
+import { ModelPicker, modelPickerAction, expensiveConfirmAction, connectProviderRowLabel, modelRowNote } from "./ModelPicker.js";
 import { modelsForVendor } from "../model-catalog.js";
 import { resetProviderListedModels, setProviderListedModels } from "../../../connect/models-dev.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import type { TuiModelOption } from "../types.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 
 const { render, cleanup: cleanupInkRenders } = createTrackedInkRenderer();
+const waitForConsentArm = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 25));
 afterEach(cleanupInkRenders);
 
 const options: readonly TuiModelOption[] = [
@@ -41,6 +43,20 @@ describe("modelPickerAction (pure reducer)", () => {
     expect(modelPickerAction("k", {}, 1, 3)).toEqual({ kind: "move", delta: -1 });
     expect(modelPickerAction("k", {}, 0, 3)).toEqual({ kind: "noop" }); // already at the top
     expect(modelPickerAction("j", {}, 2, 3)).toEqual({ kind: "noop" }); // already at the bottom
+  });
+});
+
+describe("expensive model confirmation key safety", () => {
+  it("requires the card to be armed and ignores Alt-held shortcuts", () => {
+    expect(expensiveConfirmAction("y", {}, false, true)).toBe("noop");
+    expect(expensiveConfirmAction("y", { meta: true }, true, true)).toBe("noop");
+    expect(expensiveConfirmAction("c", { meta: true }, true, true)).toBe("noop");
+    expect(expensiveConfirmAction("y", {}, true, true)).toBe("accept");
+  });
+
+  it("keeps explicit safe exits available before the card is armed", () => {
+    expect(expensiveConfirmAction("", { escape: true }, false, true)).toBe("cancel");
+    expect(expensiveConfirmAction("n", {}, false, true)).toBe("cancel");
   });
 });
 
@@ -260,6 +276,11 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
       expect(f).toContain("≈ $28.57/day at your last-7-day volume");
     });
     expect(onSelectModel).not.toHaveBeenCalled(); // NOT switched yet
+    stdin.write("\u001by"); // split Esc + y must stay a non-decision
+    stdin.write("y"); // too early: the card is not armed yet
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(onSelectModel).not.toHaveBeenCalled();
+    await waitForConsentArm();
     stdin.write("y");
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
   });
@@ -281,6 +302,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     stdin.write(proRow); // gemini-2.5-pro → confirm
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cheaper: gemini-2.5-flash"));
+    await waitForConsentArm();
     stdin.write("c"); // take the cheaper suggestion
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-flash"));
   });
