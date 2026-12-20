@@ -4824,7 +4824,6 @@ function normalizeMcpToolResult(result: McpCallToolResult, context?: ToolExecuti
   return {
     ...(content !== undefined ? { content } : {}),
     ...(result.structuredContent !== undefined ? { structuredContent: result.structuredContent } : {}),
-    ...(result._meta !== undefined ? { _meta: result._meta } : {}),
     ...(interactiveView !== undefined ? { interactiveView } : {}),
     isError: result.isError ?? false
   };
