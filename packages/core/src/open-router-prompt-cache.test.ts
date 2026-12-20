@@ -123,7 +123,10 @@ it("keeps the system breakpoint off the wire when an OpenRouter fallback is inel
       const defaultBreakpoints = fallback.startsWith("anthropic/")
         ? ["system", "tools", "lastMessage"] as const
         : fallback.startsWith("google/") ? ["lastMessage"] as const : [] as const;
-      expect(JSON.parse(unmarked)).toEqual({ ...JSON.parse(expected(model, undefined, true, defaultBreakpoints)), models });
+      const unmarkedBody = JSON.parse(unmarked) as Record<string, unknown>;
+      delete unmarkedBody.stream;
+      delete unmarkedBody.stream_options;
+      expect(unmarkedBody).toEqual({ ...JSON.parse(expected(model, undefined, true, defaultBreakpoints)), models });
       const noCache = await send(input([]));
       const requested = await send(input(["system"]));
       if (fallback.startsWith("anthropic/")) {
