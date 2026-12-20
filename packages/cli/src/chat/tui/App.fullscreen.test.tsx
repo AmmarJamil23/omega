@@ -268,7 +268,7 @@ describe("--fullscreen settled transcript (F35)", () => {
     harness.stdin.type(PAGE_UP);
     await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).not.toBe(beforeScroll), { timeout: 5_000 });
     const scrolled = screen(harness.terminal);
-    const anchoredRow = scrolled.find((row) => /^ {2}│ const v\d+ =/.test(row));
+    const anchoredRow = scrolled.find((row) => /settling row \d+/.test(row));
     expect(anchoredRow, scrolled.join("\n")).toBeDefined();
 
     for (let at = Math.floor(SECOND_ANSWER.length / 2); at < SECOND_ANSWER.length; at += 8) {
