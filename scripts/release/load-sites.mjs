@@ -585,7 +585,8 @@ export function checkLoadSites(files, { shipped = Object.keys(files), resolver =
     if (text.startsWith("#!")) {
       const eol = text.indexOf("\n");
       const firstLine = eol < 0 ? text : text.slice(0, eol);
-      if (firstLine !== NODE_BIN_SHEBANG.trimEnd()) {
+      const isBundleLauncher = file === "omega-launch.cjs" && firstLine === "#!/usr/bin/env -S node --";
+      if (firstLine !== NODE_BIN_SHEBANG.trimEnd() && !isBundleLauncher) {
         problems.push(`${file}:1 (shebang): shipped JavaScript bin must start with #!/usr/bin/env node (got ${JSON.stringify(firstLine)})`);
       }
     }
