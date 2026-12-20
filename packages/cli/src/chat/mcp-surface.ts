@@ -460,7 +460,9 @@ export function createMcpSurfaceClient(
 ): McpClient {
   const original = surfaceOriginals.get(client) ?? {
     listTools: client.listTools.bind(client),
-    ...(client.invalidateToolsList !== undefined ? { invalidateToolsList: client.invalidateToolsList.bind(client) } : {}),
+    ...(client.invalidateToolsList !== undefined
+      ? { invalidateToolsList: client.invalidateToolsList.bind(client) }
+      : {}),
     ...(client.getPrompt !== undefined ? { getPrompt: client.getPrompt.bind(client) } : {}),
   };
   surfaceOriginals.set(client, original);
