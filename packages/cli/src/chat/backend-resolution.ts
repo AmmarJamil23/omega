@@ -261,6 +261,7 @@ export async function resolveChatBackend(
       const modelId = spec.slice("futureagi:".length);
       const provider = createProviderFromModel(spec, {
         env: oneKeyEnv,
+        ...stallOptions,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
       });
       return { ok: true, provider, model: modelId };
@@ -474,6 +475,7 @@ export async function resolveChatBackend(
             store: profileConnectStore(io.env ?? process.env),
             ...(io.env !== undefined ? { env: io.env } : {}),
             totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+            ...stallOptions,
           });
           if (autoResolution.ok) {
             return { ok: true, provider: autoResolution.provider, model: autoResolution.model };
