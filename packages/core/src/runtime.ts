@@ -146,6 +146,7 @@ import type { RuntimeForaging } from "./runtime-foraging.js";
 import type { RuntimePressure } from "./war-pressure.js";
 import type { RuntimeToolSkill } from "./runtime-tool-skill.js";
 import { estimateContextTokens, estimatePromptOverheadTokens } from "./context-budget.js";
+import { filterMessages, MessageUtilityError } from "./message-utilities.js";
 import { ContextOverflowGuard, markStableMessage, resolveDefaultUndeclaredWindowBytes, restoredRunStart } from "./context-overflow-guard.js";
 import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOneKeyReplayForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, withToolRetryOneKeyRecord } from "./one-key-gateway-evidence.js";
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
@@ -5359,6 +5360,18 @@ export class OmegaRuntime {
           const keptTurnMessages = keepTurnHints(provider, agent, messages, turnMessages, cmTurnBaseLen, this.compactTurnHints ? turnHintMemory : undefined);
           cmHintsRetained = keptTurnMessages !== turnMessages;
           turnMessages = keptTurnMessages;
+        }
+        if (inputHistory !== undefined || pendingToolTurn !== undefined) {
+          try {
+            const repairedTurnMessages = filterMessages(turnMessages, { repairToolPairs: true });
+            if (repairedTurnMessages.length !== turnMessages.length || repairedTurnMessages.some((message, index) => message !== turnMessages[index])) {
+              turnMessages = repairedTurnMessages;
+            }
+          } catch (error) {
+            if (!(error instanceof MessageUtilityError)) throw error;
+            // Imported history is best-effort repair input. Leave it intact so context fitting and the
+            // provider can handle oversized or otherwise provider-specific messages as before.
+          }
         }
         const builtTurnMessages = turnMessages;
         const contextOverflowRun = { transcript: messages, start: contextOverflowRunStart }; const requestBodyLimit = routeRequestBodyLimitBytes(provider, ownField(options, "requestBodyLimitBytes") as number | false | undefined);
