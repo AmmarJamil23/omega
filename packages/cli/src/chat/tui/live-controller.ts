@@ -22,6 +22,7 @@ import {
   computedResultFidelityUnresolvedReceipt,
   createComputedResultFidelityLedger,
   createEvidenceLedger,
+  extractPlaybookFromRecord,
   createToolRepetitionTracker,
   createNonCanonicalOmegaExecutionCompositionAttestation,
   createProvenanceStampingMemoryStore,
@@ -50,6 +51,7 @@ import {
   type MemoryRecord,
   type Message,
   type ModelProvider,
+  type ProceduralPlaybook,
   type ModelResponse,
   type ModelToolChoice,
   type ModelTransportRetryPolicy,
@@ -3042,6 +3044,25 @@ function memoryResultId(r: unknown): string | undefined {
   return undefined;
 }
 
+/** The memory record carried by a search result, when the result uses either supported shape. */
+function memoryResultRecord(r: unknown): MemoryRecord | undefined {
+  if (typeof r !== "object" || r === null) return undefined;
+  const nested = (r as { record?: unknown }).record;
+  if (typeof nested === "object" && nested !== null) return nested as MemoryRecord;
+  return typeof (r as { id?: unknown }).id === "string" ? r as MemoryRecord : undefined;
+}
+
+/** Extract a governed procedural playbook without treating ordinary memory records as instructions. */
+function memoryResultPlaybook(r: unknown): ProceduralPlaybook | undefined {
+  const record = memoryResultRecord(r);
+  return record === undefined ? undefined : extractPlaybookFromRecord(record);
+}
+
+interface TurnRecalledPlaybook {
+  readonly recordId: string;
+  readonly name: string;
+}
+
 /** True only for DELIBERATE facts (the `remember` tool tags "user-fact") — filters out accumulated conversation
  *  noise (old prompts) so the recalled soft-prior block stays clean + short, not a dump of unrelated history. */
 function memoryResultIsUserFact(r: unknown): boolean {
@@ -5333,7 +5354,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let memoryStore: MemoryStore | undefined;
   // The last recalled fact-set signature — so the "💭 recalled …" chip fires only when what's applied CHANGES,
   // not every turn (a stable fact like your name would otherwise re-announce on every message).
-  let lastRecallSig = ""; let turnRecalledFactCount = 0; // active route chat S6: facts this turn's recall put in front of the model, for the turn-end recall line
+  let lastRecallSig = "";
+  let turnRecalledFactCount = 0;
+  let turnRecalledPlaybooks: TurnRecalledPlaybook[] = [];
+  // active route chat S6: facts and playbooks this turn's recall put in front of the model, for the turn-end recall line
   // Builds a live process snapshot (Phase U) from background tasks + society + MCP — set at startup.
   let buildProcessSnapshot: (() => ProcessSnapshot) | undefined;
   // R23 — per-process kill: set during start (the background runtime is start-scoped), so `/processes` can cancel a
@@ -9337,7 +9361,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // memory store — so remembered facts (the `remember` tool, prior sessions) would never resurface without
           // this. Prepend relevant workspace facts and this agent's own failed-tool cautions to THIS turn's model input only (transient; the stored
           // user message stays clean). Applies to normal AND society turns. Best-effort — never breaks a turn.
-          turnRecalledFactCount = 0; if (memoryStore !== undefined && !isTrivialChatPrompt(modelInput, { hasPriorAssistantTurn: turn > 0 })) {
+          turnRecalledFactCount = 0;
+          turnRecalledPlaybooks = [];
+          if (memoryStore !== undefined && !isTrivialChatPrompt(modelInput, { hasPriorAssistantTurn: turn > 0 })) {
             try {
               emitLifecycle("memory.recall.start");
               // Best-effort by design, so it is also BOUNDED: a slow memory backend costs this turn
@@ -9370,8 +9396,36 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   h.onMessage({ id: `mem-${turn}`, role: "system", text: `◇ recalled ${facts.length} thing${facts.length === 1 ? "" : "s"} I remember about you${via}` });
                 }
               }
+              const recalledPlaybooks: Array<{ readonly recordId: string; readonly playbook: ProceduralPlaybook }> = [];
+              for (const hit of hits as unknown[]) {
+                try {
+                  const playbook = memoryResultPlaybook(hit);
+                  const recordId = memoryResultId(hit);
+                  if (playbook === undefined || recordId === undefined || playbook.status === "archived") continue;
+                  if (recalledPlaybooks.some((item) => item.recordId === recordId)) continue;
+                  recalledPlaybooks.push({ recordId, playbook });
+                  if (recalledPlaybooks.length >= 3) break;
+                } catch {
+                  // A malformed memory row must not suppress ordinary fact recall for this turn.
+                }
+              }
+              if (recalledPlaybooks.length > 0) {
+                turnRecalledPlaybooks = recalledPlaybooks.map(({ recordId, playbook }) => ({
+                  recordId,
+                  name: playbook.slug
+                }));
+                const playbookHints = recalledPlaybooks.map(({ playbook }) => {
+                  const title = redactSensitiveText(playbook.title).replace(/\s+/gu, " ").trim();
+                  const description = redactSensitiveText(playbook.description).replace(/\s+/gu, " ").trim();
+                  return `- ${title}: ${description}`;
+                });
+                modelInput = `Relevant procedural playbooks (guidance only — verify before trusting):\n${playbookHints.join("\n")}\n\n${modelInput}`;
+              }
               if (caution.length > 0) modelInput = caution + modelInput;
-              if (turnRecalledFactCount > 0) liveLivingMemory?.recordRecall(turnRecalledFactCount);
+              const recalledCount = turnRecalledFactCount + turnRecalledPlaybooks.length;
+              if (recalledCount > 0) {
+                liveLivingMemory?.recordRecall(recalledCount, turnRecalledPlaybooks.map(({ recordId }) => recordId));
+              }
             } catch { /* recall is best-effort */ }
           }
           // Closed-loop pre-turn trajectory recall (TrajectDB / local JSONL store, bounded <= 1,500 chars).
@@ -11882,7 +11936,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const memoryMaskedNotice = formatMemoryMaskedNotice(out?.memoriesMasked);
           if (memoryMaskedNotice !== undefined) {
             h.onMessage({ id: `memory-masked-${turn}-${createIdentifierSuffix()}`, role: "system", text: memoryMaskedNotice });
-          } const rememberSecretsNotice = formatRememberSecretsNotice(out?.toolResults ?? []); if (rememberSecretsNotice !== undefined) h.onMessage({ id: `memory-secrets-${turn}-${createIdentifierSuffix()}`, role: "system", text: rememberSecretsNotice }); const searchedSessions = sessionSearchRecall(out?.toolResults ?? []); if (searchedSessions !== undefined) h.onMessage({ id: `mem-search-${turn}-${createIdentifierSuffix()}`, role: "system", text: formatTuiRecallSourcesLine(turnRecalledFactCount, searchedSessions) }); // a remember fact that held masked spans; chat S6: a turn that ran session_search gets one recall line counting memories and earlier sessions
+          }
+          const rememberSecretsNotice = formatRememberSecretsNotice(out?.toolResults ?? []);
+          if (rememberSecretsNotice !== undefined) h.onMessage({ id: `memory-secrets-${turn}-${createIdentifierSuffix()}`, role: "system", text: rememberSecretsNotice });
+          const searchedSessions = sessionSearchRecall(out?.toolResults ?? []);
+          // The recall line is emitted after verification below so a playbook can report whether it helped or failed.
+          // A remember fact that held masked spans still gets its own notice above.
           // UI-G1: snapshot this turn's file edits as one undo entry (newest-first applies reverse order); a fresh
           // turn invalidates the redo stack (standard undo semantics). Tag with 1-based turn number so `/rewind` can pop stale entries (SC-001).
           turn += 1;
@@ -12035,6 +12094,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 lessons: verifyReceipt !== undefined && verifyReceipt.findings.length > 0
                   ? verifyReceipt.findings.slice(0, 2).map((f) => f.message)
                   : [],
+                ...(turnRecalledPlaybooks.length > 0
+                  ? { recalledPlaybookIds: turnRecalledPlaybooks.map(({ recordId }) => recordId) }
+                  : {}),
                 ...(recordedTraj !== undefined ? { trajectoryId: recordedTraj.id } : {}),
                 sessionId: currentSessionId(),
                 runId: settledRun.id
@@ -12046,6 +12108,25 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   text: episodeResult.dreamNotice
                 });
               }
+            }
+            if (searchedSessions !== undefined || turnRecalledFactCount > 0 || turnRecalledPlaybooks.length > 0) {
+              const outcome = verifyReceipt?.verdict === "pass"
+                ? "helped" as const
+                : verifyReceipt?.verdict === "fail"
+                  ? "failed" as const
+                  : undefined;
+              h.onMessage({
+                id: `mem-search-${turn}-${createIdentifierSuffix()}`,
+                role: "system",
+                text: formatTuiRecallSourcesLine(
+                  turnRecalledFactCount,
+                  searchedSessions,
+                  turnRecalledPlaybooks.map((playbook) => ({
+                    ...playbook,
+                    ...(outcome !== undefined ? { outcome } : {})
+                  }))
+                )
+              });
             }
           }
           finalizeReleaseRuntimeWitness?.();
