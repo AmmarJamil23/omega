@@ -12961,6 +12961,8 @@ export interface BaselineBashToolOptions {
     readonly fetchUrlResolve?: FetchUrlResolver;
     readonly fileReadToolName?: string;
     readonly findFilesTimeoutMs?: number;
+    readonly ignoreFiles?: readonly string[];
+    readonly ignoreGlobs?: readonly string[];
     readonly loginShell?: boolean;
     readonly maxBackgroundJobs?: number;
     readonly maxOutputChars?: number;
@@ -16585,13 +16587,18 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
             readonly title?: string;
         };
     };
+    readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
     readonly pdfAsImageUrl?: boolean;
     readonly reasoningEffort?: string;
+    readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
     readonly replayReasoningContent?: boolean;
     readonly replayReasoningRecentTurns?: number;
     readonly requestThinkingDisableExtraBody?: JsonObject;
     readonly streamOptions?: JsonObject | null;
     readonly strictTools?: boolean | null;
+    readonly supportsTemperature?: boolean;
+    readonly supportsToolChoice?: boolean;
+    readonly supportsToolChoiceNone?: boolean;
     readonly thinkingOnlyReask?: boolean;
     readonly thoughtSignatureFallback?: boolean;
     readonly timeoutMs?: number;
@@ -35571,7 +35578,7 @@ export function filterOmegaWorkerRuntimeAdmissionRecords(records: readonly Omega
 export function filterOnlineEvalWorkerRuns(runs: readonly AgentReleaseOnlineEvalWorkerRunRecord[], filter: AgentReleaseOnlineEvalWorkerRunFilter): AgentReleaseOnlineEvalWorkerRunRecord[];
 
 // @public
-export function filterPathsByGlob(paths: readonly string[], pattern: string, searchPath: string, options?: Pick<GlobSearchOptions, "includeHidden">): string[];
+export function filterPathsByGlob(paths: readonly string[], pattern: string, searchPath: string, options?: Pick<GlobSearchOptions, "includeHidden" | "ignoreGlobs">): string[];
 
 // @public
 export type FilterScalar = string | number | boolean | null;
@@ -37924,6 +37931,8 @@ export function globIsBasenameOnly(pattern: string): boolean;
 
 // @public (undocumented)
 export interface GlobSearchOptions {
+    readonly ignoreFiles?: readonly string[];
+    readonly ignoreGlobs?: readonly string[];
     readonly includeHidden?: boolean;
     readonly includeIgnored?: boolean;
 }
@@ -38501,6 +38510,9 @@ export interface GrepToolRequest {
     readonly glob?: string;
     // (undocumented)
     readonly ignoreCase?: boolean;
+    // (undocumented)
+    readonly ignoreFiles?: readonly string[];
+    readonly ignoreGlobs?: readonly string[];
     // (undocumented)
     readonly includeHidden?: boolean;
     // (undocumented)
@@ -48496,7 +48508,8 @@ export interface McpGetPromptResult {
 
 // @public
 export interface McpHttpAuthTokenContext {
-    readonly reason: "initial" | "unauthorized";
+    readonly reason: "initial" | "unauthorized" | "insufficient_scope";
+    readonly scopes?: readonly string[];
     readonly signal?: AbortSignal;
 }
 
@@ -48543,6 +48556,20 @@ export interface McpHttpClientOptions {
     readonly requestTimeoutMs?: number;
     readonly url: string;
 }
+
+// @public
+export interface McpHttpErrorDetails {
+    // (undocumented)
+    readonly status: number;
+    // (undocumented)
+    readonly wwwAuthenticate?: string;
+}
+
+// @public
+export function mcpHttpErrorDetails(error: unknown): McpHttpErrorDetails | undefined;
+
+// @public
+export function mcpHttpInsufficientScope(error: unknown): readonly string[] | undefined;
 
 // @public
 export interface McpHttpServeOptions {
@@ -51158,6 +51185,8 @@ export type ModelCapabilitySource =
 | "builtin"
 /** models.dev ingest */
 | "catalog"
+/** context and output limits reported by the active provider account or server */
+| "provider"
 /** transport-wide default constraint */
 | "transport"
 /** endpoint constraint declared in-repo (a route forbids it) */
@@ -51211,7 +51240,7 @@ export interface ModelContextWindow {
 export function modelContextWindow(model: ModelProvider | string | undefined): ModelContextWindow;
 
 // @public
-export type ModelContextWindowSource = "option" | "route" | "catalog" | "family" | "default";
+export type ModelContextWindowSource = "option" | "route" | "provider" | "catalog" | "family" | "default";
 
 // @public
 export interface ModelDecline {
@@ -51275,6 +51304,7 @@ export interface ModelFallbackInfo {
 
 // @public
 export interface ModelFallbackOptions {
+    readonly onFailure?: (failure: ModelFallbackFailure) => void;
     readonly onFallback?: (info: ModelFallbackInfo) => void;
     readonly shouldFallback?: (error: unknown) => boolean;
 }
@@ -51703,11 +51733,12 @@ export class ModelProviderHttpError extends Error {
     constructor(message: string, status: number,
     retryAfterMs?: number | undefined,
     errorType?: string | undefined,
-    admissionRefusal?: GatewayAdmissionRefusal, gatewayEvidence?: OneKeyGatewayEvidence, dispatchMetadata?: ModelProviderDispatchMetadata);
+    admissionRefusal?: GatewayAdmissionRefusal, gatewayEvidence?: OneKeyGatewayEvidence, dispatchMetadata?: ModelProviderDispatchMetadata, rateLimit?: ModelProviderRateLimitMetadata);
     readonly admissionRefusal?: GatewayAdmissionRefusal;
     readonly errorType?: string | undefined;
     readonly gatewayEvidence?: OneKeyGatewayEvidence;
     readonly metadata?: ModelProviderDispatchMetadata;
+    readonly rateLimit?: ModelProviderRateLimitMetadata;
     readonly refused: boolean;
     readonly retryAfterMs?: number | undefined;
     // (undocumented)
@@ -51736,6 +51767,23 @@ export class ModelProviderOperationDeadlineError extends Error {
 
 // @public (undocumented)
 export type ModelProviderPhysicalMapper = (provider: ModelProvider) => ModelProvider;
+
+// @public
+export function modelProviderRateLimitFromHeaders(headers: Headers, now?: number, retryAfterMs?: number | undefined): ModelProviderRateLimitMetadata | undefined;
+
+// @public
+export interface ModelProviderRateLimitMetadata {
+    // (undocumented)
+    readonly limitRequests?: number;
+    // (undocumented)
+    readonly limitTokens?: number;
+    // (undocumented)
+    readonly remainingRequests?: number;
+    // (undocumented)
+    readonly remainingTokens?: number;
+    // (undocumented)
+    readonly resetAtMs?: number;
+}
 
 // @public
 export interface ModelProviderSmokeContract {
@@ -70656,15 +70704,21 @@ export interface OpenAIAdaptiveProviderOptions {
     // (undocumented)
     readonly model: string;
     // (undocumented)
+    readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
+    // (undocumented)
     readonly parallelToolCalls?: boolean;
     readonly promptCacheKey?: string;
     readonly reasoningEffort?: string;
+    // (undocumented)
+    readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
     readonly replayReasoningRecentTurns?: number;
     readonly store?: boolean;
     // (undocumented)
     readonly strictTools?: boolean | null;
     // (undocumented)
     readonly supportsTemperature?: boolean;
+    // (undocumented)
+    readonly supportsToolChoice?: boolean;
     // (undocumented)
     readonly supportsToolChoiceNone?: boolean;
     // (undocumented)
@@ -80288,6 +80342,7 @@ export const REMOTE_ANTI_LEAK_FIELDS: {
     readonly commandMutationExemptPaths: "refuse";
     readonly commandMutationMetadataOnlyPaths: "refuse";
     readonly onViolation: "enforced";
+    readonly forbiddenPathOf: "refuse";
 };
 
 // @public
@@ -84502,6 +84557,8 @@ export type RuntimeModelFailureHandler = (failure: {
 export type RuntimeModelResponseHandler = (response: ModelResponse, context: RuntimeInvocationContext & {
     readonly turn: number;
     readonly model: string;
+    readonly providerId: string;
+    readonly route?: ModelProvider["route"];
     readonly appliedDefaults?: JsonObject;
 }) => Promise<void> | void;
 
@@ -85130,6 +85187,7 @@ export interface SandboxAntiLeakPolicy {
     readonly commandMutationExemptPaths?: readonly string[];
     readonly commandMutationMetadataOnlyPaths?: readonly string[];
     readonly forbiddenCommandTokens?: readonly string[];
+    readonly forbiddenPathOf?: (resolvedPath: string) => Promise<string | undefined>;
     readonly forbiddenPaths?: readonly string[];
     readonly onViolation?: (violation: SandboxAntiLeakViolation) => void;
     readonly readOnlyPaths?: readonly string[];
@@ -94615,6 +94673,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     readonly mcpServers?: readonly OpenAIResponsesMcpServer[];
     readonly metadata?: JsonObject;
     readonly model: string;
+    readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
     readonly parallelToolCalls?: boolean;
     readonly prompt?: {
         readonly id: string;
@@ -94623,6 +94682,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     };
     readonly promptCacheRetention?: "in_memory" | "24h" | false;
     readonly reasoningEffort?: string;
+    readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
     readonly reasoningModel?: boolean;
     readonly reasoningSummary?: "auto" | "concise" | "detailed" | false;
     readonly requireStream?: boolean;
@@ -94632,6 +94692,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     readonly strictTools?: boolean | null;
     readonly supportsOriginalImageDetail?: boolean;
     readonly supportsTemperature?: boolean;
+    readonly supportsToolChoice?: boolean;
     readonly supportsToolChoiceNone?: boolean;
     readonly timeoutMs?: number;
     readonly token?: () => string | Promise<string>;

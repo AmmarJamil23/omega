@@ -2307,6 +2307,7 @@ export interface McpHttpErrorDetails {
   readonly wwwAuthenticate?: string;
 }
 
+/** Return the HTTP status and any WWW-Authenticate challenge recorded for a failed MCP HTTP request. */
 export function mcpHttpErrorDetails(error: unknown): McpHttpErrorDetails | undefined {
   if (!(error instanceof Error)) return undefined;
   const status = mcpHttpStatusFailures.get(error)?.status;

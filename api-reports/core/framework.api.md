@@ -1799,13 +1799,18 @@ interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOp
             readonly title?: string;
         };
     };
+    readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
     readonly pdfAsImageUrl?: boolean;
     readonly reasoningEffort?: string;
+    readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
     readonly replayReasoningContent?: boolean;
     readonly replayReasoningRecentTurns?: number;
     readonly requestThinkingDisableExtraBody?: JsonObject;
     readonly streamOptions?: JsonObject | null;
     readonly strictTools?: boolean | null;
+    readonly supportsTemperature?: boolean;
+    readonly supportsToolChoice?: boolean;
+    readonly supportsToolChoiceNone?: boolean;
     readonly thinkingOnlyReask?: boolean;
     readonly thoughtSignatureFallback?: boolean;
     readonly timeoutMs?: number;
@@ -4444,6 +4449,8 @@ type ModelCapabilitySource =
 | "builtin"
 /** models.dev ingest */
 | "catalog"
+/** context and output limits reported by the active provider account or server */
+| "provider"
 /** transport-wide default constraint */
 | "transport"
 /** endpoint constraint declared in-repo (a route forbids it) */
@@ -4488,7 +4495,7 @@ interface ModelContextWindow {
 }
 
 // @public
-type ModelContextWindowSource = "option" | "route" | "catalog" | "family" | "default";
+type ModelContextWindowSource = "option" | "route" | "provider" | "catalog" | "family" | "default";
 
 // @public
 interface ModelDecline {
@@ -7909,6 +7916,8 @@ type RuntimeModelFailureHandler = (failure: {
 type RuntimeModelResponseHandler = (response: ModelResponse, context: RuntimeInvocationContext & {
     readonly turn: number;
     readonly model: string;
+    readonly providerId: string;
+    readonly route?: ModelProvider["route"];
     readonly appliedDefaults?: JsonObject;
 }) => Promise<void> | void;
 
@@ -8639,6 +8648,7 @@ interface StructuredResponsesOptions extends OmegaNativeStructuredOutputOptions 
     readonly mcpServers?: readonly OpenAIResponsesMcpServer[];
     readonly metadata?: JsonObject;
     readonly model: string;
+    readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
     readonly parallelToolCalls?: boolean;
     readonly prompt?: {
         readonly id: string;
@@ -8647,6 +8657,7 @@ interface StructuredResponsesOptions extends OmegaNativeStructuredOutputOptions 
     };
     readonly promptCacheRetention?: "in_memory" | "24h" | false;
     readonly reasoningEffort?: string;
+    readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
     readonly reasoningModel?: boolean;
     readonly reasoningSummary?: "auto" | "concise" | "detailed" | false;
     readonly requireStream?: boolean;
@@ -8656,6 +8667,7 @@ interface StructuredResponsesOptions extends OmegaNativeStructuredOutputOptions 
     readonly strictTools?: boolean | null;
     readonly supportsOriginalImageDetail?: boolean;
     readonly supportsTemperature?: boolean;
+    readonly supportsToolChoice?: boolean;
     readonly supportsToolChoiceNone?: boolean;
     readonly timeoutMs?: number;
     readonly token?: () => string | Promise<string>;
