@@ -18,7 +18,7 @@ describe("memoryTools agent scope", () => {
     const result = await search.execute({ query: "standing rules" }, runContext) as { records: Array<{ id: string }>; facts: string[] };
     expect(result.records.map(({ id }) => id)).toEqual([written.id]);
     expect(result.facts).toEqual(["Always keep standing rules visible."]);
-    expect((await store.list("agent", { identity: { agentId: agent.id } })).map((record) => record.agentId)).toEqual([agent.id]);
+    expect((await store.list("agent", { identity: { agentId: agent.id, orgId: "org" } })).map((record) => record.agentId)).toEqual([agent.id]);
   });
 
   it("does not recall another agent's records", async () => {
