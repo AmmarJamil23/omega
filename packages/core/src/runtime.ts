@@ -13946,12 +13946,12 @@ function runtimeField(value: unknown, key: string): unknown {
 
 function runtimeTextContent(value: unknown): boolean {
   if (typeof value === "string") return value.length > 0;
-  return Array.isArray(value) && value.some((part) => runtimeField(part, "type") === "text" && runtimeTextContent(runtimeField(part, "text")));
+  return Array.isArray(value) && runtimeOwnItems(value).some((part) => runtimeField(part, "type") === "text" && runtimeTextContent(runtimeField(part, "text")));
 }
 
 function runtimeProviderActivityHint(value: unknown, depth = 0): boolean {
   if (depth > 8 || value === null || typeof value !== "object") return false;
-  if (Array.isArray(value)) return value.some((entry) => runtimeProviderActivityHint(entry, depth + 1));
+  if (Array.isArray(value)) return runtimeOwnItems(value).some((entry) => runtimeProviderActivityHint(entry, depth + 1));
   for (const [key, entry] of Object.entries(value)) {
     if (/mcp|web[_-]?search|search[_-]?preview|grounding|computer|code[_-]?interpreter|file[_-]?search|server[_-]?tool|plugin|container/u.test(key)) return true;
     if (typeof entry === "string" && /(?:^|[_-])(mcp|web[_-]?search|grounding|computer|code[_-]?interpreter|file[_-]?search|server[_-]?tool)(?:$|[_-])/iu.test(entry)) return true;
@@ -13975,11 +13975,11 @@ function runtimeStreamEventHasText(event: ModelStreamEvent): boolean {
   if (type === "response.output_text.delta" || type === "content-delta") return runtimeTextContent(runtimeField(raw, "delta")) || runtimeTextContent(runtimeField(runtimeField(delta, "message"), "content"));
   if (type === "response.refusal.delta") return runtimeTextContent(runtimeField(raw, "delta"));
   const choices = runtimeField(raw, "choices");
-  if (Array.isArray(choices)) return choices.some((choice) => runtimeTextContent(runtimeField(runtimeField(choice, "delta"), "content")));
+  if (Array.isArray(choices)) return runtimeOwnItems(choices).some((choice) => runtimeTextContent(runtimeField(runtimeField(choice, "delta"), "content")));
   const candidates = runtimeField(raw, "candidates");
-  if (Array.isArray(candidates)) return candidates.some((candidate) => {
+  if (Array.isArray(candidates)) return runtimeOwnItems(candidates).some((candidate) => {
     const parts = runtimeField(runtimeField(candidate, "content"), "parts");
-    return Array.isArray(parts) && parts.some((part) => runtimeTextContent(runtimeField(part, "text")));
+    return Array.isArray(parts) && runtimeOwnItems(parts).some((part) => runtimeTextContent(runtimeField(part, "text")));
   });
   const message = runtimeField(raw, "message");
   return runtimeTextContent(runtimeField(message, "content"));
@@ -13997,11 +13997,11 @@ function runtimeStreamEventHasToolEvidence(event: ModelStreamEvent): boolean {
   if (runtimeField(runtimeField(runtimeField(raw, "contentBlockDelta"), "delta"), "toolUse") !== undefined) return true;
   if (runtimeField(runtimeField(raw, "message"), "tool_calls") !== undefined) return true;
   const choices = runtimeField(raw, "choices");
-  if (Array.isArray(choices) && choices.some((choice) => runtimeField(runtimeField(choice, "delta"), "tool_calls") !== undefined)) return true;
+  if (Array.isArray(choices) && runtimeOwnItems(choices).some((choice) => runtimeField(runtimeField(choice, "delta"), "tool_calls") !== undefined)) return true;
   const candidates = runtimeField(raw, "candidates");
-  return Array.isArray(candidates) && candidates.some((candidate) => {
+  return Array.isArray(candidates) && runtimeOwnItems(candidates).some((candidate) => {
     const parts = runtimeField(runtimeField(candidate, "content"), "parts");
-    return Array.isArray(parts) && parts.some((part) => runtimeField(part, "functionCall") !== undefined);
+    return Array.isArray(parts) && runtimeOwnItems(parts).some((part) => runtimeField(part, "functionCall") !== undefined);
   });
 }
 
@@ -14094,3 +14094,14 @@ async function readLiveMemoryRecordsOrList(
   return await listFallback();
 }
 
+
+// The stream-evidence helpers read only a payload's own array entries: an inherited index, or an entry whose getter
+// throws, is no evidence. At the end so that no line above it moves.
+function runtimeOwnItems(value: readonly unknown[]): unknown[] {
+  const items: unknown[] = [];
+  for (let index = 0; index < value.length; index += 1) {
+    if (!Object.hasOwn(value, index)) continue;
+    try { items.push(value[index]); } catch { /* an unreadable entry is no evidence */ }
+  }
+  return items;
+}
