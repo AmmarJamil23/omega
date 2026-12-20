@@ -599,9 +599,8 @@ describe("Composer slash dropdown (integration)", () => {
     expect(frame).toContain("/model");
     expect(frame).toContain("/models");
     expect(frame).toContain("list models");
-    // The menu-mode hint row names what Enter will do on the highlighted row. ←/→ browse the group tabs
-    // only on a bare "/", so a typed query's row does not offer them (they move the cursor).
-    expect(frame).toContain("↑/↓ select · ⇥ complete · ⏎ run /model · esc dismiss");
+    // The menu owns the single hint row; the composer no longer adds a duplicate footer below it.
+    expect(frame).toContain("↑↓ choose · Enter run · Esc close · /help all");
   });
 
   it("Enter runs the highlighted command (Tab is the key that completes)", async () => {
