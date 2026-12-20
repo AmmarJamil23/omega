@@ -8,12 +8,14 @@ import { taskTreeBackgroundRetryEligible } from "./task-tree-background-retry.js
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import type { ChatBackgroundScriptLaneRef, ScriptLaneRefusalReason } from "./background-script-lane.js";
 import { escapeOrchestrationScriptText } from "./orchestration-script-escape.js";
+import { laneAttention, type LaneAttention } from "./lane-attention.js";
 import { workflowApprovalDisplayText } from "../workflow-approval-display.js";
 import { workflowLaneApprovalCommand } from "./workflow-lane-approval-label.js";
 import { formatWorkflowLaneProgress } from "./workflow-lane-progress.js";
 import { workflowLaneProgressChip } from "./tui/workflow-live-chip.js";
 import { stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
 import { formatWorkflowCockpitSummary, type ChatWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
+import { backgroundTaskMergeReview } from "./background-merge-review.js";
 import {
   CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL,
   type ChatSessionBackgroundArtifactProvenance,
@@ -171,6 +173,8 @@ export interface ChatBackgroundTask {
   worktree?: ChatBackgroundWorktreeArtifact;
   artifact?: ChatBackgroundArtifact;
   origin?: ChatBackgroundTaskOrigin;
+  /** In-process approval/question provenance; never persisted into a durable task record. */
+  approvalOrigin?: string;
   /**
    * The isolated-worktree lane's own surface parity attestation, sealed against the controller it
    * built at launch (`background-surface-attestation.ts`). Absent on artifact-only lanes, which
@@ -190,6 +194,18 @@ export interface ChatBackgroundTask {
   scriptLane?: ChatBackgroundScriptLaneRef;
   /** In-process script refusal reported by the background admission gate. */
   scriptLaneRefusal?: { readonly reason: ScriptLaneRefusalReason; readonly error: string; readonly dispatchAdmitted: boolean };
+}
+
+/** Derive the shared attention state from the facts held by a background lane. */
+export function backgroundTaskAttention(task: ChatBackgroundTask): LaneAttention {
+  const review = backgroundTaskMergeReview(task);
+  const workflowNeedsYou = task.workflowRun?.phase === "waiting" && (task.workflowRun.approvals?.length ?? 0) > 0;
+  return laneAttention({
+    status: task.status,
+    ...(task.approvalOrigin !== undefined ? { approvalOrigin: task.approvalOrigin } : {}),
+    ...(workflowNeedsYou ? { needsYou: true } : {}),
+    ...(review !== undefined ? { mergeRequired: review.mergeRequired, mergeReviewed: review.mergeReviewed } : {}),
+  });
 }
 
 export interface ChatBackgroundArtifactProvenanceInput {
@@ -341,15 +357,19 @@ export function formatBackgroundTasks(
   options: { readonly workflow?: ChatWorkflowCockpitSummary } = {}
 ): string {
   const counts = backgroundTaskCounts(tasks);
+  const orderedTasks = tasks
+    .map((task, index) => ({ task, index, attention: backgroundTaskAttention(task) }))
+    .sort((a, b) => a.attention.priority - b.attention.priority || a.index - b.index)
+    .map(({ task }) => task);
   if (json) {
     return `${stringifyTerminalSafeJson({
-      tasks: tasks.map((task) => {
+      tasks: orderedTasks.map((task) => {
         const scriptLane = backgroundObjectField(task, "scriptLane");
-        return { ...taskSnapshot(task), ...(scriptLane !== undefined ? { scriptLane } : {}) };
+        return { ...taskSnapshot(task), attention: backgroundTaskAttention(task).state, ...(scriptLane !== undefined ? { scriptLane } : {}) };
       }),
       counts,
       ...(options.workflow !== undefined ? { workflow: options.workflow } : {}),
-      team: buildTeamProtocol(tasks)
+      team: buildTeamProtocol(orderedTasks)
     })}\n`;
   }
   // GATE-CT-005 — the cockpit row carries a LABEL, like every other row this receipt prints
@@ -361,10 +381,11 @@ export function formatBackgroundTasks(
   const workflowLine = options.workflow !== undefined
     ? `  workflow: ${formatWorkflowCockpitSummary(options.workflow)}\n`
     : "";
-  if (tasks.length === 0) {
+  if (orderedTasks.length === 0) {
     return `\n${workflowLine}  No background tasks in this session. Start one with /background <task>.\n`;
   }
-  const rows = tasks.map((task) => {
+  const rows = orderedTasks.map((task) => {
+    const attention = backgroundTaskAttention(task);
     const retry = taskTreeRetryInstruction(task);
     const tail = task.status === "done"
       ? `\n      result  : ${truncateOneLine(task.result ?? "", 180)}` +
@@ -389,7 +410,7 @@ export function formatBackgroundTasks(
     const execution = backgroundObjectField(task, "executionReceipt")
       ?? backgroundObjectField(backgroundObjectField(task, "workflowRun"), "executionReceipt");
     const receipt = execution !== undefined ? `\n      execution: ${executionReceiptSummary(execution)}` : "";
-    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}${tail}${source}${receipt}${workflowLaneRows(task)}`;
+    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${tail}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
   return `\n  background tasks: ${counts.running} running · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}\n`;
 }
