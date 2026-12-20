@@ -25,23 +25,48 @@ export const CONTROL_PROTOCOL_ARGUMENTS_ERROR =
 // data there, not evidence that the model escaped its tool-call envelope.
 const CONTENT_ARGUMENT_KEYS = new Set(["content", "contents", "oldstring", "newstring", "old_string", "new_string", "patch", "body"]);
 
-function looksLikeControlProtocolText(value: string): boolean {
-  const text = value.trim();
-  return CONTROL_PROTOCOL_MARKERS.some((marker) => {
-    if (text === marker) return true;
-    const suffix = text.slice(marker.length).trimStart();
-    return text.startsWith(marker) && /^(?:assistant|user|system|tool|function|function_call|call|return|[\\[{])/iu.test(suffix);
-  }) || FUNCTION_MARKER.test(text);
+function isStructuralProtocolSuffix(value: string): boolean {
+  const suffix = value.trimStart();
+  if (/^(?:assistant|user|system|tool|function|function_call|call|return)/iu.test(suffix)) return true;
+  if (["\\", "[", "{", "(", "<", "\""].some((opener) => suffix.startsWith(opener))) return true;
+  return CONTROL_PROTOCOL_MARKERS.some((marker) => suffix.startsWith(marker));
 }
 
-function containsControlProtocolMarker(value: unknown, seen = new Set<object>()): boolean {
-  if (typeof value === "string") return looksLikeControlProtocolText(value);
-  if (value === null || typeof value !== "object" || seen.has(value)) return false;
-  seen.add(value);
-  if (Array.isArray(value)) return value.some((child) => containsControlProtocolMarker(child, seen));
-  return Object.entries(value).some(([key, child]) =>
-    !CONTENT_ARGUMENT_KEYS.has(key.toLowerCase()) && containsControlProtocolMarker(child, seen)
-  );
+function looksLikeControlProtocolText(value: string): boolean {
+  const text = value.trim();
+  for (const marker of CONTROL_PROTOCOL_MARKERS) {
+    let offset = text.indexOf(marker);
+    while (offset >= 0) {
+      const suffix = text.slice(offset + marker.length);
+      if ((offset === 0 && suffix.trim() === "") || isStructuralProtocolSuffix(suffix)) return true;
+      offset = text.indexOf(marker, offset + marker.length);
+    }
+  }
+  return FUNCTION_MARKER.test(text);
+}
+
+function containsControlProtocolMarker(value: unknown): boolean {
+  // Provider objects are normally JSON, but native adapters can hand us shared or cyclic objects. Keep
+  // this traversal iterative so a deeply nested provider response cannot exhaust the JavaScript stack.
+  const pending: unknown[] = [value];
+  const seen = new Set<object>();
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (typeof current === "string") {
+      if (looksLikeControlProtocolText(current)) return true;
+      continue;
+    }
+    if (current === null || typeof current !== "object" || seen.has(current)) continue;
+    seen.add(current);
+    if (Array.isArray(current)) {
+      pending.push(...current);
+      continue;
+    }
+    for (const [key, child] of Object.entries(current)) {
+      if (!CONTENT_ARGUMENT_KEYS.has(key.toLowerCase())) pending.push(child);
+    }
+  }
+  return false;
 }
 
 function safeArguments(value: JsonObject): { arguments: JsonObject; argumentsError?: string } {
