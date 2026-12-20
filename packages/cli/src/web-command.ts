@@ -249,6 +249,8 @@ function pushRunLog(log: RunLogEntry[], entry: RunLogEntry): void {
 
 export interface WebChatServerHandle {
   readonly server: Server;
+  /** The provider id shown in the page header (`echo` for the offline test model). */
+  readonly model: string;
   readonly port: number;
   readonly url: string;
   /**
@@ -584,6 +586,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const port = address.port;
   return {
     server,
+    model,
     port,
     url: `http://${host}:${port}`,
     surfaceParity: attestedWebSurface.attestation,
@@ -1106,7 +1109,7 @@ function renderWebChatPage(model: string, nonce: string): string {
   button:hover:not(:disabled) { opacity: .92; } button:active:not(:disabled) { transform: scale(.97); }
   button:disabled { opacity: .45; cursor: default; }
   #attach { background: transparent; color: var(--muted); padding: 8px 10px; font-size: 16px; }
-  #attach:hover:not(:disabled) { color: var(--fg); } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } }
+  #attach:hover:not(:disabled) { color: var(--fg); } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } } ${WEB_ECHO_BANNER_CSS}
 </style>
 </head>
 <body>
@@ -1124,7 +1127,7 @@ function renderWebChatPage(model: string, nonce: string): string {
       <button class="tab" id="tab-ship" type="button">Ship</button>
       <button class="tab" id="tab-trace" type="button">Traces</button>
     </span>
-  </header>
+  </header>${model === "echo" ? webEchoBannerHtml() : ""}
   <div id="home"></div>
   <div id="log"></div>
   <div id="tools"></div>
@@ -1685,10 +1688,10 @@ export async function webCommand(args: readonly string[]): Promise<number> {
     }
   }
   if (process.stdout.isTTY === true) {
-    process.stdout.write(`Omega Chat web GUI running at ${handle.launchUrl}  (Ctrl-C to stop)\n`);
+    process.stdout.write(`Omega Chat web GUI running at ${handle.launchUrl}  (Ctrl-C to stop)\n${handle.model === "echo" ? WEB_ECHO_TERMINAL_NOTE : ""}`);
   } else {
     process.stdout.write(
-      `Omega Chat web GUI running at ${handle.url}  (Ctrl-C to stop)\n` +
+      `Omega Chat web GUI running at ${handle.url}  (Ctrl-C to stop)\n${handle.model === "echo" ? WEB_ECHO_TERMINAL_NOTE : ""}` +
         `  The launch token is left out because this output is not a terminal${tokenFile !== undefined ? `; it was written to ${tokenFile} (mode 0600)` : "; pass --token-file <path> or run in a terminal"}.\n`
     );
   }
@@ -1839,4 +1842,24 @@ function webSessionCookieOf(req: import("node:http").IncomingMessage, cookieName
     if (at > 0 && part.slice(0, at).trim() === cookieName) return part.slice(at + 1).trim();
   }
   return undefined;
+}
+
+// With no --backend, `omega web` serves the offline echo model. A new user should not mistake its
+// deterministic reply for a connected AI model, so the page and terminal start line say what happened
+// and give the two supported ways to connect one.
+export const WEB_ECHO_NOTICE = "Test mode: no AI model is connected, so Omega repeats your message back.";
+export const WEB_ECHO_CONNECT_HINT =
+  "To connect one, stop this server (Ctrl-C) and start it again with a backend: run `omega login anthropic --api-key`, then " +
+  "`omega web --backend anthropic`, or use your Claude subscription with `omega web --backend claude-code --model sonnet` (chat only, no tools).";
+export const WEB_ECHO_TERMINAL_NOTE = `  ${WEB_ECHO_NOTICE}\n  ${WEB_ECHO_CONNECT_HINT}\n`;
+
+const WEB_ECHO_BANNER_CSS =
+  ".echo-banner { flex: none; width: 100%; max-width: var(--max); margin: 14px auto 0; padding: 11px 15px; border-radius: var(--radius); " +
+  "border: 1px solid #6b5a1f; background: #1f1a0b; color: #f3dc8a; font-size: 13.5px; line-height: 1.55; } " +
+  ".echo-banner strong { color: #ffe9a3; } .echo-banner code { background: rgba(255,255,255,.07); padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }";
+
+/** The echo-mode banner, with commands rendered as code instead of executable markup. */
+function webEchoBannerHtml(): string {
+  const hint = escapeHtml(WEB_ECHO_CONNECT_HINT).replace(/`([^`]+)`/gu, "<code>$1</code>");
+  return `\n  <div class="echo-banner" id="echo-banner" role="status"><strong>${escapeHtml(WEB_ECHO_NOTICE)}</strong> ${hint}</div>`;
 }
