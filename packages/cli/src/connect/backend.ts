@@ -971,7 +971,11 @@ export async function resolveConnectBackend(
       ? new OmegaProviderStore({ env })
       : new OmegaProviderStore({ env, ...(options.store !== undefined ? { dir: store.dir } : {}) });
     const configuredAccounts = await providerStore.accountsFor(vendor);
-    const accounts = quotaAccountsToTry(configuredAccounts);
+    // Rotate only between accounts billed the same way as the default (its sign-in, or its key), even while the
+    // default is cooling down: a plan sign-in that runs out never moves the turn onto a metered key, or back.
+    const usable = configuredAccounts.filter((account) => !(vendor === "anthropic" && account.authMethod === "oauth"));
+    const defaultMethod = usable.find((account) => account.status === "active" || account.status === "unverified")?.authMethod;
+    const accounts = quotaAccountsToTry(usable.filter((account) => account.authMethod === defaultMethod));
     const candidates: Array<{ readonly account: (typeof accounts)[number]; readonly provider: ModelProvider; readonly authMode: ConnectCredential["authMode"] }> = [];
     for (const account of accounts) {
       const material = await providerStore.resolveSecret(account.id);
@@ -1016,8 +1020,7 @@ export async function resolveConnectBackend(
       if (resolved.ok) candidates.push({ account, provider: resolved.provider, authMode: resolved.authMode });
     }
     if (candidates.length > 0) {
-      // Rotate only between accounts billed the same way as the default: a plan sign-in that runs out never moves
-      // the turn onto a metered key (or back), which would change who pays without the person choosing it.
+      // The same rule on the credentials actually built, so no account can change who pays without the person choosing it.
       const primaryAuthMode = candidates[0]!.authMode;
       const provider = withQuotaAccountFallback({
         candidates: candidates.filter((candidate) => candidate.authMode === primaryAuthMode),

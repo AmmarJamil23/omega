@@ -278,6 +278,42 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     expect(saved.secrets[accountId]).toMatchObject({ access: "fresh-xai-access", refresh: "rotated-xai-refresh" });
   });
 
+  it("keeps a cooling-down plan sign-in on the plan instead of moving to a ready metered key", async () => {
+    writeFileSync(path.join(home, "providers.json"), JSON.stringify({
+      version: 2,
+      accounts: [
+        { id: "acct_xai_plan", providerId: "xai", label: "xAI subscription", authMethod: "oauth", scope: "local", createdAt: new Date(0).toISOString(), status: "active", quotaExhaustedUntil: Date.now() + 3_600_000, provenance: "providers-v2" },
+        { id: "acct_xai_key", providerId: "xai", label: "xAI key", authMethod: "api-key", scope: "local", createdAt: new Date(1).toISOString(), status: "active", provenance: "providers-v2" }
+      ],
+      defaults: { xai: "acct_xai_plan" },
+      secrets: {
+        acct_xai_plan: { kind: "oauth", access: "plan-access", refresh: "plan-refresh", expiresAt: Date.now() + 3_600_000 },
+        acct_xai_key: { kind: "api-key", secret: "xai-metered-key" }
+      }
+    }));
+    chmodSync(path.join(home, "providers.json"), 0o600);
+    const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    const authorizations: string[] = [];
+    const fakeFetch = (async (_url: string | URL, init?: RequestInit) => {
+      authorizations.push(new Headers(init?.headers).get("authorization") ?? "");
+      return new Response(JSON.stringify({ id: "plan-test", choices: [{ message: { role: "assistant", content: "ok" } }] }), {
+        headers: { "content-type": "application/json" }
+      });
+    }) as unknown as typeof fetch;
+    const result = await resolveConnectBackend({ vendor: "xai", store, env: {} as NodeJS.ProcessEnv, fetch: fakeFetch });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.authMode).toBe("oauth");
+    await result.provider.generate({
+      agent: { ...agent, model: result.model },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"]
+    });
+    expect(authorizations).toEqual(["Bearer plan-access"]);
+  });
+
   it("never rotates a plan sign-in that ran out onto a metered key", async () => {
     writeFileSync(path.join(home, "providers.json"), JSON.stringify({
       version: 2,

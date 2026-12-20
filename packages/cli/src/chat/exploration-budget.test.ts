@@ -26,7 +26,7 @@ describe("chat exploration budget", () => {
 
     expect(short).toBe(12);
     expect(targeted).toBeGreaterThan(short);
-    expect(targeted).toBeLessThanOrEqual(32);
+    expect(targeted).toBeLessThanOrEqual(24);
   });
 
   it("uses the exploration controller to stop an unchanged route before the generic cap", () => {

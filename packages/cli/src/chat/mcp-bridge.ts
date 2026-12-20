@@ -194,6 +194,7 @@ export function resetMcpLiveGateForTests(): void {
   mcpRuntimeFailureSink = undefined;
   mcpServerStateReader = undefined;
   mcpReauthNotified.clear();
+  challengedMcpScopes.clear();
   mcpReauthListener = undefined;
 }
 
@@ -753,6 +754,11 @@ function rememberMcpScopeChallenge(server: string, scopes: readonly string[]): v
 /** A 403 from a server that has challenged for more scope: the sign-in lacks a scope this call needs. */
 function mcpScopeDenied(server: string, error: unknown): boolean {
   return challengedMcpScopes.has(server.toLowerCase()) && /\b403\b/u.test(error instanceof Error ? error.message : String(error));
+}
+
+/** A sign-in to `server` was granted: its earlier scope challenge is settled. */
+export function clearMcpScopeChallenge(server: string): void {
+  challengedMcpScopes.delete(server.toLowerCase());
 }
 
 /** The scopes a sign-in to `server` requests: its configured ones, those it holds now, and any a 403 challenge asked for. */

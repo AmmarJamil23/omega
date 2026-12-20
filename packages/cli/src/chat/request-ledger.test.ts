@@ -112,6 +112,14 @@ describe("per-turn request ledger", () => {
     );
     expect(planRows).toHaveLength(1);
     expect(planRows[0]?.costUsd).toBeUndefined();
+    // A gateway turn's billed total has no per-request rows to land on, so no zero-token row takes it.
+    const gatewayRows = requestLedgerFromTrace(
+      events,
+      { inputTokens: 1000, outputTokens: 100, costUsd: 0.5 },
+      { listPriced: false },
+    );
+    expect(gatewayRows).toHaveLength(1);
+    expect(gatewayRows[0]?.costUsd).toBeUndefined();
   });
 
   it("classifies compaction and router failover runs", () => {

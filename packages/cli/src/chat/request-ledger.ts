@@ -138,7 +138,8 @@ function reconcileLedger(
   const missingInput = Math.max(0, totals.inputTokens - inputTokens);
   const missingOutput = Math.max(0, totals.outputTokens - outputTokens);
   const knownCost = rows.reduce((sum, row) => sum + (row.costUsd ?? 0), 0);
-  const totalCost = totals.costUsd;
+  // With no priced row (a plan or gateway route) there is nothing to reconcile dollars against.
+  const totalCost = rows.some((row) => row.costUsd !== undefined) ? totals.costUsd : undefined;
   const missingCost = totalCost === undefined ? undefined : Math.max(0, totalCost - knownCost);
   const normalizedRows =
     totalCost !== undefined && knownCost > totalCost && knownCost > 0

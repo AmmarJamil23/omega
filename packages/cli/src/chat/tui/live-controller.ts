@@ -224,7 +224,7 @@ import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo } from
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
-import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
+import { clearMcpScopeChallenge, loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelStreamStallStatusOf } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
@@ -7034,6 +7034,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         setLiveTools = (nextTools) => {
           tools.splice(0, tools.length, ...nextTools);
           liveTools = tools;
+          toolRuntime.useBaseToolsFrom(nextTools); // the lead's registered built-ins follow the set now in use
           const viewer = tools.find((tool) => tool.name === "view_image");
           if (viewer === undefined) {
             toolRuntime.removeSearchableTools(["view_image"]);
@@ -7330,6 +7331,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           try {
             const scopes = mcpSignInScopes(server.name, cmdIo.env, resolved.provider.scopes);
             await loginMcpServer({ server: server.name, provider: { ...resolved.provider, scopes }, env: cmdIo.env, openBrowser: defaultOpenBrowser, log: (line) => handlers?.onMessage({ id: `mcp-reauth-progress-${createIdentifierSuffix()}`, role: "system", text: line }) });
+            clearMcpScopeChallenge(server.name);
             const reconnected = await applyMcpReconnect!(server.name);
             return reconnected.ok
               ? { ok: true, note: `signed in to MCP "${server.name}" — ${reconnected.note}` }

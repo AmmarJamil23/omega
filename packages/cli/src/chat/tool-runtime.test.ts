@@ -1942,7 +1942,13 @@ describe("built-ins after a live model switch", () => {
       const small = { ...startup, id: "small-local" } as unknown as ModelProvider;
       const rebuilt = runtime.rebuildToolsForProvider(small);
       expect(rebuilt.map((entry) => entry.name)).toContain("cap_probe");
+      // Rebuilding alone changes nothing: a rebind can still fail before it applies.
+      await expect(registered.execute({}, context)).resolves.toEqual({ route: startup.id });
+      runtime.useBaseToolsFrom(rebuilt);
       await expect(registered.execute({}, context)).resolves.toEqual({ route: "small-local" });
+      // A failover rolled back to the startup set puts the registered tool back on the startup route.
+      runtime.useBaseToolsFrom(runtime.tools);
+      await expect(registered.execute({}, context)).resolves.toEqual({ route: startup.id });
     } finally {
       await rm(workspaceRoot, { recursive: true, force: true });
     }
