@@ -289,6 +289,35 @@ describe("gateway resident runner lifecycle", { timeout: 4_000 }, () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("keeps a new-session conversation across an idle runner rebuild", async () => {
+    vi.useFakeTimers();
+    try {
+      const { createGatewaySessionBrain } = await sessionsModule();
+      const args = ["--platform", "telegram", "--allow", "42", "--new-session"];
+      const createdArgs: string[][] = [];
+      const history: string[] = [];
+      const createRunner = async (id: string): Promise<ChatTurnRunner> => {
+        const fresh = policyModule.gatewayFreshSessionId(id, "run-1");
+        createdArgs.push(policyModule.gatewayControllerArgs(args, id, fresh));
+        return {
+          model: "m",
+          stop: () => undefined,
+          runTurn: async ({ text }) => { history.push(text); return history.join(" | "); }
+        };
+      };
+      const { brain, stop } = createGatewaySessionBrain({ createRunner, idleTimeoutMs: 100, maxResidentRunners: 0 });
+      const source = dm("42");
+
+      await expect(brain.runTurn({ sessionKey: "a", source, text: "one" })).resolves.toBe("one");
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(brain.runTurn({ sessionKey: "b", source, text: "two" })).resolves.toBe("one | two");
+
+      const expected = ["--platform", "telegram", "--allow", "42", "--session", "gateway-telegram-42-run-run-1"];
+      expect(createdArgs).toEqual([expected, expected]);
+      stop();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("evicts the least recently used cold runner when the resident cap is reached", async () => {
     vi.useFakeTimers();
     try {
