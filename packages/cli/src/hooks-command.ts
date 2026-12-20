@@ -50,7 +50,7 @@ function asRuleList(value: unknown): ClaudeHookRule[] {
 }
 
 function commandDisplay(command: string | readonly string[], args?: readonly string[]): string {
-  if (Array.isArray(command)) return JSON.stringify(command);
+  if (typeof command !== "string") return JSON.stringify(command);
   return args === undefined || args.length === 0 ? command : `${command} ${args.join(" ")}`;
 }
 
