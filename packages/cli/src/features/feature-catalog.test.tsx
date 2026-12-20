@@ -9,7 +9,7 @@ import { createTrackedInkRenderer } from "../chat/tui/ink-test-renderer.test-hel
 import { createMockTuiController } from "../chat/tui/mock-controller.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "../chat/tui/preferences.js";
 import type { TuiStatus } from "../chat/tui/types.js";
-import { getFeature, listFeatures, resetFeature, setFeature } from "./feature-catalog.js";
+import { getFeature, listFeatures, resetFeature, resetFeatures, setFeature, undoFeatureReset } from "./feature-catalog.js";
 import { runFeaturesCommand } from "./feature-slash.js";
 
 const { render, cleanup } = createTrackedInkRenderer();
@@ -75,6 +75,34 @@ describe("Omega feature catalog & live /features editor", () => {
     const resetRes = resetFeature("telemetry", { scope: "global", env, workspaceRoot: workspace });
     expect(resetRes.ok).toBe(true);
     expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(true);
+  });
+
+  it("resets project features together and undoes the reset from config history", () => {
+    const { workspace, env } = makeSandbox();
+    expect(setFeature("telemetry", "off", { scope: "project", env, workspaceRoot: workspace }).ok).toBe(true);
+    expect(setFeature("tips", "off", { env, workspaceRoot: workspace }).ok).toBe(true);
+
+    const reset = resetFeatures("all", { scope: "project", env, workspaceRoot: workspace });
+    expect(reset.ok).toBe(true);
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(true);
+    expect(getFeature("tips", { env, workspaceRoot: workspace })?.value).toBe(false);
+
+    const undo = undoFeatureReset({ env, workspaceRoot: workspace });
+    expect(undo.ok).toBe(true);
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
+    expect(getFeature("tips", { env, workspaceRoot: workspace })?.value).toBe(false);
+  });
+
+  it("supports reset-all and undo through the feature command receipt", () => {
+    const { workspace, env } = makeSandbox();
+    expect(setFeature("telemetry", "off", { scope: "project", env, workspaceRoot: workspace }).ok).toBe(true);
+    const reset = runFeaturesCommand(["reset", "--all", "--project", "--json"], { env, workspaceRoot: workspace });
+    expect(reset.ok).toBe(true);
+    expect(reset.jsonReceipt).toMatchObject({ features: { action: "reset", key: "all" } });
+    const undo = runFeaturesCommand(["undo", "--json"], { env, workspaceRoot: workspace });
+    expect(undo.ok).toBe(true);
+    expect(undo.jsonReceipt).toMatchObject({ features: { action: "undo" } });
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
   });
 
   it("hot-reloads /features set tips off inside a live ChatApp session without restart", async () => {

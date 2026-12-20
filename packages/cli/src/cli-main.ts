@@ -1201,6 +1201,17 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "config") {
+    const { configCommand } = await import("./config-command.js");
+    process.exitCode = await configCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      env: process.env,
+      workspaceRoot: process.cwd()
+    });
+    return;
+  }
+
   if (command === "theme") {
     const { themeCliCommand } = await import("./chat/tui/themes.js");
     process.exitCode = await themeCliCommand(args.slice(1), {

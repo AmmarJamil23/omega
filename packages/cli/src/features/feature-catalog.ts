@@ -8,6 +8,13 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import {
+  appendConfigHistory,
+  loadConfigHistory,
+  restoreConfigHistoryFiles,
+  type ConfigHistoryFileSnapshot,
+  type ConfigHistoryValueSnapshot,
+} from "../chat/config-forensics.js";
 import { ensurePrivateOmegaDir } from "../chat/omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "../chat/omega-dir-gitignore.js";
 import { connectHomeDir } from "../connect/store.js";
@@ -61,6 +68,19 @@ export interface FeatureSetResult {
   readonly ok: true;
   readonly feature: FeatureSnapshot;
   readonly file: string;
+}
+
+export interface FeatureResetResult {
+  readonly ok: true;
+  readonly features: readonly FeatureSnapshot[];
+  readonly files: readonly string[];
+}
+
+export interface FeatureUndoResult {
+  readonly ok: true;
+  readonly keys: readonly string[];
+  readonly files: readonly string[];
+  readonly entryId: number;
 }
 
 export interface FeatureErrorResult {
@@ -535,49 +555,143 @@ export function setFeature(
   return { ok: true, feature: snap, file };
 }
 
-/** Reset a feature back to its built-in default by removing its override. */
-export function resetFeature(
-  keyOrAlias: string,
+function historyValue(raw: Record<string, unknown>, key: string): ConfigHistoryValueSnapshot {
+  const value = readNestedKey(raw, key);
+  return value === undefined ? { key, exists: false } : { key, exists: true, value };
+}
+
+function featureHistorySnapshot(
+  file: string,
+  defs: readonly FeatureDefinition[],
+  prefsFile: boolean,
+): ConfigHistoryFileSnapshot {
+  if (!existsSync(file)) return { path: file, exists: false, values: [] };
+  const raw = readJsonStrictForWrite(file);
+  const hasChatWrapper = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat);
+  const values: ConfigHistoryValueSnapshot[] = [];
+  for (const def of defs) {
+    if (prefsFile && def.storage === "tui-prefs") {
+      values.push(historyValue(raw, def.configPath));
+    } else if (!prefsFile && def.storage === "chat-config") {
+      const prefix = hasChatWrapper ? "chat." : "";
+      values.push(historyValue(raw, `${prefix}${def.configPath}`));
+      if (def.key === "memory") values.push(historyValue(raw, `${prefix}learning`));
+    }
+  }
+  return { path: file, exists: true, values };
+}
+
+/** Reset one feature, or every feature, back to its built-in default. */
+export function resetFeatures(
+  keyOrAll: string,
   options: FeatureIoOptions & { readonly scope?: FeatureScope } = {},
-): FeatureSetResult | FeatureErrorResult {
-  const def = resolveFeatureDefinition(keyOrAlias);
-  if (def === undefined) {
+): FeatureResetResult | FeatureErrorResult {
+  const all = keyOrAll.trim().toLowerCase() === "all";
+  const defs = all ? OMEGA_FEATURES : (() => {
+    const def = resolveFeatureDefinition(keyOrAll);
+    return def === undefined ? undefined : [def];
+  })();
+  if (defs === undefined) {
     return {
       ok: false,
-      reason: `Unknown feature "${keyOrAlias}". Known features: ${OMEGA_FEATURES.map((f) => f.key).join(", ")}.`,
+      reason: `Unknown feature "${keyOrAll}". Known features: ${OMEGA_FEATURES.map((f) => f.key).join(", ")}.`,
     };
   }
 
   const env = options.env ?? process.env;
   const workspaceRoot = options.workspaceRoot ?? process.cwd();
-  const files: string[] = [];
-
-  if (def.storage === "tui-prefs") {
-    const file = prefsFilePath(env);
-    files.push(file);
-    if (existsSync(file)) {
-      const raw = readJsonStrictForWrite(file);
-      writeNestedKey(raw, def.configPath, undefined);
-      writeJsonAtomically(file, raw);
+  const requestedScope = ownField(options, "scope");
+  const files = new Set<string>();
+  for (const def of defs) {
+    if (def.storage === "tui-prefs") {
+      if (requestedScope !== "project") files.add(prefsFilePath(env));
+      continue;
     }
-  } else {
-    const requestedScope = ownField(options, "scope");
-    const targets: readonly FeatureScope[] =
-      requestedScope !== undefined ? [requestedScope] : ["project", "global"];
-    for (const scope of targets) {
-      const file = scope === "project" ? projectConfigPath(workspaceRoot) : userConfigPath(env);
-      files.push(file);
-      if (!existsSync(file)) continue;
-      const raw = readJsonStrictForWrite(file);
-      const target = unwrapChatSection(raw);
-      writeNestedKey(target, def.configPath, undefined);
-      if (def.key === "memory") writeNestedKey(target, "learning", undefined);
-      writeJsonAtomically(file, raw);
-    }
+    if (requestedScope === undefined || requestedScope === "project") files.add(projectConfigPath(workspaceRoot));
+    if (requestedScope === undefined || requestedScope === "global") files.add(userConfigPath(env));
   }
 
-  const snap = getFeature(def.key, options)!;
-  return { ok: true, feature: snap, file: files[0]! };
+  const prefsPath = prefsFilePath(env);
+  const snapshots: ConfigHistoryFileSnapshot[] = [...files].map((file) => featureHistorySnapshot(file, defs, file === prefsPath));
+  appendConfigHistory(workspaceRoot, {
+    actor: "feature-reset",
+    summary: `reset ${all ? "all features" : defs.map((def) => def.key).join(", ")}`,
+    keys: defs.map((def) => def.key),
+    before: snapshots,
+  });
+
+  const rawByFile = new Map(
+    snapshots
+      .filter((snapshot) => snapshot.exists)
+      .map((snapshot) => [snapshot.path, readJsonStrictForWrite(snapshot.path)]),
+  );
+  for (const def of defs) {
+    const targets = def.storage === "tui-prefs"
+      ? requestedScope === "project" ? [] : [prefsFilePath(env)]
+      : requestedScope === undefined
+        ? [projectConfigPath(workspaceRoot), userConfigPath(env)]
+        : [requestedScope === "project" ? projectConfigPath(workspaceRoot) : userConfigPath(env)];
+    for (const file of targets) {
+      const raw = rawByFile.get(file);
+      if (raw === undefined) continue;
+      const target = def.storage === "tui-prefs" ? raw : unwrapChatSection(raw);
+      writeNestedKey(target, def.configPath, undefined);
+      if (def.key === "memory" && def.storage === "chat-config") writeNestedKey(target, "learning", undefined);
+    }
+  }
+  for (const [file, raw] of rawByFile) writeJsonAtomically(file, raw);
+
+  return {
+    ok: true,
+    features: defs.map((def) => getFeature(def.key, options)!).filter((feature): feature is FeatureSnapshot => feature !== undefined),
+    files: [...files],
+  };
+}
+
+export function resetFeature(
+  keyOrAlias: string,
+  options: FeatureIoOptions & { readonly scope?: FeatureScope } = {},
+): FeatureSetResult | FeatureErrorResult {
+  const result = resetFeatures(keyOrAlias, options);
+  if (!result.ok) return result;
+  const feature = result.features[0];
+  if (feature === undefined) return { ok: false, reason: `Unknown feature "${keyOrAlias}".` };
+  return { ok: true, feature, file: result.files[0] ?? feature.storageFile };
+}
+
+/** Restore the most recent feature reset from the hash-chained config history. */
+export function undoFeatureReset(
+  options: FeatureIoOptions = {},
+): FeatureUndoResult | FeatureErrorResult {
+  const workspaceRoot = options.workspaceRoot ?? process.cwd();
+  const history = loadConfigHistory(workspaceRoot).entries;
+  let resetIndex = -1;
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    if (history[index]!.actor === "feature-reset" && history[index]!.before !== undefined) {
+      resetIndex = index;
+      break;
+    }
+  }
+  if (resetIndex < 0) return { ok: false, reason: "Nothing to undo: no reversible feature reset was recorded." };
+  const entry = history[resetIndex]!;
+  if (history.slice(resetIndex + 1).some((candidate) => candidate.actor === "feature-undo")) {
+    return { ok: false, reason: "Nothing to undo: the latest feature reset is already undone." };
+  }
+  const env = options.env ?? process.env;
+  const allowed = new Set([
+    userConfigPath(env),
+    projectConfigPath(workspaceRoot),
+    prefsFilePath(env),
+  ]);
+  if (!restoreConfigHistoryFiles(entry.before!, allowed)) {
+    return { ok: false, reason: "Could not restore the files captured by the latest feature reset." };
+  }
+  appendConfigHistory(workspaceRoot, {
+    actor: "feature-undo",
+    summary: `undo reset #${entry.id}`,
+    keys: entry.keys,
+  });
+  return { ok: true, keys: entry.keys, files: entry.before!.map((snapshot) => snapshot.path), entryId: entry.id };
 }
 
 export function formatFeatureValue(value: boolean | string): string {
