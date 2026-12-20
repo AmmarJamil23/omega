@@ -8641,6 +8641,7 @@ export class OmegaRuntime {
             // `attemptErrors` is set for one toolRetry attempt the runtime runs itself (see executeToolChecked): the registry
             // then runs the body once, with that attempt's error capture, and does not retry.
             const configuredTimeoutMs = this.toolTimeoutMsByTool[call.name] ?? this.toolTimeoutMs;
+            const configuredMaxTimeoutMs = this.toolMaxTimeoutMsByTool[call.name] ?? this.toolMaxTimeoutMs;
             const registryExecute = (runArguments: JsonObject, attemptErrors?: ToolErrorPolicy) => withModelStreamForward(nestedModelStreamForward(ownField(options, "onModelStreamEvent") as RuntimeModelStreamEventHandler | undefined, context), () => withRunInjectionParent(context, () => this.tools.execute( // a run this call starts (an agent-as-tool child) shares this run's taint
                 call.name,
                 { ...runArguments, callId: call.id },
@@ -8652,10 +8653,8 @@ export class OmegaRuntime {
                   supportsResultMedia: (modalities) =>
                     providerSupportsToolResultMedia(runProvider, modalities),
                   ...(configuredTimeoutMs !== undefined ? { timeoutMs: configuredTimeoutMs } : {}),
-                  ...((this.toolMaxTimeoutMsByTool[call.name] ?? this.toolMaxTimeoutMs) !== undefined
-                    ? { maxTimeoutMs: this.toolMaxTimeoutMsByTool[call.name] ?? this.toolMaxTimeoutMs }
-                    : {}),
-                  ...(configuredTimeoutMs !== undefined || this.toolMaxTimeoutMsByTool[call.name] !== undefined || this.toolMaxTimeoutMs !== undefined
+                  ...(configuredMaxTimeoutMs !== undefined ? { maxTimeoutMs: configuredMaxTimeoutMs } : {}),
+                  ...(configuredTimeoutMs !== undefined || configuredMaxTimeoutMs !== undefined
                     ? { timeoutSource: "chat timeout settings" }
                     : {})
                 }
