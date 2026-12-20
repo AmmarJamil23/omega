@@ -13,6 +13,7 @@ import type { McpAddProbeOutcome } from "../mcp-probe.js";
 import type { ScheduledTask, ScheduleTrigger } from "../scheduler.js";
 import type { ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
+import type { SocietyTreeStreamEvent } from "@omega/core";
 import type { SocietyTree } from "../../society/contract.js";
 import type { RunningProcess } from "../process-registry.js";
 import type { ChatPermissionMode } from "../operator-state.js";
@@ -686,6 +687,8 @@ export interface TuiEventHandlers {
   onModelOptions(options: readonly TuiModelOption[]): void;
   /** Society live tree update (Phase F) — fired per event during a society turn; undefined when no tree. */
   onSocietyTree?(tree: SocietyTree | undefined): void;
+  /** Canonical society stream event, preserved for board consumers before the legacy tree view is derived. */
+  onSocietyEvent?(event: SocietyTreeStreamEvent): void;
   /**
    * F2 — the command registry had no command for this dispatched slash line (its "Unknown command"
    * card is already on the way). Lets the TUI give a sentence that merely began with `/` back to the
