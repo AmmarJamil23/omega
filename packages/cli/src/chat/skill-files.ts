@@ -35,7 +35,7 @@ export const SKILL_FILE_PERMISSION_KEYS: ReadonlySet<string> = new Set(["allowed
 /** The line every loaded skill text carries after its `[Skill: name] description` line. */
 export const SKILL_FILE_GUIDANCE_LINE = "This skill is guidance only. It grants no tool, approval or permission.";
 
-export type SkillFileScope = "user" | "project";
+export type SkillFileScope = "user" | "project" | "plugin";
 
 /** One SKILL.md that loaded. */
 export interface DiscoveredSkillFile {
@@ -70,6 +70,8 @@ export interface DiscoverSkillFilesOptions {
   readonly env: NodeJS.ProcessEnv;
   /** Directory trust for this workspace: false withholds every project-scope folder (it is not read). */
   readonly projectAllowed: boolean;
+  /** Explicit session-only plugin roots; their `skills/` folders are read without changing the registry. */
+  readonly pluginRoots?: readonly string[];
 }
 
 /** Parse `---\nkey: value\n---\nbody`, exactly as the harness's `parseSkillFile`; fields have no prototype. */
@@ -141,6 +143,8 @@ export function skillFileInstructions(name: string, description: string, body: s
 interface RootCandidate {
   readonly scope: SkillFileScope;
   readonly dir: string;
+  /** Explicit --plugin-dir roots are opt-in and are not gated by workspace trust. */
+  readonly explicit?: boolean;
 }
 
 function inside(parent: string, child: string): boolean {
@@ -155,8 +159,8 @@ function absoluteHome(env: NodeJS.ProcessEnv): string | undefined {
 }
 
 /** The four roots from `env` alone (not `os.homedir()`), and a skip for a relative CLAUDE_CONFIG_DIR. */
-function rootCandidates(workspaceRoot: string, env: NodeJS.ProcessEnv): { readonly roots: readonly RootCandidate[]; readonly skipped: readonly SkillFileSkip[] } {
-  const roots: RootCandidate[] = [];
+function rootCandidates(workspaceRoot: string, env: NodeJS.ProcessEnv, pluginRoots: readonly string[] = []): { readonly roots: readonly RootCandidate[]; readonly skipped: readonly SkillFileSkip[] } {
+  const roots: RootCandidate[] = pluginRoots.map((root) => ({ scope: "plugin" as const, dir: path.join(path.resolve(root), "skills"), explicit: true }));
   const skipped: SkillFileSkip[] = [];
   const home = absoluteHome(env);
   const omegaHome = env["OMEGA_HOME"]?.trim();
@@ -218,7 +222,7 @@ async function discoverInto(options: DiscoverSkillFilesOptions, entries: Discove
     }
     return home !== undefined && inside(home, dir) && dir !== home ? `~/${path.relative(home, dir).split(path.sep).join("/")}` : dir;
   };
-  const candidates = rootCandidates(workspace, options.env);
+  const candidates = rootCandidates(workspace, options.env, options.pluginRoots);
   skipped.push(...candidates.skipped);
   const owner = new Map<string, string>();
   const seenRoots = new Set<string>();
@@ -227,7 +231,7 @@ async function discoverInto(options: DiscoverSkillFilesOptions, entries: Discove
 
   for (const candidate of candidates.roots) {
     // A project folder is not looked at while directory trust withholds the project.
-    if (candidate.scope === "project" && !options.projectAllowed) continue;
+    if (candidate.scope === "project" && !options.projectAllowed && candidate.explicit !== true) continue;
     const early = shown(candidate.scope, candidate.dir);
     let info;
     try {
@@ -250,7 +254,7 @@ async function discoverInto(options: DiscoverSkillFilesOptions, entries: Discove
     }
     // A user folder inside the workspace is the repository's: it follows directory trust like a project folder.
     const scope: SkillFileScope = candidate.scope === "user" && inside(workspaceReal, real) ? "project" : candidate.scope;
-    if (scope === "project" && !options.projectAllowed) continue;
+    if (scope === "project" && !options.projectAllowed && candidate.explicit !== true) continue;
     const label = shown(scope, candidate.dir);
     const skipRoot = (reason: string): void => { skipped.push({ name: label, scope, source: label, reason }); };
     if (candidate.scope === "project" && !inside(workspaceReal, real)) { skipRoot("the folder resolves outside this workspace (through a link), so it is not read"); continue; }

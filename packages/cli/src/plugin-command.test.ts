@@ -561,3 +561,25 @@ describe("omega plugins add --json", () => {
     expect(payload.errors.length).toBeGreaterThan(0);
   });
 });
+
+describe("omega plugins new / validate", () => {
+  it("scaffolds a plugin that the real loader validates", async () => {
+    const h = harness();
+    expect(await pluginCommand(["new", "acme.demo"], { ...h.io, cwd: h.home })).toBe(0);
+    const root = path.join(h.home, "acme.demo");
+    expect(readFileSync(path.join(root, "omega.plugin.json"), "utf8")).toContain('"manifest": "omega-plugin/v1"');
+    expect(readFileSync(path.join(root, "skills", "example", "SKILL.md"), "utf8")).toContain("name: example");
+    let json = "";
+    expect(await pluginCommand(["validate", root, "--json"], { ...h.io, stdout: (chunk: string) => { json += chunk; } })).toBe(0);
+    expect(JSON.parse(json).valid).toBe(true);
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+
+  it("validates without writing the registry and reports parser errors", async () => {
+    const root = writePlugin({ id: "invalid" });
+    const h = harness();
+    expect(await pluginCommand(["validate", root, "--json"], h.io)).toBe(1);
+    expect(JSON.parse(h.out()).valid).toBe(false);
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+});

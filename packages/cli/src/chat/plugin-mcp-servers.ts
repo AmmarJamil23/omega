@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { resolveOmegaPluginMcpServers, type OmegaPluginSkip } from "@omega/core";
 
-import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
+import { installedPluginRecord, loadPluginFromDirectory, omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
 import { resolvePluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
 
@@ -34,6 +34,8 @@ export interface PluginMcpServersOptions {
   readonly env?: NodeJS.ProcessEnv;
   /** Server names the operator already configured; a plugin never shadows one. */
   readonly configuredServerNames?: readonly string[];
+  /** Explicit session-only plugin directories from `omega chat --plugin-dir`. */
+  readonly pluginDirectories?: readonly string[];
   /** Test seam — inject a registry instead of reading `<omega home>/plugins.json`. */
   readonly readRegistry?: typeof readPluginRegistry;
   /** Test seam — inject the on-disk integrity re-digest instead of walking the plugin tree. */
@@ -49,8 +51,15 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
   const env = options.env ?? process.env;
   try {
     const registry = (options.readRegistry ?? readPluginRegistry)(env);
-    if (registry.plugins.length === 0) return EMPTY_PLUGIN_MCP_SERVERS;
-    const resolution = resolveOmegaPluginMcpServers(registry.plugins, {
+    const devPlugins = (options.pluginDirectories ?? []).flatMap((root) => {
+      const loaded = loadPluginFromDirectory(root);
+      if (!loaded.ok) return [];
+      return [installedPluginRecord({ root, manifest: loaded.manifest, integrity: loaded.integrity, enabled: true, now: new Date().toISOString() })];
+    });
+    // An explicit dev directory wins over an installed copy for this session only.
+    const plugins = [...devPlugins, ...registry.plugins];
+    if (plugins.length === 0) return EMPTY_PLUGIN_MCP_SERVERS;
+    const resolution = resolveOmegaPluginMcpServers(plugins, {
       env: env as Record<string, string | undefined>,
       configOf: (plugin) => resolvePluginSettings(plugin, env).values,
       omegaVersion: omegaCliVersion(),
