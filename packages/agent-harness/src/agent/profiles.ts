@@ -439,7 +439,7 @@ export function alphaParityProfile(): HarnessProfile {
     verificationMode: "executed-spec-audit",
     webSearch: true,
     organs: {
-      contextManager: { metacognition: true, engageMinTokens: 8_000, admitToolResults: true },
+      contextManager: { metacognition: true, engageMinTokens: 8_000 },
       curiosity: { baseSeed: 1 },
       toolSkill: true,
       toolForgeHints: true,

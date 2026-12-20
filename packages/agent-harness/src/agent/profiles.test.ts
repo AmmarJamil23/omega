@@ -54,8 +54,7 @@ describe("alpha parity profile", () => {
       organs: {
         contextManager: {
           metacognition: true,
-          engageMinTokens: 8_000,
-          admitToolResults: true
+          engageMinTokens: 8_000
         },
         curiosity: { baseSeed: 1 },
         toolSkill: true,
