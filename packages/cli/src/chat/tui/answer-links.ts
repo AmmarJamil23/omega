@@ -93,10 +93,14 @@ function uniqueWorkspaces(workspaces: readonly string[]): readonly string[] {
 }
 
 function resolveFile(fileName: string, root: string): string | undefined {
-  const file = realpathSync(path.resolve(root, fileName));
-  const relative = path.relative(root, file);
-  if (relative.startsWith("..") || path.isAbsolute(relative) || !statSync(file).isFile()) return undefined;
-  return file;
+  try {
+    const file = realpathSync(path.resolve(root, fileName));
+    const relative = path.relative(root, file);
+    if (relative.startsWith("..") || path.isAbsolute(relative) || !statSync(file).isFile()) return undefined;
+    return file;
+  } catch {
+    return undefined;
+  }
 }
 
 export interface OpenAnswerLinkOptions {

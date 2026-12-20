@@ -21,11 +21,16 @@ describe("answer links", () => {
     const workspace = tempRoot("links-main");
     const lane = tempRoot("links-lane");
     writeFileSync(path.join(workspace, "src.ts"), "main", "utf8");
+    writeFileSync(path.join(workspace, "only-main.ts"), "main", "utf8");
     writeFileSync(path.join(lane, "src.ts"), "lane", "utf8");
 
     const [link] = answerLinks("Inspect src.ts:42:7", workspace, [lane]);
 
     expect(link).toMatchObject({ label: "src.ts:42:7", filePath: path.join(lane, "src.ts"), line: 42, column: 7 });
+    expect(answerLinks("Inspect only-main.ts:8", workspace, [lane])[0]).toMatchObject({
+      filePath: path.join(workspace, "only-main.ts"),
+      line: 8
+    });
   });
 
   it("opens a local reference with VS Code's line-and-column location", () => {
