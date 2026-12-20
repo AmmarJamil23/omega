@@ -4,6 +4,8 @@
  * details are withheld: redacting free text cannot reliably delimit a multi-word secret.
  */
 
+import { regExpTest } from "../own-fields.js";
+
 /** Closed set shared by the decorator, gateway and notification policy. */
 export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   revoked: "Message failed: this OAuth session was revoked or replaced.",
@@ -147,12 +149,15 @@ const DETERMINISTIC_TLS_VERIFICATION_CODES = new Set([
   "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
 ]);
 
+const TLS_VERIFICATION_CODE_PATTERN =
+  /\b(?:CERT_HAS_EXPIRED|CERT_NOT_YET_VALID|DEPTH_ZERO_SELF_SIGNED_CERT|ERR_TLS_CERT_ALTNAME_INVALID|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|UNABLE_TO_VERIFY_LEAF_SIGNATURE)\b/iu;
+
 function hasTlsCertificateVerificationMessage(message: string): boolean {
-  return /\b(?:CERT_HAS_EXPIRED|CERT_NOT_YET_VALID|DEPTH_ZERO_SELF_SIGNED_CERT|ERR_TLS_CERT_ALTNAME_INVALID|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|UNABLE_TO_VERIFY_LEAF_SIGNATURE)\b/iu.test(message)
-    || /certificate (?:has expired|is not yet valid|verify failed|verification failed)/iu.test(message)
-    || /self[- ]signed certificate/iu.test(message)
-    || /unable to (?:get local issuer certificate|verify (?:the )?(?:first )?certificate)/iu.test(message)
-    || /hostname\/(?:ip )?does not match certificate/iu.test(message);
+  return regExpTest(TLS_VERIFICATION_CODE_PATTERN, message)
+    || regExpTest(/certificate (?:has expired|is not yet valid|verify failed|verification failed)/iu, message)
+    || regExpTest(/self[- ]signed certificate/iu, message)
+    || regExpTest(/unable to (?:get local issuer certificate|verify (?:the )?(?:first )?certificate)/iu, message)
+    || regExpTest(/hostname\/(?:ip )?does not match certificate/iu, message);
 }
 
 /** True when the provider endpoint's certificate cannot be verified with the current trust store. */

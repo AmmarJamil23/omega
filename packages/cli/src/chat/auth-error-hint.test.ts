@@ -86,6 +86,24 @@ describe("error classification", () => {
     const error = new TypeError("fetch failed", { cause });
     expect(isTlsCertificateVerificationError(error)).toBe(true);
   });
+  it("keeps the certificate decision when RegExp.prototype.test and exec are replaced", () => {
+    const previousTest = Object.getOwnPropertyDescriptor(RegExp.prototype, "test")!;
+    const previousExec = Object.getOwnPropertyDescriptor(RegExp.prototype, "exec")!;
+    const answers: boolean[] = [];
+    try {
+      Object.defineProperty(RegExp.prototype, "test", { configurable: true, writable: true, value: () => false });
+      Object.defineProperty(RegExp.prototype, "exec", { configurable: true, writable: true, value: () => null });
+      answers.push(isTlsCertificateVerificationError("fetch failed: SELF_SIGNED_CERT_IN_CHAIN"));
+      answers.push(isTlsCertificateVerificationError("unable to get local issuer certificate"));
+      Object.defineProperty(RegExp.prototype, "test", { configurable: true, writable: true, value: () => true });
+      Object.defineProperty(RegExp.prototype, "exec", { configurable: true, writable: true, value: () => [""] });
+      answers.push(isTlsCertificateVerificationError("fetch failed: ECONNREFUSED 127.0.0.1:443"));
+    } finally {
+      Object.defineProperty(RegExp.prototype, "test", previousTest);
+      Object.defineProperty(RegExp.prototype, "exec", previousExec);
+    }
+    expect(answers).toEqual([true, true, false]);
+  });
 });
 
 describe("decorateTurnError", () => {
