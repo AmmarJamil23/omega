@@ -87,6 +87,42 @@ describe("turn checkpoint", () => {
     if (loaded.ok) expect(chatFailedTurnOf(loaded.history[1]!)).toEqual(failure);
   });
 
+  it("redacts terminal controls and caps provider-controlled failure evidence", async () => {
+    const { store, record } = await createSession("session-failed-bounds");
+    const history: Message[] = [];
+    const calls = Array.from({ length: 32 }, (_, index) => ({
+      id: `call-${index}`,
+      name: "terminal_exec" as const,
+      argumentKeys: ["command", "payload"],
+      arguments: { command: "printf secret", payload: "x".repeat(20_000) }
+    }));
+
+    await checkpointFailedTurn({
+      history,
+      sessionStore: store,
+      sessionRecordId: record.id,
+      userContent: "bounded failure",
+      assistantContent: "partial\u001b]0;injected\u0007 answer",
+      error: new Error("provider\u001b[2J disconnected"),
+      toolCalls: calls,
+      toolResults: calls.map((call) => ({
+        id: call.id,
+        name: call.name,
+        ok: true,
+        content: { stdout: "x".repeat(20_000), password: "not-for-transcript" }
+      }))
+    });
+
+    const failure = chatFailedTurnOf(history[1]!);
+    expect(failure).toBeDefined();
+    expect(JSON.stringify(failure).length).toBeLessThanOrEqual(120_000);
+    expect(JSON.stringify(failure)).not.toContain("not-for-transcript");
+    expect(failure?.partialText).toBe("partial answer");
+    expect(failure?.error).toBe("provider disconnected");
+    expect(failure?.toolCalls.every((call) => call.arguments === undefined)).toBe(true);
+    expect(failure?.outputs.every((output) => (output.stdout?.length ?? 0) <= 4_000)).toBe(true);
+  });
+
   it("persists completed turns and writes workspace project memory", async () => {
     const { store, record } = await createSession("session-completed");
     const memory = new InMemoryMemoryStore();
