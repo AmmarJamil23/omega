@@ -7,6 +7,7 @@ import {
   McpHttpClient,
   createMcpRemoteClient,
   McpStdioClient,
+  mcpHttpInsufficientScope,
   type JsonValue,
   type McpClient,
   type ToolDefinition
@@ -262,11 +263,15 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
 function wrapMcpReauth(serverName: string, tool: ToolDefinition): ToolDefinition {
   const inner = tool.execute.bind(tool);
   const onError = (error: unknown): JsonValue => {
-    if (!classifyMcpReauth(error) && !mcpScopeDenied(serverName, error)) {
+    const challenged = mcpScopeChallenge(error);
+    if (!classifyMcpReauth(error) && challenged === undefined) {
       throw error;
     }
     notifyMcpReauthOnce(serverName);
-    return buildMcpNeedsReauthResult(serverName, error instanceof Error ? error.message : String(error)) as JsonValue;
+    const detail = error instanceof Error ? error.message : String(error);
+    return (challenged === undefined
+      ? buildMcpNeedsReauthResult(serverName, detail)
+      : buildMcpScopeSignInResult(serverName, [...challenged, ...(challengedMcpScopes.get(serverName.toLowerCase()) ?? [])], detail)) as JsonValue;
   };
   return {
     ...tool,
@@ -751,9 +756,39 @@ function rememberMcpScopeChallenge(server: string, scopes: readonly string[]): v
   challengedMcpScopes.set(key, [...new Set([...(challengedMcpScopes.get(key) ?? []), ...scopes])]);
 }
 
-/** A 403 from a server that has challenged for more scope: the sign-in lacks a scope this call needs. */
-function mcpScopeDenied(server: string, error: unknown): boolean {
-  return challengedMcpScopes.has(server.toLowerCase()) && /\b403\b/u.test(error instanceof Error ? error.message : String(error));
+/**
+ * The scopes of an RFC 6750 `insufficient_scope` challenge carried by this error or one of its causes (`[]` when the
+ * challenge names none), else `undefined`. Read from the refused response itself, never from the message text, so a
+ * tool's own "403" error is not taken for a missing scope.
+ */
+function mcpScopeChallenge(error: unknown): readonly string[] | undefined {
+  const seen = new Set<object>();
+  let entry: unknown = error;
+  for (let depth = 0; depth < 8 && entry !== null && typeof entry === "object" && !seen.has(entry); depth += 1) {
+    seen.add(entry);
+    const scopes = mcpHttpInsufficientScope(entry);
+    if (scopes !== undefined) return scopes;
+    if (entry instanceof McpOAuthError && entry.status === 403 && entry.message.startsWith("insufficient_scope")) return [];
+    entry = (entry as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+// Scope tokens printed into a command line: RFC 6749 scope characters without quotes, backslashes or shell syntax.
+const PRINTABLE_MCP_SCOPE = /^[A-Za-z0-9._:/+=@,~-]{1,200}$/u;
+
+/** The `needs_reauth` result for a call refused for a missing scope: names the scopes and the sign-in that grants them. */
+function buildMcpScopeSignInResult(server: string, scopes: readonly string[], detail: string): ReturnType<typeof buildMcpNeedsReauthResult> {
+  const base = buildMcpNeedsReauthResult(server, detail);
+  const printable = [...new Set(scopes)].filter((scope) => PRINTABLE_MCP_SCOPE.test(scope));
+  if (printable.length === 0) {
+    return { ...base, message: `MCP server "${server}" needs a sign-in that grants more access. Do NOT retry; the operator must sign in again.` };
+  }
+  return {
+    ...base,
+    message: `MCP server "${server}" needs a sign-in that grants the scope${printable.length === 1 ? "" : "s"} ${printable.join(", ")}. Do NOT retry; the operator must sign in again.`,
+    action: `omega mcp login ${server} ${printable.map((scope) => `--oauth-scope ${scope}`).join(" ")}`
+  };
 }
 
 /** A sign-in to `server` was granted: its earlier scope challenge is settled. */
