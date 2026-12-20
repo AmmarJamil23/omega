@@ -104,7 +104,9 @@ function budgetFromRunContext(runContext: object | undefined): ChatExplorationBu
   const candidate = (runContext as Record<string, unknown>)[RUN_CONTEXT_KEY];
   if (candidate === null || typeof candidate !== "object") return undefined;
   const budget = candidate as Partial<ChatExplorationBudget>;
-  return typeof budget.claim === "function" && typeof budget.noteChange === "function" && typeof budget.limit === "number"
+  return typeof budget.claim === "function" &&
+    typeof budget.noteChange === "function" &&
+    typeof budget.limit === "number"
     ? (candidate as ChatExplorationBudget)
     : undefined;
 }

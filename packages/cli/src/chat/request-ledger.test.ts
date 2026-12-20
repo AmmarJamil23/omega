@@ -70,10 +70,27 @@ describe("per-turn request ledger", () => {
   it("counts a tool loop's responses as lead requests and keeps retry for an explicit marker", () => {
     const rows = requestLedgerFromTrace([
       event("run.started", { agentId: "chat" }),
-      event("model.responded", { providerName: "openai", responseModel: "gpt-4o", usage: { inputTokens: 10, outputTokens: 1 } }),
-      event("model.responded", { providerName: "openai", responseModel: "gpt-4o", usage: { inputTokens: 20, outputTokens: 1 } }),
-      event("model.responded", { providerName: "openai", responseModel: "gpt-4o", usage: { inputTokens: 30, outputTokens: 1 } }),
-      event("model.responded", { providerName: "openai", responseModel: "gpt-4o", retryAttempt: 1, usage: { inputTokens: 30, outputTokens: 1 } }),
+      event("model.responded", {
+        providerName: "openai",
+        responseModel: "gpt-4o",
+        usage: { inputTokens: 10, outputTokens: 1 },
+      }),
+      event("model.responded", {
+        providerName: "openai",
+        responseModel: "gpt-4o",
+        usage: { inputTokens: 20, outputTokens: 1 },
+      }),
+      event("model.responded", {
+        providerName: "openai",
+        responseModel: "gpt-4o",
+        usage: { inputTokens: 30, outputTokens: 1 },
+      }),
+      event("model.responded", {
+        providerName: "openai",
+        responseModel: "gpt-4o",
+        retryAttempt: 1,
+        usage: { inputTokens: 30, outputTokens: 1 },
+      }),
     ]);
     expect(rows.map((row) => row.kind)).toEqual(["lead", "lead", "lead", "retry"]);
   });
@@ -81,10 +98,18 @@ describe("per-turn request ledger", () => {
   it("prices no row on a route that is not billed at a list price", () => {
     const events = [
       event("run.started", { agentId: "chat" }),
-      event("model.responded", { providerName: "openai", responseModel: "gpt-4o", usage: { inputTokens: 1000, outputTokens: 100 } }),
+      event("model.responded", {
+        providerName: "openai",
+        responseModel: "gpt-4o",
+        usage: { inputTokens: 1000, outputTokens: 100 },
+      }),
     ];
     expect(requestLedgerFromTrace(events)[0]?.costUsd).toBeGreaterThan(0);
-    const planRows = requestLedgerFromTrace(events, { inputTokens: 1000, outputTokens: 100 }, { listPriced: false });
+    const planRows = requestLedgerFromTrace(
+      events,
+      { inputTokens: 1000, outputTokens: 100 },
+      { listPriced: false },
+    );
     expect(planRows).toHaveLength(1);
     expect(planRows[0]?.costUsd).toBeUndefined();
   });

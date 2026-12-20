@@ -47,7 +47,8 @@ export function isCredentialQuotaExhaustion(error: unknown): boolean {
     };
     const message = typeof record.message === "string" ? record.message : "";
     const status = typeof record.status === "number" ? record.status : undefined;
-    if (entry instanceof QuotaAccountCoolingDownError || QUOTA_TEXT.test(message) || status === 402) return true;
+    if (entry instanceof QuotaAccountCoolingDownError || QUOTA_TEXT.test(message) || status === 402)
+      return true;
     if (record.cause !== undefined) entries.push(record.cause);
     if (Array.isArray(record.errors)) entries.push(...record.errors.slice(0, 8));
   }
@@ -131,7 +132,8 @@ export function withQuotaAccountFallback(options: QuotaAccountFallbackOptions): 
   const gated = states.map((state) => {
     const provider = state.provider;
     const gate = (): void => {
-      if (state.until > Date.now()) throw new QuotaAccountCoolingDownError(state.until - Date.now());
+      if (state.until > Date.now())
+        throw new QuotaAccountCoolingDownError(state.until - Date.now());
     };
     return {
       ...provider,

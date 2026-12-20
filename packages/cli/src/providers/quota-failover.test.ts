@@ -101,7 +101,10 @@ describe("quota-aware provider accounts", () => {
       }),
     ).toBe(false);
     expect(
-      isCredentialQuotaExhaustion({ status: 429, message: "Resource has been exhausted (e.g. check quota)." }),
+      isCredentialQuotaExhaustion({
+        status: 429,
+        message: "Resource has been exhausted (e.g. check quota).",
+      }),
     ).toBe(false);
   });
 
@@ -123,8 +126,18 @@ describe("quota-aware provider accounts", () => {
   it("reports the last account's own error when every account is out of credit", async () => {
     const fallback = withQuotaAccountFallback({
       candidates: [
-        { account: account("a"), provider: provider("model", async () => { throw Object.assign(new Error("insufficient_quota (a)"), { status: 429 }); }) },
-        { account: account("b"), provider: provider("model", async () => { throw Object.assign(new Error("insufficient_quota (b)"), { status: 429 }); }) },
+        {
+          account: account("a"),
+          provider: provider("model", async () => {
+            throw Object.assign(new Error("insufficient_quota (a)"), { status: 429 });
+          }),
+        },
+        {
+          account: account("b"),
+          provider: provider("model", async () => {
+            throw Object.assign(new Error("insufficient_quota (b)"), { status: 429 });
+          }),
+        },
       ],
       markExhausted: () => undefined,
     });
@@ -138,7 +151,13 @@ describe("quota-aware provider accounts", () => {
     let firstCalls = 0;
     const fallback = withQuotaAccountFallback({
       candidates: [
-        { account: account("first"), provider: provider("model", async () => { firstCalls += 1; throw Object.assign(new Error("insufficient_quota"), { status: 429 }); }) },
+        {
+          account: account("first"),
+          provider: provider("model", async () => {
+            firstCalls += 1;
+            throw Object.assign(new Error("insufficient_quota"), { status: 429 });
+          }),
+        },
         { account: account("second"), provider: provider("model", second) },
       ],
       markExhausted: () => undefined,
@@ -151,11 +170,13 @@ describe("quota-aware provider accounts", () => {
 
   it("tries the account whose cooldown ends first when every account is cooling down", () => {
     expect(
-      quotaAccountsToTry([account("late", 9_000), account("soon", 3_000)], 1_000).map((item) => item.id),
+      quotaAccountsToTry([account("late", 9_000), account("soon", 3_000)], 1_000).map(
+        (item) => item.id,
+      ),
     ).toEqual(["soon"]);
-    expect(quotaAccountsToTry([account("late", 9_000), account("ready")], 1_000).map((item) => item.id)).toEqual([
-      "ready",
-    ]);
+    expect(
+      quotaAccountsToTry([account("late", 9_000), account("ready")], 1_000).map((item) => item.id),
+    ).toEqual(["ready"]);
   });
 
   it("uses the default cooldown when a provider gives no reset hint", () => {
