@@ -91,7 +91,7 @@ export function omegaSessionReceiptSigningPayload(receipt: OmegaSessionReceiptIn
 export function signOmegaSessionReceipt(input: OmegaSessionReceiptInput, privateKey: SkillSigningKeyInput): OmegaSessionReceipt {
   const key = requireEd25519PrivateKey(privateKey);
   const unsigned = normalizeUnsignedReceipt(input);
-  const publicKey = createPublicKey(key);
+  const publicKey = createPublicKey(key.export({ type: "pkcs8", format: "pem" }).toString());
   const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString();
   const signature = sign(null, Buffer.from(omegaSessionReceiptSigningPayload(unsigned), "utf8"), key).toString("base64");
   return {
@@ -155,7 +155,7 @@ function normalizePredicate(value: OmegaSessionReceiptPredicate): OmegaSessionRe
       return { command: item.command, ...(typeof item.sandboxMode === "string" ? { sandboxMode: item.sandboxMode } : {}), ...(typeof item.profile === "string" ? { profile: item.profile } : {}) };
     }),
     egressDecisions: value.egressDecisions.map((item, index) => {
-      if (!isRecord(item) || typeof item.host !== "string" || !Number.isInteger(item.port) || typeof item.allowed !== "boolean") throw new TypeError(`session receipt egressDecisions[${index}] is malformed`);
+      if (!isRecord(item) || typeof item.host !== "string" || typeof item.port !== "number" || !Number.isInteger(item.port) || typeof item.allowed !== "boolean") throw new TypeError(`session receipt egressDecisions[${index}] is malformed`);
       return { host: item.host, port: item.port, allowed: item.allowed, ...(typeof item.reason === "string" ? { reason: item.reason } : {}) };
     }),
     approvalDecisions: value.approvalDecisions.map((item, index) => {
