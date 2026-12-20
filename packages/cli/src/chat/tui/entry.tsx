@@ -38,6 +38,7 @@ import { detectProviders } from "../onboarding-wizard.js";
 import { profileConnectStore } from "../profiles.js";
 import { vertexCredentialPresent } from "../vertex-backend.js";
 import { loadGatewayAuth } from "../../gateway-auth-store.js";
+import { requestIdeBridgeApproval } from "../../ide-command.js";
 import { CONNECT_VENDORS, defaultModelForVendor } from "../../connect/backend.js";
 import { hasUsableStoredCredential, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
@@ -49,7 +50,7 @@ import {
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from "./theme.js";
 import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
-import type { ChatCommandIo } from "../types.js";
+import type { ChatCommandIo, ChatConfirmRequest } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import { TERMINAL_BENCH_RELEASE_GATE_ENV } from "../../terminal-bench-release-policy.js";
 import {
@@ -755,6 +756,16 @@ export async function prepareChatTuiLaunch(
     createTerminalBenchReleaseLifecycleObserver(trustEnv),
     createTuiSimulationLifecycleObserver(trustEnv),
   ].filter((observer): observer is (event: LiveControllerLifecycleEvent) => void => observer !== undefined);
+  const ideReviewEnabled = !demo && trustEnv.OMEGA_IDE_DIFF_REVIEW === "1";
+  const controllerIo: ChatCommandIo = ideReviewEnabled
+    ? {
+        ...io,
+        ideBridgeApproval: async (request: ChatConfirmRequest) => {
+          if (request.edit === undefined) return undefined;
+          return requestIdeBridgeApproval(workspaceRoot, request.edit, trustEnv, io.fetch);
+        },
+      }
+    : io;
 
   const controller: ChatTuiController = demo
     ? createDemoTuiController()
@@ -771,7 +782,7 @@ export async function prepareChatTuiLaunch(
             MANAGED_TUI_AUTH_CONFIGURATION_REQUIRED_MESSAGE
           )
     : createLiveTuiController({
-        io,
+        io: controllerIo,
         args: cfgArgs,
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
