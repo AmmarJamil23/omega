@@ -154,8 +154,8 @@ describe("selectMemoryEmbedder — the provider order", () => {
     const bedrockKey = { AWS_BEARER_TOKEN_BEDROCK: "k", AWS_DEFAULT_REGION: "eu-west-1" };
     expect(select(bedrockKey).embedder?.id).toBe(titan);
     expect(select({ ...bedrockKey, COHERE_API_KEY: "co" }).embedder?.id).toBe("cohere-embedder:embed-v4.0@1536");
-    // A Bedrock API key without a region is not taken as a request for Bedrock.
-    expect(select({ AWS_BEARER_TOKEN_BEDROCK: "k" }).embedder).toBeUndefined();
+    // A Bedrock API key without a region is not taken as a request for Bedrock; local recall remains available.
+    expect(select({ AWS_BEARER_TOKEN_BEDROCK: "k" }).embedder?.id).toBe("local-auto-embedder:nomic-embed-text@768");
   });
 
   it("uses Gemini from GEMINI_API_KEY or GOOGLE_API_KEY alone, and last, so no other key changes provider", () => {
