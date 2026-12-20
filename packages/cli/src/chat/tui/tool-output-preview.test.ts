@@ -110,7 +110,7 @@ describe("previewToolResult — never a raw JSON wall", () => {
   });
 
   it("returns a complete body for a long result so the TUI can save it before capping the card", () => {
-    const fullOutput = `${"output line\n".repeat(2_000)}last line`;
+    const fullOutput = `${"output line\n".repeat(8_000)}last line`;
     const preview = previewToolResult(toolResult("terminal_exec", fullOutput));
 
     expect(preview.output).toContain("…(truncated)");
