@@ -51,7 +51,7 @@ Every entry point of every published library, such as `@omega/sdk` or `@omega/co
 | Evolving | May break in a minor release, not in a patch release. Every break is listed under **Changed**, with what to change. |
 | Experimental | May change or go away in any minor release, without a deprecation period. The changelog still lists the change. |
 
-An item is also held to the tier of every entry point that exposes it. `@omega/sdk` is stable. It forwards `createOmega`, `agent`, `tool` and `runAgent` from `@omega/core/framework` (experimental; the root re-exports the same functions) and its types from `@omega/core` (evolving). Each name the SDK takes, and every type its signatures reach, is stable in the entry point it comes from. The rest of `@omega/core` can change in a minor release; what the SDK reaches cannot. This prints the tiers and how far the SDK's promise reaches:
+An item is also held to the tier of every entry point that exposes it. `@omega/sdk` is stable. It forwards `createOmega`, `agent`, `tool` and `runAgent` from `@omega/core/framework` (stable; the root re-exports the same functions) and its types from `@omega/core` (evolving). Each name the SDK takes, and every type its signatures reach, is stable in the entry point it comes from. The rest of `@omega/core` can change in a minor release; what the SDK reaches cannot. This prints the tiers and how far the SDK's promise reaches:
 
 <!-- output-of: node scripts/version-policy/stability-summary.mjs --totals -->
 ```text
