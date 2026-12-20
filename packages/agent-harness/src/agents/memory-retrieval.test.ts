@@ -111,7 +111,7 @@ describe("opt-in memory retrieval (T1-M1; provider-free)", () => {
   });
 
   it("1 default path keeps the pinned lexical fixture, memory event and session feature shape", async () => {
-    expect(STORE_OPTIONS).toEqual({ selector: null, graph: false });
+    expect(STORE_OPTIONS).toEqual({ embedder: null, selector: null, graph: false });
     const store = await searchable(fixture, refuse);
     const rows = await store.search({ text: "Citrus orchards", scopes: ["workspace"], workspaceId: "omega-agents:project", limit: 1 });
     expect(rows.map(({ record: row }) => [row.id, row.content])).toEqual([["fruit", fixture[0]!.content]]);
@@ -130,11 +130,20 @@ describe("opt-in memory retrieval (T1-M1; provider-free)", () => {
   it("2 uses an installed process default for semantic recall and stays lexical without one", async () => {
     const host = semantic(), source = vi.fn(() => host); setDefaultMemoryEmbedderSource(source);
     const root = await workspace(), disk = await scope(root);
+    await disk.remember(fixture[0]!.content, [], "alpha", undefined);
     const id = await disk.remember(fixture[1]!.content, [], "alpha", undefined);
+    expect(host.embed).not.toHaveBeenCalled(); // writes never embed
+    expect((await disk.recall("puppy", 1, 2000)).map((row) => row.id)).toEqual([id]);
+    await disk.recall("puppy", 1, 2000);
+    // Two recalls over two records embed each record once: the scope's memo holds the default's document vectors.
+    expect(host.embed.mock.calls.filter(([, kind]) => kind === "document")).toHaveLength(2);
+    expect(host.embed.mock.calls.filter(([, kind]) => kind === "query")).toHaveLength(2);
     const result = await run(root, { query: "puppy", limit: 1 });
     expect(JSON.parse(result.seen).results[0].id).toBe(id);
     expect(host.embed).toHaveBeenCalledWith("puppy", "query");
     expect(source).toHaveBeenCalledOnce();
+    const state = JSON.parse(await readFile(sessionPaths(root, "alpha").state, "utf8"));
+    expect(state.config.features).toEqual({ memory: { scope: "project" } }); // the default never pins the session to an embedder
 
     setDefaultMemoryEmbedderSource(undefined);
     const lexicalRoot = await workspace(), lexical = await scope(lexicalRoot);
