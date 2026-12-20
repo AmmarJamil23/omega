@@ -7574,8 +7574,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(permissions.permissions.sandbox.forbiddenPaths).toEqual(expect.arrayContaining([".env"]));
     expect(permissions.permissions.approval.preactionDeny).toBe(true);
     for (const command of ["/config", "/settings"]) {
-      expect(text).toContain(`Command not run: ${command} only accepts --json, --help, or key=value settings.`);
-      expect(text).toContain(`Try: ${command} --json | ${command} --help | ${command} theme=plain statusline=false --json`);
+      expect(text).toContain(`Command not run: ${command} only accepts --json, --help, why <key>, key=value, reset, or undo.`);
+      expect(text).toContain(`Try: ${command} --json | ${command} --help | ${command} why model | ${command} theme=plain statusline=false --json`);
     }
     for (const command of ["/debug-config"]) {
       expect(text).toContain(`Command not run: ${command} only accepts --json.`);
@@ -8446,12 +8446,12 @@ describe("chatCommand (X7 /init + command palette)", () => {
         valid: token === "/permissions"
           ? ["--json", "status --json", "queue --json", "grants --json"]
           : token === "/config" || token === "/settings"
-            ? ["--json", "--help", "key=value"]
+            ? ["--json", "--help", "why <key>", "key=value", "reset <key|--all> [--project|--user]", "undo"]
             : ["--json"],
         examples: token === "/permissions"
           ? ["/permissions --json", "/permissions status --json", "/permissions queue --json", "/permissions grants --json"]
           : token === "/config" || token === "/settings"
-            ? [`${token} --json`, `${token} --help`, `${token} theme=plain statusline=false --json`]
+            ? [`${token} --json`, `${token} --help`, `${token} why model`, `${token} theme=plain statusline=false --json`, `${token} reset --all --project --json`, `${token} undo --json`]
             : [`${token} --json`]
       });
     }));

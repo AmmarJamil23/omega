@@ -798,13 +798,13 @@ function formatConfigSafetyArgumentError(
     isPermissionsToken(command)
       ? `  Command not run: ${command} only accepts --json, status --json, queue --json, or grants --json.`
       : isConfigToken(command)
-        ? `  Command not run: ${command} only accepts --json, --help, key=value, reset, or undo.`
+        ? `  Command not run: ${command} only accepts --json, --help, why <key>, key=value, reset, or undo.`
         : `  Command not run: ${command} only accepts --json.`,
     `  Extra arguments: ${args}`,
     isPermissionsToken(command)
       ? `  Try: ${permissionsExamples(command).join(" | ")}`
       : isConfigToken(command)
-        ? `  Try: ${command} --json | ${command} --help | ${command} reset --all --project --json | ${command} undo --json`
+        ? `  Try: ${command} --json | ${command} --help | ${command} why model | ${command} theme=plain statusline=false --json`
         : `  Try: ${fallbackToken} --json`,
     `  Search: /help ${helpToken}`,
     ""
