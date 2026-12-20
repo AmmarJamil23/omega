@@ -5827,12 +5827,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   // W4-04 — called on every GENUINE settle (the same settledTurn frame the queue drain keys on). When
   // a loop is active it records the just-settled iteration (honest token spend + objective/blocked/
-  // failed detection), prints the iteration receipt, and either submits the next real turn or prints
+  // failed/stall detection), prints the iteration receipt, and either submits the next real turn or prints
   // the terminal stop receipt. A no-op when no loop is running.
-  const advanceGoalLoopOnSettle = (h: TuiEventHandlers, input: { readonly assistantText: string; readonly turnFailed: boolean }, runOutput?: RunOutput): void => {
+  const advanceGoalLoopOnSettle = (h: TuiEventHandlers, input: { readonly assistantText: string; readonly turnFailed: boolean; readonly toolCalls: number }, runOutput?: RunOutput): void => {
     if (!goalLoop.isActive()) { return; }
     const result = goalLoop.recordSettledIteration({
       assistantText: input.assistantText,
+      toolCalls: input.toolCalls,
       tokensNow: goalLoopSessionTokens(),
       runOutput,
       currentRunId: runOutput?.id,
@@ -12402,7 +12403,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const turnFailedForGoal = turnError !== undefined;
             const advanceGoal = (): void => {
               if (!ownsTurn()) { return; }
-              advanceGoalLoopOnSettle(h, { assistantText: goalReply, turnFailed: turnFailedForGoal }, out || undefined);
+              advanceGoalLoopOnSettle(h, { assistantText: goalReply, turnFailed: turnFailedForGoal, toolCalls: turnToolsUsed }, out || undefined);
             };
             goalAdvanceAtPeriodEnd = undefined; // this newer settle carries the loop from here
             // The work is really done only when the busy period is: under the 90% fold (a model
