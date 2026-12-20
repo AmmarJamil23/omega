@@ -460,6 +460,29 @@ export function createCapabilitySlashCommands<Ctx>(
             await input.managePlugins(effectiveArgs, write);
             return;
           }
+          if (json && (pluginVerb === "list" || pluginVerb === "ls")) {
+            let raw = "";
+            await pluginCommand(effectiveArgs, {
+              env: input.io.env ?? process.env,
+              cwd: input.workspaceRoot,
+              stdout: (text) => { raw += text; }
+            });
+            try {
+              const installed = JSON.parse(raw) as Record<string, unknown>;
+              const legacy = JSON.parse(formatIntegrationStatus("plugins", {
+                json: true,
+                workspaceRoot: input.workspaceRoot,
+                mcpServerCount: configuredMcpServers(input).length,
+                mcpToolCount: input.mcpToolNames.size,
+                notes: ["built-in governed tools", "project slash-command manifests", "MCP tools load live via /mcp reconnect <name>"],
+                ...themeOpts(input.io)
+              })) as { plugins?: Record<string, unknown> };
+              write(JSON.stringify({ plugins: { ...(legacy.plugins ?? {}), installedPlugins: installed } }) + "\n");
+            } catch {
+              write(raw);
+            }
+            return;
+          }
           await pluginCommand(effectiveArgs, {
             env: input.io.env ?? process.env,
             cwd: input.workspaceRoot,
