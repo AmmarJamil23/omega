@@ -6,7 +6,7 @@ describe("loadTuiLaunchPrerequisites", () => {
   it("starts managed health and connect-store loading before awaiting either result", async () => {
     const client = {} as ManagedTuiClient;
     let releaseManaged!: (value: ManagedTuiClient) => void;
-    let releaseConnect!: () => void;
+    let releaseConnect!: (value: undefined) => void;
     let connectStarted = false;
 
     const prerequisites = loadTuiLaunchPrerequisites(
@@ -15,7 +15,7 @@ describe("loadTuiLaunchPrerequisites", () => {
       }),
       () => {
         connectStarted = true;
-        return new Promise<void>((resolve) => {
+        return new Promise<undefined>((resolve) => {
           releaseConnect = resolve;
         });
       },
@@ -23,7 +23,7 @@ describe("loadTuiLaunchPrerequisites", () => {
 
     expect(connectStarted).toBe(true);
     releaseManaged(client);
-    releaseConnect();
+    releaseConnect(undefined);
     await expect(prerequisites).resolves.toEqual({
       managedClient: client,
       connectConfig: undefined,
