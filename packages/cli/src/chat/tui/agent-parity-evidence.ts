@@ -40,7 +40,7 @@ export const TUI_AGENT_PARITY_EVIDENCE_ENV = "OMEGA_TUI_AGENT_PARITY_EVIDENCE_OU
 /** Runtime properties that are not inferable from a physical model operation. */
 export interface TuiAgentParityRuntimeIdentity {
   readonly hardIsolationProven: boolean;
-  readonly providerOperationDeadline: "none" | "300000ms";
+  readonly providerOperationDeadline: "none" | "600000ms" | "configured" | "disabled";
   readonly terminalToolTimeoutMs: 0 | 60_000;
   readonly runtimeTurnMode: "explicit-unbounded" | "numeric-sentinel";
 }
