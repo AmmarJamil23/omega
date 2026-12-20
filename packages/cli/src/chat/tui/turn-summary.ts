@@ -89,6 +89,7 @@ export interface ToolOnlyTurnResultLike {
 
 const TOOL_ONLY_WRITER_NAMES = new Set(["edit_file", "file_write", "file_delete", "file_move"]);
 const TOOL_ONLY_COMMAND_RE = /(?:^|_)(?:terminal_exec|bash|shell|exec|run|sh)$/u;
+const TOOL_ONLY_READ_RE = /(?:^|_)(?:file_read|read_file|file_list|find_files|find|glob)$/u;
 
 function toolOnlyBaseName(name: string): string {
   const laneStripped = name.trim().toLowerCase().replace(/^(?:society|elastic):/u, "");
@@ -109,10 +110,12 @@ export function formatToolOnlyTurnSummary(results: readonly ToolOnlyTurnResultLi
   if (successful.length === 0) return undefined;
   const edited = successful.filter((result) => TOOL_ONLY_WRITER_NAMES.has(toolOnlyBaseName(result.name))).length;
   const commands = successful.filter((result) => TOOL_ONLY_COMMAND_RE.test(toolOnlyBaseName(result.name))).length;
-  const categorized = edited + commands;
+  const read = successful.filter((result) => TOOL_ONLY_READ_RE.test(toolOnlyBaseName(result.name))).length;
+  const categorized = edited + commands + read;
   const segments: string[] = [];
   if (edited > 0) segments.push(`edited ${toolOnlyCount(edited, "file")}`);
   if (commands > 0) segments.push(`ran ${toolOnlyCount(commands, "command")}`);
+  if (read > 0) segments.push(`read ${toolOnlyCount(read, "file")}`);
   const other = successful.length - categorized;
   if (other > 0 || segments.length === 0) segments.push(`completed ${toolOnlyCount(other > 0 ? other : successful.length, "tool")}`);
   const [first, ...rest] = segments;

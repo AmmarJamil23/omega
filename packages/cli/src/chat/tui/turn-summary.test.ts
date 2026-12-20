@@ -92,7 +92,8 @@ describe("formatToolOnlyTurnSummary", () => {
     expect(formatToolOnlyTurnSummary([{ name: "terminal_exec", ok: false }])).toBeUndefined();
   });
 
-  it("keeps an unclassified successful tool useful", () => {
+  it("keeps read and unclassified successful tools useful", () => {
+    expect(formatToolOnlyTurnSummary([{ name: "file_read", ok: true }])).toBe("Read 1 file.");
     expect(formatToolOnlyTurnSummary([{ name: "web_search", ok: true }])).toBe("Completed 1 tool.");
   });
 });
