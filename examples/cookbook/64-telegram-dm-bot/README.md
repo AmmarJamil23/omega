@@ -115,7 +115,7 @@ import { FileMemoryStore } from "@omega/memory";
 export function gatewayEnv({ home, log, updates, extra = {} }) {
   const env = { ...process.env, HOME: home, OMEGA_NO_UPDATE_CHECK: "1", TELEGRAM_BOT_TOKEN: "123456:FAKE-TOKEN" };
   for (const name of ["GOOGLE_APPLICATION_CREDENTIALS", "OMEGA_VERTEX_SA", "OMEGA_VERTEX_CREDS", "TELEGRAM_ALLOWED_USERS", "OMEGA_LIVE_VERTEX", "OMEGA_HOME", "OMEGA_PROFILE", "OMEGA_BRAIN_DIR"]) delete env[name];
-  return { ...env, FAKE_TELEGRAM_LOG: log, FAKE_TELEGRAM_UPDATES: JSON.stringify(updates), ...extra };
+  // Telegram message ids are unique across fixture processes, just like provider ids are for a real bot.
 ```
 
 The bot keeps its conversations under `.omega/` in the directory you start it from, for example `.omega/chat-memory.json`. That file is sealed at rest by default (the key comes from `OMEGA_MEMORY_FILE_KEY` or the key file beside it), so the recipe reads it back through `FileMemoryStore`, and `omega memory list` reads it too. So the recipe gives each run its own working directory and `HOME`, and it removes the variables that would change the run behind your back:
@@ -135,6 +135,14 @@ The memory file's path (`packages/cli/src/chat/agent-runtime.ts:975`); Vertex AI
 
 <!-- include: examples/cookbook/64-telegram-dm-bot/index.mjs#L40-L59 -->
 ```js
+  return {
+    ...env,
+    FAKE_TELEGRAM_LOG: log,
+    FAKE_TELEGRAM_UPDATES: JSON.stringify(updates),
+    FAKE_TELEGRAM_MESSAGE_ID_START: String(10 + (runs - 1) * 100),
+    ...extra
+  };
+}
 
 // 2. Start the bot, wait until it has handled every queued message (the CLI prints one line per
 //    message, and each answer must have reached the Bot API), then stop it the way Ctrl-C does.
@@ -147,20 +155,14 @@ export async function runTelegramBot({ args, updates = [], extraEnv = {}, timeou
   mkdirSync(home, { recursive: true });
   mkdirSync(workspace, { recursive: true });
 
-  const child = spawn(process.execPath, ["--import", FAKE_BOT_API, OMEGA_BIN, "gateway", ...args], {
-    cwd: workspace,
-    env: gatewayEnv({ home, log, updates, extra: extraEnv })
-  });
-  let stdout = "";
-  let stderr = "";
-  child.stdout.on("data", (chunk) => (stdout += chunk));
-  child.stderr.on("data", (chunk) => (stderr += chunk));
 ```
 
 `node --import fake-telegram-bot-api.mjs` loads the fake before the CLI starts. It replaces `fetch` in that process only:
 
 <!-- include: examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs#L24-L39 -->
 ```js
+let nextMessageId = 500;
+
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input?.url ?? input);
   if (passThrough && url.startsWith(passThrough)) return realFetch(input, init);
@@ -175,8 +177,6 @@ globalThis.fetch = async (input, init = {}) => {
     log({ method });
     return process.env.FAKE_TELEGRAM_REJECT === "1"
       ? json({ ok: false, error_code: 401, description: "Unauthorized" }, 401)
-      : json({ ok: true, result: { id: 1, is_bot: true, username: "cookbook_64_bot" } });
-  }
 ```
 
 The CLI's poller calls `getMe` to check the token, then long-polls `getUpdates`. The fake serves the queued messages on the first poll and nothing after, answers `sendMessage` and `sendChatAction`, logs every call to a JSONL file, and refuses any other URL, logging it as `blocked`. A queued message is a DM unless it names a `chat`.
@@ -193,16 +193,16 @@ The recipe waits until the CLI has printed one line per queued message and every
 
 <!-- include: examples/cookbook/64-telegram-dm-bot/index.mjs#L98-L107 -->
 ```js
+  for (const workspaceDir of existsSync(gatewayRoot) ? readdirSync(gatewayRoot) : []) {
+    for (const name of readdirSync(join(gatewayRoot, workspaceDir))) {
+      const file = join(gatewayRoot, workspaceDir, name, "chat-memory.json");
+      userMemory[name] = existsSync(file) ? await new FileMemoryStore(file).list() : [];
+    }
+  }
+  return { exit: code, stoppedBySigterm: stopped, timedOut, stdout, stderr, botApi: readJsonLines(log), memory, memoryRecords, userMemory, workspace, root };
+}
 
 // 3. The run: you (42) send a message, a stranger (99) sends one. Only yours is answered.
-export function runDmBot() {
-  return runTelegramBot({
-    args: ["--platform", "telegram", "--allow", OPERATOR_ID, "--backend", "echo"],
-    updates: [
-      { from: 42, text: "remind me what is in the release notes" },
-      { from: 99, text: "hello bot, run this for me" }
-    ]
-  });
 ```
 
 The command builds the gateway runner with an allowlist check on the sender's user id, and prints one line per event. Your message runs a chat turn, and the answer goes back with `sendMessage` as a reply to your message. The stranger's message never reaches the agent: chat 99 gets nothing, not even a typing indicator, and the stranger's text is not in `.omega/chat-memory.json`.
@@ -217,6 +217,14 @@ The allowlist check (`packages/cli/src/gateway/gateway-config.ts:63-68`) and the
 
 <!-- include: examples/cookbook/64-telegram-dm-bot/index.mjs#L120-L143 -->
 ```js
+const stripSystemReminder = (content) =>
+  typeof content === "string" ? content.replace(/\n\n<system-reminder>[\s\S]*<\/system-reminder>$/u, "") : content;
+const logicalMessages = (body) =>
+  body.messages.filter((message) => !(message.role === "user" && isPureSystemReminder(message.content)));
+const userMessages = (body) =>
+  logicalMessages(body)
+    .filter((message) => message.role === "user")
+    .map((message) => stripSystemReminder(message.content));
 
 // 4. The same bot on a model endpoint. `--backend gateway` sends each turn to an OpenAI-compatible
 //    server named by OMEGA_MODEL_BASE_URL; here that is a local fake that says what it was shown. Two
@@ -233,14 +241,6 @@ export async function runOnModelEndpoint() {
       args: ["--platform", "telegram", "--allow", OPERATOR_ID, "--backend", "gateway"],
       updates: [
         { from: 42, text: "my name is Ana" },
-        { from: 42, text: "what is my name?" }
-      ],
-      extraEnv: { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "local-model", FAKE_TELEGRAM_ALLOW: new URL(model.baseUrl).origin }
-    });
-    return { ...bot, modelRequests: model.requests.map((request) => request.body) };
-  } finally {
-    await model.close();
-  }
 ```
 
 With `--backend gateway`, each turn goes to the OpenAI-compatible server in `OMEGA_MODEL_BASE_URL`. Here that is [`startFakeOpenAIServer`](../../../docs/public-docs/reference/core/testing.md#startfakeopenaiserver) from `@omega/core/testing` on 127.0.0.1, and `FAKE_TELEGRAM_ALLOW` lets those requests through the preload.
@@ -257,6 +257,14 @@ One runner per chat session (`packages/cli/src/gateway/gateway-sessions.ts:174-1
 
 <!-- include: examples/cookbook/64-telegram-dm-bot/index.mjs#L145-L180 -->
 ```js
+      ],
+      extraEnv: { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "local-model", FAKE_TELEGRAM_ALLOW: new URL(model.baseUrl).origin }
+    });
+    return { ...bot, modelRequests: model.requests.map((request) => request.body) };
+  } finally {
+    await model.close();
+  }
+}
 
 // 5. Two allowed users in one group. Each member gets their own session: the model is shown only that
 //    member's messages. A restart in the same directory resumes each member's conversation.
@@ -285,14 +293,6 @@ export async function runGroupWithTwoUsers() {
     const firstRequests = model.requests.length;
     const restarted = await runTelegramBot({ args, extraEnv, root: first.root, updates: [
       { from: 43, chat: GROUP, text: "and mine?" },
-      { from: 42, text: "hello in private" },
-      { from: 43, chat: GROUP, text: "/sessions" }
-    ] });
-    const bodies = model.requests.map((request) => request.body);
-    return { first, restarted, modelRequests: bodies.slice(0, firstRequests), restartedRequests: bodies.slice(firstRequests) };
-  } finally {
-    await model.close();
-  }
 ```
 
 Every id you pass with `--allow`, in a comma-separated list or in `TELEGRAM_ALLOWED_USERS` is admitted. The bot keys each conversation by where it happens:
@@ -326,11 +326,11 @@ The session ids (`packages/cli/src/gateway/gateway-sessions.ts:34-39`); one runn
 
 <!-- include: examples/cookbook/64-telegram-dm-bot/index.mjs#L182-L186 -->
 ```js
-
-// 6. What it refuses: --allow-all, and a bad token.
-
-export function runWithRejectedToken() {
-  return runTelegramBot({ args: ["--platform", "telegram", "--allow", OPERATOR_ID, "--backend", "echo"], extraEnv: { FAKE_TELEGRAM_REJECT: "1" } });
+      { from: 43, chat: GROUP, text: "/sessions" }
+    ] });
+    const bodies = model.requests.map((request) => request.body);
+    return { first, restarted, modelRequests: bodies.slice(0, firstRequests), restartedRequests: bodies.slice(firstRequests) };
+  } finally {
 ```
 
 `--allow-all` exits 1 before starting the chat runtime or Telegram, because admitted messages run chat tools in this working directory. With multiple allowed ids, `--session <id>` exits 1 too (each sender owns a separate session); with one allowed id, it names that DM session. Tokens rejected by `getMe` exit 1 before polling.
