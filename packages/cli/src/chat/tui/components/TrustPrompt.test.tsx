@@ -315,7 +315,7 @@ describe("TrustPrompt render", () => {
     clock.advance(CONSENT_SHORTCUT_ARM_MS);
     stdin.write(" ");
     await sleep(SETTLE);
-    expect(flatten(lastFrame() ?? "")).toContain("[x] remember (space): keep this choice for next time");
+    expect(flatten(lastFrame() ?? "")).toContain("[x] remember (space) — saved with a receipt; /trust changes it later");
     expect(onDecide).not.toHaveBeenCalled();
     stdin.write("\r");
     await sleep(SETTLE);
