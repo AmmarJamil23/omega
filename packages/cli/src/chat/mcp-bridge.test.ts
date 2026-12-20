@@ -68,12 +68,6 @@ describe("resolvePlaceholderEnv (Phase MCP 3a — env-secret flows to stdio serv
     const lookup = () => "stored_secret";
     expect(resolvePlaceholderEnv({ NOTION_TOKEN: "" }, { NOTION_TOKEN: "from_shell" }, lookup)).toEqual({ NOTION_TOKEN: "from_shell" });
   });
-
-  it("resolves ${VAR} and secret:NAME references only when the server connects", () => {
-    const lookup = (name: string) => name === "stored" ? "from-store" : undefined;
-    expect(resolvePlaceholderEnv({ TOKEN: "${TOKEN}", STORED: "secret:stored" }, { TOKEN: "from-shell" }, lookup))
-      .toEqual({ TOKEN: "from-shell", STORED: "from-store" });
-  });
 });
 
 describe("chat MCP bridge", () => {

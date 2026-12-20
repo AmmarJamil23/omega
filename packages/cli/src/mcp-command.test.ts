@@ -44,7 +44,7 @@ describe("omega mcp command", () => {
 
   it("does NOT leak --env / --scope values into the command args, and captures env + trusted", async () => {
     await mcpCommand(
-      ["add", "fs2", "npx", "-y", "pkg", "/data", "--env", "FOO=${FOO}", "--env", "BAZ=${BAZ}", "--trusted", "--scope", "project"],
+      ["add", "fs2", "npx", "-y", "pkg", "/data", "--env", "FOO=bar", "--env", "BAZ=qux", "--trusted", "--scope", "project"],
       io()
     );
     const written = JSON.parse(await readFile(cfg(), "utf8"));
@@ -52,25 +52,9 @@ describe("omega mcp command", () => {
       name: "fs2",
       command: "npx",
       args: ["-y", "pkg", "/data"], // NOT "FOO=bar" / "project"
-      env: { FOO: "${FOO}", BAZ: "${BAZ}" },
+      env: { FOO: "bar", BAZ: "qux" },
       trusted: true
     });
-  });
-
-  it("refuses literal credential values but accepts request-time references", async () => {
-    expect(await mcpCommand(["add", "unsafe", "node", "server.js", "--env", "API_TOKEN=raw-secret-value", "--scope", "project"], io())).toBe(2);
-    expect(out.join("")).toContain("must use a reference");
-    await expect(import("node:fs/promises").then(({ access }) => access(cfg()))).rejects.toThrow();
-
-    out.length = 0;
-    expect(await mcpCommand(["add", "safe", "node", "server.js", "--env", "API_TOKEN=${API_TOKEN}", "--scope", "project"], io())).toBe(0);
-    expect(await mcpCommand(["add", "safe-remote", "--url", "https://mcp.example/mcp", "--header", "Authorization=Bearer ${MCP_TOKEN}", "--scope", "project"], io())).toBe(0);
-    const written = JSON.parse(await readFile(cfg(), "utf8"));
-    expect(written.mcpServers[0].env.API_TOKEN).toBe("${API_TOKEN}");
-    expect(written.mcpServers[1].headers.Authorization).toBe("Bearer ${MCP_TOKEN}");
-    out.length = 0;
-    expect(await mcpCommand(["get", "safe-remote", "--json", "--scope", "project"], io())).toBe(0);
-    expect(out.join("")).toContain("Bearer ${MCP_TOKEN}");
   });
 
   it("get + remove operate on the named server; remove reports unknown", async () => {
@@ -189,8 +173,8 @@ describe("omega mcp command", () => {
   });
 
   it("`get` never prints env or header VALUES, in text or --json; names stay visible (MZ-05)", async () => {
-    await mcpCommand(["add", "gh", "node", "echo-mcp.mjs", "--env", "GITHUB_TOKEN=${GITHUB_TOKEN}", "--scope", "project"], io());
-    await mcpCommand(["add", "remote", "--url", "https://x.invalid/mcp", "--header", "Authorization=Bearer ${MCP_HEADER}", "--scope", "project"], io());
+    await mcpCommand(["add", "gh", "node", "echo-mcp.mjs", "--env", "GITHUB_TOKEN=ghp_FAKESECRET123", "--scope", "project"], io());
+    await mcpCommand(["add", "remote", "--url", "https://x.invalid/mcp", "--header", "Authorization=Bearer SECRETHDR", "--scope", "project"], io());
 
     for (const argv of [["get", "gh"], ["get", "gh", "--json"], ["get", "remote"], ["get", "remote", "--json"]]) {
       out.length = 0;
@@ -202,18 +186,18 @@ describe("omega mcp command", () => {
 
     out.length = 0;
     await mcpCommand(["get", "gh", "--scope", "project"], io());
-    expect(JSON.parse(out.join(""))).toMatchObject({ name: "gh", command: "node", env: { GITHUB_TOKEN: "${GITHUB_TOKEN}" } });
+    expect(JSON.parse(out.join(""))).toMatchObject({ name: "gh", command: "node", env: { GITHUB_TOKEN: "[redacted]" } });
 
     out.length = 0;
     await mcpCommand(["get", "remote", "--json", "--scope", "project"], io());
     const receipt = JSON.parse(out.join(""));
-    expect(receipt.server).toMatchObject({ name: "remote", url: "https://x.invalid/mcp", headers: { Authorization: "Bearer ${MCP_HEADER}" } });
+    expect(receipt.server).toMatchObject({ name: "remote", url: "https://x.invalid/mcp", headers: { Authorization: "[redacted]" } });
     expect(receipt.safety).toEqual({ secretValuesPrinted: false });
 
     // Display-only: the stored config still carries the real values the chat bridge needs.
     const written = JSON.parse(await readFile(cfg(), "utf8"));
-    expect(written.mcpServers[0].env.GITHUB_TOKEN).toBe("${GITHUB_TOKEN}");
-    expect(written.mcpServers[1].headers.Authorization).toBe("Bearer ${MCP_HEADER}");
+    expect(written.mcpServers[0].env.GITHUB_TOKEN).toBe("ghp_FAKESECRET123");
+    expect(written.mcpServers[1].headers.Authorization).toBe("Bearer SECRETHDR");
   });
 
   it("list and enable tell the truth per scope: project servers never auto-load (TG-06, MZ-06)", async () => {

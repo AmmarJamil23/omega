@@ -23,7 +23,6 @@ import {
   type McpFailureKind
 } from "./mcp-failure-hints.js";
 import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
-import { resolveMcpCredentialMap, resolveMcpCredentialValue } from "./mcp-credential-reference.js";
 import { PrivateFileUnsafePathError } from "./private-file-write.js";
 import {
   computeMcpSmartRoutingPlan,
@@ -550,10 +549,10 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
   if (!isValidMcpRemoteTransport(server)) throw new TypeError(`MCP query authentication needs the Streamable HTTP transport, not "sse" or "auto".`);
   if (!isValidMcpNonSecretHeaders(server)) throw new TypeError("MCP HTTP non-secret header declarations are invalid.");
   const ordinaryHeaders = server.nonSecretHeaders ? { nonSecretHeaders: server.nonSecretHeaders } : {};
-  // References are resolved only at connect time. The config and all receipts retain the reference text.
+  registerMcpEnvironmentValues(server.env ?? {});
+  // Phase MCP 3b — a credential the user stored in-chat (mcp-secrets.json) fills a referenced env var that the
+  // shell didn't set. Checked AFTER process.env (the shell still wins), so nothing changes for env-set users.
   const secretLookup = (name: string): string | undefined => getMcpSecret(name, env);
-  const resolvedHeaders = server.headers === undefined ? undefined : resolveMcpCredentialMap(server.headers, env, secretLookup);
-  registerMcpEnvironmentValues(resolvedHeaders ?? {});
   if (server.url) {
     if ((server.authHeader !== undefined && !isValidMcpAuthHeader(server.authHeader))
       || (server.authPrefix !== undefined && !isValidMcpAuthPrefix(server.authPrefix))) {
@@ -563,7 +562,7 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
     if (server.authQueryParam !== undefined) {
       const encoded = authToken ? new URLSearchParams({ q: authToken }).toString().slice(2) : undefined;
       if (authToken) registerMcpHeldValues([authToken, encoded!]);
-      const headers = Object.fromEntries(Object.entries(resolvedHeaders ?? {}).filter(([name]) => name.toLowerCase() !== "authorization"));
+      const headers = Object.fromEntries(Object.entries(server.headers ?? {}).filter(([name]) => name.toLowerCase() !== "authorization"));
       const queryUrl = Object.hasOwn(server, "url") ? server.url : undefined;
       if (!queryUrl) throw new TypeError("MCP HTTP query authentication needs a URL.");
       return new McpHttpClient({ url: queryUrl, headers, ...ordinaryHeaders, authQueryParam: server.authQueryParam,
@@ -572,7 +571,7 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
     let auth: { headers?: Record<string, string>; authToken?: string; authTokenProvider?: McpHttpAuthTokenProvider; redact?: string[] };
     if (server.authHeader !== undefined) {
       // Replace credentials case-insensitively; do not retain a second Authorization header.
-      const headers = Object.fromEntries(Object.entries(resolvedHeaders ?? {}).filter(([name]) =>
+      const headers = Object.fromEntries(Object.entries(server.headers ?? {}).filter(([name]) =>
         name.toLowerCase() !== "authorization" && name.toLowerCase() !== server.authHeader!.toLowerCase()));
       if (authToken) {
         registerMcpHeldValues([authToken]);
@@ -580,11 +579,7 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
       }
       auth = { headers, ...(authToken ? { redact: [authToken] } : {}) };
     } else {
-      auth = mcpHttpBearerAuth(
-        resolvedHeaders === undefined ? server : { ...server, headers: resolvedHeaders },
-        env,
-        authToken
-      ); // an OAuth bearer refreshes; any other stays static
+      auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static
     }
     const transport = Object.hasOwn(server, "transport") ? server.transport : undefined;
     return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders, ...(transport === "sse" || transport === "auto" ? { transport } : {}) });
@@ -665,15 +660,12 @@ export function resolvePlaceholderEnv(
   env: NodeJS.ProcessEnv,
   secretLookup?: (name: string) => string | undefined
 ): Record<string, string> {
+  // Admit the already-held inline set before a later lookup can fail.
+  registerMcpEnvironmentValues(configEnv);
   const out: Record<string, string> = {};
-  const lookup = secretLookup ?? (() => undefined);
   for (const [key, value] of Object.entries(configEnv)) {
     if (value !== "") {
-      const resolved = resolveMcpCredentialValue(value, env, lookup);
-      if (resolved !== undefined && resolved !== "") {
-        registerMcpEnvironmentValues({ [key]: resolved });
-        out[key] = resolved; // explicit config value or request-time reference
-      }
+      out[key] = value; // explicit config value wins
       continue;
     }
     const fromEnv = env[key];

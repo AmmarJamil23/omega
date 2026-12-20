@@ -26,11 +26,11 @@ describe("omega mcp --json receipts (W1-09)", () => {
 
   it("list --json emits omega-mcp-list/v1 with per-server rows and NO secret values", async () => {
     await mcpCommand(
-      ["add", "fs", "npx", "-y", "pkg", "--env", "FS_TOKEN=${FS_TOKEN}", "--trusted", "--scope", "project"],
+      ["add", "fs", "npx", "-y", "pkg", "--env", "FS_TOKEN=super-secret-value", "--trusted", "--scope", "project"],
       io()
     );
     await mcpCommand(
-      ["add", "web", "--url", "https://mcp.example/mcp", "--auth-token-env", "WEB_TOKEN", "--header", "X-Tenant=${TENANT}", "--scope", "project"],
+      ["add", "web", "--url", "https://mcp.example/mcp", "--auth-token-env", "WEB_TOKEN", "--header", "X-Tenant=acme-secret", "--scope", "project"],
       io()
     );
     await mcpCommand(["disable", "web", "--scope", "project"], io());

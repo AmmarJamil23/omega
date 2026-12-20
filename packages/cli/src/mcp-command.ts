@@ -1,12 +1,11 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
-import { isSensitiveSecretFieldName, type McpClient } from "@omega/core";
+import type { McpClient } from "@omega/core";
 import type { McpProbeTarget } from "./chat/mcp-probe.js";
 import { connectHomeDir } from "./connect/store.js";
 import { defaultOpenBrowser } from "./auth-command.js";
 import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
-import { isMcpCredentialReference, mcpCredentialReference } from "./chat/mcp-credential-reference.js";
 import { ownField } from "./own-fields.js";
 import {
   McpOAuthError,
@@ -105,7 +104,6 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
           ...(s.url !== undefined ? { url: s.url } : {}),
           envKeys: Object.keys(s.env ?? {}).sort(),
           headerNames: Object.keys(s.headers ?? {}).sort(),
-          ...mcpCredentialReferenceSummary(s),
           ...(s.authTokenEnv !== undefined ? { authTokenEnv: s.authTokenEnv } : {}),
           trusted: s.trusted === true,
           enabled: s.enabled !== false,
@@ -126,15 +124,12 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       const target = s.url
         ? `${s.url} (${s.transport ?? "http"})`
         : `${s.command ?? "?"}${s.args && s.args.length ? " " + s.args.join(" ") : ""}`;
-      const refs = mcpCredentialReferenceSummary(s);
       const flags = [
         ...(s.enabled === false ? ["disabled"] : []),
         s.trusted ? "trusted" : "gated",
         ...(s.pluginId !== undefined ? [`plugin:${s.pluginId}`] : []),
         ...(s.env ? [`${Object.keys(s.env).length} env`] : []),
-        ...(s.authTokenEnv ? [`auth:${s.authTokenEnv}`] : []),
-        ...(refs.envReferences !== undefined ? [`env-ref:${Object.keys(refs.envReferences).join(",")}`] : []),
-        ...(refs.headerReferences !== undefined ? [`header-ref:${Object.keys(refs.headerReferences).join(",")}`] : [])
+        ...(s.authTokenEnv ? [`auth:${s.authTokenEnv}`] : [])
       ].join(", ");
       out(`  • ${s.name}  →  ${target}   [${flags}]\n`);
     }
@@ -183,11 +178,6 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       const authTokenEnv = valueAfter(pre, "--auth-token-env");
       // W3-01 — optional OAuth 2.1 provider details so `omega mcp login <name>` can authorize this server.
       const oauth = collectOAuthConfig(pre);
-      const credentialFields = literalMcpCredentialFields({ headers });
-      if (credentialFields.length > 0) {
-        out(literalMcpCredentialError("added", credentialFields));
-        return 2;
-      }
       const entry: McpServerEntry = {
         name,
         url,
@@ -210,11 +200,6 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       return 2;
     }
     const env = collectKeyVals(pre, "--env");
-    const credentialFields = literalMcpCredentialFields({ env });
-    if (credentialFields.length > 0) {
-      out(literalMcpCredentialError("added", credentialFields));
-      return 2;
-    }
     const entry: McpServerEntry = {
       name,
       command,
@@ -257,11 +242,6 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     const headers = collectKeyVals(rest, "--header");
     const authTokenEnv = valueAfter(rest, "--auth-token-env") ?? (authMode === "bearer" ? "AGENTCC_API_KEY" : undefined);
     const oauth = collectOAuthConfig(rest);
-    const credentialFields = literalMcpCredentialFields({ headers });
-    if (credentialFields.length > 0) {
-      out(literalMcpCredentialError("connected", credentialFields));
-      return 2;
-    }
     const entry: McpServerEntry = {
       name,
       url,
@@ -311,17 +291,11 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(`add-json requires a "command" string.\n`);
       return 2;
     }
-    const env = parsed.env && typeof parsed.env === "object" ? parsed.env as Record<string, string> : undefined;
-    const credentialFields = literalMcpCredentialFields(env === undefined ? {} : { env });
-    if (credentialFields.length > 0) {
-      out(literalMcpCredentialError("added", credentialFields));
-      return 2;
-    }
     const entry: McpServerEntry = {
       name,
       command: parsed.command,
       ...(Array.isArray(parsed.args) ? { args: parsed.args.filter((a): a is string => typeof a === "string") } : {}),
-      ...(env !== undefined ? { env } : {}),
+      ...(parsed.env && typeof parsed.env === "object" ? { env: parsed.env as Record<string, string> } : {}),
       ...(parsed.trusted === true ? { trusted: true } : {})
     };
     upsert(file, entry);
@@ -606,7 +580,6 @@ function mcpHelpText(): string {
       `  omega mcp list [--scope user|project] [--json]\n` +
       `  omega mcp add <name> <command> [args…] [--env KEY=VAL]… [--trusted] [--scope …] [-- <args…>]\n` +
       `  omega mcp add <name> --url <https://…> [--transport http|sse|auto] [--auth-token-env ENV] [--header K=V]… [--scope …]\n` +
-      `  Credential fields accept \${VAR} or secret:name references; references resolve only when the server connects.\n` +
       `  omega mcp add-json <name> '{"command":"…","args":[…]}' [--scope …]\n` +
       `  omega mcp get <name> [--scope …] [--json]\n` +
       `  omega mcp enable <name> [--scope …]\n` +
@@ -700,53 +673,12 @@ const REDACTED_VALUE = "[redacted]";
 /** A copy of the entry with every env value and header value masked (names kept, empty values kept). */
 function redactServerSecrets(entry: McpServerEntry): McpServerEntry {
   const mask = (values: Record<string, string>): Record<string, string> =>
-    Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === "" ? "" : isMcpCredentialReference(value) ? value : REDACTED_VALUE]));
+    Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === "" ? "" : REDACTED_VALUE]));
   return {
     ...entry,
     ...(entry.env !== undefined ? { env: mask(entry.env) } : {}),
     ...(entry.headers !== undefined ? { headers: mask(entry.headers) } : {})
   };
-}
-
-interface McpCredentialServerFields {
-  readonly env?: Record<string, string>;
-  readonly headers?: Record<string, string>;
-}
-
-function mcpCredentialReferenceSummary(entry: McpCredentialServerFields): {
-  readonly envReferences?: Record<string, string>;
-  readonly headerReferences?: Record<string, string>;
-} {
-  const references = (values: Record<string, string> | undefined): Record<string, string> | undefined => {
-    if (values === undefined) return undefined;
-    const result: Record<string, string> = {};
-    for (const [name, value] of Object.entries(values)) {
-      if (mcpCredentialReference(value) !== undefined) result[name] = value;
-    }
-    return Object.keys(result).length === 0 ? undefined : result;
-  };
-  const envReferences = references(entry.env);
-  const headerReferences = references(entry.headers);
-  return {
-    ...(envReferences !== undefined ? { envReferences } : {}),
-    ...(headerReferences !== undefined ? { headerReferences } : {})
-  };
-}
-
-function literalMcpCredentialFields(fields: { readonly env?: Record<string, string>; readonly headers?: Record<string, string> }): string[] {
-  const result: string[] = [];
-  for (const [group, values] of [["--env", fields.env], ["--header", fields.headers]] as const) {
-    for (const [name, value] of Object.entries(values ?? {})) {
-      if (value !== "" && isSensitiveSecretFieldName(name, [], { passphrase: true }) && !isMcpCredentialReference(value)) {
-        result.push(`${group} ${name}`);
-      }
-    }
-  }
-  return result;
-}
-
-function literalMcpCredentialError(action: string, fields: readonly string[]): string {
-  return "Nothing was " + action + ": credential-looking " + fields.join(" and ") + " value" + (fields.length === 1 ? "" : "s") + " must use a reference (${VAR} or secret:name), not a literal. The reference is resolved only when the MCP server connects; use an empty value to supply the environment or MCP secret store.\n";
 }
 
 function readRaw(file: string): Record<string, unknown> {
