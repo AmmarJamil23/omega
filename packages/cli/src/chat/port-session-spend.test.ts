@@ -75,7 +75,7 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
       getModel: () => leadModel,
       priceUsage: (value, attribution) => priceChatTurn({
         providerId: attribution?.providerId ?? leadModel,
-        model: attribution?.model,
+        ...(attribution?.model !== undefined ? { model: attribution.model } : {}),
         route: attribution?.route,
         usage: value
       })
