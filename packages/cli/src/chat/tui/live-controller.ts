@@ -3315,10 +3315,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let activePassObservedUsage: ReportedTurnUsage | undefined;
   let activePassStreamUsage: ReportedTurnUsage | undefined;
   let activePassResponseObserved = false;
-  // The submitted turn's physical requests, by the work each was made for: the lead's own tool loop until a retry
-  // resumes it (recovery) or a route failover rebinds it (failover). Reset when a turn is accepted.
-  let nextUsageSource: "recovery" | "failover" | undefined;
-  let turnRequests: ChatTurnRequests = {};
+  // Each submitted turn's physical requests, by the work each was made for: the lead's own tool loop until a retry
+  // resumes it (recovery) or a route failover rebinds it (failover). One tally per turn, keyed by the turn's epoch
+  // and taken once per provider pass, so a superseded run's late responses and its settle never touch its
+  // successor's tally.
+  type TurnUsageTally = { readonly requests: ChatTurnRequests; source: "recovery" | "failover" | undefined };
+  const turnUsageByEpoch = new Map<number, TurnUsageTally>();
   let runTurn: ((
     input: RunInput,
     signal: AbortSignal,
@@ -8264,6 +8266,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           initialReasoningEffort,
         ) => {
           assertControllerHeldAdmission();
+          // This pass counts its model responses into its own turn's tally, even if a newer turn starts meanwhile.
+          const passUsage: TurnUsageTally = turnUsageByEpoch.get(ownerId) ?? { requests: {}, source: undefined };
           const instructionSessionId = currentSessionId();
           // Per invocation, not controller-scoped: a cancelled predecessor may resume after
           // persistence or runtime awaits, but can never reset its successor's draft custody.
@@ -8504,7 +8508,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (response.usage !== undefined) {
                 activePassResponseObserved = true;
                 activePassObservedUsage = mergeReportedTurnUsage(activePassObservedUsage, response.usage);
-                countTurnRequest(turnRequests, nextUsageSource ?? "lead", response.usage);
+                countTurnRequest(passUsage.requests, passUsage.source ?? "lead", response.usage);
               }
               // A completed provider request refreshes the prompt cache. Record the route/session pair
               // here rather than at submit time so a failed or still-running turn never starts the idle clock.
@@ -9487,8 +9491,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnUsageRecorded = false;
       // An image attachment failed to load, so the turn stopped before any provider and its message is held.
       let attachmentHeld = false;
-      nextUsageSource = undefined;
-      turnRequests = {};
+      const turnUsage: TurnUsageTally = { requests: {}, source: undefined };
+      turnUsageByEpoch.clear();
+      turnUsageByEpoch.set(epoch, turnUsage);
       // A provider pass can fail before Core creates a RunOutput. Keep usage observed from
       // completed model responses (and from a provider error/stream snapshot) so a recovered
       // continuation cannot erase the failed pass from the session ledger.
@@ -10720,7 +10725,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       if (failoverTransaction === transaction) failoverTransaction = undefined;
                       return { retry: false };
                     }
-                    nextUsageSource = "failover";
+                    turnUsage.source = "failover";
                     emitLifecycle(
                       "provider.failover.bound",
                       `${decision.provider.vendor};tx=${transaction.id}`,
@@ -10748,7 +10753,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   );
                   h.onStatus({ statusLabel: formatTurnRetryStatus(retryWait) });
                 },
-                onRetryResume: () => { nextUsageSource = nextUsageSource ?? "recovery"; h.onStatus({ statusLabel }); },
+                onRetryResume: () => { turnUsage.source = turnUsage.source ?? "recovery"; h.onStatus({ statusLabel }); },
               });
             } catch (error) {
               if (candidateResolutionStreamBoundaryActive) {
@@ -12399,8 +12404,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
               toolResultCount + 1
             );
-            sessionSpendFn()?.recordTurn(usage, turnRequests, nextUsageSource ?? "lead");
-            nextUsageSource = undefined;
+            sessionSpendFn()?.recordTurn(usage, turnUsage.requests, turnUsage.source ?? "lead");
             refreshSessionCostFn(usage);
             const cache = cacheStatusFn();
             h.onStatus({
@@ -12538,8 +12542,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             turnUsageRecorded = true;
             sessionInputTokens += failedUsage.inputTokens ?? 0;
             sessionOutputTokens += failedUsage.outputTokens ?? 0;
-            sessionSpendFn()?.recordTurn(failedUsage, turnRequests, nextUsageSource ?? "lead");
-            nextUsageSource = undefined;
+            sessionSpendFn()?.recordTurn(failedUsage, turnUsage.requests, turnUsage.source ?? "lead");
             refreshSessionCostFn(failedUsage);
             const cache = cacheStatusFn();
             h.onStatus({
