@@ -1,6 +1,10 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { CHAT_COMMAND_PALETTE, chatCommandPaletteTokens } from "./command-palette.js";
 import { CHAT_RETIRED_COMMANDS, formatRetiredChatCommandLine } from "./command-retirement.js";
+import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { listConnectors, type ConnectorStatus } from "./connectors.js";
+import { loadSavedWorkflows } from "./saved-workflows.js";
+import { discoverSkillFiles } from "./skill-files.js";
 import {
   CHAT_SETUP_ANSWER_FILE_DRY_RUN_COMMAND,
   CHAT_SETUP_APPLY_COMMAND,
@@ -27,6 +31,7 @@ const EXTERNAL_PLATFORM_WORKFLOW_PLAN_PROTOCOL = "omega-chat-external-platform-w
 const MESSAGING_APP_SETUP_PROTOCOL = "omega-chat-messaging-app-setup/v0";
 const SESSION_CONTINUATION_PROTOCOL = "omega-chat-session-continuation/v0";
 const ONBOARDING_FLOW_PROTOCOL = "omega-chat-onboarding-flow/v0";
+const TEAM_ONBOARDING_INVENTORY_PROTOCOL = "omega-chat-team-onboarding/v1";
 
 export type ExternalPlatformCategory =
   | "continue-session"
@@ -247,6 +252,31 @@ interface ExternalPlatformOnboardingFlow {
   readonly next: readonly string[];
 }
 
+interface TeamOnboardingItem {
+  readonly name: string;
+  readonly command?: string;
+  readonly description: string;
+  readonly scope: "user" | "project" | "workspace";
+  readonly source: string;
+  readonly connectors: readonly string[];
+}
+
+interface TeamOnboardingConnector {
+  readonly id: string;
+  readonly label: string;
+  readonly connected: boolean;
+  readonly referencedBy: readonly string[];
+  readonly connectCommand?: "/connect --json";
+}
+
+interface TeamOnboardingInventory {
+  readonly protocol: typeof TEAM_ONBOARDING_INVENTORY_PROTOCOL;
+  readonly skills: readonly TeamOnboardingItem[];
+  readonly workflows: readonly TeamOnboardingItem[];
+  readonly connectors: readonly TeamOnboardingConnector[];
+  readonly tryFirst: string;
+}
+
 interface ExternalPlatformCommandSpec {
   readonly name: string;
   readonly aliases?: readonly string[];
@@ -417,6 +447,7 @@ export interface ExternalPlatformReceipt {
   readonly integrationSetup?: ExternalPlatformIntegrationSetup;
   readonly continuationSetup?: ExternalPlatformContinuationSetup;
   readonly onboardingFlow?: ExternalPlatformOnboardingFlow;
+  readonly teamOnboarding?: TeamOnboardingInventory;
   readonly commands: {
     readonly local: readonly string[];
     readonly external: readonly string[];
@@ -1434,7 +1465,7 @@ export function createExternalPlatformSlashCommands<Ctx>(
         acceptsArgs: true,
         source: "builtin",
         ...(isHiddenExternalPlatformSlashCommand(spec) ? { hidden: true } : {}),
-        run: (line) => {
+        run: async (line) => {
           // TUI-B09 (X19; lead ruling 147): a retired command answers with one line naming the real way, whatever
           // its arguments; `--json` keeps the full receipt below for scripts.
           const json = input.json || /(?:^|\s)--json(?:\s|$)/u.test(line);
@@ -1449,7 +1480,10 @@ export function createExternalPlatformSlashCommands<Ctx>(
             writeOut(input.io, formatExternalPlatformArgumentError(line, parsed, spec, workflow));
             return;
           }
-          writeOut(input.io, formatExternalPlatformReceipt(buildExternalPlatformReceipt(input, spec, parsed, workflow), parsed.json));
+          const teamOnboarding = spec.name === "/team-onboarding"
+            ? await buildTeamOnboardingInventory(input.workspaceRoot, input.io)
+            : undefined;
+          writeOut(input.io, formatExternalPlatformReceipt(buildExternalPlatformReceipt(input, spec, parsed, workflow, teamOnboarding), parsed.json));
         }
       };
     })];
@@ -1965,11 +1999,93 @@ function parseExternalPlatformParityCoverage(value: string): ExternalPlatformPar
     : undefined;
 }
 
+async function buildTeamOnboardingInventory(
+  workspaceRoot: string,
+  io: ChatCommandIo
+): Promise<TeamOnboardingInventory> {
+  const env = io.env ?? process.env;
+  const skillFiles = await discoverSkillFiles({
+    workspaceRoot,
+    env,
+    projectAllowed: directoryTrustAllowsRelaxations({ workspaceRoot, env })
+  });
+  const workflows = loadSavedWorkflows(
+    workspaceRoot,
+    (token) => CHAT_COMMAND_PALETTE.some(([name]) => name.toLowerCase() === token.toLowerCase()),
+    { env }
+  ).accepted;
+  const catalog = listConnectors("user", { env, cwd: workspaceRoot });
+  const skills = skillFiles.entries.map((skill): TeamOnboardingItem => ({
+    name: skill.name,
+    description: skill.description,
+    scope: skill.scope,
+    source: skill.source,
+    connectors: referencedConnectorIds(skill.instructions, catalog)
+  }));
+  const savedWorkflows = workflows.map((workflow): TeamOnboardingItem => ({
+    name: workflow.name,
+    command: workflow.command,
+    description: workflow.workflow.description ?? workflow.workflow.name,
+    scope: workflow.scope,
+    source: workflow.path,
+    connectors: referencedConnectorIds(workflow.workflow, catalog)
+  }));
+  const referencedBy = new Map<string, string[]>();
+  for (const item of [...skills, ...savedWorkflows]) {
+    for (const id of item.connectors) {
+      const users = referencedBy.get(id) ?? [];
+      users.push(item.command ?? item.name);
+      referencedBy.set(id, users);
+    }
+  }
+  const connectors = catalog
+    .filter((connector) => referencedBy.has(connector.id))
+    .map((connector): TeamOnboardingConnector => ({
+      id: connector.id,
+      label: connector.label,
+      connected: connector.connected,
+      referencedBy: referencedBy.get(connector.id) ?? [],
+      ...(!connector.connected ? { connectCommand: "/connect --json" as const } : {})
+    }));
+  const firstWorkflow = savedWorkflows[0];
+  const firstSkill = skills[0];
+  const tryFirst = firstWorkflow?.command !== undefined
+    ? `Run ${firstWorkflow.command} with a small real task.`
+    : firstSkill !== undefined
+      ? `Ask Omega to use the ${firstSkill.name} skill for its first task.`
+      : "Run /connect --json to choose the first connector for this team.";
+  return {
+    protocol: TEAM_ONBOARDING_INVENTORY_PROTOCOL,
+    skills,
+    workflows: savedWorkflows,
+    connectors,
+    tryFirst
+  };
+}
+
+function referencedConnectorIds(value: unknown, catalog: readonly ConnectorStatus[]): readonly string[] {
+  let text: string;
+  try {
+    text = typeof value === "string" ? value : JSON.stringify(value) ?? "";
+  } catch {
+    return [];
+  }
+  return catalog
+    .filter((connector) => [connector.id, connector.label].some((term) => connectorReferenceMatches(text, term)))
+    .map((connector) => connector.id);
+}
+
+function connectorReferenceMatches(text: string, term: string): boolean {
+  const escaped = term.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return escaped.length > 0 && new RegExp(`(?:^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, "iu").test(text);
+}
+
 function buildExternalPlatformReceipt(
   input: ExternalPlatformSlashCommandInput,
   spec: ExternalPlatformCommandSpec,
   parsed: ParsedExternalPlatformArgs & { readonly ok: true },
-  workflow?: ChatWorkflowCockpitSummary
+  workflow?: ChatWorkflowCockpitSummary,
+  teamOnboarding?: TeamOnboardingInventory
 ): ExternalPlatformReceipt {
   const integrationSetup = buildExternalPlatformIntegrationSetup(spec, parsed);
   const continuationSetup = buildExternalPlatformContinuationSetup(input, spec, parsed);
@@ -2011,6 +2127,7 @@ function buildExternalPlatformReceipt(
     ...(integrationSetup !== undefined ? { integrationSetup } : {}),
     ...(continuationSetup !== undefined ? { continuationSetup } : {}),
     ...(onboardingFlow !== undefined ? { onboardingFlow } : {}),
+    ...(teamOnboarding !== undefined ? { teamOnboarding } : {}),
     commands: {
       local: spec.local,
       external: spec.external
@@ -2720,6 +2837,7 @@ function formatExternalPlatformReceipt(receipt: ExternalPlatformReceipt, json: b
     ...(receipt.onboardingFlow !== undefined
       ? [`    onboarding  : ${receipt.onboardingFlow.kind}; next ${receipt.onboardingFlow.next.join(" | ")}`]
       : []),
+    ...(receipt.teamOnboarding !== undefined ? formatTeamOnboardingInventory(receipt.teamOnboarding) : []),
     `    session     : ${receipt.session.id} | project=${receipt.session.project}`,
     "    boundary    : no model turn | no shell | no network | no browser launch | no secret reads | no writes",
     `    local       : ${receipt.commands.local.join(" | ")}`,
@@ -2727,6 +2845,25 @@ function formatExternalPlatformReceipt(receipt: ExternalPlatformReceipt, json: b
     `    next        : ${receipt.next.join(" | ")}`,
     ""
   ].join("\n");
+}
+
+function formatTeamOnboardingInventory(inventory: TeamOnboardingInventory): readonly string[] {
+  const skillRows = inventory.skills.map((skill) =>
+    `    skill       : ${skill.name} — ${skill.description} (${skill.scope})${skill.connectors.length > 0 ? ` · ${skill.connectors.join(", ")}` : ""}`
+  );
+  const workflowRows = inventory.workflows.map((workflow) =>
+    `    workflow    : ${workflow.command ?? `/${workflow.name}`} — ${workflow.description} (${workflow.scope})${workflow.connectors.length > 0 ? ` · ${workflow.connectors.join(", ")}` : ""}`
+  );
+  const connectorRows = inventory.connectors.map((connector) =>
+    `    connector   : ${connector.label} (${connector.id}) — ${connector.connected ? "connected" : `missing; ${connector.connectCommand}`}; referenced by ${connector.referencedBy.join(", ")}`
+  );
+  return [
+    `    team setup  : ${inventory.skills.length} skill${inventory.skills.length === 1 ? "" : "s"} · ${inventory.workflows.length} workflow${inventory.workflows.length === 1 ? "" : "s"}`,
+    ...(skillRows.length > 0 ? skillRows : ["    skill       : none found"]),
+    ...(workflowRows.length > 0 ? workflowRows : ["    workflow    : none found"]),
+    ...(connectorRows.length > 0 ? connectorRows : ["    connector   : none referenced"]),
+    `    try first  : ${inventory.tryFirst}`
+  ];
 }
 
 function formatExternalPlatformLocalAction(action: ExternalPlatformLocalAction): string {

@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { CHAT_COMMAND_PALETTE } from "./command-palette.js";
@@ -20,20 +23,24 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
 function createSurface(
   globalJson = false,
   workflowReceipt?: ChatWorkflowTurnReceipt,
-  startDeepResearchTask?: (question: string, json: boolean) => Promise<void>
+  options: {
+    readonly workspaceRoot?: string;
+    readonly env?: NodeJS.ProcessEnv;
+    readonly startDeepResearchTask?: (question: string, json: boolean) => Promise<void>;
+  } = {}
 ) {
   const out = capture();
   const registry = new ChatSlashRegistry<undefined>();
   registry.registerAll(createExternalPlatformSlashCommands<undefined>({
-    io: { stdout: out.stdout },
+    io: { stdout: out.stdout, ...(options.env !== undefined ? { env: options.env } : {}) },
     json: globalJson,
-    workspaceRoot: "/workspace",
+    workspaceRoot: options.workspaceRoot ?? "/workspace",
     sessionId: "session-a",
     projectId: "project-a",
     getModel: () => "fixture-model",
     getProviderId: () => "fixture-provider",
     getLastWorkflowReceipt: () => workflowReceipt,
-    ...(startDeepResearchTask !== undefined ? { startDeepResearchTask } : {})
+    ...(options.startDeepResearchTask !== undefined ? { startDeepResearchTask: options.startDeepResearchTask } : {})
   }));
   return { out, registry };
 }
@@ -1198,13 +1205,72 @@ describe("external platform slash commands", () => {
 
   it("starts deep research through the local background runtime", async () => {
     const started: Array<{ question: string; json: boolean }> = [];
-    const surface = createSurface(false, undefined, async (question, json) => {
-      started.push({ question, json });
+    const surface = createSurface(false, undefined, {
+      startDeepResearchTask: async (question, json) => {
+        started.push({ question, json });
+      }
     });
 
     await expect(surface.registry.dispatch("/deep-research compare terminal agents --json", undefined)).resolves.toBe(true);
     expect(started).toEqual([{ question: "compare terminal agents", json: true }]);
     expect(surface.out.text()).toBe("");
+  });
+
+  it("shows the team folder inventory and missing connector next steps", async () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-team-onboarding-"));
+    mkdirSync(path.join(home, "skills", "release-review"), { recursive: true });
+    writeFileSync(path.join(home, "skills", "release-review", "SKILL.md"), [
+      "---",
+      "name: release-review",
+      "description: Review a release with the team tools.",
+      "---",
+      "Review GitHub issues before shipping."
+    ].join("\n"));
+    mkdirSync(path.join(home, "workflows"), { recursive: true });
+    writeFileSync(path.join(home, "workflows", "team-review.workflow.json"), JSON.stringify({
+      id: "team-review",
+      name: "Release review",
+      description: "Review a release in Notion.",
+      entryNodeIds: ["input"],
+      outputNodeId: "final",
+      nodes: [
+        { id: "input", kind: "input" },
+        { id: "final", kind: "output", config: { inputFrom: "input" } }
+      ],
+      edges: [{ id: "input-final", source: "input", target: "final" }]
+    }));
+
+    const workspace = mkdtempSync(path.join(os.tmpdir(), "omega-team-workspace-"));
+    const surface = createSurface(false, undefined, {
+      workspaceRoot: workspace,
+      env: { HOME: home, OMEGA_HOME: home }
+    });
+    await expect(surface.registry.dispatch("/team-onboarding --json", undefined)).resolves.toBe(true);
+
+    const [line] = jsonLines(surface.out.text()) as Array<{
+      externalPlatform: {
+        teamOnboarding: {
+          protocol: string;
+          skills: Array<{ name: string; description: string; connectors: string[] }>;
+          workflows: Array<{ command: string; description: string; connectors: string[] }>;
+          connectors: Array<{ id: string; connected: boolean; referencedBy: string[]; connectCommand?: string }>;
+          tryFirst: string;
+        };
+      };
+    }>;
+    const inventory = line!.externalPlatform.teamOnboarding;
+    expect(inventory.protocol).toBe("omega-chat-team-onboarding/v1");
+    expect(inventory.skills).toEqual([
+      expect.objectContaining({ name: "release-review", description: "Review a release with the team tools.", connectors: expect.arrayContaining(["github"]) })
+    ]);
+    expect(inventory.workflows).toEqual([
+      expect.objectContaining({ command: "/team-review", description: "Review a release in Notion.", connectors: expect.arrayContaining(["notion"]) })
+    ]);
+    expect(inventory.connectors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "github", connected: false, referencedBy: ["release-review"], connectCommand: "/connect --json" }),
+      expect.objectContaining({ id: "notion", connected: false, referencedBy: ["/team-review"], connectCommand: "/connect --json" })
+    ]));
+    expect(inventory.tryFirst).toContain("/team-review");
   });
 
   it("keeps hosted backend workflow commands inventory-only", async () => {
