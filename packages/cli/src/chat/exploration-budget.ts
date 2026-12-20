@@ -15,8 +15,8 @@ export const CHAT_EXPLORATION_TOOL_NAMES = new Set([
 ]);
 
 const RUN_CONTEXT_KEY = "explorationBudget";
-const MIN_EXPLORATION_CALLS = 4;
-const MAX_EXPLORATION_CALLS = 24;
+const MIN_EXPLORATION_CALLS = 12;
+const MAX_EXPLORATION_CALLS = 32;
 const CALLS_PER_REQUEST_CHUNK = 180;
 const MAX_TARGET_FILE_BONUS = 8;
 
@@ -32,10 +32,12 @@ export interface ChatExplorationBudget {
   readonly targetFiles: readonly string[];
   readonly used: number;
   claim(toolName: string, input: JsonObject): ChatExplorationBudgetClaim;
+  /** Another tool ran (an edit, a command): a read repeated after it can see new content, so it starts afresh. */
+  noteChange(): void;
 }
 
 interface MutableChatExplorationBudget extends ChatExplorationBudget {
-  readonly controller: ExplorationController;
+  controller: ExplorationController;
   used: number;
 }
 
@@ -49,7 +51,7 @@ function targetFilesInRequest(request: string): string[] {
 
 /**
  * Keep a small task-aware budget without trying to infer the task's solution. Longer requests and
- * explicit file targets get more room; an unscoped small request starts at four discovery calls.
+ * explicit file targets get more room; an unscoped small request starts at twelve discovery calls.
  */
 export function estimateChatExplorationCalls(request: string): number {
   const normalized = request.trim();
@@ -61,11 +63,20 @@ export function estimateChatExplorationCalls(request: string): number {
   );
 }
 
+/** The whole call, keys sorted: reading the next page (offset, limit) or another glob is a different operation. */
 function operationKey(toolName: string, input: JsonObject): string {
-  const path = typeof input.path === "string" ? input.path : ".";
-  const query = typeof input.query === "string" ? input.query : "";
-  const pattern = typeof input.pattern === "string" ? input.pattern : "";
-  return `${toolName}:${JSON.stringify({ path, query, pattern })}`.slice(0, 600);
+  const { callId: _callId, ...arguments_ } = input;
+  return `${toolName}:${JSON.stringify(canonical(arguments_))}`;
+}
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+      .map(([key, entry]) => [key, canonical(entry)]),
+  );
 }
 
 function operationLabel(toolName: string, input: JsonObject): string {
@@ -93,7 +104,7 @@ function budgetFromRunContext(runContext: object | undefined): ChatExplorationBu
   const candidate = (runContext as Record<string, unknown>)[RUN_CONTEXT_KEY];
   if (candidate === null || typeof candidate !== "object") return undefined;
   const budget = candidate as Partial<ChatExplorationBudget>;
-  return typeof budget.claim === "function" && typeof budget.limit === "number"
+  return typeof budget.claim === "function" && typeof budget.noteChange === "function" && typeof budget.limit === "number"
     ? (candidate as ChatExplorationBudget)
     : undefined;
 }
@@ -106,6 +117,9 @@ export function createChatExplorationBudget(request: string): ChatExplorationBud
     targetFiles,
     used: 0,
     controller: new ExplorationController({ deadRouteThreshold: 3 }),
+    noteChange() {
+      budget.controller = new ExplorationController({ deadRouteThreshold: 3 });
+    },
     claim(toolName, input) {
       const remainingBefore = Math.max(0, budget.limit - budget.used);
       if (remainingBefore === 0) {
@@ -135,10 +149,25 @@ export function createChatExplorationBudget(request: string): ChatExplorationBud
   return budget;
 }
 
-/** Attach the task budget to the file-discovery tools while leaving all other tools unchanged. */
+/**
+ * Attach the task budget to the file-discovery tools. Every other tool only tells the budget it ran, so a file
+ * re-read after an edit is not mistaken for an unchanged route.
+ */
 export function withChatExplorationBudget(tools: readonly ToolDefinition[]): ToolDefinition[] {
   return tools.map((tool) => {
-    if (!CHAT_EXPLORATION_TOOL_NAMES.has(tool.name)) return tool;
+    if (!CHAT_EXPLORATION_TOOL_NAMES.has(tool.name)) {
+      if (typeof tool.execute !== "function") return tool;
+      return {
+        ...tool,
+        async execute(input: JsonObject, context: ToolExecutionContext) {
+          try {
+            return await tool.execute(input, context);
+          } finally {
+            budgetFromRunContext(context.runContext)?.noteChange();
+          }
+        },
+      };
+    }
     return {
       ...tool,
       async execute(input: JsonObject, context: ToolExecutionContext) {

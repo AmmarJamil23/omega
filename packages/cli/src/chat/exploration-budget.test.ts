@@ -24,9 +24,9 @@ describe("chat exploration budget", () => {
         "x".repeat(360),
     );
 
-    expect(short).toBe(4);
+    expect(short).toBe(12);
     expect(targeted).toBeGreaterThan(short);
-    expect(targeted).toBeLessThanOrEqual(24);
+    expect(targeted).toBeLessThanOrEqual(32);
   });
 
   it("uses the exploration controller to stop an unchanged route before the generic cap", () => {
@@ -39,6 +39,35 @@ describe("chat exploration budget", () => {
     expect(stopped.allowed).toBe(false);
     expect(stopped.notice).toContain("repeated unchanged reads");
     expect(budget.used).toBe(2);
+  });
+
+  it("pages through one large file without calling it a repeated route", () => {
+    const budget = createChatExplorationBudget("read big.ts");
+    for (const offset of [1, 201, 401]) {
+      expect(budget.claim("file_read", { path: "big.ts", offset, limit: 200 }).allowed).toBe(true);
+    }
+  });
+
+  it("treats searches that differ only in glob or include as different routes", () => {
+    const budget = createChatExplorationBudget("find the handler");
+    for (const glob of ["*.ts", "*.tsx", "*.js"]) {
+      expect(budget.claim("grep", { pattern: "handler", glob }).allowed).toBe(true);
+    }
+  });
+
+  it("allows a re-read after another tool changed the workspace", async () => {
+    const execute = vi.fn(() => ({ content: "ok" }));
+    const [read, edit] = withChatExplorationBudget([
+      readTool(execute),
+      { name: "edit_file", execute } as ToolDefinition,
+    ]);
+    const budget = createChatExplorationBudget("fix a.ts");
+    const context = contextWithBudget(budget);
+    for (let round = 0; round < 4; round += 1) {
+      await read!.execute({ path: "a.ts" }, context);
+      await edit!.execute({ path: "a.ts" }, context);
+    }
+    expect(execute).toHaveBeenCalledTimes(8);
   });
 
   it("refuses the next exploration call with a visible budget notice", async () => {
