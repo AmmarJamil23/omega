@@ -185,7 +185,7 @@ const NEEDS_YOU = new Set<SocietyBoardNeed>([
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
+    ? (value as Record<string, unknown>)
     : undefined;
 }
 
@@ -195,11 +195,16 @@ function normalizedRisk(value: unknown): SocietyBoardApprovalRisk {
 }
 
 function normalizedCommand(value: unknown, keepStrings = false): unknown {
-  if (typeof value === "string") return keepStrings ? value.trim().replace(/\s+/g, " ") : "<string>";
+  if (typeof value === "string")
+    return keepStrings ? value.trim().replace(/\s+/g, " ") : "<string>";
   if (Array.isArray(value)) return value.map((item) => normalizedCommand(item, keepStrings));
   const object = record(value);
   if (object !== undefined) {
-    return Object.fromEntries(Object.keys(object).sort().map((key) => [key, normalizedCommand(object[key])]));
+    return Object.fromEntries(
+      Object.keys(object)
+        .sort()
+        .map((key) => [key, normalizedCommand(object[key])]),
+    );
   }
   if (value === null) return null;
   if (typeof value === "number") return "<number>";
@@ -210,11 +215,15 @@ function normalizedCommand(value: unknown, keepStrings = false): unknown {
 
 function stableJson(value: unknown): string {
   if (typeof value === "string") return JSON.stringify(value);
-  if (value === null || typeof value === "number" || typeof value === "boolean") return JSON.stringify(value);
+  if (value === null || typeof value === "number" || typeof value === "boolean")
+    return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
   const object = record(value);
   if (object === undefined) return JSON.stringify(String(value));
-  return `{${Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${stableJson(object[key])}`).join(",")}}`;
+  return `{${Object.keys(object)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableJson(object[key])}`)
+    .join(",")}}`;
 }
 
 function approvalSource(value: unknown): Record<string, unknown> {
@@ -236,14 +245,30 @@ export function societyApprovalFingerprint(value: unknown): SocietyBoardApproval
   const root = record(value) ?? {};
   const source = approvalSource(value);
   const toolObject = record(source.tool) ?? record(root.tool);
-  const tool = text(source.toolName) ?? text(source.tool) ?? text(toolObject?.toolName) ?? text(root.toolName)
-    ?? text(source.label) ?? text(root.label) ?? text(source.nodeId) ?? text(root.nodeId) ?? "unknown";
-  const risk = normalizedRisk(source.riskTier ?? source.risk ?? toolObject?.risk ?? root.riskTier ?? root.risk);
+  const tool =
+    text(source.toolName) ??
+    text(source.tool) ??
+    text(toolObject?.toolName) ??
+    text(root.toolName) ??
+    text(source.label) ??
+    text(root.label) ??
+    text(source.nodeId) ??
+    text(root.nodeId) ??
+    "unknown";
+  const risk = normalizedRisk(
+    source.riskTier ?? source.risk ?? toolObject?.risk ?? root.riskTier ?? root.risk,
+  );
   const commandValue = source.command ?? root.command;
   const argvValue = source.argv ?? root.argv;
-  const argumentsValue = source.arguments ?? source.args ?? source.input ?? root.arguments ?? root.args ?? root.input;
-  const shape = stableJson(commandValue !== undefined ? normalizedCommand(commandValue, true)
-    : argvValue !== undefined ? normalizedCommand(argvValue, true) : normalizedCommand(argumentsValue));
+  const argumentsValue =
+    source.arguments ?? source.args ?? source.input ?? root.arguments ?? root.args ?? root.input;
+  const shape = stableJson(
+    commandValue !== undefined
+      ? normalizedCommand(commandValue, true)
+      : argvValue !== undefined
+        ? normalizedCommand(argvValue, true)
+        : normalizedCommand(argumentsValue),
+  );
   return {
     id: text(root.approvalId) ?? text(root.interruptId) ?? text(root.id) ?? "",
     memberId: text(root.memberId) ?? text(root.agentId) ?? text(root.taskId) ?? "",
@@ -446,7 +471,9 @@ export class SocietyBoardModel {
         groups.set(approval.fingerprint, {
           ...current,
           approvalIds: [...current.approvalIds, approval.id],
-          memberIds: current.memberIds.includes(approval.memberId) ? current.memberIds : [...current.memberIds, approval.memberId],
+          memberIds: current.memberIds.includes(approval.memberId)
+            ? current.memberIds
+            : [...current.memberIds, approval.memberId],
           count: current.count + 1,
         });
       }
@@ -667,7 +694,8 @@ export class SocietyBoardModel {
     this.failed = snapshot.totals.failed;
 
     for (const entry of snapshot.sequenceByRun) this.sequenceByRun.set(entry[0], entry[1]);
-    for (const approval of snapshot.approvals ?? []) this.approvalsById.set(approval.id, { ...approval });
+    for (const approval of snapshot.approvals ?? [])
+      this.approvalsById.set(approval.id, { ...approval });
     for (const id of snapshot.order) this.order.push(id);
     for (const source of snapshot.members) {
       const member: MutableMember = {
@@ -776,7 +804,9 @@ export class SocietyBoardModel {
     const id = approval.id || memberId;
     if (decided) {
       if (approval.id !== "") this.approvalsById.delete(id);
-      else for (const [approvalId, pending] of this.approvalsById) if (pending.memberId === memberId) this.approvalsById.delete(approvalId);
+      else
+        for (const [approvalId, pending] of this.approvalsById)
+          if (pending.memberId === memberId) this.approvalsById.delete(approvalId);
       return;
     }
     this.approvalsById.set(id, { ...approval, id, memberId });
