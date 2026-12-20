@@ -1,7 +1,7 @@
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { TRUST_OPTIONS, TrustPrompt, trustCardOpensOn, trustCommandCard, trustDefaultIndex, trustPromptAction, trustRememberLine,
+import { TRUST_OPTIONS, TRUST_TYPING_PAUSED, TrustPrompt, trustCardOpensOn, trustCommandCard, trustDefaultIndex, trustPromptAction, trustRememberLine,
   trustSafeIndex, type TrustPromptChoice
 } from "./TrustPrompt.js";
 import { buildTrustCeremony } from "../../directory-trust.js";
@@ -279,7 +279,7 @@ describe("TrustPrompt render", () => {
     expect(onDecide).toHaveBeenCalledWith({ kind: "decide", decision: "trusted", remember: true });
   });
 
-  it("Space pressed before the card is armed is text: it saves nothing and the barrier stands", async () => {
+  it("Space pressed before the card is armed is paused: it saves nothing and the barrier stands", async () => {
     const clock = testClock();
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();
@@ -290,8 +290,8 @@ describe("TrustPrompt render", () => {
     clock.advance(CONSENT_SHORTCUT_ARM_MS - 1);
     stdin.write(" ");
     await sleep(SETTLE);
-    expect(onStrayInput).toHaveBeenCalledWith(" ");
-    expect(flatten(lastFrame() ?? "")).toContain("remember is off after typing here: this session only (/trust saves later)");
+    expect(onStrayInput).not.toHaveBeenCalled();
+    expect(flatten(lastFrame() ?? "")).toContain(TRUST_TYPING_PAUSED);
     stdin.write("\r");
     await sleep(SETTLE);
     expect(onDecide).not.toHaveBeenCalled();
@@ -317,17 +317,18 @@ describe("TrustPrompt · a typed sentence never decides (T4)", () => {
   const SENTENCES = ["ok do this instead", "stop, run the tests first", "actually never mind just say hello"];
 
   for (const sentence of SENTENCES) {
-    it(`"${sentence}" decides nothing and is preserved in full`, async () => {
+    it(`"${sentence}" decides nothing, is discarded, and asks for the trust choice first`, async () => {
       const onDecide = vi.fn();
       const onStrayInput = vi.fn();
-      const { stdin } = render(
+      const { stdin, lastFrame } = render(
         <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} onStrayInput={onStrayInput} />
       );
       await sleep(SETTLE);
       await type(stdin, sentence);
       await sleep(SETTLE);
       expect(onDecide).not.toHaveBeenCalled();
-      expect(onStrayInput.mock.calls.map((c) => c[0] as string).join("")).toBe(sentence);
+      expect(onStrayInput).not.toHaveBeenCalled();
+      expect(flatten(lastFrame() ?? "")).toContain(TRUST_TYPING_PAUSED);
     });
 
     it(`"${sentence}" + Enter still decides nothing, and the refusal is visible`, async () => {
@@ -340,7 +341,7 @@ describe("TrustPrompt · a typed sentence never decides (T4)", () => {
       stdin.write("\r");
       await sleep(SETTLE);
       expect(onDecide).not.toHaveBeenCalled();
-      expect(lastFrame() ?? "").toMatch(/typing/i);
+      expect(flatten(lastFrame() ?? "")).toContain(TRUST_TYPING_PAUSED);
     });
   }
 
@@ -506,8 +507,8 @@ describe("TrustPrompt · one reflex keystroke after typing takes the safe outcom
     }
   });
 
-  // The promise the prompt makes in its own hint row: "your typing is kept for your next message".
-  it("keeps the user's typing for the composer — the hint promises it, so it must be true", async () => {
+  // OME-2700 — typing is paused until the trust choice, so it cannot hide behind the card or reach the composer.
+  it("pauses typing until a trust choice and tells the user what to do", async () => {
     const onStrayInput = vi.fn();
     const { stdin, lastFrame } = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={() => {}} onStrayInput={onStrayInput} />
@@ -515,8 +516,11 @@ describe("TrustPrompt · one reflex keystroke after typing takes the safe outcom
     await sleep(SETTLE);
     await type(stdin, "let me check that first");
     await sleep(SETTLE);
-    expect(onStrayInput.mock.calls.map((c) => c[0] as string).join("")).toBe("let me check that first");
-    expect(flatten(lastFrame() ?? "")).toMatch(/your typing is kept for your next message/i);
+    expect(onStrayInput).not.toHaveBeenCalled();
+    const flat = flatten(lastFrame() ?? "");
+    expect(flat).toContain(TRUST_TYPING_PAUSED);
+    expect(flat).toContain("press ↑ or ↓ first, then Enter · esc decide later");
+    expect(flat).not.toMatch(/your typing is kept/i);
   });
 });
 

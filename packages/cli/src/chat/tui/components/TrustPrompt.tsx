@@ -51,13 +51,14 @@ import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.j
  *
  * This card owns the keyboard while mounted, so the user's next sentence reaches it. It used to bind bare `t`/`r`,
  * and "stop, run the tests first" fired SEVEN decisions and settled on trusted. It takes the shared gesture of every
- * Omega security prompt ({@link consentGesture}): letters are inert and kept for the composer, Enter is refused
- * (visibly) once the user has typed, and the first navigation key after typing disarms and moves nothing. Two rules
- * keep the T4b guarantee ("a typed sentence plus one reflex key plus Enter takes the safe outcome") on a card that
- * may open on "trust":
+ * Omega security prompt ({@link consentGesture}): letters are inert and paused with a visible explanation, Enter is
+ * refused (visibly) once the user has typed, and the first navigation key after typing disarms and moves nothing.
+ * Two rules keep the T4b guarantee ("a typed sentence plus one reflex key plus Enter takes the safe outcome") on a
+ * card that may open on "trust":
  *
  *   - Typing at the card moves the highlight to "run reduced" and turns remember off, so after prose the option
- *     under the cursor is the safe one and only a deliberate ↑ reaches "trust".
+ *     under the cursor is the safe one and only a deliberate ↑ reaches "trust". Text is discarded rather than queued
+ *     behind the card; the user is told to choose before typing the message again.
  *   - Once anything was typed or pasted here, Space is text for the card's lifetime, so prose can never save a choice.
  *
  * Keys: Enter confirm (on the preview row: show or hide the preview) · ↑/↓ or Tab select · Space remember · Esc decide
@@ -71,8 +72,8 @@ export interface TrustPromptProps extends WithTheme {
   readonly rows?: number;
   readonly onDecide: (choice: TrustPromptChoice) => void;
   /**
-   * T4 — text the user typed while this card was up. The overlay REPLACES the composer, so without this the
-   * sentence they were writing is destroyed by the prompt that interrupted them. Absent ⇒ stray typing is inert.
+   * Kept for shared overlay call sites. The trust card pauses typing until the user chooses, so it never forwards
+   * text to the composer while this card is open.
    */
   readonly onStrayInput?: (text: string) => void;
   /**
@@ -241,7 +242,10 @@ export function trustRememberLine(state: { readonly remember: boolean; readonly 
     : `[ ] remember (space) — off: this session only; ${nextLaunch}`;
 }
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
+/** Shown when typing arrives before the trust choice, so Enter is not a silent no-op. */
+export const TRUST_TYPING_PAUSED = "Choose an option first: ↑/↓ then Enter · Esc decides later";
+
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -330,22 +334,21 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       selRef.current = next;
       setSel(next);
     } else if (action.kind === "text") {
-      // W5-01 — hand back what the user SAID, not what the terminal wrapped it in. A chunk of nothing but paste
-      // markers or escape bytes is not typing, so it must not arm the Enter barrier either.
+      // OME-2700 — the card owns the keyboard until trust is decided, so typed or pasted text is paused rather than
+      // forwarded to the composer. It must not pile up behind the card or make Enter look like a silent no-op.
       const spoken = sanitizeStrayPromptText(action.text);
       if (spoken === undefined) {
         return;
       }
       typedRef.current = true;
       setTypedHint(true);
-      setRefusal(undefined);
       markStray();
+      setRefusal(TRUST_TYPING_PAUSED);
       // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
       selRef.current = trustSafeIndex();
       setSel(trustSafeIndex());
-      onStrayInput?.(spoken);
     } else if (action.kind === "refuse") {
-      setRefusal(action.reason);
+      setRefusal(typedRef.current ? TRUST_TYPING_PAUSED : action.reason);
     }
   });
 
@@ -375,8 +378,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
 
   const hint = typedHint
     ? (compact
-      ? `↑↓/tab hands keys back · ${escWord} · typing kept`
-      : `↑/↓ or tab hands the keys back (choice does not move) · ${escWord} · your typing is kept for your next message`)
+      ? `↑↓ first, then Enter · ${escWord}`
+      : `press ↑ or ↓ first, then Enter · ${escWord}`)
     : trustHintLine(trustKeysLine(selected, compact), escWord, columns !== undefined ? Math.min(columns, 88) - 4 : undefined);
 
   const risk = compact
