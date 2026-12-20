@@ -654,7 +654,7 @@ function searchIndexEntry(record: DurableRunRecord, file: string): ChatSessionSe
     chatSessionId,
     projectId,
     typeof meta["sessionTitle"] === "string" ? meta["sessionTitle"] : undefined,
-    JSON.stringify(meta)
+    ...stringValues(meta)
   ].filter((value): value is string => value !== undefined).join("\n").toLowerCase());
   return {
     file,
@@ -666,11 +666,18 @@ function searchIndexEntry(record: DurableRunRecord, file: string): ChatSessionSe
   };
 }
 
+function stringValues(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap((entry) => stringValues(entry));
+  if (value !== null && typeof value === "object") return Object.values(value).flatMap((entry) => stringValues(entry));
+  return [];
+}
+
 function stringGrams(value: string): string[] {
   if (value.length < SEARCH_GRAM_LENGTH) return [];
   const grams = new Set<string>();
   for (let index = 0; index <= value.length - SEARCH_GRAM_LENGTH; index += 1) {
-    grams.add(value.slice(index, index + SEARCH_GRAM_LENGTH));
+    grams.add(createHash("sha256").update(value.slice(index, index + SEARCH_GRAM_LENGTH)).digest("hex"));
   }
   return [...grams];
 }
