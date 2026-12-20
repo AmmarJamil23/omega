@@ -95,7 +95,7 @@ export function exportHelp(): string {
   return "omega export --definition <omega-agent.json> --out <dir> [--with-skills] [--json]\nOr: omega export --archive <omega-agent.zip> --out <dir> [--with-skills] [--json]\nOr: omega export --server <url> --agent <id> --token-file <path> --out <dir> [--with-skills] [--json]\nCreate a runnable native Studio project from an agent archive manifest. Choose exactly one source.\n--with-skills copies workspace SKILL.md folders and reviewed learned skills into .omega/skills.\n--out must be absent or empty, with existing non-symlink parents.\n--json reports output paths and the keyless default model; export never reads model credentials.\nUse --help or -h for help. Next: cd into the output and run omega dev.";
 }
 export interface ExportCommandIo {
-  readonly print(line: string): void;
+  print(line: string): void;
   readonly cwd?: string;
 }
 export function exportCommand(args: readonly string[], io: ExportCommandIo = { print: (line) => process.stdout.write(`${line}\n`) }): number | Promise<number> {
