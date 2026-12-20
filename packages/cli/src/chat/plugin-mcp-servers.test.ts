@@ -82,7 +82,7 @@ describe("pluginMcpServers", () => {
       readRegistry: () => registryOf(installed()), integrityOf: intact
     });
     expect(result.servers).toEqual([]);
-    expect(pluginMcpSkipNotes(result)).toEqual(["plugin acme.wordcount: needs-config (set the environment variable ACME_TOKEN in the shell that starts omega, e.g. ACME_TOKEN=<value> omega chat)"]);
+    expect(pluginMcpSkipNotes(result)).toEqual(["plugin acme.wordcount: needs-config (set the environment variable ACME_TOKEN in the shell that starts omega, e.g. ACME_TOKEN=<value> omega chat, or run omega plugins enable <id> to save them)"]);
   });
 
   it("returns empty for an empty registry without touching the resolver", () => {
