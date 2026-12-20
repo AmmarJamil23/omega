@@ -138,9 +138,9 @@ function editorArgs(command: string, configuredArgs: readonly string[], link: An
     if (!args.includes("-g") && !args.includes("--goto")) args.push("-g");
     args.push(locationFor(link));
   } else if ((executable === "vi" || executable === "vim" || executable === "nvim") && link.line !== undefined) {
-    args.push(`+${link.line}`, link.filePath);
+    args.push(`+${link.line}`, link.filePath!);
   } else {
-    args.push(link.line === undefined ? link.filePath : locationFor(link));
+    args.push(link.line === undefined ? link.filePath! : locationFor(link));
   }
   return args;
 }
