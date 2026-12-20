@@ -17,6 +17,7 @@ import {
   type ToolDefinition, withBuiltInToolIdentity
 } from "@omega/core";
 import { ownField } from "../own-fields.js";
+import { connectHomeDir } from "../connect/store.js";
 import { parseChatUserId } from "./chat-user-id.js";
 import { chatCapabilityOperatingInstructions } from "./capability-operating-instructions/index.js";
 import {
@@ -967,10 +968,20 @@ export function chatMemoryPolicy(
   };
 }
 
-export function resolveMemoryStorePath(args: readonly string[], workspaceRoot: string): string {
+/** Resolve an explicit store, otherwise keep anonymous chats local and user chats profile-wide. */
+export function resolveMemoryStorePath(
+  args: readonly string[],
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
   const override = valueAfter(args, "--memory-store");
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
+  }
+  const userId = resolveChatUserId(args);
+  if (userId !== undefined) {
+    const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 24);
+    return path.join(connectHomeDir(env), "memory", `chat-user-${userHash}.json`);
   }
   return path.join(workspaceRoot, ".omega", "chat-memory.json");
 }
@@ -983,9 +994,10 @@ export function resolveProjectId(args: readonly string[], workspaceRoot: string)
   const resolvedRoot = path.resolve(workspaceRoot);
   const base = path.basename(resolvedRoot) || "default-project";
   // Workspace-local stores are already isolated by directory and historically used the basename.
-  // Shared store overrides need a collision-safe, stable identity for same-named workspaces.
+  // Shared stores (explicit or per-user) need a collision-safe, stable identity for same-named workspaces.
   const sharedStore = valueAfter(args, "--memory-store") !== undefined ||
-    valueAfter(args, "--session-store") !== undefined;
+    valueAfter(args, "--session-store") !== undefined ||
+    resolveChatUserId(args) !== undefined;
   if (!sharedStore) {
     return base;
   }

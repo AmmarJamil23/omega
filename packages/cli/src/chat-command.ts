@@ -1084,11 +1084,11 @@ async function runChatCommand(
 
   // Phase 2A: a PERSISTENT governed memory store so session + project memory survives across
   // sessions and processes. Injectable (tests share one store across invocations); otherwise a core
-  // `FileMemoryStore` at the resolved path (default `<workspace>/.omega/chat-memory.json`). The store
+  // `FileMemoryStore` at the resolved path (workspace-local by default, or profile-wide for `--user`). The store
   // is reused as-is — no new memory primitive.
   // `graph: true`: associative recall over the same governed records (see the TUI controller for the
   // rationale). Non-TUI chat is the same product surface and must not have a weaker memory.
-  const resolvedChatMemoryPath = resolveMemoryStorePath(args, workspaceRoot);
+  const resolvedChatMemoryPath = resolveMemoryStorePath(args, workspaceRoot, io.env ?? process.env);
   if (io.memory === undefined) {
     const { ensureMemoryStoreMigrated } = await import("./user-data-migration.js");
     await ensureMemoryStoreMigrated(resolvedChatMemoryPath, {
@@ -1803,7 +1803,7 @@ async function runChatCommand(
     mcpToolNames,
     mcpConfigured: config.mcpServers?.length ?? 0,
     mcpNotes,
-    memoryStore: io.memory === undefined ? resolveMemoryStorePath(args, workspaceRoot) : "injected",
+    memoryStore: io.memory === undefined ? resolveMemoryStorePath(args, workspaceRoot, io.env ?? process.env) : "injected",
     sessionStore: io.sessionStore === undefined ? resolveSessionStorePath(args, workspaceRoot) : "injected",
     setupConfigured: setupCompleted,
     preactionDeny,
