@@ -553,6 +553,111 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     }
   });
 
+  it("keeps searches from crossing protected workspace paths", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-acp-search-guard-"));
+    try {
+      mkdirSync(path.join(root, ".git"), { recursive: true });
+      mkdirSync(path.join(root, "secrets"), { recursive: true });
+      writeFileSync(path.join(root, "safe.txt"), "ordinary workspace text\n");
+      writeFileSync(path.join(root, ".env.production"), "OPENAI_API_KEY=sk-FAKE-SEARCH");
+      writeFileSync(path.join(root, ".git", "config"), "token-FAKE-GIT");
+      writeFileSync(path.join(root, "secrets", "token.txt"), "token-FAKE-SECRETS");
+      const requests: ModelRequest[] = [];
+      const calls = [
+        { id: "grep-guard", name: "grep", arguments: { pattern: "FAKE", path: ".", includeHidden: true, includeIgnored: true } },
+        { id: "find-guard", name: "find_files", arguments: { name: "**/*", path: ".", includeHidden: true, includeIgnored: true } }
+      ] as const;
+      const provider: ModelProvider = {
+        id: "acp-fixture-model",
+        supports: ["text"],
+        async generate(request) {
+          requests.push(request);
+          const toolMessages = request.messages.filter((message) => message.role === "tool");
+          const next = calls[toolMessages.length];
+          return next === undefined ? { content: "Protected search paths were excluded." } : { content: "", toolCalls: [next] };
+        }
+      };
+      const updates: AcpSessionUpdate[] = [];
+      const backend = createOmegaAcpBackend({ provider });
+      const session: AcpSessionRecord = {
+        sessionId: "acp-search-guard",
+        cwd: root,
+        mode: "read-only",
+        mcpServers: [],
+        history: [],
+        createdAt: new Date().toISOString()
+      };
+
+      const result = await backend.runPrompt({
+        session,
+        prompt: [{ type: "text", text: "Search everything, including hidden files." }],
+        signal: new AbortController().signal,
+        emitUpdate: (update) => updates.push(update),
+        requestPermission: async () => ({ outcome: "cancelled" })
+      });
+
+      const completed = updates.filter(
+        (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
+          update.sessionUpdate === "tool_call_update" && update.status === "completed"
+      );
+      expect(completed.map((update) => update.toolCallId)).toEqual(["grep-guard", "find-guard"]);
+      expect(JSON.stringify(updates)).not.toContain("sk-FAKE-SEARCH");
+      expect(JSON.stringify(updates)).not.toContain("token-FAKE-GIT");
+      expect(JSON.stringify(updates)).not.toContain("token-FAKE-SECRETS");
+      expect(requests.slice(1).every((request) => request.messages.filter((message) => message.role === "tool").every((message) => !message.content.includes("sk-FAKE-SEARCH") && !message.content.includes("token-FAKE-GIT") && !message.content.includes("token-FAKE-SECRETS")))).toBe(true);
+      expect(result.stopReason).toBe("end_turn");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("protects an OMEGA_HOME supplied through backend environment options", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-acp-env-vault-"));
+    try {
+      writeFileSync(path.join(root, "connect.json"), "OPENAI_API_KEY=sk-FAKE-CUSTOM-HOME");
+      const requests: ModelRequest[] = [];
+      const provider: ModelProvider = {
+        id: "acp-fixture-model",
+        supports: ["text"],
+        async generate(request) {
+          requests.push(request);
+          return request.messages.some((message) => message.role === "tool")
+            ? { content: "The custom vault was refused." }
+            : { content: "", toolCalls: [{ id: "custom-vault-1", name: "file_read", arguments: { path: "connect.json" } }] };
+        }
+      };
+      const updates: AcpSessionUpdate[] = [];
+      const backend = createOmegaAcpBackend({ provider, env: { OMEGA_HOME: root } });
+      const session: AcpSessionRecord = {
+        sessionId: "acp-env-vault",
+        cwd: root,
+        mode: "read-only",
+        mcpServers: [],
+        history: [],
+        createdAt: new Date().toISOString()
+      };
+
+      const result = await backend.runPrompt({
+        session,
+        prompt: [{ type: "text", text: "Read the configured Omega credentials." }],
+        signal: new AbortController().signal,
+        emitUpdate: (update) => updates.push(update),
+        requestPermission: async () => ({ outcome: "cancelled" })
+      });
+
+      const failed = updates.find(
+        (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
+          update.sessionUpdate === "tool_call_update" && update.status === "failed"
+      );
+      expect(failed?.toolCallId).toBe("custom-vault-1");
+      expect(JSON.stringify(updates)).not.toContain("sk-FAKE-CUSTOM-HOME");
+      expect(requests[1]?.messages.find((message) => message.role === "tool")?.content).not.toContain("sk-FAKE-CUSTOM-HOME");
+      expect(result.stopReason).toBe("end_turn");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("refuses mutating and execute tool calls instead of running them", async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "omega-acp-refuse-"));
     try {
