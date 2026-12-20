@@ -196,10 +196,20 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   // Catalog and pricing reads are synchronous and can be large (OpenRouter alone has hundreds of
   // rows). Keep them stable across keyboard/render churn so multiple concurrent TUI windows do not
   // repeatedly reload the registry while a picker is open.
+  function pickerRowsForVendor(option: TuiModelOption): readonly ReturnType<typeof modelRowsForVendor>[number][] {
+    const rows = modelRowsForVendor(option.vendor, option.defaultModel, usageVolume, modelRates, option.authMode, env);
+    if (!isCurrentModel(option.vendor, currentModel ?? "") || rows.some((row) => row.id === currentModel)) return rows;
+    // Keep a saved deprecated default visible long enough to explain its migration. Unknown custom
+    // ids remain omitted, so a stale private id does not become a fabricated catalog row.
+    const current = modelRowsForVendor(option.vendor, currentModel!, usageVolume, modelRates, option.authMode, env)
+      .find((row) => row.id === currentModel && row.lifecycle?.status === "deprecated");
+    return current === undefined ? rows : [current, ...rows];
+  }
+
   const allModelRows = useMemo(() => vendorForModels === undefined
     ? []
-    : modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode, env),
-  [vendorForModels, usageVolume, modelRates, env]);
+    : pickerRowsForVendor(vendorForModels),
+  [vendorForModels, usageVolume, modelRates, env, currentModel, currentVendor]);
   const modelRows = filterModelRows(allModelRows, modelFilter);
   const catalogCount = allModelRows.filter((r) => !r.custom).length;
   const shownCount = modelRows.filter((r) => !r.custom).length;
@@ -219,7 +229,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
    * Another vendor's list, or a current model the list does not carry, opens on row 1 as before.
    */
   function openVendor(picked: TuiModelOption): void {
-    const rows = modelRowsForVendor(picked.vendor, picked.defaultModel, usageVolume, modelRates, picked.authMode, env);
+    const rows = pickerRowsForVendor(picked);
     setVendorForModels(picked);
     setModelFilter(undefined);
     setModelSel(Math.max(0, rows.findIndex((row) => isCurrentModel(picked.vendor, row.id))));
