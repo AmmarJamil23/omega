@@ -115,9 +115,8 @@ describe("runTurnWithRetry", () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
-  it("opens the window for an exhausted default transport wrapper", async () => {
+  it("does not reopen a transport-final error after the inner retry policy", async () => {
     let calls = 0;
-    let clock = 0;
     const physical: ModelProvider = {
       id: "fixture",
       supports: ["text"],
@@ -140,12 +139,11 @@ describe("runTurnWithRetry", () => {
       maxRetries: 1,
       retryWindowMs: 1000,
       signal: new AbortController().signal,
-      planRecovery: () => ({ retry: false, retryWindow: true }),
       delayFor: () => 500,
-      now: () => clock,
-      sleep: async (ms) => { clock += ms; },
-    })).rejects.toMatchObject({ name: "TurnRetryWindowExpiredError", elapsedMs: 1000 });
-    expect(calls).toBe(4);
+      sleep: async () => undefined,
+    })).rejects.toMatchObject({ status: 503 });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(calls).toBe(2); // the inner policy spent its one retry; the outer loop must not resend.
   });
 
   it("keeps a trace-free turn pending through recovery and reports elapsed wait at the deadline", async () => {

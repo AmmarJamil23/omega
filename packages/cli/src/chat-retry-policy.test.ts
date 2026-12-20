@@ -41,10 +41,11 @@ describe("chat retry policy", () => {
     expect(isTransientChatError({ status: 599 })).toBe(true);
   });
 
-  it("admits an exhausted transient transport wrapper to the outer retry window", () => {
+  it("keeps transport-final decisions out of the outer retry window", () => {
     const exhausted = markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503 }), true);
-    expect(isTransientChatError(exhausted)).toBe(true);
+    expect(isTransientChatError(exhausted)).toBe(false);
     expect(isTransientChatError(markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503 })))).toBe(false);
+    expect(isTransientChatError(markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503, replaySafe: true }), true))).toBe(false);
   });
 
   it("uses typed transport metadata through runtime wrappers", () => {
