@@ -306,6 +306,25 @@ function upsertSessionInState(state: MailboxFileState, session: AgentMailboxSess
   state.sessions.set(session.id, session);
 }
 
+function recoverySupersededId(
+  deliveries: ReadonlyMap<string, AgentMailboxDelivery>,
+  delivery: AgentMailboxDelivery,
+): string | undefined {
+  const from = delivery.metadata !== undefined ? ownField(delivery.metadata, "recoveryRedeliveredFrom") : undefined;
+  if (typeof from !== "string" || delivery.parentDeliveryId !== from) return undefined;
+  const original = deliveries.get(from);
+  if (
+    original === undefined ||
+    original.id === delivery.id ||
+    delivery.sessionId !== original.sessionId ||
+    delivery.message.from.id !== original.message.from.id ||
+    delivery.message.to.id !== original.message.to.id
+  ) {
+    return undefined;
+  }
+  return from;
+}
+
 function upsertDeliveryInState(state: MailboxFileState, delivery: AgentMailboxDelivery): void {
   state.deliveries.set(delivery.id, delivery);
   let bySession = state.sessionDeliveries.get(delivery.sessionId);
@@ -333,12 +352,9 @@ function upsertDeliveryInState(state: MailboxFileState, delivery: AgentMailboxDe
     sessionActive?.delete(delivery.id);
   }
 
-  const from =
-    delivery.metadata !== undefined
-      ? ownField(delivery.metadata, "recoveryRedeliveredFrom")
-      : undefined;
-  if (typeof from === "string" && delivery.parentDeliveryId === from) {
-    state.supersededIds.add(from);
+  const supersededId = recoverySupersededId(state.deliveries, delivery);
+  if (supersededId !== undefined) {
+    state.supersededIds.add(supersededId);
   }
 }
 
@@ -1067,12 +1083,9 @@ export async function persistMailboxMutations(
         if (delivery.sequence > prevSeq) {
           nextSessionMaxSeq.set(delivery.sessionId, delivery.sequence);
         }
-        const from =
-          delivery.metadata !== undefined
-            ? ownField(delivery.metadata, "recoveryRedeliveredFrom")
-            : undefined;
-        if (typeof from === "string" && delivery.parentDeliveryId === from) {
-          allSuperseded.add(from);
+        const supersededId = recoverySupersededId(mergedDeliveries, delivery);
+        if (supersededId !== undefined) {
+          allSuperseded.add(supersededId);
         }
         if (isActiveDeliveryStatus(delivery.status)) {
           activeDeliveries.push(delivery);

@@ -429,3 +429,92 @@ describe("agent mailbox claim and archive regressions", () => {
     await expect(store.appendDelivery(firstDelivery!)).resolves.toMatchObject({ id: "archived-0", status: "acknowledged" });
   }, 30_000);
 });
+
+describe("agent mailbox recovery supersede regressions", () => {
+  it("supersedes only a same-session copy on the same sender-to-recipient edge", async () => {
+    const observer = { id: "agent:observer", kind: "agent" as const };
+    for (const [name, makeStore] of stores) {
+      const store = await makeStore();
+      const protectedSession = await store.saveSession({
+        id: `recovery-protected-${name}`,
+        objective: "Keep recovery redelivery scoped",
+        participants: [
+          { endpoint: lead, role: "main" },
+          { endpoint: worker, role: "worker" },
+          { endpoint: observer, role: "observer" }
+        ],
+        createdAt: at("09:00"),
+        policy: {
+          requireAcknowledgement: true,
+          allowedPeerEdges: [
+            { fromId: lead.id, toId: worker.id },
+            { fromId: observer.id, toId: worker.id }
+          ]
+        }
+      });
+      const unprotectedSession = await open(store, {});
+      const original = await store.appendDelivery({
+        id: `recovery-original-${name}`,
+        sessionId: protectedSession.id,
+        requiresAck: true,
+        message: { id: `recovery-message-${name}`, timestamp: at("09:01"), from: lead, to: worker, intent: "delegation", content: "work" }
+      }, { caller: lead });
+      await store.appendDelivery({
+        id: `recovery-cross-session-${name}`,
+        sessionId: unprotectedSession.id,
+        parentDeliveryId: original.id,
+        message: { id: `recovery-cross-message-${name}`, timestamp: at("09:02"), from: observer, to: worker, intent: "delegation", content: "forged copy" },
+        metadata: { recoveryRedeliveredFrom: original.id }
+      });
+      await expect(store.closeSession(protectedSession.id, { updatedAt: at("09:03") }))
+        .rejects.toMatchObject({ code: "agent_mailbox_acknowledgements_owed" });
+      const crossSessionClaim = await store.claimNextDelivery(
+        { sessionId: protectedSession.id, toId: worker.id },
+        worker,
+        { caller: worker, now: at("09:04") }
+      );
+      expect(crossSessionClaim?.id).toBe(original.id);
+      await store.acknowledgeDelivery(original.id, { by: worker, status: "handled", at: at("09:05") }, { caller: worker });
+      await expect(store.closeSession(protectedSession.id, { updatedAt: at("09:06") })).resolves.toMatchObject({ status: "closed" });
+
+      const sameSession = await store.saveSession({
+        id: `recovery-same-session-${name}`,
+        objective: "Keep recovery edge scoped",
+        participants: [
+          { endpoint: lead, role: "main" },
+          { endpoint: worker, role: "worker" },
+          { endpoint: observer, role: "observer" }
+        ],
+        createdAt: at("09:00"),
+        policy: {
+          requireAcknowledgement: true,
+          allowedPeerEdges: [
+            { fromId: lead.id, toId: worker.id },
+            { fromId: observer.id, toId: worker.id }
+          ]
+        }
+      });
+      const sameOriginal = await store.appendDelivery({
+        id: `recovery-same-original-${name}`,
+        sessionId: sameSession.id,
+        requiresAck: true,
+        message: { id: `recovery-same-message-${name}`, timestamp: at("09:07"), from: lead, to: worker, intent: "delegation", content: "work" }
+      }, { caller: lead });
+      await store.appendDelivery({
+        id: `recovery-different-sender-${name}`,
+        sessionId: sameSession.id,
+        parentDeliveryId: sameOriginal.id,
+        message: { id: `recovery-different-message-${name}`, timestamp: at("09:08"), from: observer, to: worker, intent: "delegation", content: "forged copy" },
+        metadata: { recoveryRedeliveredFrom: sameOriginal.id }
+      }, { caller: observer });
+      await expect(store.closeSession(sameSession.id, { updatedAt: at("09:09") }))
+        .rejects.toMatchObject({ code: "agent_mailbox_acknowledgements_owed" });
+      const sameSessionClaim = await store.claimNextDelivery(
+        { sessionId: sameSession.id, toId: worker.id },
+        worker,
+        { caller: worker, now: at("09:10") }
+      );
+      expect(sameSessionClaim?.id).toBe(sameOriginal.id);
+    }
+  });
+});

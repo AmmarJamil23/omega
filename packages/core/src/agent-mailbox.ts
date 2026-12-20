@@ -378,7 +378,8 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
     claimer: AgentReference | AgentEndpoint,
     options: AgentMailboxClaimOptions = {}
   ): Promise<AgentMailboxDelivery | undefined> {
-    const session = filter.sessionId !== undefined ? this.requireSession(filter.sessionId) : undefined;
+    const sessionId = ownField(filter, "sessionId");
+    const session = sessionId !== undefined ? this.requireSession(sessionId) : undefined;
     if (session !== undefined) {
       assertAgentMailboxClaimAuthorized(session, filter.toId, claimer.id, options.caller);
     }
@@ -631,8 +632,9 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     options: AgentMailboxClaimOptions = {}
   ): Promise<AgentMailboxDelivery | undefined> {
     return this.withLockedState(async (state) => {
-      if (filter.sessionId !== undefined) {
-        assertAgentMailboxClaimAuthorized(this.requireSession(state, filter.sessionId), filter.toId, claimer.id, options.caller);
+      const sessionId = ownField(filter, "sessionId");
+      if (sessionId !== undefined) {
+        assertAgentMailboxClaimAuthorized(this.requireSession(state, sessionId), filter.toId, claimer.id, options.caller);
       }
       const { claimed, changed } = claimNextFromMailboxState(
         state,
@@ -985,9 +987,21 @@ export function filterAgentMailboxDeliveries(
  */
 export function supersededAgentMailboxDeliveryIds(deliveries: Iterable<AgentMailboxDelivery>): Set<string> {
   const superseded = new Set<string>();
-  for (const delivery of deliveries) {
-    const from = delivery.metadata?.recoveryRedeliveredFrom;
-    if (typeof from === "string" && delivery.parentDeliveryId === from) superseded.add(from);
+  const byId = new Map<string, AgentMailboxDelivery>();
+  for (const delivery of deliveries) byId.set(delivery.id, delivery);
+  for (const delivery of byId.values()) {
+    const from = delivery.metadata !== undefined ? ownField(delivery.metadata, "recoveryRedeliveredFrom") : undefined;
+    if (typeof from !== "string" || delivery.parentDeliveryId !== from) continue;
+    const original = byId.get(from);
+    if (
+      original !== undefined &&
+      original.id !== delivery.id &&
+      delivery.sessionId === original.sessionId &&
+      delivery.message.from.id === original.message.from.id &&
+      delivery.message.to.id === original.message.to.id
+    ) {
+      superseded.add(from);
+    }
   }
   return superseded;
 }
