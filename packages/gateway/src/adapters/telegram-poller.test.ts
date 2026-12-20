@@ -127,7 +127,7 @@ describe("telegram long-poll ingress: long runs", () => {
         attempts.push(text);
         sendCount += 1;
         if (sendCount === 2) {
-          return { json: async () => ({ ok: false, error_code: 400, description: "middle chunk refused" }) };
+          return { status: 400, headers: new Headers(), json: async () => ({ ok: false, error_code: 400, description: "middle chunk refused" }) };
         }
         accepted.push(text);
       }
