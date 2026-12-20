@@ -548,7 +548,7 @@ import {
   formatGoalLoopStop
 } from "../goal-loop-format.js";
 import { resolveLearningEnabled } from "../learning-workflow.js";
-import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs } from "../retry-policy.js";
+import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, isTransientChatErrorForRetryWindow, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs } from "../retry-policy.js";
 import {
   canContinueFromSettledToolCheckpoint,
   canRecoverModelProviderOperationDeadline,
@@ -1851,7 +1851,7 @@ function assertTuiTerminalBenchReleaseRequest(
   if (!hasExactlyOneFlagValue(args, "--model", TUI_TERMINAL_BENCH_RELEASE_MODEL)) {
     throw new Error(`Terminal-Bench release mode requires explicit --model ${TUI_TERMINAL_BENCH_RELEASE_MODEL}.`);
   }
-  const identityChangingFlags = ["--lean", "--forge-tools", "--preaction-deny", "--max-retries"];
+  const identityChangingFlags = ["--lean", "--forge-tools", "--preaction-deny", "--max-retries", "--retry-window"];
   if (identityChangingFlags.some((flag) => args.includes(flag))) {
     throw new Error("Terminal-Bench release mode prohibits flags that change the canonical alpha runtime identity.");
   }
@@ -10371,7 +10371,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   // in-memory turn pending without replaying output or tools.
                   return {
                     retry: false,
-                    ...(turnRetryWindowMs > 0 && failoverProvider === undefined && attemptLeftNoTrace && isTransientChatError(error)
+                    ...(turnRetryWindowMs > 0 && failoverProvider === undefined && attemptLeftNoTrace && isTransientChatErrorForRetryWindow(error)
                       ? { retryWindow: true }
                       : {}),
                   };

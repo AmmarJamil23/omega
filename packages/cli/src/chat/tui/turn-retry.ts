@@ -1,5 +1,5 @@
 /**
- * W1-02 — auto-retry for the TUI turn path (task-loop G3).
+ * Bounded auto-retry for the TUI turn path.
  *
  * Pure retry loop around a single turn run. Classification (transient vs fatal) and the backoff
  * curve are REUSED from `../retry-policy.js` — this module adds only what the TUI needs on top:
@@ -10,8 +10,8 @@
  *    safe while the failed attempt left no trace (no streamed text, no executed tools). Anything
  *    else falls through to the caller's classified error copy.
  */
-import { MODEL_PROVIDER_OPERATION_DEADLINE_ERROR_CODE } from "@omega/core";
-import { isTransientChatError, retryDelayMs } from "../retry-policy.js";
+import { isModelTransportFinal, MODEL_PROVIDER_OPERATION_DEADLINE_ERROR_CODE } from "@omega/core";
+import { isTransientChatError, isTransientChatErrorForRetryWindow, retryDelayMs } from "../retry-policy.js";
 
 /** One retry-wait notification: retry N of M is about to run after `delayMs`. */
 export interface TurnRetryWait {
@@ -59,12 +59,12 @@ export interface RunTurnWithRetryOptions<T> {
   /** Injectable clock for deterministic retry-window tests. */
   now?(): number;
   /**
-   * W3-08 — resume/failover decision hook. When provided it REPLACES the default
+   * The recovery hook — resume/failover decision hook. When provided it REPLACES the default
    * transient + no-trace gate: given the failed attempt it decides whether to retry and may
    * perform the side effects a non-trivial recovery needs BEFORE the backoff wait (rebind the
    * provider for a failover, emit the failover/resume receipt), then returns `{ retry }`.
    * The abort + budget guards stay with this loop, so a hook can never overrun `maxRetries` or
-   * fight an Esc. Absent ⇒ byte-identical W1-02 behavior (`isTransient(error) && no-trace`).
+   * fight an Esc. Absent ⇒ the default retry behavior (`isTransient(error) && no-trace`).
    */
   planRecovery?(attempt: TurnRetryAttempt): Promise<TurnRecoveryOutcome> | TurnRecoveryOutcome;
 }
@@ -75,7 +75,7 @@ export interface TurnRetryAttempt {
   /** 1-based number of the retry this failure would trigger (retry `retry` of `maxRetries`). */
   readonly retry: number;
   readonly maxRetries: number;
-  /** The W1-02 no-trace verdict for this attempt (`attemptLeftNoTrace?.()`, true when absent). */
+  /** The default no-trace verdict for this attempt (`attemptLeftNoTrace?.()`, true when absent). */
   readonly attemptLeftNoTrace: boolean;
 }
 
@@ -136,19 +136,19 @@ export async function runTurnWithRetry<T>(options: RunTurnWithRetryOptions<T>): 
       let willRetry = false;
       if (retry <= maxRetries) {
         if (options.planRecovery !== undefined) {
-          // W3-08 — the hook owns the resume/failover/re-request choice (and any rebind side effect).
+          // The recovery hook — the hook owns the resume/failover/re-request choice (and any rebind side effect).
           const outcome = await options.planRecovery({ error, retry, maxRetries, attemptLeftNoTrace: noTrace });
           willRetry = outcome.retry;
           retryWindowAllowed = outcome.retryWindow === true;
         } else {
-          // W1-02 default — retry only a transient failure that left no trace.
+          // The default retry policy — retry only a transient failure that left no trace.
           willRetry = isTransient(error) && noTrace;
         }
       }
       const retryWindowCandidate = retryWindowMs > 0
         && maxRetries > 0
         && noTrace
-        && isTransient(error)
+        && (isTransientChatErrorForRetryWindow(error) || (!isModelTransportFinal(error) && isTransient(error)))
         && (retry > maxRetries || retryWindowAllowed);
       if (!willRetry && retryWindowCandidate) {
         const failedAt = now();

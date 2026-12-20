@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createRetryingModelProvider, ModelProviderOperationDeadlineError, type ModelProvider } from "@omega/core";
+import { createRetryingModelProvider, markModelTransportFinal, ModelProviderOperationDeadlineError, type ModelProvider } from "@omega/core";
 import {
   abortableSleep,
   canContinueFromSettledToolCheckpoint,
@@ -18,7 +18,7 @@ function wait(overrides: Partial<TurnRetryWait> = {}): TurnRetryWait {
   return { retry: 1, maxRetries: 2, delayMs: 1200, reason: "rate limited", error: new Error("429"), ...overrides };
 }
 
-describe("turnRetryReason (W1-02)", () => {
+describe("turnRetryReason", () => {
   it("names rate limits, overload, timeouts, network faults and server errors in plain words", () => {
     expect(turnRetryReason(new Error("429 too many requests"))).toBe("rate limited");
     expect(turnRetryReason(Object.assign(new Error("provider failure"), { status: 429 }))).toBe("rate limited");
@@ -115,14 +115,15 @@ describe("runTurnWithRetry", () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
-  it("does not reopen a transport-final error after the inner retry policy", async () => {
+  it("reopens an exhausted transport pass inside the bounded retry window", async () => {
     let calls = 0;
     const physical: ModelProvider = {
       id: "fixture",
       supports: ["text"],
       generate: async () => {
         calls += 1;
-        throw Object.assign(new Error("503 Service Unavailable"), { status: 503 });
+        if (calls <= 2) throw Object.assign(new Error("503 Service Unavailable"), { status: 503 });
+        return { content: "recovered" } as never;
       },
     };
     const provider = createRetryingModelProvider(physical, {
@@ -134,16 +135,35 @@ describe("runTurnWithRetry", () => {
       sleep: async () => undefined,
     });
     const run = vi.fn(async () => provider.generate({ messages: [{ role: "user", content: "hi" }] } as never));
+    const waits: TurnRetryWait[] = [];
     await expect(runTurnWithRetry({
       run,
       maxRetries: 1,
       retryWindowMs: 1000,
       signal: new AbortController().signal,
-      delayFor: () => 500,
-      sleep: async () => undefined,
-    })).rejects.toMatchObject({ status: 503 });
+      planRecovery: () => ({ retry: false, retryWindow: true }),
+      now: () => 0,
+      sleep: instantSleep,
+      onRetryWait: (wait) => waits.push(wait),
+    })).resolves.toMatchObject({ content: "recovered" });
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(calls).toBe(3); // one wrapped pass, then one fresh pass in the window
+    expect(waits).toHaveLength(1);
+    expect(waits[0]).toMatchObject({ retry: 1, maxRetries: 1, windowRemainingMs: 1000 });
+  });
+
+  it("does not reopen a transport final that spent no inner retry", async () => {
+    const final = markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503 }));
+    const run = vi.fn(async () => { throw final; });
+    await expect(runTurnWithRetry({
+      run,
+      maxRetries: 1,
+      retryWindowMs: 1000,
+      signal: new AbortController().signal,
+      planRecovery: () => ({ retry: false, retryWindow: true }),
+      sleep: instantSleep,
+    })).rejects.toBe(final);
     expect(run).toHaveBeenCalledTimes(1);
-    expect(calls).toBe(2); // the inner policy spent its one retry; the outer loop must not resend.
   });
 
   it("keeps a trace-free turn pending through recovery and reports elapsed wait at the deadline", async () => {
@@ -335,9 +355,9 @@ describe("canRecoverModelProviderOperationDeadline", () => {
   });
 });
 
-describe("runTurnWithRetry — planRecovery hook (W3-08)", () => {
-  it("lets the hook OWN the decision: retries a fatal, traced failure the W1-02 gate would reject", async () => {
-    // A non-transient error with a trace — W1-02 would rethrow immediately; the hook recovers it
+describe("runTurnWithRetry — recovery hook", () => {
+  it("lets the hook OWN the decision: retries a fatal, traced failure the the ordinary retry gate would reject", async () => {
+    // A non-transient error with a trace — the ordinary retry gate would rethrow immediately; the hook recovers it
     // (this is how resume recovers PAST the no-trace line, and failover retries a switched provider).
     const run = vi.fn()
       .mockRejectedValueOnce(new Error("401 fatal + traced"))
@@ -424,7 +444,7 @@ describe("abortableSleep", () => {
   });
 });
 
-describe("isPostToolProviderContinuationError — B2-turn-survival (D8/D9)", () => {
+describe("isPostToolProviderContinuationError — settled checkpoint continuation", () => {
   /**
    * The exact failure that ended nine corpus-10k attempts across six families after 13–41
    * already-settled tool calls: a poisoned pooled HTTP/2 session surfacing as a request-phase

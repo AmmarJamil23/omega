@@ -1,6 +1,7 @@
 import {
   DEFAULT_MODEL_TRANSPORT_RETRY_POLICY,
   isModelTransportFinal,
+  isModelTransportRetriesExhausted,
   isTransientModelError,
   modelRetryDelayMs
 } from "@omega/core";
@@ -34,7 +35,9 @@ export function resolveExplicitRetryWindowMs(args: readonly string[]): number | 
   const raw = valueAfter(args, "--retry-window");
   if (raw === undefined) return undefined;
   const seconds = Number(raw);
-  if (!Number.isFinite(seconds) || seconds < 0) return undefined;
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    throw new Error("--retry-window must be a non-negative finite number of seconds.");
+  }
   return Math.min(MAX_CHAT_RETRY_WINDOW_MS, Math.floor(seconds * 1000));
 }
 
@@ -47,9 +50,21 @@ export function retryDelayMs(attempt: number): number {
 }
 
 export function isTransientChatError(error: unknown): boolean {
-  // The model retry wrapper already retried (or refused to resend) this request; re-running the whole
-  // turn would stack a second policy on top of it.
-  if (isModelTransportFinal(error)) return false;
+  return classifyTransientChatError(error, false);
+}
+
+/**
+ * Classify a transport-final error for the bounded turn retry window. A final marker is normally
+ * an outer-loop veto, but a wrapper that spent a retry has already consumed its own budget and may
+ * safely be given one fresh, trace-free turn pass. Replay-forbidden and non-transient errors still
+ * fail closed.
+ */
+export function isTransientChatErrorForRetryWindow(error: unknown): boolean {
+  return classifyTransientChatError(error, true);
+}
+
+function classifyTransientChatError(error: unknown, allowExhaustedFinal: boolean): boolean {
+  if (isModelTransportFinal(error) && !(allowExhaustedFinal && isModelTransportRetriesExhausted(error))) return false;
   const chain = errorCauseChain(error);
   if (chain.some((entry) => {
     if (typeof entry !== "object" || entry === null) return false;

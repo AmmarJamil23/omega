@@ -4,6 +4,7 @@ import {
   CHAT_RETRY_DELAY_CAP_MS,
   DEFAULT_CHAT_MAX_RETRIES,
   isTransientChatError,
+  isTransientChatErrorForRetryWindow,
   resolveExplicitMaxRetries,
   resolveExplicitRetryWindowMs,
   resolveMaxRetries,
@@ -26,7 +27,7 @@ describe("chat retry policy", () => {
     expect(resolveRetryWindowMs([])).toBe(0);
     expect(resolveRetryWindowMs(["--retry-window", "2.5"])).toBe(2500);
     expect(resolveExplicitRetryWindowMs(["--retry-window", "0"])).toBe(0);
-    expect(resolveExplicitRetryWindowMs(["--retry-window", "nope"])).toBeUndefined();
+    expect(() => resolveExplicitRetryWindowMs(["--retry-window", "nope"])).toThrow("--retry-window must be a non-negative finite number of seconds.");
     expect(resolveRetryWindowMs(["--retry-window", "999999"])).toBe(24 * 60 * 60 * 1000);
   });
 
@@ -41,11 +42,19 @@ describe("chat retry policy", () => {
     expect(isTransientChatError({ status: 599 })).toBe(true);
   });
 
-  it("keeps transport-final decisions out of the outer retry window", () => {
+  it("keeps transport-final decisions out of the ordinary retry loop", () => {
     const exhausted = markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503 }), true);
     expect(isTransientChatError(exhausted)).toBe(false);
     expect(isTransientChatError(markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503 })))).toBe(false);
     expect(isTransientChatError(markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503, replaySafe: true }), true))).toBe(false);
+  });
+
+  it("admits only spent transient transport finals to the bounded retry window", () => {
+    const exhausted = markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503 }), true);
+    expect(isTransientChatErrorForRetryWindow(exhausted)).toBe(true);
+    expect(isTransientChatErrorForRetryWindow(markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503 })))).toBe(false);
+    expect(isTransientChatErrorForRetryWindow(markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503, replaySafe: false }), true))).toBe(false);
+    expect(isTransientChatErrorForRetryWindow(markModelTransportFinal(Object.assign(new Error("401 Unauthorized"), { status: 401 }), true))).toBe(false);
   });
 
   it("uses typed transport metadata through runtime wrappers", () => {

@@ -144,6 +144,38 @@ describe("chat command turn runtime", () => {
     ]));
   });
 
+  it("does not reopen the window after a streamed tool call", async () => {
+    const { io } = makeIo();
+    const { activity } = makeActivity();
+    let calls = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller: new AbortController(),
+      json: false,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 1,
+      retryWindowMs: 1000,
+      sleep: async () => undefined,
+      run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+        calls += 1;
+        if (calls === 2) {
+          hooks.onModelStreamEvent({
+            kind: "model.stream.tool_call",
+            toolCall: { id: "call-1", name: "file_read", arguments: { path: "README.md" } },
+          });
+        }
+        throw new Error("provider 503 temporarily unavailable");
+      },
+    });
+
+    expect(calls).toBe(2);
+    expect(result.runError).toBeInstanceOf(Error);
+    expect(result.runError).toHaveProperty("message", "provider 503 temporarily unavailable");
+  });
+
   it("continues a no-output CLI turn in the opt-in window after its normal budget", async () => {
     const { io, text } = makeIo();
     const { activity } = makeActivity();
