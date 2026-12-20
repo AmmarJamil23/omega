@@ -83,7 +83,7 @@ export function withIncognitoMemoryWrites<S extends MemoryStore>(inner: S, isInc
   return new Proxy(inner, {
     get(target, property) {
       if (property === "put" || property === "delete") {
-        return (...args: unknown[]) => {
+        return async (...args: unknown[]) => {
           if (isIncognito()) {
             throw new Error("Memory writes are disabled while incognito chat is enabled.");
           }
