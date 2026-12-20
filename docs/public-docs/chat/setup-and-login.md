@@ -131,7 +131,8 @@ Every backend `--backend` accepts. Aliases work anywhere the name does, in `--ba
 | `echo` | `local`, `offline` | none | offline; replies with your text |
 | `anthropic` | `claude` | `ANTHROPIC_API_KEY`, or a key stored by `omega login claude` | Anthropic Messages |
 | `openai` | `codex`, `gpt` | `OPENAI_API_KEY`, or a Codex login imported with `omega auth login --openai --reuse` | OpenAI Responses |
-| `azure` | `azure-openai`, `azure-ai` | `AZURE_OPENAI_API_KEY`, or `az account get-access-token` (Entra ID) | native Azure OpenAI Chat Completions; set `AZURE_OPENAI_ENDPOINT` or `AZURE_OPENAI_RESOURCE` |\n| `google` | `gemini` | `GEMINI_API_KEY` | OpenAI-compatible Chat Completions |
+| `azure` | `azure-openai`, `azure-ai` | `AZURE_OPENAI_API_KEY`, or `az account get-access-token` (Entra ID) | native Azure OpenAI Chat Completions; set `AZURE_OPENAI_ENDPOINT` or `AZURE_OPENAI_RESOURCE` |
+| `google` | `gemini` | `GEMINI_API_KEY` | OpenAI-compatible Chat Completions |
 | `groq` | | `GROQ_API_KEY` | Chat Completions |
 | `openrouter` | | `OPENROUTER_API_KEY` | Chat Completions; any model id it routes |
 | `xai` | `grok` | `XAI_API_KEY` | Chat Completions |
