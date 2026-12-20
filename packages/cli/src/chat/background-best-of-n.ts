@@ -1,0 +1,116 @@
+import { exec } from "node:child_process";
+import { promisify } from "node:util";
+
+const execAsync = promisify(exec);
+
+export const BACKGROUND_BEST_OF_MAX_TRIES = 3;
+const VERIFICATION_TIMEOUT_MS = 10 * 60 * 1000;
+const VERIFICATION_OUTPUT_MAX_CHARS = 4_000;
+
+export interface BackgroundVerification {
+  readonly command: string;
+  readonly passed: boolean;
+  readonly exitCode: number | null;
+  readonly output?: string;
+  readonly durationMs: number;
+}
+
+export interface BackgroundBestOfAttemptSummary {
+  readonly id: string;
+  readonly attempt: number;
+  readonly status: "done" | "failed" | "cancelled";
+  readonly passed: boolean;
+  readonly diffSize: number | null;
+}
+
+export interface BackgroundBestOfMetadata {
+  readonly groupId: string;
+  readonly role: "group" | "attempt";
+  readonly tries: number;
+  readonly attempt?: number;
+  readonly verifyCommand: string;
+  readonly verification?: BackgroundVerification;
+  readonly winnerId?: string;
+  readonly rank?: number;
+  readonly winner?: boolean;
+  readonly hidden?: boolean;
+  readonly attempts?: readonly BackgroundBestOfAttemptSummary[];
+}
+
+export interface BackgroundBestOfCandidate {
+  readonly id: string;
+  readonly attempt: number;
+  readonly status: "done" | "failed" | "cancelled";
+  readonly verification?: BackgroundVerification;
+  readonly diffStat?: string;
+}
+
+export function diffSizeFromStat(stat: string | undefined): number | null {
+  if (stat === undefined || stat.trim().length === 0) return null;
+  const additions = /([\d,]+) insertion(?:s)?\(\+\)/.exec(stat)?.[1];
+  const deletions = /([\d,]+) deletion(?:s)?\(-\)/.exec(stat)?.[1];
+  if (additions === undefined && deletions === undefined) return null;
+  return [additions, deletions]
+    .filter((value): value is string => value !== undefined)
+    .map((value) => Number(value.replaceAll(",", "")))
+    .reduce((total, value) => total + value, 0);
+}
+
+export function rankBackgroundBestOfCandidates(
+  candidates: readonly BackgroundBestOfCandidate[]
+): readonly BackgroundBestOfCandidate[] {
+  return [...candidates].sort((left, right) => {
+    const leftPassed = left.verification?.passed === true ? 0 : 1;
+    const rightPassed = right.verification?.passed === true ? 0 : 1;
+    if (leftPassed !== rightPassed) return leftPassed - rightPassed;
+    const leftSize = diffSizeFromStat(left.diffStat) ?? Number.POSITIVE_INFINITY;
+    const rightSize = diffSizeFromStat(right.diffStat) ?? Number.POSITIVE_INFINITY;
+    if (leftSize !== rightSize) return leftSize - rightSize;
+    return left.attempt - right.attempt;
+  });
+}
+
+export async function runBackgroundVerification(input: {
+  readonly command: string;
+  readonly cwd: string;
+}): Promise<BackgroundVerification> {
+  const started = Date.now();
+  try {
+    const result = await execAsync(input.command, {
+      cwd: input.cwd,
+      timeout: VERIFICATION_TIMEOUT_MS,
+      maxBuffer: 1 * 1024 * 1024,
+      shell: "/bin/sh"
+    });
+    const output = verificationOutput(result.stdout, result.stderr);
+    return {
+      command: input.command,
+      passed: true,
+      exitCode: 0,
+      ...(output !== undefined ? { output } : {}),
+      durationMs: Date.now() - started
+    };
+  } catch (error) {
+    const record = error !== null && typeof error === "object" ? error as Record<string, unknown> : undefined;
+    const code = record?.code;
+    const exitCode = typeof code === "number" ? code : null;
+    const stdout = typeof record?.stdout === "string" ? record.stdout : "";
+    const stderr = typeof record?.stderr === "string" ? record.stderr : "";
+    const output = verificationOutput(stdout, stderr);
+    return {
+      command: input.command,
+      passed: false,
+      exitCode,
+      ...(output !== undefined ? { output } : {}),
+      durationMs: Date.now() - started
+    };
+  }
+}
+
+function verificationOutput(stdout: string, stderr: string): string | undefined {
+  const output = [stdout, stderr].filter((part) => part.length > 0).join("\n").trim();
+  if (output.length === 0) return undefined;
+  return output.length <= VERIFICATION_OUTPUT_MAX_CHARS
+    ? output
+    : `${output.slice(0, VERIFICATION_OUTPUT_MAX_CHARS)}…`;
+}
