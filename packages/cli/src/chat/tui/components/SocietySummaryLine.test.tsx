@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render } from "ink-testing-library";
 import React from "react";
+import type { SocietyBoardAlarm } from "@omega/studio-protocol";
 import { SocietySummaryLine, summaryElapsedMs } from "./SocietySummaryLine.js";
 import { defaultTuiTheme } from "../theme.js";
 import { foldSocietyTree } from "../../../society/fold-tree.js";
@@ -30,6 +31,20 @@ describe("SocietySummaryLine", () => {
     // Calm: it must NOT spill the multi-line panel content.
     expect(out).not.toContain("coder");
     expect(out).not.toContain("agents");
+  });
+
+  it("renders a shared swarm alarm beside the calm working line", () => {
+    const alarm: SocietyBoardAlarm = {
+      kind: "no_progress",
+      since: new Date(1_000).toISOString(),
+      at: new Date(601_000).toISOString(),
+      elapsedMs: 600_000,
+      reason: "no member made progress for 10 minutes",
+    };
+    const out = render(
+      <SocietySummaryLine theme={defaultTuiTheme} tree={foldSocietyTree(RUNNING)} swarmAlarm={alarm} />,
+    ).lastFrame() ?? "";
+    expect(out).toContain("⚑ no member made progress for 10 minutes");
   });
 
   it("renders nothing once every member has settled (the recap takes over)", () => {

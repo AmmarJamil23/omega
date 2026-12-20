@@ -164,6 +164,8 @@ export interface SocietyTreeControl {
   readonly stopAll: (reason?: string) => void;
   /** Queue a note for one member's next provider input through its steer lane. */
   readonly steer: (taskId: string, note: string) => Promise<RunSteerOutcome>;
+  /** Return the admission reason while the swarm is held, if any. */
+  readonly getWorkBlockReason: () => string | undefined;
 }
 
 type SocietyTreeControlWaiter = { readonly resolve: () => void; readonly reject: (error: unknown) => void };
@@ -177,6 +179,7 @@ interface SocietyTreeControlState {
   readonly abandoned: Set<string>;
   readonly tasks: Map<string, SocietyMemberTaskLifecycleInput>;
   held: boolean;
+  holdReason: string | undefined;
   active: boolean;
   defaultNodeId?: string;
   emit?: ((action: SocietyTreeControlAction, scope: "member" | "swarm", taskId?: string, reason?: string) => void) | undefined;
@@ -197,6 +200,7 @@ function controlStateFor(control: SocietyTreeControl): SocietyTreeControlState {
     abandoned: new Set(),
     tasks: new Map(),
     held: false,
+    holdReason: undefined,
     active: false,
   };
   societyTreeControlStates.set(control, state);
@@ -230,12 +234,14 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
     resolveControlWaiters(state, taskId);
     emit("resumed", "member", taskId, reason);
   };
-  const hold = (reason?: string): void => {
+  const hold = (reason = "held by user"): void => {
     state.held = true;
+    state.holdReason = reason;
     emit("held", "swarm", undefined, reason);
   };
   const release = (reason?: string): void => {
     state.held = false;
+    state.holdReason = undefined;
     for (const taskId of state.waiters.keys()) resolveControlWaiters(state, taskId);
     emit("released", "swarm", undefined, reason);
   };
@@ -255,7 +261,11 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
     if (outcome.status === "delivered") emit("steered", "member", taskId, "delivered");
     return outcome;
   };
-  return { pause, resume, hold, release, stop, stopAll, steer };
+  const getWorkBlockReason = (): string | undefined => {
+    if (!state.held) return undefined;
+    return `swarm held: ${state.holdReason ?? "held by user"}`;
+  };
+  return { pause, resume, hold, release, stop, stopAll, steer, getWorkBlockReason };
 }
 
 /** Create a control handle to pass as `RunSocietyTreeOptions.control`. */
@@ -269,6 +279,7 @@ export function createSocietyTreeControl(options: { readonly actor?: string } = 
     abandoned: new Set(),
     tasks: new Map(),
     held: false,
+    holdReason: undefined,
     active: false,
   };
   const control = createSocietyTreeControlState(state);
@@ -1448,7 +1459,10 @@ function treeDeadlineReason(options: RunSocietyTreeOptions): string | undefined 
 }
 
 function treeWorkBlockReason(options: RunSocietyTreeOptions): string | undefined {
-  return treeDeadlineReason(options) ?? options.getWorkBlockReason?.() ?? options.runtimeOptions?.getWorkBlockReason?.();
+  return treeDeadlineReason(options)
+    ?? options.control?.getWorkBlockReason()
+    ?? options.getWorkBlockReason?.()
+    ?? options.runtimeOptions?.getWorkBlockReason?.();
 }
 
 function blockedNodeExecution(node: SocietyNode, options: RunSocietyTreeOptions, reason: string): { node: SocietyNode; result: NodeResult } {

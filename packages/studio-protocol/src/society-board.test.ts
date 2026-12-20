@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createSocietyTreeControl } from "@omega/core";
 import { SocietyBoardModel, type SocietyBoardEvent } from "./society-board.js";
 
 const protocol = "omega-society-tree-event/v0" as const;
@@ -94,11 +95,11 @@ describe("SocietyBoardModel", () => {
     expect(model.snapshot().members[0]?.lines).toHaveLength(3);
   });
 
-  it("flags a quiet running member as stalled without scanning during apply", () => {
+  it("flags a quiet running member as stalled after 121 seconds with a fake clock", () => {
     let now = 1_000;
-    const model = new SocietyBoardModel({ clock: () => now, stallAfterMs: 100 });
+    const model = new SocietyBoardModel({ clock: () => now });
     model.apply(event(0, "agent.task.delegated", "quiet", { objective: "wait" }));
-    now = 1_200;
+    now = 122_001;
 
     expect(model.view({ rows: 1 }).rows[0]?.status).toBe("stalled");
     expect([...model.needsYou]).toEqual(["quiet"]);
@@ -181,5 +182,38 @@ describe("SocietyBoardModel", () => {
     expect(remaining[0]!.fingerprint).not.toBe(firstFingerprint);
     expect(model.members.get("different")?.status).toBe("awaiting_approval");
     expect(model.members.get("member-0")?.status).toBe("running");
+  });
+
+  it("raises one swarm alarm after ten minutes without progress and auto-holds admission", () => {
+    let now = 1_000;
+    const alarms: string[] = [];
+    const control = createSocietyTreeControl();
+    const model = new SocietyBoardModel({
+      clock: () => now,
+      onSwarmAlarm: (alarm) => alarms.push(alarm.reason),
+      autoHoldOnNoProgress: true,
+      control,
+    });
+    model.apply(event(0, "agent.task.delegated", "quiet", { objective: "wait" }));
+    now = 601_000;
+
+    const alarm = model.updateWatchdog();
+    expect(alarm).toMatchObject({ kind: "no_progress", elapsedMs: 600_000 });
+    expect(alarm?.reason).toBe("no member made progress for 10 minutes");
+    expect(alarms).toEqual(["no member made progress for 10 minutes"]);
+    expect(control.getWorkBlockReason()).toBe("swarm held: no member made progress for 10 minutes");
+    expect(model.updateWatchdog()).toBe(alarm);
+    expect(model.view({ rows: 1 }).swarmAlarm).toBe(alarm);
+  });
+
+  it("clears the swarm alarm when any member makes progress", () => {
+    let now = 1_000;
+    const model = new SocietyBoardModel({ clock: () => now });
+    model.apply(event(0, "agent.task.delegated", "member", { objective: "work" }));
+    now = 601_000;
+    expect(model.updateWatchdog()?.kind).toBe("no_progress");
+
+    model.apply(event(1, "agent.task.progress", "member", { text: "working" }));
+    expect(model.swarmAlarm).toBeNull();
   });
 });
