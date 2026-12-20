@@ -446,9 +446,13 @@ export async function resolveChatStartupRuntime(
   const json = hasFlag(args, "--json");
   const workspaceRoot = chatWorkspaceRoot(args, io);
   const profileResolution = resolveChatProfileEnvironment(workspaceRoot, io.env ?? process.env);
-  const sessionIo = io.profile === undefined
-    ? { ...io, env: profileResolution.env, profile: profileResolution.profile }
-    : { ...io, env: profileResolution.env };
+  // An absent env stays absent (the process's own) unless a project profile changed it.
+  const changedEnv = io.env !== undefined || profileResolution.env !== process.env;
+  const sessionIo = {
+    ...io,
+    ...(changedEnv ? { env: profileResolution.env } : {}),
+    ...(io.profile === undefined ? { profile: profileResolution.profile } : {})
+  };
   const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, profileResolution.env);
   const config = configLoad.config;
   const cfgArgs = augmentArgsWithConfig(args, config);

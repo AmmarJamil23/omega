@@ -316,7 +316,10 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       traceId: input.run.traceId,
       toolCalls: input.toolCalls,
       toolResults: input.run.toolResults.map(toToolResultRecord),
-      ...(input.sessionCost.usage !== undefined ? { sessionUsage: input.sessionCost.usage } : {}),
+      // Lead-only sessions keep the turn record as it was; the breakdown appears once a side call ran.
+      ...(input.sessionCost.usage !== undefined && Object.values(input.sessionCost.usage.side).some((bucket) => bucket.requests > 0)
+        ? { sessionUsage: input.sessionCost.usage }
+        : {}),
       ...(input.sentinelRecord !== undefined ? { sentinel: input.sentinelRecord } : {}),
       ...(input.learned !== undefined ? { learned: input.learned } : {}),
       ...(input.workflowReceipt !== undefined ? { workflow: input.workflowReceipt } : {}),

@@ -489,7 +489,9 @@ export async function chatCommand(
         chatWorkspaceRoot(launch.args, launch.io),
         launch.io.env ?? process.env
       );
-      sessionIo = { ...launch.io, env: profileResolution.env, profile: profileResolution.profile };
+      // An absent env stays absent (the process's own) unless a project profile changed it.
+      const changedEnv = launch.io.env !== undefined || profileResolution.env !== process.env;
+      sessionIo = { ...launch.io, ...(changedEnv ? { env: profileResolution.env } : {}), profile: profileResolution.profile };
     }
     exitCode = await runChatCommand(launch.args, sessionIo, setup);
   } finally {

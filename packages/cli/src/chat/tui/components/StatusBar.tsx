@@ -3,6 +3,7 @@ import { memo, useEffect, useState } from "react";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import { DESIGNER_TUI_THEMES, type DesignerTuiTheme } from "../themes.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
+import { CACHE_TTL_MS, useCacheExpiryClock } from "../cache-expiry-clock.js";
 import { formatChatModelLabel, requestedModelName } from "../../session-model-label.js";
 import { formatCreditBalanceChip, formatToolCountChip } from "./GatewayStatusHeader.js";
 import type { TuiStatus, WithTheme } from "../types.js";
@@ -43,7 +44,6 @@ export function fmtCost(usd: number): string {
   return `$${usd.toFixed(2)}`;
 }
 
-const CACHE_TTL_MS = { "5m": 5 * 60_000, "1h": 60 * 60_000 } as const;
 
 /**
  * Warn only when the current route's prompt-cache lifetime has elapsed. The warning is deliberately
@@ -141,26 +141,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   // Hiding it with the rest left nothing on screen to say every action was being auto-approved.
   const { backgroundColor: lightBg, footerTextColor } = resolveStatusBarSurface(theme);
   const bgProps = lightBg !== undefined ? { backgroundColor: lightBg } : {};
-  const [cacheClockMs, setCacheClockMs] = useState(() => Date.now());
-  useEffect(() => {
-    const { cacheWriteTtl, lastRequestAtMs } = status;
-    if (
-      status.busy ||
-      status.cacheWriteTracking === false ||
-      cacheWriteTtl === undefined ||
-      lastRequestAtMs === undefined ||
-      !Number.isFinite(lastRequestAtMs)
-    ) {
-      return;
-    }
-    const delayMs = lastRequestAtMs + CACHE_TTL_MS[cacheWriteTtl] - Date.now();
-    if (delayMs <= 0) {
-      setCacheClockMs(Date.now());
-      return;
-    }
-    const timer = setTimeout(() => setCacheClockMs(Date.now()), delayMs + 1);
-    return () => clearTimeout(timer);
-  }, [status.busy, status.cacheWriteTracking, status.cacheWriteTtl, status.lastRequestAtMs]);
+  const cacheClockMs = useCacheExpiryClock(status);
   const cacheWarning = cacheExpiryWarning(status, cacheClockMs);
 
   if (status.statusline === false) {

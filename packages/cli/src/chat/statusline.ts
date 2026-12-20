@@ -239,7 +239,8 @@ function statuslinePart(text: string, priority: number, required = false): Statu
 }
 
 function formatProfileChip(profile: ChatProfileSelection | undefined): string | undefined {
-  if (profile === undefined) {
+  // The default profile, chosen by nobody, is the common case and says nothing.
+  if (profile === undefined || profile.source === "default") {
     return undefined;
   }
   const name = compactChipValue(profile.name, 18);
