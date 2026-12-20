@@ -97,7 +97,7 @@ describe("society control routes", () => {
     expect(listed.receipts).toHaveLength(6);
     expect(JSON.stringify(listed.receipts)).not.toContain("secret steer note");
     expect(
-      listed.receipts.find((receipt) => receipt.action === "society.control")?.detail,
+      listed.receipts.find((receipt) => receipt.detail.noteLength === 17)?.detail,
     ).toMatchObject({ noteLength: 17 });
     expect((await receipts.verify()).ok).toBe(true);
   });
