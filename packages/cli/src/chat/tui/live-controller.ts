@@ -3232,7 +3232,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // MCP.4 hot-reconnect — assigned inside init() where the live `tools`/app/agent are in scope. Re-bridges a
   // configured-but-not-yet-loaded MCP server's tools INTO the running session (no restart) and re-registers the agent.
   let applyMcpReconnect: ((target: string | undefined) => Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }>) | undefined;
-  // OME-3354 — plugin lifecycle commands use the same live MCP bridge as `/mcp reconnect`.
+  // Plugin lifecycle commands use the same live MCP bridge as `/mcp reconnect`.
   let applyPluginCommand: ((argv: readonly string[], write: (text: string) => void) => Promise<number>) | undefined;
   // W1-08 — `/mcp enable|disable <name>` live toggle, assigned beside applyMcpReconnect (same live scope):
   // flips `enabled` in the kept config, then disable UNLOADS the server's tools from this session
@@ -7348,7 +7348,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return { ok: reconnected.ok, note: formatMcpEnabledNote(server.name, reconnected) };
         };
 
-        // OME-3354 — `/plugins enable|disable|reload` is a real in-session lifecycle. The registry
+        // `/plugins enable|disable|reload` is a real in-session lifecycle. The registry
         // write remains the CLI command's single source of truth; this refresh then tears down the old
         // plugin MCP servers and bridges the newly resolved set through the existing approval gate.
         applyPluginCommand = async (argv, write) => {
