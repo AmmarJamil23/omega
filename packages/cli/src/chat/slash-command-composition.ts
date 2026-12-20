@@ -1164,6 +1164,7 @@ export function createChatSlashComposition(
     memory: input.memory,
     getAgentSpec: () => input.getAgent().spec,
     workspaceId: input.projectId,
+    workspaceRoot: input.workspaceRoot,
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     json: input.json,
     io: io

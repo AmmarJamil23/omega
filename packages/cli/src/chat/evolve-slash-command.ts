@@ -1,7 +1,10 @@
+import path from "node:path";
 import {
+  FileLearningArtifactReviewStore,
   listActionEpisodes,
   listProceduralPlaybooks,
   proposeAgentSpecModification,
+  renderPlaybookAsSkillMarkdown,
   runLivingReconciliation,
   type AgentSpec,
   type AgentSpecModificationCriteria,
@@ -9,6 +12,7 @@ import {
   type LivingTenantBinding,
   type MemoryStore
 } from "@omega/core";
+import { DEFAULT_LEARNING_REVIEW_STORE } from "../skill-inventory.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -17,9 +21,72 @@ export interface EvolveSlashCommandInput {
   readonly memory: MemoryStore;
   readonly getAgentSpec: () => AgentSpec;
   readonly workspaceId: string;
+  /** Workspace root where the existing `.omega/learning-reviews.json` lives. */
+  readonly workspaceRoot?: string;
   readonly userId?: string;
   readonly json: boolean;
   readonly io: ChatCommandIo;
+}
+
+export interface QueuedPlaybookSkillReviews {
+  readonly reviewIds: readonly string[];
+  readonly storePath: string;
+}
+
+/** Queue rendered playbooks as review-gated learned skills, updating a pending same-slug record. */
+export async function queueDistilledPlaybookSkillReviews(
+  workspaceRoot: string,
+  agentId: string,
+  playbooks: readonly import("@omega/core").ProceduralPlaybook[]
+): Promise<QueuedPlaybookSkillReviews> {
+  const storePath = path.join(workspaceRoot, DEFAULT_LEARNING_REVIEW_STORE);
+  const store = new FileLearningArtifactReviewStore(storePath);
+  const existing = await store.list();
+  const reviewIds: string[] = [];
+
+  for (const playbook of playbooks) {
+    const markdown = renderPlaybookAsSkillMarkdown(playbook);
+    const payload = {
+      name: playbook.slug,
+      version: "0.1.0",
+      description: playbook.description,
+      instructions: markdown,
+      body: markdown
+    };
+    const metadata = {
+      source: "omega-evolve",
+      sourceKind: "living-playbook",
+      omegaPlaybookSlug: playbook.slug,
+      omegaPlaybookId: playbook.id
+    };
+    const prior = existing.find((review) => review.artifactKind === "skill_candidate" && review.metadata?.["omegaPlaybookSlug"] === playbook.slug);
+    if (prior !== undefined && prior.status !== "applied") {
+      const updated = await store.review(prior.id, { status: "pending", payload, metadata });
+      reviewIds.push(updated.id);
+      continue;
+    }
+    if (prior?.status === "applied") continue;
+    const queued = await store.enqueue({
+      sourceMaterializationId: `living-playbook:${playbook.slug}`,
+      planId: "omega-living-reconciliation",
+      agentId,
+      learningItemId: `playbook:${playbook.slug}`,
+      itemId: `playbook:${playbook.slug}:skill-candidate`,
+      planItemKind: "skill_candidate",
+      artifactKind: "skill_candidate",
+      risk: "low",
+      gates: ["living_playbook_distilled", "human_review_required"],
+      requiredBeforePromotion: false,
+      payload,
+      evidenceRefs: playbook.provenanceEpisodeIds,
+      tags: ["living-playbook", "learned-skill"],
+      metadata
+    });
+    reviewIds.push(queued.id);
+    existing.push(queued);
+  }
+
+  return { reviewIds, storePath };
 }
 
 /**
@@ -156,6 +223,9 @@ export function createEvolveSlashCommand<Ctx>(input: EvolveSlashCommandInput): C
         dryRun,
         now: () => nowIso
       });
+      const queuedReviews = !dryRun && input.workspaceRoot !== undefined
+        ? await queueDistilledPlaybookSkillReviews(input.workspaceRoot, spec.id, reconciliation.distilledPlaybooks)
+        : undefined;
 
       const payload = {
         protocol: "omega-evolve/v1",
@@ -166,6 +236,7 @@ export function createEvolveSlashCommand<Ctx>(input: EvolveSlashCommandInput): C
         failedEpisodes,
         playbooksFound: playbooks.length,
         distilledPlaybooksCount: reconciliation.distilledPlaybooks.length,
+        learningReviewsQueued: queuedReviews?.reviewIds.length ?? 0,
         briefEstimatedTokens: reconciliation.brief.estimatedTokens,
         dream: {
           dreamId: reconciliation.dreamReceipt.dreamId,
@@ -193,6 +264,7 @@ export function createEvolveSlashCommand<Ctx>(input: EvolveSlashCommandInput): C
         header,
         `  Episodes analyzed:   ${episodes.length} (${failedEpisodes} failures)`,
         `  Playbooks distilled: ${reconciliation.distilledPlaybooks.length} (stored total: ${playbooks.length})`,
+        ...(queuedReviews !== undefined ? [`  Skill reviews queued: ${queuedReviews.reviewIds.length}`] : []),
         `  Dream consolidation: ${reconciliation.dreamReceipt.lessons.length} lesson(s), ${reconciliation.dreamReceipt.flaggedConflicts.length} conflict(s) flagged, ${reconciliation.dreamReceipt.diff.length} record mutation(s)`,
         `  Living brief tokens: ~${reconciliation.brief.estimatedTokens}`,
         `  Spec proposal:       ${proposal.changes.length > 0 ? `${proposal.changes.length} proposed change(s) (${proposal.fingerprint.slice(0, 12)})` : "no modification needed (healthy)"}`

@@ -2989,7 +2989,7 @@ async function runChatCommand(
           runId: run.id
         }).catch((): CaptureTaskEpisodeResult => ({ captured: false }))
       : { captured: false };
-    if (learningEnabled && (toolCalls.length > 0 || run.toolResults.length > 0)) {
+    if (learningEnabled && (correction !== undefined || toolCalls.length > 0 || run.toolResults.length > 0)) {
       const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
       await recordClosedLoopActionEpisode({
         memory,
@@ -3008,7 +3008,8 @@ async function runChatCommand(
         outcome: deriveClosedLoopOutcome(run.toolResults, lastTraceSink?.events, content),
         summary: content,
         traceEvents: lastTraceSink?.events,
-        toolResults: run.toolResults
+        toolResults: run.toolResults,
+        ...(correction !== undefined ? { reconcileSignal: "correction" as const } : {})
       });
     }
     let outputSchemaFailed = false;

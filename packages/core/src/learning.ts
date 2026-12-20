@@ -730,6 +730,8 @@ export interface LearningArtifactReviewInput {
   readonly status: LearningArtifactReviewStatus;
   readonly reviewerId?: string;
   readonly reviewNotes?: string;
+  /** Optional replacement payload for a refreshed pending artifact (for example, a same-slug playbook). */
+  readonly payload?: JsonObject;
   readonly metadata?: JsonObject;
 }
 
@@ -5354,7 +5356,7 @@ function reviewLearningArtifactReviewRecord(
     gates: [...record.gates],
     requiredBeforePromotion: record.requiredBeforePromotion,
     status: input.status,
-    payload: cloneJson(record.payload),
+    payload: cloneJson(input.payload ?? record.payload),
     evidenceRefs: [...record.evidenceRefs],
     tags: [...record.tags],
     createdAt: record.createdAt,

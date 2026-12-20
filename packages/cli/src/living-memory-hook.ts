@@ -6,8 +6,8 @@
  *   so empty runs stay byte-clean and deterministic.
  * - Closed-Loop Action Episode Recording: after an agent turn finishes, captures tool steps,
  *   errors, and outcome into the governed `ActionEpisodeLedger` via `recordActionEpisode(...)`
- *   (secret-screened via `redactLivingText`), and triggers `runLivingReconciliation()` on
- *   multi-step/recovery completions.
+ *   (secret-screened via `redactLivingText`), and triggers `runLivingReconciliation()` only on
+ *   corrections, recovered failures, or loaded-skill failures.
  * - Falsifiable Opt-Out Control: strictly respects `--no-learning`, `--learning off`, and
  *   `OMEGA_NO_LIVING_LEARNING=1`.
  */
@@ -138,6 +138,8 @@ export interface RecordClosedLoopEpisodeOptions {
   readonly traceEvents?: readonly TraceEvent[];
   readonly toolResults?: readonly ClosedLoopToolResult[];
   readonly durationMs?: number;
+  /** A correction is a learning signal even when the turn used no tools. */
+  readonly reconcileSignal?: "correction";
   readonly reconcileOnRecovery?: boolean;
 }
 
@@ -347,8 +349,10 @@ export async function recordClosedLoopActionEpisode(
     });
 
     let distilledPlaybooks = 0;
-    const hadRecovery = effectiveOutcome === "success" && !(questionOnly && memoryLookupOnly) && (errors.length > 0 || steps.length >= 2);
-    if (options.reconcileOnRecovery !== false && hadRecovery) {
+    const hadRecoveredFailure = effectiveOutcome === "success" && !(questionOnly && memoryLookupOnly) && errors.length > 0;
+    const hadLoadedSkillFailure = steps.some((step) => step.tool === "load_skill" && step.status === "error");
+    const hasLearningSignal = options.reconcileSignal === "correction" || hadRecoveredFailure || hadLoadedSkillFailure;
+    if (options.reconcileOnRecovery !== false && hasLearningSignal) {
       const recon = await runLivingReconciliation(options.memory, options.tenant, { dryRun: false });
       distilledPlaybooks = recon.distilledPlaybooks.length;
     }
