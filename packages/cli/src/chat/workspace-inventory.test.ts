@@ -13,7 +13,12 @@ import { describe, expect, it } from "vitest";
 import { LocalSandbox } from "@omega/core";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import { workspaceSearchTool } from "./agent-runtime.js";
-import { buildWorkspaceMap, searchWorkspaceInventory } from "./context-files.js";
+import {
+  buildWorkspaceMap,
+  flushWorkspaceInventories,
+  formatWorkspaceMap,
+  searchWorkspaceInventory,
+} from "./context-files.js";
 
 function fixture(): { readonly root: string; readonly sandbox: LocalSandbox } {
   const root = mkdtempSync(path.join(tmpdir(), "omega-workspace-index-"));
@@ -93,22 +98,98 @@ describe("persistent workspace inventory", () => {
     }
   });
 
-  it("cancels a cold scan without writing a partial inventory and retries without refresh", async () => {
+  it("cancels a running scan without writing a partial inventory and retries", async () => {
     const { root, sandbox } = fixture();
     try {
-      const controller = new AbortController();
-      controller.abort();
-      const cancelled = await buildWorkspaceMap(sandbox, undefined, {
-        waitForInventory: true,
-        signal: controller.signal,
-      });
-      expect(cancelled.inventory?.status).toBe("ready");
-      expect(cancelled.entries).toEqual([]);
+      const originalList = sandbox.listEntriesBounded.bind(sandbox);
+      sandbox.listEntriesBounded = async (dirPath, options) => {
+        await new Promise((wait) => setTimeout(wait, 100));
+        return originalList(dirPath, options);
+      };
+      const warming = await buildWorkspaceMap(sandbox, undefined, { waitForInventory: false });
+      expect(warming.inventory?.status).toBe("warming");
+      await flushWorkspaceInventories(sandbox, { timeoutMs: 0 });
       expect(() =>
         readFileSync(path.join(root, ".omega", "workspace-index.json"), "utf8"),
       ).toThrow();
-      const repaired = await buildWorkspaceMap(sandbox);
+      await new Promise((wait) => setTimeout(wait, 120));
+      const repaired = await buildWorkspaceMap(sandbox, undefined, { refresh: true });
       expect(repaired.entries).toContain("src/keep.ts");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("prunes deletions and continues after a depth-limited directory", async () => {
+    const { root, sandbox } = fixture();
+    try {
+      mkdirSync(path.join(root, "a", "b", "c", "d", "e1", "deeper"), { recursive: true });
+      mkdirSync(path.join(root, "a", "b", "c", "d", "e2"), { recursive: true });
+      writeFileSync(path.join(root, "a", "b", "c", "d", "e1", "deeper", "hidden.ts"), "hidden()\n");
+      writeFileSync(
+        path.join(root, "a", "b", "c", "d", "e2", "late.ts"),
+        "export const late = true;\n",
+      );
+      await buildWorkspaceMap(sandbox);
+      rmSync(path.join(root, "src", "remove.ts"));
+
+      const next = await buildWorkspaceMap(new LocalSandbox(root));
+      expect(next.entries).not.toContain("src/remove.ts");
+      expect(next.entries).toContain("a/b/c/d/e2/late.ts");
+      expect(next.inventory).toMatchObject({
+        removedPaths: 1,
+        truncated: false,
+        depthLimited: true,
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("drops invalid persisted timestamps before map and tool output", async () => {
+    for (const indexedAt of ["\u001b]0;pwn\u0007", "x".repeat(1_000_000)]) {
+      const { root, sandbox } = fixture();
+      try {
+        mkdirSync(path.join(root, ".omega"), { recursive: true });
+        writeFileSync(
+          path.join(root, ".omega", "workspace-index.json"),
+          JSON.stringify({
+            protocol: "omega-workspace-inventory/v1",
+            indexedAt,
+            entries: [],
+            truncated: false,
+            scan: {
+              scannedEntries: 0,
+              changedPaths: 0,
+              removedPaths: 0,
+              ignoredPaths: 0,
+              truncated: false,
+            },
+          }),
+          "utf8",
+        );
+        const map = await buildWorkspaceMap(sandbox, undefined, { waitForInventory: false });
+        expect(map.inventory?.indexedAt).toBeUndefined();
+        expect(formatWorkspaceMap(map, false)).not.toContain("\u001b");
+        const search = await searchWorkspaceInventory(sandbox, "src");
+        expect(JSON.stringify(search)).not.toContain(indexedAt);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("reports an in-memory inventory when a refresh cannot persist", async () => {
+    const { root, sandbox } = fixture();
+    try {
+      await buildWorkspaceMap(sandbox);
+      sandbox.writeFile = async () => {
+        throw new Error("read-only");
+      };
+      sandbox.describeConfinement = (() => ({ root: "" })) as never;
+      writeFileSync(path.join(root, "src", "keep.ts"), "export function changedAfterLoad() {}\n");
+      const refreshed = await buildWorkspaceMap(sandbox, undefined, { refresh: true });
+      expect(refreshed.inventory?.source).toBe("memory");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -303,6 +384,7 @@ describe("persistent workspace inventory", () => {
     const map = await buildWorkspaceMap(sandbox);
     expect(map.entries).toContain("large.ts");
     expect(largeFileReads).toEqual([]);
+    expect(map.omitted).toContainEqual(expect.objectContaining({ kind: "large-file" }));
     expect(map.inventory?.source).toBe("memory");
   });
 

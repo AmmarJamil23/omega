@@ -1585,7 +1585,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       await platform.browserProvider?.close().catch(() => undefined);
       // Give the background inventory a short chance to persist, but never let a large workspace
       // scan hold up teardown. The scan is cancelled on timeout and will be retried next session.
-      await flushWorkspaceInventories({ timeoutMs: 2_000 });
+      await flushWorkspaceInventories(mentionSandbox, { timeoutMs: 2_000 });
       // The session's temp directory goes with the session. The sandbox stays usable: a later command gets a new one.
       if (benchmarkIsolation === undefined && disposeOptions?.keepSessionSandbox !== true) await mentionSandbox.dispose();
     }

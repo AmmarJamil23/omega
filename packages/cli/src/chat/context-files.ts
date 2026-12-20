@@ -59,6 +59,8 @@ export interface ChatWorkspaceInventoryStatus {
   readonly removedPaths: number;
   readonly ignoredPaths: number;
   readonly truncated: boolean;
+  /** True when the bounded traversal intentionally stopped at the depth limit. */
+  readonly depthLimited: boolean;
 }
 
 export interface ChatWorkspaceMap {
@@ -347,6 +349,7 @@ interface WorkspaceIndexDocument {
   readonly indexedAt: string;
   readonly entries: readonly WorkspaceIndexEntry[];
   readonly truncated: boolean;
+  readonly depthLimited?: boolean;
   readonly scan: WorkspaceScanStats;
 }
 
@@ -361,6 +364,7 @@ interface WorkspaceScanStats {
   readonly removedPaths: number;
   readonly ignoredPaths: number;
   readonly truncated: boolean;
+  readonly depthLimited: boolean;
 }
 
 interface WorkspaceSnapshotOptions {
@@ -377,7 +381,6 @@ class WorkspaceIndexTooLargeError extends Error {
 }
 
 const workspaceInventories = new WeakMap<object, WorkspaceInventory>();
-const activeWorkspaceInventories = new Set<WorkspaceInventory>();
 
 function supportsWorkspaceInventoryPersistence(sandbox: Sandbox): boolean {
   return typeof sandbox.readFile === "function" && typeof sandbox.writeFile === "function";
@@ -522,6 +525,13 @@ function validWorkspaceIndexPath(candidate: unknown): candidate is string {
   return normalized.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
 }
 
+function validWorkspaceIndexTimestamp(value: unknown): value is string {
+  return typeof value === "string" &&
+    value.length <= 64 &&
+    !/[\u0000-\u001f\u007f]/u.test(value) &&
+    !Number.isNaN(Date.parse(value));
+}
+
 function validWorkspaceIndexSymbol(value: unknown): value is ChatWorkspaceSymbol {
   if (value === null || typeof value !== "object") return false;
   const symbol = value as Partial<ChatWorkspaceSymbol>;
@@ -555,7 +565,8 @@ function validWorkspaceScanStats(value: unknown): value is WorkspaceScanStats {
     typeof stats.changedPaths === "number" && Number.isSafeInteger(stats.changedPaths) && stats.changedPaths >= 0 &&
     typeof stats.removedPaths === "number" && Number.isSafeInteger(stats.removedPaths) && stats.removedPaths >= 0 &&
     typeof stats.ignoredPaths === "number" && Number.isSafeInteger(stats.ignoredPaths) && stats.ignoredPaths >= 0 &&
-    typeof stats.truncated === "boolean";
+    typeof stats.truncated === "boolean" &&
+    (stats.depthLimited === undefined || typeof stats.depthLimited === "boolean");
 }
 
 function sameWorkspaceFileMetadata(left: WorkspaceIndexEntry | undefined, right: WorkspaceIndexEntry): boolean {
@@ -647,12 +658,14 @@ class WorkspaceInventory {
   private indexedAt: string | undefined;
   private entries = new Map<string, WorkspaceIndexEntry>();
   private truncated = false;
+  private depthLimited = false;
   private stats: WorkspaceScanStats = {
     scannedEntries: 0,
     changedPaths: 0,
     removedPaths: 0,
     ignoredPaths: 0,
-    truncated: false
+    truncated: false,
+    depthLimited: false
   };
   private scanRequested = false;
   private scanPromise: Promise<void> | undefined;
@@ -714,7 +727,8 @@ class WorkspaceInventory {
         changedPaths: this.stats.changedPaths,
         removedPaths: this.stats.removedPaths,
         ignoredPaths: this.stats.ignoredPaths,
-        truncated: this.truncated
+        truncated: this.truncated,
+        depthLimited: this.depthLimited
       }
     };
   }
@@ -734,19 +748,20 @@ class WorkspaceInventory {
         if (entry.ignored || isWorkspaceMapAutoContextPath(entry.path)) return entry;
         return { ...entry, ignored: true };
       });
+      const scan = validWorkspaceScanStats(document.scan) ? document.scan : undefined;
       this.entries = new Map(validEntries.map((entry) => [entry.path, entry]));
-      this.indexedAt = typeof document.indexedAt === "string" ? document.indexedAt : undefined;
+      this.indexedAt = validWorkspaceIndexTimestamp(document.indexedAt) ? document.indexedAt : undefined;
       this.truncated = document.truncated === true;
+      this.depthLimited = document.depthLimited === true || scan?.depthLimited === true;
       this.hasPersistentIndex = true;
-      this.stats = validWorkspaceScanStats(document.scan)
-        ? document.scan
-        : {
-            scannedEntries: this.entries.size,
-            changedPaths: 0,
-            removedPaths: 0,
-            ignoredPaths: this.countIgnored(),
-            truncated: this.truncated
-          };
+      this.stats = scan ?? {
+        scannedEntries: this.entries.size,
+        changedPaths: 0,
+        removedPaths: 0,
+        ignoredPaths: this.countIgnored(),
+        truncated: this.truncated,
+        depthLimited: this.depthLimited
+      };
     } catch {
       // A missing or partially written index is a cold start; the scan repairs it.
     }
@@ -780,17 +795,31 @@ class WorkspaceInventory {
     let totalReadBytes = 0;
     let changedPaths = 0;
     let truncated = false;
+    let depthLimited = false;
     let scanIncomplete = false;
     let symbolFiles = 0;
     let symbolCount = 0;
     const observedPaths = new Set<string>();
+    const preservePrefixes = new Set<string>();
     const checkCancelled = (): void => {
       if (signal?.aborted) throw new DOMException("Workspace inventory scan cancelled", "AbortError");
     };
+    const preserveCurrentAndPending = (currentDir: string): void => {
+      preservePrefixes.add(currentDir);
+      for (const pending of stack) preservePrefixes.add(pending.dir);
+    };
+    const isPreservedPath = (candidate: string): boolean => [...preservePrefixes].some((prefix) =>
+      prefix === "." || candidate === prefix || candidate.startsWith(`${prefix}/`)
+    );
 
     while (stack.length > 0) {
       checkCancelled();
       const current = stack.shift()!;
+      if (next.size >= WORKSPACE_INDEX_MAX_ENTRIES) {
+        truncated = true;
+        preserveCurrentAndPending(current.dir);
+        break;
+      }
       let children: readonly SandboxDirectoryEntry[];
       try {
         const listing = await listWorkspaceDirectory(
@@ -802,21 +831,26 @@ class WorkspaceInventory {
         if (!listing.complete) {
           scanIncomplete = true;
           truncated = true;
+          preservePrefixes.add(current.dir);
         }
       } catch {
         scanIncomplete = true;
+        truncated = true;
+        preservePrefixes.add(current.dir);
         continue;
       }
       for (const child of children) {
         checkCancelled();
         if (next.size >= WORKSPACE_INDEX_MAX_ENTRIES) {
           truncated = true;
+          preserveCurrentAndPending(current.dir);
           break;
         }
         const relativePath = workspaceChildPath(current.dir, child.name);
         if (!validWorkspaceIndexPath(relativePath)) {
           scanIncomplete = true;
           truncated = true;
+          preservePrefixes.add(current.dir);
           continue;
         }
         observedPaths.add(relativePath);
@@ -833,7 +867,10 @@ class WorkspaceInventory {
           if (!ignored && current.depth < WORKSPACE_INDEX_MAX_DEPTH) {
             stack.push({ dir: relativePath, depth: current.depth + 1 });
           } else if (!ignored && current.depth >= WORKSPACE_INDEX_MAX_DEPTH) {
-            truncated = true;
+            // The depth cap is intentional. Preserve only this unvisited subtree so an
+            // unrelated incomplete directory cannot disable pruning everywhere.
+            depthLimited = true;
+            preservePrefixes.add(relativePath);
           }
           continue;
         }
@@ -855,7 +892,9 @@ class WorkspaceInventory {
             symbolFiles < WORKSPACE_INDEX_MAX_SYMBOL_FILES && symbolCount < WORKSPACE_INDEX_MAX_SYMBOLS
             ? extractWorkspaceSymbols(relativePath, languageForPath(relativePath) ?? "", read.text)
             : [];
-          if (languageForPath(relativePath) !== undefined && read.text !== undefined) {
+          if (languageForPath(relativePath) !== undefined && read.text === undefined && read.bytes > WORKSPACE_MAP_MAX_SYMBOL_FILE_CHARS) {
+            indexed = { ...indexed, ...(read.hash !== undefined ? { hash: read.hash } : {}), symbolOmission: "large-file" };
+          } else if (languageForPath(relativePath) !== undefined && read.text !== undefined) {
             if (read.text.length > WORKSPACE_MAP_MAX_SYMBOL_FILE_CHARS) {
               indexed = { ...indexed, ...(read.hash !== undefined ? { hash: read.hash } : {}), symbolOmission: "large-file" };
             } else if (symbolFiles >= WORKSPACE_INDEX_MAX_SYMBOL_FILES) {
@@ -871,40 +910,47 @@ class WorkspaceInventory {
             indexed = { ...indexed, ...(read.hash !== undefined ? { hash: read.hash } : {}) };
           }
         } catch {
-          // Keep metadata for a file that disappeared or is unreadable; the next session will retry it.
-          scanIncomplete = true;
+          // Keep metadata for a file that disappeared or is unreadable; its path was observed,
+          // so an unreadable file does not make sibling deletions unsafe to prune.
         }
         next.set(relativePath, indexed);
         if (totalReadBytes >= WORKSPACE_INDEX_MAX_TOTAL_READ_BYTES) {
           truncated = true;
+          preserveCurrentAndPending(current.dir);
           break;
         }
       }
-      if (truncated) break;
+      if (next.size >= WORKSPACE_INDEX_MAX_ENTRIES || totalReadBytes >= WORKSPACE_INDEX_MAX_TOTAL_READ_BYTES) {
+        truncated = true;
+        preserveCurrentAndPending(current.dir);
+        break;
+      }
     }
 
     const indexedAt = new Date().toISOString();
-    if (scanIncomplete || truncated) {
-      // Never turn an incomplete listing, permission error, or read budget into a false deletion.
-      // Retain entries that were not observed so the next scan can reconcile them safely.
-      for (const [candidate, entry] of previous) {
-        if (!observedPaths.has(candidate) && !next.has(candidate)) next.set(candidate, entry);
+    // Preserve only paths below directories that were not fully observed. A failed or
+    // budget-limited subtree stays intact, while fully listed siblings still prune deletions.
+    for (const [candidate, entry] of previous) {
+      if (!observedPaths.has(candidate) && !next.has(candidate) && isPreservedPath(candidate)) {
+        next.set(candidate, entry);
       }
     }
     const boundedEntries = [...next.values()]
       .sort((left, right) => left.path.localeCompare(right.path))
       .slice(0, WORKSPACE_INDEX_MAX_ENTRIES);
     const bounded = new Map(boundedEntries.map((entry) => [entry.path, entry]));
-    const removedPaths = scanIncomplete || truncated ? 0 : [...previous.keys()].filter((candidate) => !bounded.has(candidate)).length;
+    const removedPaths = [...previous.keys()].filter((candidate) => !bounded.has(candidate) && !isPreservedPath(candidate)).length;
     this.entries = bounded;
     this.indexedAt = indexedAt;
     this.truncated = truncated || scanIncomplete;
+    this.depthLimited = depthLimited;
     this.stats = {
       scannedEntries: bounded.size,
       changedPaths,
       removedPaths,
       ignoredPaths: this.countIgnored(),
-      truncated: this.truncated
+      truncated: this.truncated,
+      depthLimited: this.depthLimited
     };
     if (this.persistent) {
       const document: WorkspaceIndexDocument = {
@@ -912,13 +958,16 @@ class WorkspaceInventory {
         indexedAt,
         entries: [...bounded.values()],
         truncated: this.truncated,
+        depthLimited: this.depthLimited,
         scan: this.stats
       };
       try {
         await writeWorkspaceIndex(this.sandbox, `${JSON.stringify(document)}\n`);
         this.hasPersistentIndex = true;
       } catch {
-        // The map remains useful in memory when the workspace is read-only.
+        // The map remains useful in memory when the workspace is read-only, but it is no
+        // longer accurate to claim that the current snapshot is persistent.
+        this.hasPersistentIndex = false;
       }
     }
   }
@@ -929,14 +978,16 @@ function workspaceInventoryFor(sandbox: Sandbox): WorkspaceInventory {
   if (existing !== undefined) return existing;
   const inventory = new WorkspaceInventory(sandbox);
   workspaceInventories.set(sandbox, inventory);
-  activeWorkspaceInventories.add(inventory);
   return inventory;
 }
 
-export async function flushWorkspaceInventories(options: { readonly timeoutMs?: number } = {}): Promise<void> {
-  const inventories = [...activeWorkspaceInventories];
-  if (inventories.length === 0) return;
-  const pending = Promise.all(inventories.map((inventory) => inventory.waitForScan()));
+export async function flushWorkspaceInventories(
+  sandbox: Sandbox,
+  options: { readonly timeoutMs?: number } = {}
+): Promise<void> {
+  const inventory = workspaceInventories.get(sandbox);
+  if (inventory === undefined) return;
+  const pending = inventory.waitForScan();
   const timeoutMs = Math.max(0, options.timeoutMs ?? 2_000);
   let timedOut = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -952,12 +1003,9 @@ export async function flushWorkspaceInventories(options: { readonly timeoutMs?: 
   ]);
   if (timer !== undefined) clearTimeout(timer);
   if (timedOut) {
-    // Dispose is bounded by the TUI's exit deadline. Cancel the shared scans rather than leaving
-    // them running against a sandbox whose session teardown may already have started.
-    for (const inventory of inventories) inventory.cancelScan();
-  }
-  for (const inventory of inventories) {
-    if (inventory.scanPromiseIsIdle()) activeWorkspaceInventories.delete(inventory);
+    // Dispose is bounded by the TUI's exit deadline. Cancel only this session's scan rather
+    // than interrupting another chat runtime that happens to be closing concurrently.
+    inventory.cancelScan();
   }
 }
 
