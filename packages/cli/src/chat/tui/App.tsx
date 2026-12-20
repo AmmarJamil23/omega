@@ -488,6 +488,7 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
   columns,
   maxRows,
   fullscreen,
+  transcriptScrolled,
   progressGrouping,
   activityLine,
 }: {
@@ -502,6 +503,8 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
   readonly columns: number;
   readonly maxRows: number;
   readonly fullscreen: boolean;
+  /** When reading history, let the live block shrink before the transcript loses its viewport. */
+  readonly transcriptScrolled: boolean;
   readonly progressGrouping: boolean;
   readonly activityLine: boolean;
 }) {
@@ -510,7 +513,7 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
   const streamingActive = live.streaming.length > 0 || tools.length > 0 || settledRun.length > 0 || thinkingActive;
   if (!streamingActive) return null;
   return (
-    <Box ref={liveRef} flexDirection="column" flexShrink={fullscreen ? 0 : 1} overflowY="hidden" justifyContent="flex-end">
+    <Box ref={liveRef} flexDirection="column" flexShrink={fullscreen && !transcriptScrolled ? 0 : 1} overflowY="hidden" justifyContent="flex-end">
       <Box flexDirection="column" flexShrink={0}>
         <StreamingAssistant
           theme={theme}
@@ -4708,6 +4711,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         columns={cols}
         maxRows={liveBudget.maxRows}
         fullscreen={fullscreen}
+        transcriptScrolled={fullscreen && fsTranscript.window.offset > 0}
         progressGrouping={progressGrouping}
         activityLine={activityLineShown}
       />
