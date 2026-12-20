@@ -5,6 +5,7 @@ import type { K1DisplayCarrier } from "../decision-surface-envelope.js";
  * wiring is separate. The backend bridge (ChatTuiController) feeds these shapes; the React app holds
  * them as state and passes slices down.
  */
+import type { JsonObject } from "@omega/core";
 import type { TuiTheme } from "./theme.js";
 import type { rememberVerifiedUserFact } from "../memory-operator.js";
 import type { ConnectorStatus } from "../connectors.js";
@@ -26,6 +27,14 @@ import type { DiffSummary } from "./markdown-format.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
 
+/** A read-only MCP App view offered by a tool result. */
+export interface TuiInteractiveView {
+  readonly resourceUri: string;
+  readonly resourceText?: string;
+  readonly input?: JsonObject;
+  readonly result?: JsonObject;
+}
+
 /** A settled tool outcome, persisted either as one card or as part of an exploration group. */
 export interface TuiToolCard {
   readonly name: string;
@@ -36,6 +45,7 @@ export interface TuiToolCard {
   readonly raw?: string;
   readonly summary?: string;
   readonly elapsedMs?: number;
+  readonly interactiveView?: TuiInteractiveView;
   /** Precomputed full-diff summary captured before settled-card truncation (preserves exact totals and file list). */
   readonly diffSummary?: DiffSummary;
   /** True when the diff payload was truncated before storage, so the card displays a visible preview-truncation notice. */
@@ -101,6 +111,7 @@ export interface TuiTool {
   /** Short human-readable result summary for compact transcript rows. */
   readonly summary?: string;
   readonly elapsedMs?: number;
+  readonly interactiveView?: TuiInteractiveView;
 }
 
 export type TuiWorkflowMode = ChatWorkflowMode;
