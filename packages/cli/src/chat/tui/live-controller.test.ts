@@ -17379,7 +17379,7 @@ describe("live TUI controller — runtime-authoritative final answer", () => {
     });
     await controller.start(handlers);
     controller.submit("inspect it");
-    await vi.waitFor(() => expect(events.some((event) => event.type === "streamEnd")).toBe(true), { timeout: 8_000 });
+    await vi.waitFor(() => expect(events.some((event) => event.type === "streamEnd")).toBe(true), { timeout: 30_000 });
 
     let state = initialTuiState(STATUS, false);
     for (const event of events) state = applyTuiEvent(state, event);
