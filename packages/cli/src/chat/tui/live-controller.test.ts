@@ -17365,6 +17365,7 @@ describe("live TUI controller — runtime-authoritative final answer", () => {
       workspaceRoot: process.cwd(),
     });
     await controller.start(handlers);
+    const turnEventsStart = events.length;
     controller.submit("inspect it");
     await vi.waitFor(() => expect(events.some((event) => event.type === "streamEnd")).toBe(true), { timeout: 8_000 });
 
@@ -17375,10 +17376,10 @@ describe("live TUI controller — runtime-authoritative final answer", () => {
     );
     const toolIndex = rows.findIndex((row) => row === "tool:terminal_exec");
     expect(toolIndex, `rows: ${rows.join(" | ")}`).toBeGreaterThanOrEqual(0);
-    expect(rows.some((row) => row === "assistant:Ran 1 command.")).toBe(true);
+    expect(rows.some((row) => row === "assistant:Ran 1 command."), `rows: ${rows.join(" | ")}`).toBe(true);
     expect(rows.some((row) => row.startsWith("assistant:I'll inspect this first."))).toBe(false);
     expect(rows.some((row) => row.includes("TUI-TURN-001"))).toBe(false);
-    expect(events.some((event) => event.type === "status" && event.status.settledTurn === true)).toBe(true);
+    expect(events.slice(turnEventsStart).some((event) => event.type === "status" && event.status.settledTurn === true)).toBe(true);
   }, 30000);
 
   it("still fails when an empty final response did no successful work", async () => {
@@ -17401,13 +17402,14 @@ describe("live TUI controller — runtime-authoritative final answer", () => {
       workspaceRoot: process.cwd(),
     });
     await controller.start(handlers);
+    const turnEventsStart = events.length;
     controller.submit("do nothing");
     await vi.waitFor(() => expect(events.some((event) => event.type === "streamEnd")).toBe(true), { timeout: 8_000 });
 
     const messages = events.filter((event): event is Extract<TuiEvent, { type: "message" }> => event.type === "message");
     expect(messages.some((event) => event.message.text.includes("TUI-TURN-001"))).toBe(true);
     expect(messages.some((event) => event.message.role === "assistant")).toBe(false);
-    expect(events.some((event) => event.type === "status" && event.status.settledTurn === true)).toBe(false);
+    expect(events.slice(turnEventsStart).some((event) => event.type === "status" && event.status.settledTurn === true)).toBe(false);
   }, 30000);
 });
 
