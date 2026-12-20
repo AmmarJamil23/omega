@@ -213,4 +213,3 @@ export function createHostedSessionHandoffFire(options: HostedSessionHandoffRunn
     }
   };
 }
-EOF
