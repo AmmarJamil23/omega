@@ -10,14 +10,22 @@
  * end) carrying the member's final line verbatim. Everything comes from the pure
  * {@link SocietyWatchLedger}; this is a thin Ink shell.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { WithTheme } from "../types.js";
 import type { SocietyStatus } from "../../../society/contract.js";
+import type {
+  SocietyBoardModel,
+  SocietyBoardGroupBy,
+  SocietyBoardMember,
+  SocietyBoardRollup,
+} from "@omega/studio-protocol";
+import type { TuiSocietyControl } from "../society-control.js";
 import { parseMouseEvent } from "../mouse.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { fmtDuration } from "./SocietyActivityPanel.js";
 import {
+  EMPTY_WATCH_LEDGER,
   watchMembers,
   watchRunningCount,
   type SocietyWatchLedger,
@@ -29,7 +37,14 @@ import {
 const COLLAPSED_LINES = 3;
 
 export interface SocietyWatchOverlayProps extends WithTheme {
-  readonly ledger: SocietyWatchLedger;
+  /** Legacy tree ledger. The board model is preferred for Society Watch v2. */
+  readonly ledger?: SocietyWatchLedger;
+  /** Incremental board model fed by the canonical society stream. */
+  readonly board?: SocietyBoardModel;
+  /** Maximum member/team rows painted in one frame. */
+  readonly viewportRows?: number;
+  /** Live in-process control seam; control events return through the canonical board stream. */
+  readonly control?: TuiSocietyControl;
   /** W2-12 — motion level; `off` freezes the live per-member elapsed clock. Default: full. */
   readonly motion?: MotionLevel;
   readonly onClose: () => void;
@@ -117,7 +132,7 @@ function MemberSection({ theme, member, index, total, selected, expanded, now }:
  * state and the dismiss/nav keys while mounted (App stands its global handler down, same as every
  * overlay). Live elapsed clocks tick through motion.ts.
  */
-export function SocietyWatchOverlay({ theme, ledger, motion = DEFAULT_MOTION_LEVEL, onClose }: SocietyWatchOverlayProps) {
+function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion = DEFAULT_MOTION_LEVEL, onClose }: SocietyWatchOverlayProps) {
   const members = watchMembers(ledger);
   const total = members.length;
   const working = watchRunningCount(ledger);
@@ -179,4 +194,279 @@ export function SocietyWatchOverlay({ theme, ledger, motion = DEFAULT_MOTION_LEV
       </Box>
     </Box>
   );
+}
+
+type BoardDisplayRow =
+  | { readonly kind: "member"; readonly key: string; readonly member: SocietyBoardMember }
+  | { readonly kind: "team"; readonly key: string; readonly group: string; readonly rollup: SocietyBoardRollup; readonly expanded: boolean };
+
+const BOARD_GROUPS: readonly SocietyBoardGroupBy[] = ["node", "status", "role"];
+
+function boardGroupKey(member: SocietyBoardMember, groupBy: SocietyBoardGroupBy): string {
+  if (groupBy === "node") return member.nodeId;
+  if (groupBy === "role") return member.role ?? "unassigned";
+  return member.status;
+}
+
+function boardGroupLabel(group: string, groupBy: SocietyBoardGroupBy): string {
+  return groupBy === "node" ? `team ${group}` : `${groupBy} ${group}`;
+}
+
+function statusLabel(status: SocietyBoardMember["status"]): string {
+  switch (status) {
+    case "paused": return "pauses at next task";
+    case "stopping": return "stopping…";
+    case "stopped": return "stopped";
+    case "abandoned": return "abandoned";
+    case "awaiting_approval": return "awaiting approval";
+    case "over_budget": return "over budget";
+    case "stalled": return "stalled";
+    case "ok": return "done";
+    case "failed": return "failed";
+    default: return "running";
+  }
+}
+
+function boardStatusGlyph(status: SocietyBoardMember["status"]): string {
+  if (status === "ok") return "✓";
+  if (status === "failed" || status === "abandoned") return "✗";
+  if (status === "paused") return "Ⅱ";
+  if (status === "stopping") return "…";
+  return "◐";
+}
+
+function boardDisplayRows(
+  view: ReturnType<SocietyBoardModel["view"]>,
+  expandedGroups: ReadonlySet<string>,
+): readonly BoardDisplayRow[] {
+  const rollupSource = view.groupBy === "node" ? view.rollups.byNode : view.groupBy === "role" ? view.rollups.byRole : view.rollups.byStatus;
+  const rollups = new Map(rollupSource.map((rollup) => [rollup.key, rollup]));
+  const rows: BoardDisplayRow[] = [];
+  const seenGroups = new Set<string>();
+  for (const member of view.rows) {
+    const group = boardGroupKey(member, view.groupBy);
+    const needsYou = member.needsYouReasons.length > 0;
+    if (needsYou || expandedGroups.has(group) || view.groupBy !== "node") {
+      rows.push({ kind: "member", key: `member:${member.id}`, member });
+      continue;
+    }
+    if (seenGroups.has(group)) continue;
+    seenGroups.add(group);
+    const rollup = rollups.get(group) ?? { key: group, total: 1, statuses: { [member.status]: 1 } };
+    rows.push({ kind: "team", key: `team:${view.groupBy}:${group}`, group, rollup, expanded: false });
+  }
+  return rows;
+}
+
+function boardSpend(value: number): string {
+  return `$${value.toFixed(2)}`;
+}
+
+function BoardMemberRow({ theme, member, selected, expanded }: WithTheme & {
+  readonly member: SocietyBoardMember;
+  readonly selected: boolean;
+  readonly expanded: boolean;
+}) {
+  const lines = expanded ? member.lines : member.lines.filter((line) => line.kind === "control").slice(-1);
+  return (
+    <Box flexDirection="column">
+      <Box>
+        <Text color={selected ? theme.accentBright : theme.dim}>{selected ? "▸ " : "  "}</Text>
+        <Text color={member.status === "failed" || member.status === "abandoned" ? theme.danger : member.status === "ok" ? theme.success : theme.accent}>
+          {`${boardStatusGlyph(member.status)} `}
+        </Text>
+        <Text color={selected ? theme.accentBright : theme.text} bold={selected} wrap="truncate-end">
+          {`${member.role ?? member.nodeId} · ${member.task ?? member.id}`}
+        </Text>
+        <Text color={theme.dim}>{` · ${statusLabel(member.status)} · ${boardSpend(member.spend.usd)}`}</Text>
+      </Box>
+      {member.needsYouReasons.length > 0 ? <Text color={theme.warn}>{`    ⚑ ${member.needsYouReasons.join(", ")}`}</Text> : null}
+      {lines.map((line, index) => <Text key={`${member.id}-${index}`} color={line.kind === "control" ? theme.accent : theme.dim} wrap="truncate-end">{`    · ${line.text}`}</Text>)}
+    </Box>
+  );
+}
+
+function BoardTeamRow({ theme, group, rollup, selected, expanded }: WithTheme & {
+  readonly group: string;
+  readonly rollup: SocietyBoardRollup;
+  readonly selected: boolean;
+  readonly expanded: boolean;
+}) {
+  const running = rollup.statuses.running ?? 0;
+  return (
+    <Text color={selected ? theme.accentBright : theme.text} bold={selected}>
+      {`${selected ? "▸ " : "  "}${expanded ? "▾" : "▸"} ${group} · ${rollup.total} member${rollup.total === 1 ? "" : "s"}${running > 0 ? ` · ${running} running` : ""}`}
+    </Text>
+  );
+}
+
+function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, onClose }: SocietyWatchOverlayProps & { readonly board: SocietyBoardModel }) {
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [groupBy, setGroupBy] = useState<SocietyBoardGroupBy>("node");
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
+  const [expandedMember, setExpandedMember] = useState<string | undefined>();
+  const [filter, setFilter] = useState("");
+  const [inputMode, setInputMode] = useState<"filter" | "steer" | undefined>();
+  const inputModeRef = useRef<"filter" | "steer" | undefined>(undefined);
+  const [inputText, setInputText] = useState("");
+  const inputTextRef = useRef("");
+  const [confirmStop, setConfirmStop] = useState<string | undefined>();
+  const confirmStopRef = useRef<string | undefined>(undefined);
+  const [, setHeld] = useState(false);
+  const heldRef = useRef(false);
+  const [notice, setNotice] = useState<string | undefined>();
+  const view = board.view({
+    ...(filter.length > 0 ? { filter } : {}),
+    groupBy,
+    needsYouFirst: true,
+    rows: Math.max(1, Math.floor(viewportRows)),
+  });
+  const displayRows = useMemo(() => boardDisplayRows(view, expandedGroups), [view, expandedGroups]);
+  const selected = displayRows.length === 0 ? undefined : displayRows[Math.min(selectedIndex, displayRows.length - 1)];
+  const selectedMember = selected?.kind === "member" ? selected.member : undefined;
+  // A collapsed team still has an actionable first member, so p/x/s do not become dead keys before Enter expands it.
+  const actionMember = selectedMember ?? view.rows[0];
+  const selectedTaskId = actionMember?.taskId ?? actionMember?.id;
+  const memberCount = view.totals.members;
+  const running = view.rollups.byStatus.find((rollup) => rollup.key === "running")?.total ?? 0;
+  const cap = view.totals.spendCapUsd;
+
+  useInput((ch, key) => {
+    const activeInputMode = inputModeRef.current;
+    if (activeInputMode !== undefined) {
+      if (key.escape) {
+        inputModeRef.current = undefined;
+        inputTextRef.current = "";
+        setInputMode(undefined);
+        setInputText("");
+        return;
+      }
+      if (key.return || ch === "\r" || ch === "\n") {
+        const text = inputTextRef.current.trim();
+        if (activeInputMode === "filter") setFilter(text);
+        else if (selectedTaskId !== undefined && text.length > 0) {
+          void control?.steer(selectedTaskId, text);
+          setNotice("steer queued");
+        }
+        inputModeRef.current = undefined;
+        inputTextRef.current = "";
+        setInputMode(undefined);
+        setInputText("");
+        return;
+      }
+      if (key.backspace || key.delete) {
+        inputTextRef.current = inputTextRef.current.slice(0, -1);
+        setInputText(inputTextRef.current);
+        return;
+      }
+      if (!key.ctrl && !key.meta && ch.length > 0 && ch.charCodeAt(0) >= 32) {
+        inputTextRef.current += ch;
+        setInputText(inputTextRef.current);
+      }
+      return;
+    }
+    const pendingStop = confirmStopRef.current;
+    if (pendingStop !== undefined) {
+      if (ch.toLowerCase() === "y") {
+        control?.stop(pendingStop);
+        setNotice("stopping…");
+        confirmStopRef.current = undefined;
+        setConfirmStop(undefined);
+      } else if (ch.toLowerCase() === "n" || key.escape) {
+        confirmStopRef.current = undefined;
+        setConfirmStop(undefined);
+      }
+      return;
+    }
+    const mouse = parseMouseEvent(ch);
+    if (mouse !== undefined) {
+      if (mouse.kind === "wheel-up") setSelectedIndex((index) => Math.max(0, index - 1));
+      if (mouse.kind === "wheel-down") setSelectedIndex((index) => Math.min(Math.max(0, displayRows.length - 1), index + 1));
+      return;
+    }
+    if (key.escape || ch === "q" || (key.ctrl && ch === "a")) { onClose(); return; }
+    if (key.ctrl || key.meta) return;
+    if (ch === "j" || key.downArrow) { setSelectedIndex((index) => Math.min(Math.max(0, displayRows.length - 1), index + 1)); return; }
+    if (ch === "k" || key.upArrow) { setSelectedIndex((index) => Math.max(0, index - 1)); return; }
+    if (ch === "/") {
+      inputModeRef.current = "filter";
+      inputTextRef.current = filter;
+      setInputMode("filter");
+      setInputText(filter);
+      return;
+    }
+    if (ch === "g") { setGroupBy((current) => BOARD_GROUPS[(BOARD_GROUPS.indexOf(current) + 1) % BOARD_GROUPS.length]!); return; }
+    if (ch === "H" || ch === "h") {
+      if (heldRef.current) control?.release(); else control?.hold();
+      heldRef.current = !heldRef.current;
+      setHeld(heldRef.current);
+      setNotice(heldRef.current ? "swarm held: no new work" : "swarm released");
+      return;
+    }
+    if (selected?.kind === "team" && (key.return || key.rightArrow)) {
+      setExpandedGroups((groups) => {
+        const next = new Set(groups);
+        if (next.has(selected.group)) next.delete(selected.group); else next.add(selected.group);
+        return next;
+      });
+      return;
+    }
+    if (selectedTaskId === undefined) return;
+    if (key.return || key.rightArrow) { setExpandedMember((id) => id === selectedTaskId ? undefined : selectedTaskId); return; }
+    if (key.leftArrow) { setExpandedMember(undefined); return; }
+    if (ch === "p") {
+      if (actionMember?.status === "paused") { control?.resume(selectedTaskId); setNotice("resume queued"); }
+      else { control?.pause(selectedTaskId); setNotice("pauses at next task"); }
+      return;
+    }
+    if (ch === "x") {
+      confirmStopRef.current = selectedTaskId;
+      setConfirmStop(selectedTaskId);
+      return;
+    }
+    if (ch === "s") {
+      inputModeRef.current = "steer";
+      inputTextRef.current = "";
+      setInputMode("steer");
+      setInputText("");
+      return;
+    }
+    if (ch === "a") {
+      if (control?.approve === undefined) setNotice("approval controls are not available for this run");
+      else { control.approve(selectedTaskId); setNotice("approval sent"); }
+      return;
+    }
+    if (ch === "r") {
+      if (control?.reject === undefined) setNotice("approval controls are not available for this run");
+      else { control.reject(selectedTaskId); setNotice("rejection sent"); }
+    }
+  });
+
+  const header = `${running} running · ${view.totals.done} done · ${view.totals.failed} failed · ⚑ ${view.needsYou.length} need you · ${boardSpend(view.totals.usd)}/${cap === null ? "—" : boardSpend(cap)} · ${fmtDuration(view.totals.elapsedMs)}`;
+  return (
+    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
+      <Text color={theme.highlight} bold>{"⧉ society board"}</Text>
+      <Text color={theme.muted}>{header}</Text>
+      {filter.length > 0 ? <Text color={theme.accent}>{`filter: ${filter}`}</Text> : null}
+      {inputMode !== undefined ? <Text color={theme.accentBright}>{`${inputMode === "filter" ? "filter" : "steer"}: ${inputText}▌`}</Text> : null}
+      {confirmStop !== undefined ? <Text color={theme.warn}>{"stop this member? y/n"}</Text> : null}
+      {notice !== undefined ? <Text color={theme.muted}>{notice}</Text> : null}
+      {view.needsYou.length > 0 ? <Text color={theme.warn}>{`⚑ Needs-you · ${view.needsYou.length}`}</Text> : null}
+      <Box flexDirection="column" marginTop={1}>
+        {memberCount === 0 ? <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text> : displayRows.map((row, index) =>
+          row.kind === "team"
+            ? <BoardTeamRow key={row.key} theme={theme} group={boardGroupLabel(row.group, groupBy)} rollup={row.rollup} selected={index === selectedIndex} expanded={expandedGroups.has(row.group)} />
+            : <BoardMemberRow key={row.key} theme={theme} member={row.member} selected={index === selectedIndex} expanded={expandedMember === (row.member.taskId ?? row.member.id)} />
+        )}
+      </Box>
+      <Text color={theme.dim}>{"↑/↓ select · / filter · g group · enter expand · p pause · x stop · s steer · H hold · a/r approval · q close"}</Text>
+    </Box>
+  );
+}
+
+/** Society Watch v2. The board model path is incremental and viewport-bounded; the ledger path remains for old callers. */
+export function SocietyWatchOverlay(props: SocietyWatchOverlayProps) {
+  return props.board !== undefined
+    ? <BoardSocietyWatchOverlay {...props} board={props.board} />
+    : <SocietyWatchLedgerOverlay {...props} ledger={props.ledger ?? EMPTY_WATCH_LEDGER} />;
 }
