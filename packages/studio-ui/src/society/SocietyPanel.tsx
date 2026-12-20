@@ -3,7 +3,7 @@
 // society's events). It shows the member as of the scrubber's position, so dragging back shows what was known then.
 
 import type { ReactElement } from "react";
-import type { StudioSocietyFold, StudioSocietyMemberFold } from "@omega/studio-protocol/client";
+import type { SocietyBoardMember, SocietyBoardView, StudioSocietyFold, StudioSocietyMemberFold } from "@omega/studio-protocol/client";
 import type { PanelTab, SocietyPanelTab } from "../router/routes.js";
 import { PanelFrame } from "../run/PanelFrame.js";
 import { PanelTabs, type PanelTabItem } from "../state/PanelTabs.js";
@@ -17,14 +17,17 @@ export const SOCIETY_MESSAGES_SHOWN = 20;
 export interface SocietyPanelProps {
   readonly memberId: string;
   readonly fold: StudioSocietyFold;
+  readonly board?: SocietyBoardView;
+  readonly boardMembers?: ReadonlyMap<string, SocietyBoardMember>;
   readonly position: number;
   readonly tab: PanelTab | undefined;
   readonly selectTab: (tab: PanelTab) => void;
   readonly close: () => void;
 }
 
-export function SocietyPanel({ memberId, fold, position, tab, selectTab, close }: SocietyPanelProps): ReactElement {
+export function SocietyPanel({ memberId, fold, board, boardMembers, position, tab, selectTab, close }: SocietyPanelProps): ReactElement {
   const member = fold.members.find((item) => item.memberId === memberId);
+  const boardMember = boardMembers?.get(memberId) ?? board?.needsYouRows.find((item) => item.id === memberId) ?? board?.rows.find((item) => item.id === memberId);
   const title = <><span className="panel-kicker">Member</span> {member?.name ?? memberId}</>;
   if (member === undefined) {
     return (
@@ -39,7 +42,7 @@ export function SocietyPanel({ memberId, fold, position, tab, selectTab, close }
       <PanelTabs name="society" label="Member views" tabs={TABS} current={current} select={selectTab}>
         {current === "member" && <MemberTab member={member} fold={fold} />}
         {current === "messages" && <MessagesTab member={member} fold={fold} />}
-        {current === "cost" && <CostTab member={member} />}
+        {current === "cost" && <CostTab member={member} boardMember={boardMember} />}
       </PanelTabs>
     </PanelFrame>
   );
@@ -99,7 +102,7 @@ function MessagesTab({ member, fold }: { readonly member: StudioSocietyMemberFol
   );
 }
 
-function CostTab({ member }: { readonly member: StudioSocietyMemberFold }): ReactElement {
+function CostTab({ member, boardMember }: { readonly member: StudioSocietyMemberFold; readonly boardMember: SocietyBoardMember | undefined }): ReactElement {
   const { given, completed, failed } = member.tasks;
   return (
     <div className="inspect" data-testid="society-cost">
@@ -107,8 +110,15 @@ function CostTab({ member }: { readonly member: StudioSocietyMemberFold }): Reac
         <dt>Tasks</dt><dd data-testid="society-tasks">{`${given} given · ${completed} done${failed > 0 ? ` · ${failed} failed` : ""}`}</dd>
         <dt>Output</dt><dd data-testid="society-output">{`${member.outputCharacters.toLocaleString("en-US")} characters`}</dd>
         <dt>Bids</dt><dd>{member.bids.length}</dd>
+        {boardMember !== undefined && <>
+          <dt>Status</dt><dd data-testid="society-member-status">{boardMember.status}</dd>
+          <dt>Spend</dt><dd data-testid="society-member-spend">${boardMember.spend.usd.toFixed(4)} · {boardMember.spend.tokens.toLocaleString("en-US")} tokens</dd>
+          <dt>Placement</dt><dd>{boardMember.placement ?? "local"}</dd>
+        </>}
       </dl>
-      <p className="muted">The society's events carry no token or spend figures, so none are shown.</p>
+      {boardMember === undefined
+        ? <p className="muted">The society's events carry no token or spend figures, so none are shown.</p>
+        : <p className="muted">Spend is recorded from the canonical society board stream.</p>}
     </div>
   );
 }
