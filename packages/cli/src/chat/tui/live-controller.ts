@@ -9270,7 +9270,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const turnOrigin: "scheduled" | "operator" = scheduledPending > 0 ? "scheduled" : "operator";
       if (scheduledPending > 1) scheduledTurnInputs.set(text.trim(), scheduledPending - 1);
       else scheduledTurnInputs.delete(text.trim());
-      if (turnOrigin === "operator" && goalLoop.workflowRouteTextFor(text) === undefined) {
+      // The operator typed this turn (not a scheduled task, a `/goal` iteration or a workflow route).
+      const operatorTurn = turnOrigin === "operator" && goalLoop.workflowRouteTextFor(text) === undefined;
+      if (operatorTurn) {
         liftDeclinedWritesFn();
       }
       // RESUME-AFTER-CANCEL: this turn's input is what a later interrupt would remember; a fresh submit
@@ -9478,6 +9480,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnError: unknown;
       let out: RunOutput | void = undefined;
       let turnUsageRecorded = false;
+      // An image attachment failed to load, so the turn stopped before any provider and its message is held.
+      let attachmentHeld = false;
       nextUsageSource = undefined;
       turnRequests = {};
       // A provider pass can fail before Core creates a RunOutput. Keep usage observed from
@@ -9584,7 +9588,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               built.errors.forEach((e) => {
                 h.onMessage({ id: `img-${createIdentifierSuffix()}`, role: "system", text: formatImageAttachmentFailure(e) });
               });
-              h.onAttachmentFailure?.({ text, failures: built.errors });
+              h.onAttachmentFailure?.({ text, failures: built.errors, operator: operatorTurn });
               // The user message was tentatively added before async image loading. Remove that
               // provisional row and suppress the transcript checkpoint: this turn never reached a
               // provider, so retrying must not duplicate a failed message in session history.
@@ -9592,6 +9596,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               historyCharCount.removeLast(1);
               turnTranscriptCheckpointAllowed = false;
               turnError = new Error("image attachment failed");
+              attachmentHeld = true;
               return;
             }
             // Strip the (detected) image path tokens from the prompt text regardless of load outcome, so a raw
@@ -12841,12 +12846,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (holder !== undefined) {
                 h.onStatus({ busy: true, statusLabel: holder, ...operatorFields, ...contextFields });
               } else {
-                h.onStatus({ busy: false, statusLabel: "ready", settledTurn: true, ...operatorFields, ...contextFields });
+                h.onStatus({ busy: false, statusLabel: attachmentHeld ? "attachment failed" : "ready", settledTurn: true, ...operatorFields, ...contextFields });
                 turnFrameEndedPeriod = true;
               }
               emitLifecycle("turn.settled");
             } else {
-              h.onStatus({ busy: false, statusLabel: "failed", ...operatorFields, ...contextFields });
+              h.onStatus({ busy: false, statusLabel: attachmentHeld ? "attachment failed" : "failed", ...operatorFields, ...contextFields });
             }
           }
           // ── after the frame: nothing below can hold the composer ────────────────────────────────

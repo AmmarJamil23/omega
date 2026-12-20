@@ -87,6 +87,7 @@ import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-logi
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
 import { ProviderKeyOverlay } from "./components/ProviderKeyOverlay.js";
+import { heldAttachmentDraftAction } from "./held-attachment-draft.js";
 import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
 import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
 import { ElicitationForm } from "./components/ElicitationForm.js";
@@ -1736,8 +1737,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
       },
       onUnknownSlash: (line) => unknownSlashRef.current(line),
-      onAttachmentFailure: ({ text }) => {
-        composerDraft.restore({ text, pastes: composerDraft.pastes() });
+      onAttachmentFailure: ({ text, operator }) => {
+        const action = heldAttachmentDraftAction({ operator: operator !== false, composerHasText: composerDraft.hasNonWhitespace() });
+        if (action === "restore") composerDraft.restore({ text, pastes: composerDraft.pastes() });
+        else if (action === "remember") {
+          rememberInputLine(text);
+          dispatch({ type: "system", text: "The held message is one ↑ away; your current draft was kept." });
+        }
       },
       onSessionId: syncDraftSession,
       onExit: () => { preserveDraftOnExit(); flushStream(); dispatch({ type: "exit" }); }

@@ -717,6 +717,8 @@ export interface TuiEventHandlers {
   onAttachmentFailure?(failure: {
     readonly text: string;
     readonly failures: readonly { readonly ref: string; readonly message: string }[];
+    /** The operator typed this turn; a scheduled task's or `/goal` loop's prompt is never put in the composer. */
+    readonly operator?: boolean;
   }): void;
   /** The controller has finished binding the durable session identity. */
   onSessionId?(sessionId: string): void;
