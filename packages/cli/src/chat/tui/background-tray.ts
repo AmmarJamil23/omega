@@ -233,7 +233,7 @@ export function trayView(state: TrayState, now: number, columns: number): TrayVi
       glyph: glyphFor(e.status),
       tone: e.status,
       tag: tag.trim().length > 0 ? tag : "",
-      text: clipCells(`${e.label}${e.detail !== undefined ? ` · ${e.detail}` : ""}${reason}`, Math.max(6, free)),
+      text: clipCells(`${e.label}${e.kind === "shell" && e.detail !== undefined ? ` · ${e.detail}` : ""}${reason}`, Math.max(6, free)),
       time,
     };
   });
