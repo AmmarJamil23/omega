@@ -63,7 +63,18 @@ export const MODELS_DEV_VENDOR_MAP: Partial<Record<ConnectVendor, string>> = {
   lmstudio: "lmstudio"
 };
 
-/** A per-vendor catalog: real model ids + `[inputPer1MUsd, outputPer1MUsd]` rates. */
+/** Lifecycle information retained from models.dev for picker and launch diagnostics. */
+export type ModelLifecycleStatus = "stable" | "beta" | "alpha" | "deprecated";
+
+export interface ModelLifecycle {
+  readonly status: ModelLifecycleStatus;
+  /** Catalog last_updated date, used as the only date we can honestly display. */
+  readonly lastUpdated?: string;
+  /** Optional upstream replacement id, when the catalog supplies one. */
+  readonly replacement?: string;
+}
+
+/** A per-vendor catalog: real model ids + rates + lifecycle metadata. */
 export type VendorCatalog = BundledVendorCatalog;
 
 /** The raw models.dev api.json shape (only the fields we read). */
@@ -72,6 +83,9 @@ interface ModelsDevApi {
     readonly models?: {
       readonly [modelId: string]: {
         readonly cost?: { readonly input?: number; readonly output?: number };
+        readonly status?: string;
+        readonly last_updated?: string;
+        readonly replacement?: string;
       };
     };
   };
