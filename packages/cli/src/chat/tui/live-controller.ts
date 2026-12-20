@@ -7014,7 +7014,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             taskResult: alphaParityTaskResult,
             runtime: {
               hardIsolationProven: toolRuntime.hardIsolationProven,
-              providerOperationDeadline: providerDeadlinePolicy.providerOperationDeadline,
+              providerOperationDeadline: providerDeadlinePolicy.providerOperationDeadline === "none"
+                ? "none"
+                : "300000ms",
               terminalToolTimeoutMs: toolRuntime.terminalToolTimeoutMs,
               runtimeTurnMode: providerDeadlinePolicy.providerOperationDeadline === "none"
                 ? "explicit-unbounded"
