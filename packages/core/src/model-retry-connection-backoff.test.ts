@@ -329,7 +329,7 @@ describe.each(["stream", "generate"] as const)("connection-class backoff under t
     let resends = 0;
     for (let index = 0; index < 6; index += 1) {
       const clock = virtualClock();
-      const wire = outage(clock, mode, "reset", 2_500);
+      const wire = outage(clock, mode, "reset", 2_000);
       const log = newLog();
       const provider = shipped(chat(wire.fetch), clock, log, () => 0);
       const { error } = await callInRun(run, provider, mode);
@@ -376,7 +376,7 @@ describe("connection-class backoff on the stream path", () => {
   it("the retracted event of a refused or closed re-send carries the class and the wait", async () => {
     for (const fault of ["refused", "reset"] as const) {
       const clock = virtualClock();
-      const wire = outage(clock, "stream", fault, fault === "reset" ? 0 : 1_000);
+      const wire = outage(clock, "stream", fault, fault === "reset" ? 1 : 1_000);
       const log = newLog();
       const { error, events } = await call(shipped(chat(wire.fetch), clock, log, () => 0), "stream");
       expect(error).toBeUndefined();
