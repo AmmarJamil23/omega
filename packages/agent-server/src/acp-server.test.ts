@@ -92,7 +92,12 @@ function createHarness(backend?: AcpAgentBackend, framing: "ndjson" | "content-l
 type AcpToolCallUpdate = Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }>;
 
 /** Drives one ACP prompt whose model makes all of `calls` in its first turn, through `generate` or through `stream`. */
-async function runAcpToolCalls(root: string, calls: readonly ToolCall[], transport: "generate" | "stream" = "generate") {
+async function runAcpToolCalls(
+  root: string,
+  calls: readonly ToolCall[],
+  transport: "generate" | "stream" = "generate",
+  env: Readonly<Record<string, string>> = {}
+) {
   const requests: ModelRequest[] = [];
   const next = (request: ModelRequest): ModelResponse => {
     requests.push(request);
@@ -119,7 +124,7 @@ async function runAcpToolCalls(root: string, calls: readonly ToolCall[], transpo
         }
       };
   const updates: AcpSessionUpdate[] = [];
-  const result = await createOmegaAcpBackend({ provider, env: {} }).runPrompt({
+  const result = await createOmegaAcpBackend({ provider, env }).runPrompt({
     session: { sessionId: "acp-link-guard", cwd: root, mode: "read-only", mcpServers: [], history: [], createdAt: new Date().toISOString() },
     prompt: [{ type: "text", text: "Inspect the workspace." }],
     signal: new AbortController().signal,
@@ -970,6 +975,36 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       expect(JSON.stringify(run.toolUpdates.get("alias")?.rawOutput)).toContain("ordinary guide text");
       expect(run.toolUpdates.get("stream-file-link")?.status).toBe("failed");
       expect(run.toolUpdates.get("stream-dir-link")?.status).toBe("failed");
+      expect(run.everything).not.toContain("sk-FAKE-LINK");
+      expect(run.result.stopReason).toBe("end_turn");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("protects an OMEGA_HOME vault and the workspace itself when they are reached through symlinks", async () => {
+    const { root, cleanup } = createLinkedSecretWorkspace("omega-acp-link-vault-");
+    try {
+      mkdirSync(path.join(root, "vault"), { recursive: true });
+      writeFileSync(path.join(root, "vault", "connect.json"), "sk-FAKE-LINK-VAULT");
+      symlinkSync("vault", path.join(root, "v"));
+      symlinkSync(".", path.join(root, "self"));
+      const run = await runAcpToolCalls(root, [
+        { id: "vault-link-read", name: "file_read", arguments: { path: "v/connect.json" } },
+        { id: "vault-link-list", name: "file_list", arguments: { path: "v" } },
+        { id: "self-read", name: "file_read", arguments: { path: "self/notes.md" } },
+        { id: "dotdot-read", name: "file_read", arguments: { path: "data/../secrets/token.txt" } },
+        { id: "absolute-read", name: "file_read", arguments: { path: path.join(root, "notes.md") } },
+        { id: "self-grep", name: "grep", arguments: { pattern: "FAKE", path: "self", includeHidden: true, includeIgnored: true } },
+        { id: "vendor-find", name: "find_files", arguments: { name: "**/*", path: "vendor", includeHidden: true, includeIgnored: true } }
+      ], "generate", { OMEGA_HOME: path.join(root, "vault") });
+
+      for (const id of ["vault-link-read", "vault-link-list", "self-read", "dotdot-read", "absolute-read"]) {
+        expect(run.toolUpdates.get(id)?.status).toBe("failed");
+      }
+      expect(run.toolUpdates.get("self-grep")?.status).toBe("completed");
+      expect(run.toolUpdates.get("vendor-find")?.status).toBe("completed");
+      expect(JSON.stringify(run.toolUpdates.get("vendor-find")?.rawOutput)).not.toContain(".env.production");
       expect(run.everything).not.toContain("sk-FAKE-LINK");
       expect(run.result.stopReason).toBe("end_turn");
     } finally {
