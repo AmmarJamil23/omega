@@ -259,7 +259,8 @@ describe("--fullscreen settled transcript (F35)", () => {
     await pause(60);
     harness.stdin.type("\r");
     await vi.waitFor(() => expect(harness.submitted).toContain("second output"));
-    for (let at = 0; at < Math.floor(SECOND_ANSWER.length / 2); at += 8) {
+    const streamPrefixLength = 32;
+    for (let at = 0; at < streamPrefixLength; at += 8) {
       harness.handlers().onStreamDelta(SECOND_ANSWER.slice(at, at + 8));
       await pause(6);
     }
@@ -268,10 +269,10 @@ describe("--fullscreen settled transcript (F35)", () => {
     harness.stdin.type(PAGE_UP);
     await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).not.toBe(beforeScroll), { timeout: 5_000 });
     const scrolled = screen(harness.terminal);
-    const anchoredRow = scrolled.find((row) => /settling row \d+/.test(row));
+    const anchoredRow = scrolled.find((row) => /^ {2}│ const v\d+ =/.test(row));
     expect(anchoredRow, scrolled.join("\n")).toBeDefined();
 
-    for (let at = Math.floor(SECOND_ANSWER.length / 2); at < SECOND_ANSWER.length; at += 8) {
+    for (let at = streamPrefixLength; at < SECOND_ANSWER.length; at += 8) {
       harness.handlers().onStreamDelta(SECOND_ANSWER.slice(at, at + 8));
       await pause(6);
     }
