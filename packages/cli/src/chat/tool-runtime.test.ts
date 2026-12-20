@@ -1939,7 +1939,7 @@ describe("built-ins after a live model switch", () => {
       const registered = runtime.tools.find((entry) => entry.name === "cap_probe")!;
       const context = {} as ToolExecutionContext;
       await expect(registered.execute({}, context)).resolves.toEqual({ route: startup.id });
-      const small = { ...startup, id: "small-local" } as ModelProvider;
+      const small = { ...startup, id: "small-local" } as unknown as ModelProvider;
       const rebuilt = runtime.rebuildToolsForProvider(small);
       expect(rebuilt.map((entry) => entry.name)).toContain("cap_probe");
       await expect(registered.execute({}, context)).resolves.toEqual({ route: "small-local" });

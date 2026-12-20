@@ -59,7 +59,7 @@ describe("chat exploration budget", () => {
     const execute = vi.fn(() => ({ content: "ok" }));
     const [read, edit] = withChatExplorationBudget([
       readTool(execute),
-      { name: "edit_file", execute } as ToolDefinition,
+      { name: "edit_file", execute } as unknown as ToolDefinition,
     ]);
     const budget = createChatExplorationBudget("fix a.ts");
     const context = contextWithBudget(budget);

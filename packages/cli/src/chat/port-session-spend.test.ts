@@ -153,9 +153,10 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     spend.recordLead({ inputTokens: 10, outputTokens: 2 });
     cost.usage = undefined; // what /new and /clear do
     spend.recordLead({ inputTokens: 7, outputTokens: 1 });
-    expect(cost.usage?.lead).toEqual({ requests: 1, inputTokens: 7, outputTokens: 1 });
+    const fresh = cost as ChatSessionCost; // the assignment above narrowed `usage`; the spend wrote it since
+    expect(fresh.usage?.lead).toEqual({ requests: 1, inputTokens: 7, outputTokens: 1 });
     spend.add({ inputTokens: 3, outputTokens: 1 }, "lanes");
-    expect(cost.usage?.side.lanes).toEqual({ requests: 1, inputTokens: 3, outputTokens: 1 });
+    expect(fresh.usage?.side.lanes).toEqual({ requests: 1, inputTokens: 3, outputTokens: 1 });
   });
 
   it("counts a turn's lead requests per model response, not per turn", () => {
