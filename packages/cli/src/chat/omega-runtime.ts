@@ -1319,7 +1319,16 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     memoryWriteGate: true,
     redactToolResultSecrets: true,
     ...(approvalOptions.approveTool === undefined ? {} : { approveTool: chatRuntimeApproveTool({ ...options, approveTool: forgeWiring?.approveTool(approvalOptions.approveTool) ?? approvalOptions.approveTool }, toolForgeEngine, reducedRunStop) }),
-    ...chatForgeApprovalRequired(untrustedTurnRead !== undefined ? firstApprovalRequirement(forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired, rememberSupersessionApprovalRequirement(untrustedTurnRead.hasUntrustedTurnRead)) : (forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired), options.trustAllowsAutoApprovals, toolForgeEngine),
+    ...chatForgeApprovalRequired(untrustedTurnRead !== undefined ? firstApprovalRequirement(
+      forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired,
+      trifectaEgressApprovalRequirement(
+        options.permissionMode ?? (() => "default"),
+        untrustedTurnRead.hasUntrustedTurnRead,
+        untrustedTurnRead.hasSensitiveTurnRead,
+        untrustedTurnRead.turnReadEvidence,
+      ),
+      rememberSupersessionApprovalRequirement(untrustedTurnRead.hasUntrustedTurnRead),
+    ) : (forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired), options.trustAllowsAutoApprovals, toolForgeEngine),
     trace: options.trace,
     maxTurns: chatMaxTurns,
     ...(options.unboundedTurns === true ? { unboundedTurns: true } : {}),
@@ -1446,7 +1455,7 @@ import {
   createRewindCheckpointStore,
   type RewindCheckpointStore
 } from "./rewind-checkpoints.js";
-import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement } from "./approval-gate.js";
+import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement, trifectaEgressApprovalRequirement } from "./approval-gate.js";
 import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 
 const CHAT_INTERNAL_HELPER_AGENT_IDS: ReadonlySet<string> = new Set([
