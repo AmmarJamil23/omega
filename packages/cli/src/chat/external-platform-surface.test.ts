@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { CHAT_COMMAND_PALETTE } from "./command-palette.js";
@@ -17,13 +20,17 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
   };
 }
 
-function createSurface(globalJson = false, workflowReceipt?: ChatWorkflowTurnReceipt) {
+function createSurface(
+  globalJson = false,
+  workflowReceipt?: ChatWorkflowTurnReceipt,
+  options: { readonly workspaceRoot?: string; readonly env?: NodeJS.ProcessEnv } = {}
+) {
   const out = capture();
   const registry = new ChatSlashRegistry<undefined>();
   registry.registerAll(createExternalPlatformSlashCommands<undefined>({
-    io: { stdout: out.stdout },
+    io: { stdout: out.stdout, ...(options.env !== undefined ? { env: options.env } : {}) },
     json: globalJson,
-    workspaceRoot: "/workspace",
+    workspaceRoot: options.workspaceRoot ?? "/workspace",
     sessionId: "session-a",
     projectId: "project-a",
     getModel: () => "fixture-model",
@@ -1198,6 +1205,62 @@ describe("external platform slash commands", () => {
       }
       expectSafeBoundary(receipt as unknown as Record<string, unknown>);
     }
+  });
+
+  it("shows the team folder inventory and missing connector next steps", async () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-team-onboarding-"));
+    mkdirSync(path.join(home, "skills", "release-review"), { recursive: true });
+    writeFileSync(path.join(home, "skills", "release-review", "SKILL.md"), [
+      "---",
+      "name: release-review",
+      "description: Review a release with the team tools.",
+      "---",
+      "Review GitHub issues before shipping."
+    ].join("\n"));
+    mkdirSync(path.join(home, "workflows"), { recursive: true });
+    writeFileSync(path.join(home, "workflows", "release.workflow.json"), JSON.stringify({
+      id: "release",
+      name: "Release review",
+      description: "Review a release in Notion.",
+      entryNodeIds: ["input"],
+      outputNodeId: "final",
+      nodes: [
+        { id: "input", kind: "input" },
+        { id: "final", kind: "output", config: { inputFrom: "input" } }
+      ],
+      edges: [{ id: "input-final", source: "input", target: "final" }]
+    }));
+
+    const surface = createSurface(false, undefined, {
+      workspaceRoot: home,
+      env: { HOME: home, OMEGA_HOME: home }
+    });
+    await expect(surface.registry.dispatch("/team-onboarding --json", undefined)).resolves.toBe(true);
+
+    const [line] = jsonLines(surface.out.text()) as Array<{
+      externalPlatform: {
+        teamOnboarding: {
+          protocol: string;
+          skills: Array<{ name: string; description: string; connectors: string[] }>;
+          workflows: Array<{ command: string; description: string; connectors: string[] }>;
+          connectors: Array<{ id: string; connected: boolean; referencedBy: string[]; connectCommand?: string }>;
+          tryFirst: string;
+        };
+      };
+    }>;
+    const inventory = line!.externalPlatform.teamOnboarding;
+    expect(inventory.protocol).toBe("omega-chat-team-onboarding/v1");
+    expect(inventory.skills).toEqual([
+      expect.objectContaining({ name: "release-review", description: "Review a release with the team tools.", connectors: expect.arrayContaining(["github"]) })
+    ]);
+    expect(inventory.workflows).toEqual([
+      expect.objectContaining({ command: "/release", description: "Review a release in Notion.", connectors: expect.arrayContaining(["notion"]) })
+    ]);
+    expect(inventory.connectors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "github", connected: false, referencedBy: ["release-review"], connectCommand: "/connect --json" }),
+      expect.objectContaining({ id: "notion", connected: false, referencedBy: ["/release"], connectCommand: "/connect --json" })
+    ]));
+    expect(inventory.tryFirst).toContain("/release");
   });
 
   it("keeps hosted backend workflow commands inventory-only", async () => {
