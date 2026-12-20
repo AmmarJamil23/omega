@@ -360,7 +360,11 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
   let timer: unknown;
 
   const current = (): string =>
-    composeTerminalTitle({ label: sessionTitle ?? heading ?? project, busy, backgroundAttention });
+    composeTerminalTitle({
+      label: sessionTitle ?? heading ?? project,
+      busy,
+      ...(backgroundAttention !== undefined ? { backgroundAttention } : {}),
+    });
   const write = (title: string, prefix = ""): void => {
     lastWritten = title;
     lastWriteAt = now();
