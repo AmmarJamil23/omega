@@ -196,8 +196,8 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       if (parsed.values.length === 0) {
         writeOut(input.io, formatLifecycleMissingArgumentError("/delete", parsed, {
           detail: "missing confirmation",
-          valid: ["/delete confirm", "/delete confirm --json", "/delete --all [confirm]"],
-          examples: ["/delete confirm --json", "/delete --all", "/delete --all confirm"]
+          valid: ["/delete confirm", "/delete confirm --json"],
+          examples: ["/delete confirm --json"]
         }));
         return;
       }
