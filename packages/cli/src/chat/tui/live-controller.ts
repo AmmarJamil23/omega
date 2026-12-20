@@ -65,6 +65,8 @@ import {
   type RunInput,
   type RunOutput,
   type RuntimeToolCallBudget,
+  createRunShellJobs,
+  type RunShellJobs,
   type ToolDefinition,
   type ToolCall,
   type ToolResult,
@@ -224,7 +226,7 @@ import { listConnectors, connectorById, addConnectorWithPrompt } from "../connec
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
 import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
-import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelStreamStallStatusOf } from "@omega/core";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelStreamStallStatusOf, redactSecretsInText } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
 import { formatMcpReauthNote } from "../mcp-oauth.js";
@@ -4459,47 +4461,65 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    * claim the same command (its words appear in order in the row's command line, the program possibly
    * path-qualified), so nothing is listed twice.
    */
+  const shellCommandWords = (text: string): string[] =>
+    text.replace(/["']/g, "").split(/\s+/).filter((word) => word.length > 0);
+  const shellCommandMatchesRow = (command: string, row: PsProcessRow): boolean => {
+    const wanted = shellCommandWords(command);
+    if (wanted.length === 0) return false;
+    const line = shellCommandWords(row.command);
+    const normalizedCommand = command.replace(/["']/g, "").replace(/\s+/gu, " ").trim();
+    const normalizedRow = row.command.replace(/["']/g, "").replace(/\s+/gu, " ").trim();
+    if (
+      normalizedRow === normalizedCommand ||
+      normalizedRow === `bash -lc ${normalizedCommand}` ||
+      (normalizedCommand.length >= 8 && normalizedRow.includes(normalizedCommand))
+    ) {
+      return true;
+    }
+    for (let start = 0; start + wanted.length <= line.length; start += 1) {
+      const program = line[start]!;
+      if ((program === wanted[0] || program.endsWith(`/${wanted[0]}`))
+        && wanted.every((word, offset) => offset === 0 || line[start + offset] === word)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const coveredByPidRow = (command: string, governed: readonly PsProcessRow[]): boolean =>
+    governed.some((row) => shellCommandMatchesRow(command, row));
+  const shellDisplayCommand = (commandLine: string, fallback: string): string => {
+    const safe = safeTuiText(redactSecretsInText(commandLine.length > 0 ? commandLine : fallback))
+      .replace(/\s+/gu, " ").trim();
+    return safe.length > 240 ? `${safe.slice(0, 239)}…` : safe;
+  };
   const liveShellJobs = (governed: readonly PsProcessRow[]): SnapshotShellJob[] => {
-    const words = (text: string): string[] => text.replace(/["']/g, "").split(/\s+/).filter((word) => word.length > 0);
-    const governedWords = governed.map((row) => words(row.command));
-    const coveredByPidRow = (command: string): boolean => {
-      const wanted = words(command);
-      if (wanted.length === 0) return false;
-      return governedWords.some((line) => {
-        for (let start = 0; start + wanted.length <= line.length; start += 1) {
-          const program = line[start]!;
-          if ((program === wanted[0] || program.endsWith(`/${wanted[0]}`))
-            && wanted.every((word, offset) => offset === 0 || line[start + offset] === word)) {
-            return true;
-          }
-        }
-        return false;
-      });
-    };
     const quickShells = quickShellCancel.liveRuns()
-      .filter((run) => !coveredByPidRow(run.command))
+      .filter((run) => !coveredByPidRow(run.command, governed))
       .map((run): SnapshotShellJob => ({
         id: `qs-${run.id}`,
-        command: run.command,
+        command: shellDisplayCommand(run.command, run.command),
         startedAt: new Date(run.startedAt).toISOString(),
         detail: "! shell",
       }));
     const toolShells = [...inFlightShellCommands]
       .filter(([id, command]) => {
         const call = outstandingForegroundToolCalls.get(id);
-        return call !== undefined && call.physicallyStarted && !call.physicallySettled && !coveredByPidRow(command);
+        return call !== undefined && call.physicallyStarted && !call.physicallySettled && !coveredByPidRow(command, governed);
       })
       .map(([id, command]): SnapshotShellJob => {
         const started = toolStart.get(id);
         return {
           id: `tool-${id}`,
-          command,
+          command: shellDisplayCommand(command, command),
           ...(started !== undefined ? { startedAt: new Date(started).toISOString() } : {}),
           detail: "shell tool · this turn",
         };
       });
     return [
-      ...governed.map((row): SnapshotShellJob => ({ id: `pid-${row.pid}`, command: row.command })),
+      ...governed.map((row): SnapshotShellJob => ({
+        id: `pid-${row.pid}`,
+        command: shellDisplayCommand(row.command, row.command)
+      })),
       ...quickShells,
       ...toolShells,
     ];
@@ -5362,6 +5382,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let lastRecallSig = ""; let turnRecalledFactCount = 0; // active route chat S6: facts this turn's recall put in front of the model, for the turn-end recall line
   // Builds a live process snapshot (Phase U) from background tasks + society + MCP — set at startup.
   let buildProcessSnapshot: (() => ProcessSnapshot) | undefined;
+  // Background shell jobs belong to this chat session, not one model invocation. Their output cursor is a
+  // separate UI cursor so the model can still read its own shell_output stream independently.
+  const sessionShellJobs: RunShellJobs = createRunShellJobs({ persistent: true });
+  const sessionShellCursors = new Map<string, { stdout: number; stderr: number }>();
+  const sessionShellOutput = new Map<string, string>();
+  const rememberSessionShellOutput = (jobId: string, chunk: string): string => {
+    if (chunk.length > 0) {
+      const next = `${sessionShellOutput.get(jobId) ?? ""}${chunk}`;
+      sessionShellOutput.set(jobId, next.slice(-4_000));
+    }
+    return sessionShellOutput.get(jobId) ?? "";
+  };
   // R23 — per-process kill: set during start (the background runtime is start-scoped), so `/processes` can cancel a
   // specific background task by id (not just interrupt the active turn).
   let cancelBackgroundTaskImpl: ((id: string) => void) | undefined;
@@ -7674,7 +7706,38 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // W2-05 — LIVE controller-owned shell children only. The process table can also include
           // detached test/runtime helpers, so it is not itself an ownership boundary.
           // f0000 — plus the shell work the controller itself knows is running (see liveShellJobs).
-          shellJobs: liveShellJobs(ownedGovernedChildren(readProcessTable())),
+          shellJobs: (() => {
+            const governed = ownedGovernedChildren(readProcessTable());
+            const sessionJobs = sessionShellJobs.list();
+            const runningSessionJobs = sessionJobs.filter((job) => job.state === "running");
+            // Persistent jobs expose their spawned pid when the sandbox has one. Remove those exact
+            // process-table rows before adding the session-owned row, so `/ps` has one killable identity
+            // instead of a `job_` row plus a duplicate `pid-` row. The command match is a fallback for
+            // sandboxes that cannot expose a pid.
+            const sessionGoverned = governed.filter((row) => runningSessionJobs.some((job) =>
+              (job.pid !== undefined && job.pid === row.pid) ||
+              (job.pid === undefined && coveredByPidRow(job.commandLine ?? job.command, [row]))
+            ));
+            const visibleGoverned = governed.filter((row) => !sessionGoverned.includes(row));
+            return [
+              ...liveShellJobs(visibleGoverned),
+              ...sessionJobs.map((job): SnapshotShellJob => {
+                const previous = sessionShellCursors.get(job.jobId) ?? { stdout: 0, stderr: 0 };
+                const polled = sessionShellJobs.poll(job.jobId, previous);
+                sessionShellCursors.set(job.jobId, polled.cursor);
+                const output = rememberSessionShellOutput(job.jobId, `${polled.stdout}${polled.stderr}`);
+                return {
+                  id: job.jobId,
+                  command: shellDisplayCommand(job.commandLine ?? "", job.command),
+                  state: job.state === "exited" && job.exitCode === 0 ? "done" : job.state,
+                  ...(job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
+                  startedAt: job.startedAt,
+                  detail: "shell tool · chat session",
+                  ...(output.length > 0 ? { output } : {})
+                };
+              }),
+            ];
+          })(),
           societyActive: (foregroundSocietyEpoch === turnEpoch && modelTurnActive) || societyLaneTree.summary().running > 0,
           // W1-09 — per-SERVER bridge truth for `/processes`: one row per configured/bridged server
           // (imported + LIVE tool count, or unavailable + why), not one always-green row per tool.
@@ -8297,6 +8360,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               maxDelayMs: providerTransportRetryPolicy.maxDelayMs,
               resendStreamCutAfterOutput: true,
             },
+            shellJobs: sessionShellJobs,
             ...(priorToolOffers.length > 0 ? { priorToolOffers } : {}),
             // Own field (core reads it with ownField): this host honors `provisional` deltas and
             // `model.stream.retracted` below, so read-only verifier turns stream live instead of being held
@@ -14244,6 +14308,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // If stop won a race with start(), start sees `stopped` and either returns before runtime
           // creation or closes the runtime it just made. Await it before taking the final teardown pass.
           await startup;
+          await sessionShellJobs.reap({ timeoutMs: 5_000 });
           // Admission closed in stop(). Resolve pending approvals, cancel every sandbox command, and
           // wait only a bounded period for every admitted shell operation before the final ownership snapshot.
           // A timed-out operation remains in the lifecycle map so the caller can retry cleanup later.
@@ -14315,6 +14380,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // a governed shell child of this session (direct child + own process group) qualifies — this
     // can never signal an arbitrary pid the operator didn't see as a row.
     async killProcess(id: string) {
+      const sessionJob = sessionShellJobs.list().find((job) => job.jobId === id);
+      if (sessionJob !== undefined) {
+        if (sessionJob.state !== "running") {
+          return { ok: false, note: `background shell ${id} already ${sessionJob.state} — nothing to stop.` };
+        }
+        const stopped = await sessionShellJobs.stop(id);
+        return stopped.state === "running"
+          ? { ok: false, note: `background shell ${id} did not stop yet — use /ps to poll it again.` }
+          : { ok: true, note: `✓ stopped background shell ${id} — ${stopped.command.slice(0, 60)}` };
+      }
       // f0000 — a `!` quick shell row: abort THAT run through its own signal (the path Esc uses; the
       // sandbox turns it into a process-group kill). The run then settles normally and its own output
       // says how it ended. Never a signal to a guessed pid.
