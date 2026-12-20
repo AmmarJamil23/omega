@@ -214,6 +214,7 @@ describe("ModelPicker managed model policy", () => {
       stdin.write("model-that-is-not-listed");
       await vi.waitFor(() => {
         const frame = lastFrame() ?? "";
+        expect(frame).toContain("filter: model-that-is-not-listed▏");
         expect(frame).toContain(CUSTOM_MODEL_ENTRY);
         expect(frame).not.toContain("blocked:");
       });
