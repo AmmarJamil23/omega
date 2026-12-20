@@ -1315,7 +1315,7 @@ async function approveNonShellTool(
   const effectiveFactor = webFetchEgress?.requiresApproval === true && webFetchEgress.factor !== undefined
     ? webFetchEgress.factor
     : assessment.factor;
-  const readOnlyTool = toolHintsCount(request) && ownField(request.annotations, "readOnly") === true;
+  const readOnlyTool = toolHintsCount(request) && ((annotations: unknown) => annotations !== undefined && annotations !== null && ownField(annotations, "readOnly") === true)(ownField(request, "annotations"));
   const managedAllowAutoApproved = managedAllowReason !== undefined
     && trustAllowsAutoApprovals?.() === true
     && webFetchEgress === undefined

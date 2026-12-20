@@ -3172,14 +3172,6 @@
     },
     {
       "file": "packages/cli/src/chat/approval-gate.ts",
-      "fn": "approveNonShellTool",
-      "category": "proto-read",
-      "field": "annotations",
-      "site": "request.annotations",
-      "inventory": null
-    },
-    {
-      "file": "packages/cli/src/chat/approval-gate.ts",
       "fn": "assessNonShellToolApproval",
       "category": "proto-read",
       "field": "annotations",
@@ -14740,7 +14732,8 @@
       "category": "proto-read",
       "field": "sessionId",
       "site": "filter.sessionId",
-      "inventory": null
+      "inventory": null,
+      "reason": "the claim's peer-authorization check reads filter.sessionId as filterAgentMailboxDeliveries does when it selects the deliveries to claim, so an inherited sessionId authorizes and claims in the same session; open: own reads in both together"
     },
     {
       "file": "packages/core/src/agent-mailbox.ts",
@@ -14748,7 +14741,8 @@
       "category": "proto-read",
       "field": "sessionId",
       "site": "filter.sessionId",
-      "inventory": null
+      "inventory": null,
+      "reason": "the claim's peer-authorization check reads filter.sessionId as filterAgentMailboxDeliveries does when it selects the deliveries to claim, so an inherited sessionId authorizes and claims in the same session; open: own reads in both together"
     },
     {
       "file": "packages/core/src/agent-mailbox.ts",
@@ -14756,7 +14750,8 @@
       "category": "proto-read",
       "field": "sessionId",
       "site": "filter.sessionId",
-      "inventory": null
+      "inventory": null,
+      "reason": "the claim's peer-authorization check reads filter.sessionId as filterAgentMailboxDeliveries does when it selects the deliveries to claim, so an inherited sessionId authorizes and claims in the same session; open: own reads in both together"
     },
     {
       "file": "packages/core/src/agent-mailbox.ts",
@@ -14764,7 +14759,8 @@
       "category": "proto-read",
       "field": "sessionId",
       "site": "filter.sessionId",
-      "inventory": null
+      "inventory": null,
+      "reason": "the claim's peer-authorization check reads filter.sessionId as filterAgentMailboxDeliveries does when it selects the deliveries to claim, so an inherited sessionId authorizes and claims in the same session; open: own reads in both together"
     },
     {
       "file": "packages/core/src/agent-mailbox.ts",
