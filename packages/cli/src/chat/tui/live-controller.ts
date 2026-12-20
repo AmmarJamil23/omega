@@ -6075,7 +6075,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (startupRouteBlockReason !== undefined) {
           recordStartupFailure(h, {
             summary: startupRouteBlockReason,
-            fixes: ["Choose Ollama or LM Studio, or unset OMEGA_OFFLINE/OMEGA_LOCAL_ONLY before starting chat."],
+            fixes: ["Choose Ollama or LM Studio, or unset OMEGA_LOCAL_ONLY before starting chat."],
             code: TUI_STARTUP_REFUSED_CODE,
           });
           h.onStatus({ busy: false, statusLabel: "blocked by local-only mode" });

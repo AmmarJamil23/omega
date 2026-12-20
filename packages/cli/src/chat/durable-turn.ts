@@ -274,7 +274,7 @@ export function isLocalChatProvider(option: TuiModelOption | undefined): boolean
   return option?.via === "local" && option.credential !== "local-cli";
 }
 
-/** OMEGA_OFFLINE is a chat privacy boundary as well as a catalog/TrajectDB opt-out. */
+/** Automatic failover stays local under OMEGA_OFFLINE (no new network route) and under OMEGA_LOCAL_ONLY. */
 export function localOnlyChatEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return envFlag(env, "OMEGA_OFFLINE") || envFlag(env, OMEGA_LOCAL_ONLY_ENV);
 }
@@ -296,10 +296,10 @@ export function remoteChatRouteBlockReason(input: {
   readonly option?: TuiModelOption;
   readonly env?: NodeJS.ProcessEnv;
 }): string | undefined {
-  const env = input.env ?? process.env;
-  if (!localOnlyChatEnabled(env)) return undefined;
+  // OMEGA_OFFLINE only stops Omega's own background requests; a route the user chose still runs.
+  if (!envFlag(input.env ?? process.env, OMEGA_LOCAL_ONLY_ENV)) return undefined;
   if (isLocalChatProvider(input.option)) return undefined;
-  return "Remote chat is disabled by local-only mode (OMEGA_OFFLINE=1 or OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset the local-only setting.";
+  return "Remote chat is disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.";
 }
 
 function failoverCandidateAllowed(

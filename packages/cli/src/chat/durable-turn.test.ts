@@ -174,9 +174,11 @@ describe("privacy-gated provider failover", () => {
       env: { OMEGA_ALLOW_REMOTE_FAILOVER: "1" },
     })).toBe(anthropic);
   });
-  it("makes OMEGA_OFFLINE a local-only chat boundary and preserves managed provider policy", () => {
+  it("keeps failover local under OMEGA_OFFLINE, blocks remote routes under OMEGA_LOCAL_ONLY, and preserves managed provider policy", () => {
     expect(localOnlyChatEnabled({ OMEGA_OFFLINE: "1" })).toBe(true);
-    expect(remoteChatRouteBlockReason({ option: anthropic, env: { OMEGA_OFFLINE: "1" } })).toContain("Remote chat is disabled");
+    expect(remoteChatRouteBlockReason({ option: anthropic, env: { OMEGA_OFFLINE: "1" } })).toBeUndefined();
+    expect(remoteChatRouteBlockReason({ option: anthropic, env: { OMEGA_LOCAL_ONLY: "1" } })).toContain("Remote chat is disabled");
+    expect(remoteChatRouteBlockReason({ option: ollama, env: { OMEGA_LOCAL_ONLY: "1" } })).toBeUndefined();
     expect(pickFailoverProvider({
       options: [ollama, anthropic],
       currentVendor: "ollama",
