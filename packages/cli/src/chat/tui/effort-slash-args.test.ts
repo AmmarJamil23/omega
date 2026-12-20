@@ -42,6 +42,7 @@ describe("the model-aware /effort and /fast menus", () => {
     expect(modelAwareSlashArgChoices({ effort: "medium" })).toEqual({});
     const typed = activeSlashArg("/effort ")!;
     expect(filterSlashArgChoices(typed).map((row) => row.value)).toEqual([
+      "off",
       "low",
       "medium",
       "high",
