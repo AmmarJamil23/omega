@@ -53,6 +53,7 @@ import { createWorkflowRouteSlashCommand } from "./workflow-route-surface.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { createConfigSafetySlashCommands } from "./config-surface.js";
+import { createFailoverSlashCommand, type ChatFailoverRuntimeState } from "./failover-surface.js";
 import { createSessionsSlashCommand } from "./sessions-surface.js";
 import { createClearSlashCommand } from "./clear-surface.js";
 import { createDiffSlashCommand } from "./diff-surface.js";
@@ -209,6 +210,9 @@ export interface ChatSlashCompositionInput {
   readonly userId?: string;
   readonly sessionId: string;
   readonly config: ChatConfig;
+  /** Live provider failover policy; omitted callers get a session-local command state. */
+  readonly getFailoverConfig?: () => ChatFailoverRuntimeState;
+  readonly setFailoverConfig?: (state: ChatFailoverRuntimeState) => void;
   /** The policy the tool runtime resolved once; `/browser` shows this object, never a re-read of `config`. */
   readonly browserOriginPolicy: ChatBrowserOriginPolicy;
   readonly provider: ModelProvider;
@@ -544,6 +548,20 @@ export function createChatSlashComposition(
       );
       input.setAgent(nextAgent);
       return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId() };
+    }
+  });
+
+  let sessionFailoverConfig: ChatFailoverRuntimeState = {
+    enabled: input.config.failover?.enabled !== false,
+    chain: input.config.failover?.chain ?? ""
+  };
+  const failoverSlashCommand = createFailoverSlashCommand<ChatSlashContext>({
+    io,
+    json: input.json,
+    getState: () => input.getFailoverConfig?.() ?? sessionFailoverConfig,
+    setState: (state) => {
+      sessionFailoverConfig = state;
+      input.setFailoverConfig?.(state);
     }
   });
 
@@ -1883,6 +1901,7 @@ export function createChatSlashComposition(
     },
     sessions: sessionsSlashCommand,
     configSafety: configSafetySlashCommands,
+    failover: failoverSlashCommand,
     setup: {
       io: io,
       json: input.json,
