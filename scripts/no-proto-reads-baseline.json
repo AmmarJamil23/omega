@@ -3172,6 +3172,14 @@
     },
     {
       "file": "packages/cli/src/chat/approval-gate.ts",
+      "fn": "approveNonShellTool",
+      "category": "proto-read",
+      "field": "annotations",
+      "site": "request.annotations",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/chat/approval-gate.ts",
       "fn": "assessNonShellToolApproval",
       "category": "proto-read",
       "field": "annotations",
@@ -3304,6 +3312,14 @@
       "site": "request.annotations",
       "inventory": null,
       "reason": "Open: the unchanged B3 vouched-read-only classifier forwards request.annotations after its source-hint check; this inventory does not prove the annotations container is own; owner RATCHET, after Tuesday."
+    },
+    {
+      "file": "packages/cli/src/chat/auth-error-hint.ts",
+      "fn": "hasTlsCertificateVerificationMessage",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "/\\b(?:CERT_HAS_EXPIRED|CERT_NOT_YET_VALID|DEPTH_ZERO_SELF_SIGNED_CERT|ERR_TLS_CERT_ALTNAME_INVALID|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GE...",
+      "inventory": null
     },
     {
       "file": "packages/cli/src/chat/background-runtime.ts",
@@ -4388,6 +4404,14 @@
     {
       "file": "packages/cli/src/chat/local-diagnostics.ts",
       "fn": "entryHash",
+      "category": "json-key",
+      "field": "toJSON",
+      "site": "JSON.stringify(entry.perf)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/chat/local-diagnostics.ts",
+      "fn": "entryHash",
       "category": "proto-read",
       "field": "sessionId",
       "site": "entry.sessionId",
@@ -4429,6 +4453,38 @@
       "site": "input.sessionId",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
+    },
+    {
+      "file": "packages/cli/src/chat/local-diagnostics.ts",
+      "fn": "buildDiagnosticPerfReport.<anonymous>",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "entry.sessionId",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/chat/local-diagnostics.ts",
+      "fn": "buildDiagnosticPerfReport.<anonymous>",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "entry.sessionId",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/chat/local-diagnostics.ts",
+      "fn": "buildDiagnosticPerfReport.<anonymous>",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "sample.sessionId",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/chat/local-diagnostics.ts",
+      "fn": "buildDiagnosticPerfReport.<anonymous>",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "sample.sessionId",
+      "inventory": null
     },
     {
       "file": "packages/cli/src/chat/local-feedback-pack.ts",
@@ -4486,30 +4542,27 @@
     },
     {
       "file": "packages/cli/src/chat/mcp-bridge.ts",
-      "fn": "loadChatMcpTools",
+      "fn": "bridgeChatMcpServer",
       "category": "proto-read",
       "field": "url",
       "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "inventory": null
     },
     {
       "file": "packages/cli/src/chat/mcp-bridge.ts",
-      "fn": "loadChatMcpTools",
+      "fn": "bridgeChatMcpServer",
       "category": "proto-read",
       "field": "url",
       "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "inventory": null
     },
     {
       "file": "packages/cli/src/chat/mcp-bridge.ts",
-      "fn": "loadChatMcpTools",
+      "fn": "bridgeChatMcpServer",
       "category": "proto-read",
       "field": "url",
       "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "inventory": null
     },
     {
       "file": "packages/cli/src/chat/mcp-bridge.ts",
@@ -14680,6 +14733,38 @@
       "site": "by.agentId",
       "inventory": null,
       "reason": "run-identity gate file: an inherited agentId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (HIGH under ruling 51(4) where it crosses a tenant); open"
+    },
+    {
+      "file": "packages/core/src/agent-mailbox.ts",
+      "fn": "InMemoryAgentMailboxStore.claimNextDelivery",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "filter.sessionId",
+      "inventory": null
+    },
+    {
+      "file": "packages/core/src/agent-mailbox.ts",
+      "fn": "InMemoryAgentMailboxStore.claimNextDelivery",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "filter.sessionId",
+      "inventory": null
+    },
+    {
+      "file": "packages/core/src/agent-mailbox.ts",
+      "fn": "FileAgentMailboxStore.claimNextDelivery.<anonymous>",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "filter.sessionId",
+      "inventory": null
+    },
+    {
+      "file": "packages/core/src/agent-mailbox.ts",
+      "fn": "FileAgentMailboxStore.claimNextDelivery.<anonymous>",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "filter.sessionId",
+      "inventory": null
     },
     {
       "file": "packages/core/src/agent-mailbox.ts",
