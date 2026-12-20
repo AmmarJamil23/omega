@@ -28,7 +28,7 @@ The gateway decides whether the sender may talk to the agent, maps the chat to a
 | Pairing codes for unknown senders | yes | `createPairingGate`, approved with `omega gateway approve` |
 | Stream a reply by editing one message | yes | On platforms whose adapter can edit: Telegram and Slack |
 | Turn timeout | no | A brain that does not settle holds its session |
-| Dedupe that survives a restart | no | The message ids live in the runner's memory |
+| Dedupe that survives a restart | yes, for the local CLI | `omega gateway` persists chat/thread-scoped claims in `gateway-dedupe.json`; library runners remain in-memory unless given a `dedupeStore` |
 
 - **Import:** `import { createGatewayRunner } from "@omega/gateway"`. The package ships in the Omega repository and is published as `@future-agi/omega-gateway`.
 - **Platforms:** [signed webhooks](signed-webhooks.md) (the generic `echo` platform), [Telegram](telegram.md), [Slack](slack.md) and [WhatsApp](whatsapp.md).
@@ -329,6 +329,7 @@ Without `--account`, the account is `owner`. An unknown code exits 1 with `unkno
 | `gateway-identity.json` | Links from platform users to accounts | `omega gateway approve`, or `createFsIdentityStore(env).link(...)` |
 | `gateway-salt` | The per-install salt | `gatewayPairingSalt`, the first time a file pairing store needs it |
 | `gateway.json` | Per-platform bot token, webhook secret, verify token and phone number id | `omega gateway connect`, or `saveGatewayPlatform` |
+| `gateway-dedupe.json` | Bounded inbound message claims for the local Telegram gateway | `omega gateway`, through `createFsGatewayDedupeStore` |
 
 Each file is written to a temporary name and renamed, with mode 0600, in a 0700 directory.
 
@@ -368,6 +369,7 @@ The subcommands and their usage text, which names the server that reads `gateway
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `brain` | `GatewayBrain` | Yes | — | The conversation engine that runs each turn. |
+| `dedupeStore` | `GatewayDedupeStore` | No | — | Optional durable admission ledger. When supplied, claims survive runner restarts and are atomic across processes. |
 | `authorize` | `Authorize` | No | — | Default: DENY everyone. Provide an allowlist to admit senders. Ignored when `gate` is set. |
 | `gate` | `Gate` | No | — | The richer default-DENY + pairing gate. When provided it SUPERSEDES `authorize`/`resolveAccount`: it can allow (with a resolved account), challenge an unpaired sender with a sign-up reply, or deny. |
 | `sessionKey` | `(event: MessageEvent) => string` | No | `buildSessionKey` | Maps a source to a session id. Default: `buildSessionKey`. |
@@ -1152,7 +1154,7 @@ export async function main() {
 | The platform refuses a `send` | `deliverStreaming` returns `delivered: false` with the platform's error; the webhook answers 202 with `ok: false`, `status: "send_failed"` and `error` |
 | The final streaming edit fails | The whole reply is sent again as new messages |
 | A platform redelivers after a timeout | `duplicate`, while the runner remembers the id |
-| The process restarts | The remembered ids are gone, and a redelivery runs the agent again |
+| The local `omega gateway` process restarts | `gateway-dedupe.json` keeps retained claims, so a redelivery is `duplicate`; library runners need an injected durable `dedupeStore` |
 
 ## Limits
 
@@ -1162,11 +1164,11 @@ export async function main() {
 > - With the default `ackFirst`, a crash, deploy, OOM or serverless freeze after the `202` loses that message: no retry and no durable queue (nothing is redelivered for dedupe to catch). Use `ackFirst: false` or a durable queue in front.
 > - A linked user is allowed in any chat the bot is in. The `echo` platform pairs like every other unless `allowPlatforms` lists it.
 > - Nothing in the open-source repository hosts the webhook registry or the pairing gate for you: you run them in your own server.
-> - Dedupe and the one-turn-at-a-time order of a session hold within one process: route each chat to one instance, or dedupe in your own store.
+> - The default library dedupe ring and the one-turn-at-a-time order of a session hold within one process. Inject `createFsGatewayDedupeStore(env)` (as the local CLI does) or your own store when claims must survive restarts or span local processes.
 
 <details><summary>Source</summary>
 
-The dedupe ring and the per-session queue are in-memory, per runner (`packages/gateway/src/runner.ts:107-117`).
+The default dedupe ring and the per-session queue are in-memory, per runner (`packages/gateway/src/runner.ts:118-137`); the local CLI injects the filesystem-backed claim store (`packages/cli/src/gateway/gateway-command.ts:147-152`).
 
 </details>
 
