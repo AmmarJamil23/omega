@@ -120,6 +120,7 @@ describe("telegram long-poll ingress: long runs", () => {
       if (u.includes("getUpdates")) {
         const offset = Number(new URL(u).searchParams.get("offset"));
         if (offset > 1) { pending.length = 0; }
+        await wait(1);
         return { json: async () => ({ ok: true, result: [...pending] }) };
       }
       if (u.includes("sendMessage")) {
