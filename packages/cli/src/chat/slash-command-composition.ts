@@ -873,7 +873,8 @@ export function createChatSlashComposition(
     projectId: input.projectId,
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    pluginCommandsOwned: true
   });
   const agentControlSlashCommand = createAgentControlSlashCommand<ChatSlashContext>({
     io: io,

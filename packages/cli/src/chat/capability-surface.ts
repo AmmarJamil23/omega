@@ -448,7 +448,10 @@ export function createCapabilitySlashCommands<Ctx>(
           const pluginVerb = commandArgs[0]?.toLowerCase();
           const supportedVerbs = new Set(["list", "ls", "inspect", "get", "verify", "enable", "disable", "remove", "uninstall", "rm", "add", "install", "reload"]);
           if (pluginVerb !== undefined && !supportedVerbs.has(pluginVerb)) {
-            writeOut(input.io, formatCapabilityArgumentError(token, args.join(" "), json));
+            const parsed = parseJsonOnlyCapabilityArgs(line, input.json, token);
+            if (!parsed.ok) {
+              writeOut(input.io, formatCapabilityArgumentError(parsed.token, parsed.args, parsed.json));
+            }
             return;
           }
           const effectiveArgs = json && !commandArgs.includes("--json") ? [...commandArgs, "--json"] : commandArgs;

@@ -375,6 +375,8 @@ export interface ExternalPlatformSlashCommandInput {
   readonly getModel: () => string;
   readonly getProviderId: () => string;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** The composition owns plugin lifecycle commands when the capability surface is wired. */
+  readonly pluginCommandsOwned?: boolean;
 }
 
 export type ChatExternalPlatformSlashCommands<Ctx> = readonly ChatSlashCommand<Ctx>[];
@@ -1429,9 +1431,11 @@ export function createExternalPlatformSlashCommands<Ctx>(
 
   // Plugin lifecycle commands are implemented by the capability surface. Keeping the old
   // receipt-only entries here would claim their names first and make the real commands unreachable.
-  const commandSpecs = EXTERNAL_PLATFORM_COMMANDS.filter((spec) =>
-    !["/plugin", "/reload-plugins", "/reload-skills"].includes(spec.name)
-  );
+  const commandSpecs = input.pluginCommandsOwned === true
+    ? EXTERNAL_PLATFORM_COMMANDS.filter((spec) =>
+      !["/plugin", "/reload-plugins", "/reload-skills"].includes(spec.name)
+    )
+    : EXTERNAL_PLATFORM_COMMANDS;
   return [inventoryCommand, ...commandSpecs
     .filter((spec) => spec.inventoryOnly !== true)
     .map((spec): ChatSlashCommand<Ctx> => {
