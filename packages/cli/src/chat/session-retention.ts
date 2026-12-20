@@ -75,7 +75,14 @@ export function planChatSessionRetention(
   };
 
   if (policy.maxCount !== undefined && newestFirst.length > policy.maxCount) {
-    for (const record of newestFirst.slice(policy.maxCount).reverse()) select(record);
+    let excess = newestFirst.length - policy.maxCount;
+    for (const record of [...newestFirst].reverse()) {
+      if (excess === 0) break;
+      if (!protectedIds.has(record.id)) {
+        select(record);
+        excess -= 1;
+      }
+    }
   }
 
   if (policy.maxAgeDays !== undefined) {

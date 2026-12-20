@@ -63,6 +63,22 @@ describe("chat session retention", () => {
     expect(plan.candidateIds).not.toEqual(expect.arrayContaining(["current", "titled", "pinned"]));
   });
 
+  it("still enforces the count when a protected current session is the oldest record", () => {
+    const plan = planChatSessionRetention(
+      [
+        record("current", "current", "2026-01-01T00:00:00.000Z"),
+        record("new", "new", "2026-12-19T00:00:00.000Z")
+      ],
+      "project-a",
+      "current",
+      undefined,
+      { ...DEFAULT_CHAT_SESSION_RETENTION_POLICY, maxCount: 1 },
+      new Date("2026-12-20T00:00:00.000Z")
+    );
+
+    expect(plan.candidateIds).toEqual(["new"]);
+  });
+
   it("scopes cleanup to the project and user and applies only through the store capability", async () => {
     const store = new InMemoryDurableRunStore();
     const old = await store.create({
