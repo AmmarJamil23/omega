@@ -121,7 +121,195 @@ export type SocietyTreeEventKind =
   | "agent.society.expanded"
   | "agent.society.contracted"
   | "agent.task.progress"
-  | "agent.mesh.message";
+  | "agent.mesh.message"
+  | "agent.control";
+
+/** Actions exposed by the in-process society control seam. */
+export type SocietyTreeControlAction =
+  | "paused"
+  | "resumed"
+  | "held"
+  | "released"
+  | "stopped"
+  | "stopping"
+  | "abandoned";
+
+/** Host-side controls for member boundaries and swarm admission. */
+export interface SocietyTreeControl {
+  /** Pause one member at its next task boundary. */
+  readonly pause: (taskId: string, reason?: string) => void;
+  /** Resume a paused member. A held swarm still keeps it at the boundary. */
+  readonly resume: (taskId: string, reason?: string) => void;
+  /** Hold new member admissions while already-running members finish. */
+  readonly hold: (reason?: string) => void;
+  /** Release a held swarm so waiting member boundaries may proceed. */
+  readonly release: (reason?: string) => void;
+  /** Abort one member execution without aborting its siblings. */
+  readonly stop: (taskId: string, reason?: string) => void;
+  /** Abort the whole tree using the existing run-level signal. */
+  readonly stopAll: (reason?: string) => void;
+}
+
+type SocietyTreeControlWaiter = { readonly resolve: () => void; readonly reject: (error: unknown) => void };
+
+interface SocietyTreeControlState {
+  readonly actor: string;
+  readonly paused: Set<string>;
+  readonly stopReasons: Map<string, string>;
+  readonly aborters: Map<string, (reason?: unknown) => void>;
+  readonly waiters: Map<string, Set<SocietyTreeControlWaiter>>;
+  readonly abandoned: Set<string>;
+  readonly nodeByTask: Map<string, string>;
+  held: boolean;
+  active: boolean;
+  defaultNodeId?: string;
+  emit?: ((action: SocietyTreeControlAction, scope: "member" | "swarm", taskId?: string, reason?: string) => void) | undefined;
+  abortAll?: ((reason?: string) => void) | undefined;
+}
+
+const societyTreeControlStates = new WeakMap<object, SocietyTreeControlState>();
+
+function controlStateFor(control: SocietyTreeControl): SocietyTreeControlState {
+  const existing = societyTreeControlStates.get(control);
+  if (existing !== undefined) return existing;
+  const state: SocietyTreeControlState = {
+    actor: "user",
+    paused: new Set(),
+    stopReasons: new Map(),
+    aborters: new Map(),
+    waiters: new Map(),
+    abandoned: new Set(),
+    nodeByTask: new Map(),
+    held: false,
+    active: false,
+  };
+  societyTreeControlStates.set(control, state);
+  return state;
+}
+
+function controlAbortError(reason: unknown = "Society member stopped."): Error {
+  const error = new Error(reason instanceof Error ? reason.message : String(reason));
+  error.name = "AbortError";
+  return error;
+}
+
+function resolveControlWaiters(state: SocietyTreeControlState, taskId: string): void {
+  if (state.held || state.paused.has(taskId)) return;
+  const waiters = state.waiters.get(taskId);
+  if (waiters === undefined) return;
+  state.waiters.delete(taskId);
+  for (const waiter of waiters) waiter.resolve();
+}
+
+function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyTreeControl {
+  const emit = (action: SocietyTreeControlAction, scope: "member" | "swarm", taskId?: string, reason?: string): void => {
+    state.emit?.(action, scope, taskId, reason);
+  };
+  const pause = (taskId: string, reason?: string): void => {
+    state.paused.add(taskId);
+    emit("paused", "member", taskId, reason);
+  };
+  const resume = (taskId: string, reason?: string): void => {
+    state.paused.delete(taskId);
+    resolveControlWaiters(state, taskId);
+    emit("resumed", "member", taskId, reason);
+  };
+  const hold = (reason?: string): void => {
+    state.held = true;
+    emit("held", "swarm", undefined, reason);
+  };
+  const release = (reason?: string): void => {
+    state.held = false;
+    for (const taskId of state.waiters.keys()) resolveControlWaiters(state, taskId);
+    emit("released", "swarm", undefined, reason);
+  };
+  const stop = (taskId: string, reason = "stopped by user"): void => {
+    state.stopReasons.set(taskId, reason);
+    emit("stopping", "member", taskId, reason);
+    resolveControlWaiters(state, taskId);
+    state.aborters.get(taskId)?.(controlAbortError(reason));
+  };
+  const stopAll = (reason = "stopped by user"): void => {
+    emit("stopping", "swarm", undefined, reason);
+    state.abortAll?.(reason);
+  };
+  return { pause, resume, hold, release, stop, stopAll };
+}
+
+/** Create a control handle to pass as `RunSocietyTreeOptions.control`. */
+export function createSocietyTreeControl(options: { readonly actor?: string } = {}): SocietyTreeControl {
+  const state: SocietyTreeControlState = {
+    actor: options.actor?.trim() || "user",
+    paused: new Set(),
+    stopReasons: new Map(),
+    aborters: new Map(),
+    waiters: new Map(),
+    abandoned: new Set(),
+    nodeByTask: new Map(),
+    held: false,
+    active: false,
+  };
+  const control = createSocietyTreeControlState(state);
+  societyTreeControlStates.set(control, state);
+  return control;
+}
+
+async function awaitSocietyTreeControlBoundary(
+  state: SocietyTreeControlState,
+  input: SocietyMemberTaskLifecycleInput,
+  signal: AbortSignal | undefined
+): Promise<void> {
+  state.nodeByTask.set(input.taskId, input.nodeId);
+  if (!state.held && !state.paused.has(input.taskId)) return;
+  await new Promise<void>((resolve, reject) => {
+    const waiters = state.waiters.get(input.taskId) ?? new Set<SocietyTreeControlWaiter>();
+    const waiter: SocietyTreeControlWaiter = { resolve: () => { signal?.removeEventListener("abort", onAbort); resolve(); }, reject: (error) => { signal?.removeEventListener("abort", onAbort); reject(error); } };
+    const onAbort = (): void => {
+      waiters.delete(waiter);
+      if (waiters.size === 0) state.waiters.delete(input.taskId);
+      waiter.reject(controlAbortError(signal?.reason));
+    };
+    waiters.add(waiter);
+    state.waiters.set(input.taskId, waiters);
+    if (signal?.aborted === true) onAbort();
+    else signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function bindSocietyTreeControl(
+  state: SocietyTreeControlState,
+  options: RunSocietyTreeOptions,
+  defaultNodeId: string,
+  abortAll: (reason?: string) => void
+): void {
+  state.active = true;
+  state.defaultNodeId = defaultNodeId;
+  state.abortAll = abortAll;
+  state.emit = (action, scope, taskId, reason) => {
+    const metadata: JsonObject = {
+      action,
+      actor: state.actor,
+      scope,
+      ...(taskId !== undefined ? { taskId } : {}),
+      ...(reason !== undefined ? { reason } : {}),
+    };
+    recordTreeEvent(options, {
+      kind: "agent.control",
+      nodeId: taskId === undefined ? defaultNodeId : (state.nodeByTask.get(taskId) ?? defaultNodeId),
+      metadata,
+    });
+  };
+}
+
+function unbindSocietyTreeControl(state: SocietyTreeControlState): void {
+  state.active = false;
+  state.emit = undefined;
+  state.abortAll = undefined;
+  for (const waiters of state.waiters.values()) {
+    for (const waiter of waiters) waiter.reject(controlAbortError("Society tree finished."));
+  }
+  state.waiters.clear();
+}
 
 /** One canonical, replayable tree progress event. `(runId, sequence)` is its stable identity. */
 export type SocietyTreeStreamEvent = {
@@ -459,6 +647,8 @@ export interface RunSocietyTreeOptions {
   readonly maxWallClockMs?: number;
   /** Host-owned admission boundary; returning a reason stops new work without changing its ledger. */
   readonly getWorkBlockReason?: () => string | undefined;
+  /** Optional host-side controls for pausing, holding or stopping member work. */
+  readonly control?: SocietyTreeControl;
   /** Injected clock (ms). Defaults to Date.now. */
   readonly clock?: () => number;
   /** Optional outer cancellation signal propagated to every node and member execution. */
@@ -1463,20 +1653,38 @@ async function executeNodeTree(
 
   // Now execute this node's own runSociety (the flat base unit)
   const configuredMemberLifecycle = options.runtimeOptions?.memberTaskLifecycle;
+  const controlState = options.control === undefined ? undefined : controlStateFor(options.control);
   let memberLifecycleFailure: { readonly error: unknown } | undefined;
+  const memberTaskControl = controlState === undefined ? undefined : {
+    register: (input: SocietyMemberTaskLifecycleInput, abort: (reason?: unknown) => void): void => {
+      controlState.nodeByTask.set(input.taskId, input.nodeId);
+      controlState.aborters.set(input.taskId, abort);
+      const reason = controlState.stopReasons.get(input.taskId);
+      if (reason !== undefined) abort(controlAbortError(reason));
+    },
+    unregister: (input: SocietyMemberTaskLifecycleInput): void => {
+      controlState.aborters.delete(input.taskId);
+    },
+    abandoned: (input: SocietyMemberTaskLifecycleInput): void => {
+      controlState.abandoned.add(input.taskId);
+      controlState.emit?.("abandoned", "member", input.taskId, "member ignored abort");
+    },
+  };
   const hasMemberLifecycle = configuredMemberLifecycle?.beforeTask !== undefined
     || configuredMemberLifecycle?.afterTask !== undefined
     || options.beforeMemberTask !== undefined
-    || options.afterMemberTask !== undefined;
+    || options.afterMemberTask !== undefined
+    || controlState !== undefined;
   const memberTaskLifecycle: SocietyRuntimeOptions["memberTaskLifecycle"] = hasMemberLifecycle
     ? {
         runId: eventStateFor(options).runId,
         nodeId: updatedNode.id,
         depth: currentDepth,
-        ...(configuredMemberLifecycle?.beforeTask !== undefined || options.beforeMemberTask !== undefined
+        ...(configuredMemberLifecycle?.beforeTask !== undefined || options.beforeMemberTask !== undefined || controlState !== undefined
           ? {
               beforeTask: async (input: SocietyMemberTaskLifecycleInput): Promise<void> => {
                 try {
+                  if (controlState !== undefined) await awaitSocietyTreeControlBoundary(controlState, input, signal);
                   await configuredMemberLifecycle?.beforeTask?.(input);
                   await options.beforeMemberTask?.(input);
                 } catch (error) {
@@ -1486,7 +1694,7 @@ async function executeNodeTree(
               },
             }
           : {}),
-        ...(configuredMemberLifecycle?.afterTask !== undefined || options.afterMemberTask !== undefined
+        ...(configuredMemberLifecycle?.afterTask !== undefined || options.afterMemberTask !== undefined || controlState !== undefined
           ? {
               afterTask: async (input: SocietyMemberTaskTerminalLifecycleInput): Promise<void> => {
                 try {
@@ -1495,6 +1703,19 @@ async function executeNodeTree(
                 } catch (error) {
                   memberLifecycleFailure ??= { error };
                   throw error;
+                } finally {
+                  if (controlState !== undefined) {
+                    if (controlState.abandoned.delete(input.taskId)) {
+                      controlState.stopReasons.delete(input.taskId);
+                      // The runtime emitted `abandoned` when its bounded abort drain expired.
+                    } else {
+                      const reason = controlState.stopReasons.get(input.taskId);
+                      if (reason !== undefined) {
+                        controlState.stopReasons.delete(input.taskId);
+                        controlState.emit?.("stopped", "member", input.taskId, reason);
+                      }
+                    }
+                  }
                 }
               },
             }
@@ -1548,6 +1769,7 @@ async function executeNodeTree(
     idGen,
     ...(signal !== undefined ? { signal } : {}),
     ...(memberTaskLifecycle !== undefined ? { memberTaskLifecycle } : {}),
+    ...(memberTaskControl !== undefined ? { memberTaskControl } : {}),
   };
 
   let runResult: SocietyRunResult;
@@ -2201,6 +2423,12 @@ async function runSocietyTreeImpl(
   };
   const runEventState: SocietyTreeEventState = { runId, events: [], nextSequence: 0 };
   eventStates.set(normalizedOptions, runEventState);
+  const controlState = normalizedOptions.control === undefined ? undefined : controlStateFor(normalizedOptions.control);
+  if (controlState !== undefined) {
+    bindSocietyTreeControl(controlState, normalizedOptions, rootId, (reason) => {
+      runController.abort(controlAbortError(reason ?? "stopped by user"));
+    });
+  }
   meshEmitOptions = normalizedOptions;
   for (const seedCharter of options.initialSubSocietyCharters ?? []) {
     const boundedDepthRemaining = Math.min(
@@ -2248,6 +2476,7 @@ async function runSocietyTreeImpl(
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", onOuterAbort);
+    if (controlState !== undefined) unbindSocietyTreeControl(controlState);
     // The result is final, so nothing the tree started may outlive it. A peer negotiation the dispatch stopped
     // waiting for (society-runtime.ts, peerWaitMs) kept running, and billing, after the caller had the answer, and
     // held `omega society run --route tree` open past its time limit. A deadline or the caller's abort keeps its reason.
