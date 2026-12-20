@@ -153,8 +153,11 @@ async function workspace(project: ProjectSandbox, setupCompleted = false): Promi
     await writeFile(path.join(root, "omega.agent.json"), `${JSON.stringify({ id: "fixture-agent", model: "echo", sandbox }, null, 2)}\n`);
   }
   if (setupCompleted) {
+    const setupConfig = `${JSON.stringify({ chat: { setup: { completedAt: "2026-12-19T00:00:00.000Z" } } })}\n`;
+    // Keep completion in the user scope so the test is not accidentally satisfied by trust-gated project setup.
+    await writeFile(path.join(root, "config.json"), setupConfig);
     await mkdir(path.join(root, ".omega"), { recursive: true });
-    await writeFile(path.join(root, ".omega", "chat.config.json"), `${JSON.stringify({ chat: { setup: { completedAt: "2026-12-19T00:00:00.000Z" } } })}\n`);
+    await writeFile(path.join(root, ".omega", "chat.config.json"), setupConfig);
   }
   return root;
 }
@@ -193,6 +196,7 @@ async function lineModeLaunch(
     memory: new InMemoryMemoryStore(),
     sessionStore: new InMemoryDurableRunStore(),
     stdin: lines(["/exit"]),
+    ...(options.setupCompleted === true ? { env: { OMEGA_HOME: root } as NodeJS.ProcessEnv } : {}),
     sandboxNetworkHost: host,
     sandboxShellMountNamespace: mountSeam(options.mount ?? MOUNT_HOLDS)
   });
@@ -222,7 +226,14 @@ async function fullScreenLaunch(project: ProjectSandbox, host: SandboxNetworkNon
     onExit: () => {}
   };
   const controller: ChatTuiController = createLiveTuiController({
-    io: { provider: new SilentProvider(), memory: new InMemoryMemoryStore(), workspace: root, sandboxNetworkHost: host, sandboxShellMountNamespace: mountSeam(mount) },
+    io: {
+      provider: new SilentProvider(),
+      memory: new InMemoryMemoryStore(),
+      workspace: root,
+      ...(setupCompleted ? { env: { OMEGA_HOME: root } as NodeJS.ProcessEnv } : {}),
+      sandboxNetworkHost: host,
+      sandboxShellMountNamespace: mountSeam(mount)
+    },
     args: ["--model", "fixture", "--no-society-auto", ...(scripts ? ["--orchestration-scripts"] : [])],
     workspaceRoot: root
   });

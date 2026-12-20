@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { EchoModelProvider, LocalSandbox, resolveSandboxNetworkConfinement, type SandboxNetworkNoneHostInput } from "@omega/core";
+import { EchoModelProvider, LocalSandbox, probeSandboxDocker, resolveSandboxNetworkConfinement, type SandboxNetworkNoneHostInput } from "@omega/core";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
@@ -117,15 +117,29 @@ function setupSandboxBlock(workspaceRoot: string, host?: SandboxNetworkNoneHostI
   }
 
   const report = chatNetworkNoneHost(host);
-  const blocked = project.mode === "local" ? !report.enforceable : report.docker?.usable !== true;
-  return blocked
-    ? {
-        project,
-        summary: report.summary,
-        ...(report.reason === undefined ? {} : { reason: report.reason }),
-        ...(report.fix === undefined ? {} : { fix: report.fix })
-      }
-    : undefined;
+  if (project.mode === "local") {
+    return report.enforceable
+      ? undefined
+      : {
+          project,
+          summary: report.summary,
+          ...(report.reason === undefined ? {} : { reason: report.reason }),
+          ...(report.fix === undefined ? {} : { fix: report.fix })
+        };
+  }
+
+  // A Docker project needs Docker even when this host can enforce a local network-none sandbox.
+  // The host report deliberately skips the Docker probe on an enforcing host, so ask Docker directly
+  // rather than treating an omitted `report.docker` as an unusable daemon.
+  const docker = (host?.probeDocker ?? probeSandboxDocker)();
+  if (docker.usable) return undefined;
+  const reason = docker.reason;
+  return {
+    project,
+    summary: `network "none": this project's Docker sandbox cannot run on this host (${reason}), so its shell commands will be refused`,
+    reason,
+    fix: "install Docker and make its daemon usable"
+  };
 }
 
 function formatSetupSandboxBlock(block: SetupSandboxBlock): string {

@@ -48,12 +48,12 @@ function capture(): { stdout: { write(v: string): boolean }; text: () => string 
 }
 
 describe("omega setup project sandbox readiness", () => {
-  function writeProject(workspace: string, network: "none" | "egress", completed = true): void {
+  function writeProject(workspace: string, network: "none" | "egress", completed = true, mode: "local" | "docker" = "local"): void {
     writeFileSync(path.join(workspace, "omega.agent.json"), JSON.stringify({
       id: "fixture-agent",
       model: "echo",
       sandbox: {
-        mode: "local",
+        mode,
         root: ".",
         network,
         ...(network === "egress" ? { egressAllowlist: ["api.example.com"] } : {})
@@ -117,6 +117,33 @@ describe("omega setup project sandbox readiness", () => {
         workspaceRoot: workspace,
         isTty: false,
         sandboxNetworkHost: EGRESS_SETUP_HOST
+      });
+      expect(code).toBe(0);
+      expect(out.text()).toContain("✓ Credentials ready for: openrouter");
+      expect(out.text()).toContain("Ready. Model:");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a Docker project ready when Docker is usable", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-setup-sandbox-home-"));
+    const workspace = mkdtempSync(path.join(tmpdir(), "omega-setup-sandbox-ws-"));
+    try {
+      writeProject(workspace, "none", true, "docker");
+      const out = capture();
+      const code = await setupCommand([], {
+        stdout: out.stdout,
+        env: { OMEGA_HOME: home, OPENROUTER_API_KEY: "sk-or-v1-fake-env-key" } as NodeJS.ProcessEnv,
+        store: new OmegaConnectStore({ dir: home }),
+        workspaceRoot: workspace,
+        isTty: false,
+        sandboxNetworkHost: {
+          platform: "darwin",
+          hasExecutable: () => true,
+          probeDocker: () => ({ usable: true, serverVersion: "29.2.1" })
+        }
       });
       expect(code).toBe(0);
       expect(out.text()).toContain("✓ Credentials ready for: openrouter");
