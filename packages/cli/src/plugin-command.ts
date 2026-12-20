@@ -26,6 +26,8 @@ import {
   type InstalledOmegaPlugin
 } from "@omega/core";
 
+import { pluginMcpSandboxReceiptPath } from "./chat/plugin-mcp-servers.js";
+
 import {
   installedPluginRecord,
   isLegacyDependencyRecord,
@@ -99,6 +101,17 @@ function availabilityOf(plugin: InstalledOmegaPlugin, io: PluginCommandIo) {
 /** Server names the plugin would contribute, with placeholders left symbolic (never a secret VALUE). */
 function contributedServerNames(plugin: InstalledOmegaPlugin): string[] {
   return plugin.manifest.contributes.mcpServers.map((server) => `${plugin.id}.${server.name}`);
+}
+
+function pluginSandboxReceipt(pluginId: string, serverName: string, env: NodeJS.ProcessEnv): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(readFileSync(pluginMcpSandboxReceiptPath(pluginId, serverName, env), "utf8"));
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+    const record = value as Record<string, unknown>;
+    return record.protocol === "omega-plugin-mcp-sandbox/v1" ? record : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function usage(): string {
@@ -549,7 +562,18 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
     // Names only. A resolved env VALUE can be a live secret and never leaves this process.
     envKeys: Object.keys(server.env ?? {}).sort(),
     trusted: server.trusted,
-    ...(server.enabledTools !== undefined ? { enabledTools: server.enabledTools } : {})
+    ...(server.enabledTools !== undefined ? { enabledTools: server.enabledTools } : {}),
+    ...(server.command !== undefined
+      ? {
+          sandbox: {
+            requested: server.confine === false ? "opt-out" as const : "confined" as const,
+            network: [...(server.network ?? [])],
+            ...(pluginSandboxReceipt(plugin.id, server.name, env) !== undefined
+              ? { receipt: pluginSandboxReceipt(plugin.id, server.name, env) }
+              : {})
+          }
+        }
+      : {})
   }));
 
   if (args.includes("--json")) {
@@ -594,6 +618,15 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
   for (const server of servers) {
     out(`    ${server.name} [${server.transport}] ${server.command ?? server.url ?? ""} ${(server.args ?? []).join(" ")}\n`);
     if (server.envKeys.length > 0) out(`      env: ${server.envKeys.join(", ")}\n`);
+    if (server.sandbox !== undefined) {
+      const receipt = server.sandbox.receipt;
+      const receiptRecord = receipt !== undefined && typeof receipt === "object" && !Array.isArray(receipt)
+        ? receipt as Record<string, unknown>
+        : undefined;
+      const denials = receiptRecord?.["egressDenials"];
+      out(`      sandbox: ${server.sandbox.requested}${server.sandbox.network.length > 0 ? ` · network ${server.sandbox.network.join(", ")}` : " · network none"}\n`);
+      if (Array.isArray(denials) && denials.length > 0) out(`      egress denials recorded: ${denials.length}\n`);
+    }
   }
   for (const skip of resolution.skipped) out(`    (not starting) ${skip.note}\n`);
   if (plugin.manifest.compatibility !== undefined) {

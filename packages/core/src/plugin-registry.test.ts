@@ -264,6 +264,16 @@ describe("resolveOmegaPluginMcpServers", () => {
     const resolution = resolveOmegaPluginMcpServers([installed({ manifest })], { ...resolveOptions, env: {} });
     expect(resolution.servers[0]?.enabledTools).toEqual(["count_words"]);
   });
+
+  it("forwards the stdio sandbox declaration", () => {
+    const manifest = manifestOf({
+      config: [],
+      contributes: { mcpServers: [{ name: "s", command: "node", args: [], network: ["api.example.com"], confine: false }] }
+    });
+    const resolution = resolveOmegaPluginMcpServers([installed({ manifest })], { ...resolveOptions, env: {} });
+    expect(resolution.servers[0]?.network).toEqual(["api.example.com"]);
+    expect(resolution.servers[0]?.confine).toBe(false);
+  });
 });
 
 describe("parseOmegaPluginRegistry", () => {

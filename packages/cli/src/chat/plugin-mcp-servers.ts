@@ -12,6 +12,7 @@ import path from "node:path";
 
 import { resolveOmegaPluginMcpServers, type OmegaPluginSkip } from "@omega/core";
 
+import { connectHomeDir } from "../connect/store.js";
 import { installedPluginRecord, loadPluginFromDirectory, omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
 import { resolvePluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
@@ -29,6 +30,19 @@ export const EMPTY_PLUGIN_MCP_SERVERS: PluginMcpServersResult = Object.freeze({
   skipped: Object.freeze([]) as readonly OmegaPluginSkip[],
   contributed: Object.freeze([]) as readonly string[]
 });
+
+const pluginSandboxStateName = (serverName: string): string => serverName.replace(/[^A-Za-z0-9_.-]/gu, "_");
+
+/** Stable per-server state directory under the active Omega home. */
+export function pluginMcpSandboxStatePath(pluginId: string, serverName: string, env: NodeJS.ProcessEnv = process.env): string {
+  const qualifiedName = serverName.startsWith(`${pluginId}.`) ? serverName : `${pluginId}.${serverName}`;
+  return path.join(connectHomeDir(env), "mcp-state", pluginSandboxStateName(qualifiedName));
+}
+
+/** Stable receipt path used by chat and `omega plugins inspect`. */
+export function pluginMcpSandboxReceiptPath(pluginId: string, serverName: string, env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(pluginMcpSandboxStatePath(pluginId, serverName, env), "receipt.json");
+}
 
 export interface PluginMcpServersOptions {
   readonly env?: NodeJS.ProcessEnv;
@@ -79,7 +93,17 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
       trusted: false,
       enabled: true,
       pluginId: server.pluginId,
-      ...(server.enabledTools !== undefined ? { enabledTools: server.enabledTools } : {})
+      ...(server.enabledTools !== undefined ? { enabledTools: server.enabledTools } : {}),
+      ...(server.command !== undefined
+        ? {
+            pluginSandbox: {
+              root: pluginMcpSandboxStatePath(server.pluginId, server.name, env),
+              receiptPath: pluginMcpSandboxReceiptPath(server.pluginId, server.name, env),
+              network: [...(server.network ?? [])],
+              confine: server.confine !== false
+            }
+          }
+        : {})
     }));
     return {
       servers,

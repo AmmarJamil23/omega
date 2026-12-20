@@ -1,6 +1,9 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import {
   describeMcpError,
   importMcpTools,
+  LocalSandbox,
   isSensitiveSecretFieldName,
   isMcpCredentialAdmissionError,
   markMcpCredentialAdmissionError,
@@ -8,6 +11,7 @@ import {
   createMcpRemoteClient,
   McpStdioClient,
   type JsonValue,
+  type SandboxEgressDecision,
   type McpClient,
   type McpTool,
   type ToolDefinition
@@ -624,6 +628,93 @@ function registerMcpEnvironmentValues(env: Readonly<Record<string, string>>): vo
   }
 }
 
+const PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL = "omega-plugin-mcp-sandbox/v1" as const;
+
+interface PluginMcpSandboxReceipt {
+  readonly protocol: typeof PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL;
+  readonly server: string;
+  readonly confined: boolean;
+  readonly optOut: boolean;
+  readonly managedForced: boolean;
+  readonly network: readonly string[];
+  readonly egressDenials: readonly { readonly host: string; readonly port: number; readonly reason?: string }[];
+  readonly updatedAt: string;
+}
+
+function readPluginMcpSandboxReceipt(receiptPath: string): PluginMcpSandboxReceipt | undefined {
+  try {
+    const value: unknown = JSON.parse(readFileSync(receiptPath, "utf8"));
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+    const record = value as Record<string, unknown>;
+    if (record.protocol !== PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL || typeof record.server !== "string") return undefined;
+    return value as PluginMcpSandboxReceipt;
+  } catch {
+    return undefined;
+  }
+}
+
+function writePluginMcpSandboxReceipt(receiptPath: string, receipt: PluginMcpSandboxReceipt): void {
+  mkdirSync(path.dirname(receiptPath), { recursive: true, mode: 0o700 });
+  writeFileSync(receiptPath, `${JSON.stringify(receipt)}\n`, { mode: 0o600 });
+}
+
+function recordPluginMcpSandboxDecision(receiptPath: string, decision: SandboxEgressDecision): void {
+  if (decision.allowed) return;
+  const prior = readPluginMcpSandboxReceipt(receiptPath);
+  if (prior === undefined) return;
+  const duplicate = prior.egressDenials.some((entry) =>
+    entry.host === decision.host && entry.port === decision.port && entry.reason === decision.reason
+  );
+  const egressDenials = duplicate
+    ? prior.egressDenials
+    : [...prior.egressDenials, { host: decision.host, port: decision.port, ...(decision.reason !== undefined ? { reason: decision.reason } : {}) }].slice(-50);
+  writePluginMcpSandboxReceipt(receiptPath, { ...prior, egressDenials, updatedAt: new Date().toISOString() });
+}
+
+function pluginMcpSandboxClient(
+  server: ChatMcpServerConfig,
+  env: NodeJS.ProcessEnv,
+  base: {
+    readonly command: string;
+    readonly args?: readonly string[];
+    readonly env?: Record<string, string>;
+    readonly onListChanged?: (kind: "tools" | "resources" | "prompts") => void;
+  }
+): McpStdioClient {
+  const config = server.pluginSandbox;
+  if (config === undefined) return new McpStdioClient(base);
+  mkdirSync(config.root, { recursive: true, mode: 0o700 });
+  const managedForced = loadManagedSettings(env).settings.sandbox?.confineMcp === true;
+  const confined = config.confine || managedForced;
+  const initial: PluginMcpSandboxReceipt = {
+    protocol: PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL,
+    server: server.name,
+    confined,
+    optOut: !config.confine && !managedForced,
+    managedForced,
+    network: [...config.network],
+    egressDenials: readPluginMcpSandboxReceipt(config.receiptPath)?.egressDenials ?? [],
+    updatedAt: new Date().toISOString()
+  };
+  writePluginMcpSandboxReceipt(config.receiptPath, initial);
+  if (!confined) return new McpStdioClient({ ...base, cwd: config.root });
+
+  const sandbox = new LocalSandbox({
+    mode: "local",
+    root: config.root,
+    confineShell: "required",
+    network: config.network.length > 0 ? "egress" : "none",
+    ...(config.network.length > 0 ? { egressAllowlist: config.network } : {}),
+    egressDecisionSink: (decision) => recordPluginMcpSandboxDecision(config.receiptPath, decision)
+  });
+  return new McpStdioClient({
+    ...base,
+    cwd: config.root,
+    spawn: (request) => sandbox.spawn({ command: request.command, args: [...request.args], env: request.env }),
+    dispose: () => sandbox.dispose()
+  });
+}
+
 export function createChatMcpClient(
   server: ChatMcpServerConfig,
   env: NodeJS.ProcessEnv,
@@ -675,7 +766,7 @@ export function createChatMcpClient(
   // shell-set `NOTION_TOKEN` reaches it only when named here. An empty placeholder (`{NOTION_TOKEN: ""}`) is filled
   // from the shell, then the in-chat secret store; one still unset is left out rather than sent as an empty value.
   const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;
-  return new McpStdioClient({
+  return pluginMcpSandboxClient(server, env, {
     command: server.command ?? "",
     ...(server.args ? { args: server.args } : {}),
     ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),

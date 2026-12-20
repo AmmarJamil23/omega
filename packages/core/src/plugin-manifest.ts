@@ -13,6 +13,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { parseSandboxEgressAllowlist } from "./sandbox-egress-allowlist.js";
 
 export const OMEGA_PLUGIN_MANIFEST_PROTOCOL = "omega-plugin/v1" as const;
 export const OMEGA_PLUGIN_MANIFEST_FILE = "omega.plugin.json" as const;
@@ -41,6 +42,10 @@ export interface OmegaPluginMcpServerContribution {
   readonly headers: Readonly<Record<string, string>>;
   /** Optional per-tool allowlist handed straight to the existing MCP tool-selection gate. */
   readonly tools?: readonly string[];
+  /** Hosts this stdio server may reach through Omega's egress proxy; absent means no network. */
+  readonly network?: readonly string[];
+  /** Opt out of the LocalSandbox for this server; managed policy can force confinement back on. */
+  readonly confine?: boolean;
 }
 
 export type OmegaPluginCompatibilityGrade = "full" | "partial";
@@ -316,6 +321,30 @@ function parseMcpServers(
       }
     }
 
+    let network: string[] | undefined;
+    const rawNetwork = entry["network"];
+    if (rawNetwork !== undefined) {
+      if (!Array.isArray(rawNetwork) || rawNetwork.some((host) => typeof host !== "string")) {
+        errors.push(`${label}.network must be an array of host names or CIDR blocks`);
+      } else {
+        network = [...new Set(rawNetwork.map((host) => host.trim()).filter((host) => host.length > 0))];
+        if (network.length > 0) {
+          try {
+            parseSandboxEgressAllowlist(network);
+          } catch (error) {
+            errors.push(`${label}.network ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+      }
+    }
+
+    let confine: boolean | undefined;
+    const rawConfine = entry["confine"];
+    if (rawConfine !== undefined) {
+      if (typeof rawConfine !== "boolean") errors.push(`${label}.confine must be a boolean`);
+      else confine = rawConfine;
+    }
+
     out.push({
       ...(command !== undefined ? { command } : {}),
       ...(url !== undefined ? { url } : {}),
@@ -323,7 +352,9 @@ function parseMcpServers(
       args,
       env,
       headers,
-      ...(tools !== undefined ? { tools } : {})
+      ...(tools !== undefined ? { tools } : {}),
+      ...(network !== undefined ? { network } : {}),
+      ...(confine !== undefined ? { confine } : {})
     });
   }
   return out;
