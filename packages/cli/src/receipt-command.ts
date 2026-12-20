@@ -204,13 +204,14 @@ async function loadOrCreateReceiptKey(env: NodeJS.ProcessEnv): Promise<KeyObject
     return key;
   } catch (error) {
     if (error instanceof Error && error.message === "not Ed25519") throw error;
-    const generated = generateKeyPairSync("ed25519", { privateKeyEncoding: { format: "pem", type: "pkcs8" } });
+    const generated = generateKeyPairSync("ed25519");
+    const privatePem = generated.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
     await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
     const temporary = `${file}.tmp-${process.pid.toString(36)}`;
-    await writeFile(temporary, generated.privateKey, { encoding: "utf8", mode: 0o600 });
+    await writeFile(temporary, privatePem, { encoding: "utf8", mode: 0o600 });
     await chmod(temporary, 0o600);
     await rename(temporary, file);
-    return createPrivateKey(generated.privateKey);
+    return generated.privateKey;
   }
 }
 
