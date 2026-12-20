@@ -338,7 +338,7 @@ import {
   type ChatWorkflowTurnReceipt,
 } from "../workflow-turn-receipt.js";
 import { detectImportSources, mapProviderCredentials, readEnv, importEnvPath } from "../import-config.js";
-import { loadChatConfig, persistDefaultUserChatBackend, type ChatMcpServerConfig } from "../config.js";
+import { loadChatConfig, persistDefaultUserChatBackend, type ChatMemoryPolicy, type ChatMcpServerConfig } from "../config.js";
 import {
   CLAUDE_CODE_BACKEND,
   CLAUDE_CODE_DEFAULT_MODEL,
@@ -4117,7 +4117,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liveToolSurface: ChatToolSurface | undefined;
   // the chat's `--user`, resolved once at startup beside `workspaceId`; absent names no user.
   let userId: string | undefined;
-  let liveConfiguredMemoryPolicy: ChatOperatingEnvironment["memoryPolicy"];
+  let liveConfiguredMemoryPolicy: ChatMemoryPolicy | undefined;
   let liveRegisteredSlashCommandsFn: () => readonly string[] = () =>
     TUI_NATIVE_COMMANDS.map((command) => command.name);
   let liveSelfAwarenessMcpFn: () => {

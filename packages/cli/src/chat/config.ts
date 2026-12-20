@@ -294,7 +294,7 @@ function pickChatGatewayConfig(raw: unknown): ChatGatewayConfig | undefined {
 function pickChatMemoryPolicy(raw: unknown): ChatMemoryPolicy | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const record = raw as Record<string, unknown>;
-  const policy: ChatMemoryPolicy = {};
+  const policy: { scopes?: MemoryScope[]; kinds?: MemoryKind[] } = {};
   if (Object.hasOwn(record, "scopes") && Array.isArray(record.scopes)) {
     policy.scopes = [...new Set(record.scopes.filter((scope): scope is (typeof CHAT_MEMORY_SCOPES)[number] =>
       typeof scope === "string" && (CHAT_MEMORY_SCOPES as readonly string[]).includes(scope)))];
