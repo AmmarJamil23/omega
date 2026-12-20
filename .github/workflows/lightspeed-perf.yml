@@ -27,6 +27,7 @@ permissions: {} # the workflow-level token has no scope; each job names its own 
 jobs:
   measure:
     runs-on: ubuntu-24.04
+    continue-on-error: true # informational; never gates a merge
     permissions:
       contents: read
     timeout-minutes: 150
