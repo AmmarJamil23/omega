@@ -404,11 +404,12 @@ export interface SocietyProgressCoalescer {
 }
 
 /**
- * Keep the latest member delta and emit it at most once per coalescing window.
+ * Merge a member's deltas and emit them at most once per coalescing window.
  *
  * This is deliberately independent of wall-clock injection: the stream is live, so a timer is the only way to
  * release a long-running stream while it is still producing deltas. `flush` is required by the tree before a
- * member/node settles and makes the last delta lossless even when a burst ends before the timer fires.
+ * member/node settles, so no text is lost even when a burst ends before the timer fires. A delta from a different
+ * call of the same member flushes the pending one first, so each merged delta keeps one call's attribution.
  */
 export function createSocietyProgressCoalescer(emit: (event: SocietyMemberEvent) => void): SocietyProgressCoalescer {
   type Delta = Extract<SocietyMemberEvent, { kind: "member.delta" }>;
@@ -438,8 +439,14 @@ export function createSocietyProgressCoalescer(emit: (event: SocietyMemberEvent)
     }
     const current = pending.get(event.memberId);
     if (current !== undefined) {
-      current.event = event;
-      return;
+      const previous = current.event;
+      if (previous.subtaskId === event.subtaskId && previous.callKind === event.callKind
+        && previous.turn === event.turn && previous.model === event.model) {
+        // Deltas are text chunks: merge them, so the window bounds the event rate without losing narration.
+        current.event = { ...event, text: previous.text + event.text };
+        return;
+      }
+      flushMember(event.memberId);
     }
     let entry: Pending;
     entry = {

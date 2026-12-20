@@ -17,7 +17,7 @@ describe("society tree progress stream", () => {
     vi.useRealTimers();
   });
 
-  it("coalesces a 1,000-delta burst to one trailing event and keeps the last delta", () => {
+  it("coalesces a 1,000-delta burst to one trailing event that keeps every chunk", () => {
     vi.useFakeTimers();
     const emitted: SocietyMemberEvent[] = [];
     const coalescer = createSocietyProgressCoalescer((event) => emitted.push(event));
@@ -28,11 +28,24 @@ describe("society tree progress stream", () => {
     vi.advanceTimersByTime(SOCIETY_PROGRESS_COALESCE_WINDOW_MS - 1);
     expect(emitted).toEqual([]);
     vi.advanceTimersByTime(1);
-    expect(emitted).toEqual([delta("delta-999")]);
+    const burst = delta(Array.from({ length: 1_000 }, (_, index) => `delta-${index}`).join(""));
+    expect(emitted).toEqual([burst]);
 
     coalescer.push(delta("final"));
     coalescer.flush();
-    expect(emitted).toEqual([delta("delta-999"), delta("final")]);
+    expect(emitted).toEqual([burst, delta("final")]);
+  });
+
+  it("flushes the pending delta when the same member streams a different call", () => {
+    const emitted: SocietyMemberEvent[] = [];
+    const coalescer = createSocietyProgressCoalescer((event) => emitted.push(event));
+
+    coalescer.push(delta("draft "));
+    coalescer.push(delta("text"));
+    coalescer.push({ ...delta("review"), callKind: "review" });
+    coalescer.flush();
+
+    expect(emitted).toEqual([delta("draft text"), { ...delta("review"), callKind: "review" }]);
   });
 
   it("flushes a short stream before the member completes", () => {
