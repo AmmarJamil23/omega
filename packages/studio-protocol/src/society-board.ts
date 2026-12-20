@@ -3,6 +3,7 @@ import type { SocietyBoardEvent, SocietyBoardEventMetadata } from "./society.js"
 export type { SocietyBoardEvent, SocietyBoardEventMetadata } from "./society.js";
 
 export const SOCIETY_BOARD_PROTOCOL = "omega-society-board/v1" as const;
+export const SOCIETY_BOARD_EVENT_PROTOCOL = "omega-society-tree-event/v0" as const;
 export const SOCIETY_BOARD_LINE_CAP = 12;
 export const SOCIETY_BOARD_STALL_AFTER_MS = 120_000;
 
@@ -92,6 +93,8 @@ export interface SocietyBoardView {
   };
   readonly totals: SocietyBoardTotals;
   readonly needsYou: readonly string[];
+  /** The visible data for the Needs-you rail, independent of the table window. */
+  readonly needsYouRows: readonly SocietyBoardMember[];
 }
 
 export interface SocietyBoardViewOptions {
@@ -464,6 +467,19 @@ export class SocietyBoardModel {
     return this;
   }
 
+  /** Adds a member discovered in a society start, bid, or roster frame without inventing a task event. */
+  public ensureMember(
+    id: string,
+    nodeId: string,
+    metadata: SocietyBoardEventMetadata | null | undefined = undefined,
+    at = new Date(this.clock()).toISOString(),
+  ): this {
+    const member = this.memberFor(id, nodeId, at);
+    this.updateMemberIdentity(member, nodeId, metadata, at);
+    this.refreshNeeds(member);
+    return this;
+  }
+
   public updateStalls(now = this.clock()): void {
     for (const member of this.membersById.values()) {
       if (member.status !== "running" && member.status !== "stalled") continue;
@@ -480,6 +496,7 @@ export class SocietyBoardModel {
     const limit =
       options.rows === undefined ? this.order.length : Math.max(0, Math.floor(options.rows));
     const rows: SocietyBoardMember[] = [];
+    const needsYouRows: SocietyBoardMember[] = [];
     let totalRows = 0;
     const ids = options.needsYouFirst
       ? [...this.needsYouIds, ...this.order.filter((id) => !this.needsYouIds.has(id))]
@@ -488,6 +505,7 @@ export class SocietyBoardModel {
       const member = this.membersById.get(id);
       if (member === undefined) continue;
       const visible = cloneMember(member);
+      if (member.needs.size > 0) needsYouRows.push(visible);
       if (!matches(visible, options.filter)) continue;
       if (totalRows >= offset && rows.length < limit) rows.push(visible);
       totalRows += 1;
@@ -506,6 +524,7 @@ export class SocietyBoardModel {
       },
       totals: this.currentTotals(),
       needsYou: [...this.needsYouIds],
+      needsYouRows,
     };
   }
 

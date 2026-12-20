@@ -1,0 +1,151 @@
+import {
+  SOCIETY_BOARD_EVENT_PROTOCOL,
+  SocietyBoardModel,
+  StudioSocietyFoldModel,
+  type SocietyBoardEventMetadata,
+  type SocietyBoardMember,
+  type SocietyBoardModelOptions,
+  type SocietyBoardView,
+  type SocietyBoardSnapshot,
+  type StudioSocietyFrame,
+  type StudioSocietyFold,
+} from "@omega/studio-protocol/client";
+
+export interface SocietyScreenState {
+  readonly fold: StudioSocietyFold;
+  readonly board: SocietyBoardView;
+  readonly boardMembers: ReadonlyMap<string, SocietyBoardMember>;
+}
+
+interface BoardCheckpoint {
+  readonly position: number;
+  readonly society: string | null;
+  readonly snapshot: SocietyBoardSnapshot;
+}
+
+const SNAPSHOT_EVERY = 256;
+const MAX_SNAPSHOTS = 64;
+
+/** Incremental frame state for the Studio board and its historical scrubber. */
+export class SocietyScreenModel {
+  private readonly boardOptions: SocietyBoardModelOptions;
+  private readonly foldModel = new StudioSocietyFoldModel({
+    snapshotEvery: SNAPSHOT_EVERY,
+    maxSnapshots: MAX_SNAPSHOTS,
+  });
+  private items: readonly StudioSocietyFrame[] = [];
+  private applied = 0;
+  private society: string | null = null;
+  private board: SocietyBoardModel;
+  private checkpoints: BoardCheckpoint[] = [];
+
+  public constructor(options: SocietyBoardModelOptions = {}) {
+    this.boardOptions = options;
+    this.board = new SocietyBoardModel(options);
+  }
+
+  public setItems(items: readonly StudioSocietyFrame[]): this {
+    const changedPrefix =
+      this.items.length > 0 &&
+      (items.length < this.applied ||
+        items[0] !== this.items[0] ||
+        items[this.applied - 1] !== this.items[this.applied - 1]);
+    if (changedPrefix) this.reset();
+    this.items = items;
+    this.foldModel.setItems(items);
+    for (let index = this.applied; index < items.length; index += 1) {
+      this.apply(items[index]!);
+      this.applied = index + 1;
+      if (this.applied % SNAPSHOT_EVERY === 0) this.saveCheckpoint();
+    }
+    return this;
+  }
+
+  public at(position: number): SocietyScreenState {
+    const target = Math.max(0, Math.min(this.applied, Math.floor(position)));
+    const board = this.boardAt(target);
+    return { fold: this.foldModel.at(target), board: board.view, boardMembers: board.members };
+  }
+
+  private boardAt(position: number): {
+    readonly view: SocietyBoardView;
+    readonly members: ReadonlyMap<string, SocietyBoardMember>;
+  } {
+    if (position === this.applied)
+      return { view: this.board.view({ rows: 40 }), members: this.board.members };
+    const checkpoint = [...this.checkpoints].reverse().find((entry) => entry.position <= position);
+    let board =
+      checkpoint === undefined
+        ? new SocietyBoardModel(this.boardOptions)
+        : SocietyBoardModel.restore(checkpoint.snapshot, this.boardOptions);
+    let society = checkpoint?.society ?? null;
+    const start = checkpoint?.position ?? 0;
+    for (let index = start; index < position; index += 1) {
+      const frame = this.items[index]!;
+      if (frame.society !== society) {
+        society = frame.society;
+        board = new SocietyBoardModel(this.boardOptions);
+      }
+      applyFrame(board, frame);
+    }
+    return { view: board.view({ rows: 40 }), members: board.members };
+  }
+
+  private apply(frame: StudioSocietyFrame): void {
+    if (frame.society !== this.society) {
+      this.society = frame.society;
+      this.board = new SocietyBoardModel(this.boardOptions);
+    }
+    applyFrame(this.board, frame);
+  }
+
+  private saveCheckpoint(): void {
+    this.checkpoints.push({
+      position: this.applied,
+      society: this.society,
+      snapshot: this.board.snapshot(),
+    });
+    if (this.checkpoints.length > MAX_SNAPSHOTS)
+      this.checkpoints.splice(0, this.checkpoints.length - MAX_SNAPSHOTS);
+  }
+
+  private reset(): void {
+    this.items = [];
+    this.applied = 0;
+    this.society = null;
+    this.board = new SocietyBoardModel(this.boardOptions);
+    this.checkpoints = [];
+  }
+}
+
+function applyFrame(board: SocietyBoardModel, frame: StudioSocietyFrame): void {
+  const at = frame.type === "event" ? frame.timestamp : new Date().toISOString();
+  if (frame.type === "start") {
+    for (const candidate of frame.candidates)
+      board.ensureMember(candidate.id, frame.rootNodeId ?? "society", undefined, at);
+    return;
+  }
+  if (frame.type === "bid") {
+    board.ensureMember(frame.memberId, frame.nodeId ?? "society", { role: frame.role }, at);
+    return;
+  }
+  if (frame.type === "formed") {
+    for (const member of frame.members)
+      board.ensureMember(member.memberId, frame.nodeId, { role: member.role }, at);
+    return;
+  }
+  if (frame.type !== "event") return;
+  board.apply({
+    protocol: SOCIETY_BOARD_EVENT_PROTOCOL,
+    runId: frame.runId,
+    sequence: frame.sequence,
+    timestamp: frame.timestamp,
+    kind: frame.kind,
+    nodeId: frame.nodeId,
+    metadata: frame.metadata as SocietyBoardEventMetadata | null,
+  });
+}
+
+export function lastBoardLine(member: SocietyBoardMember): string {
+  return member.lines.at(-1)?.text ?? "No activity yet";
+}
