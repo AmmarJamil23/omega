@@ -167,6 +167,29 @@ describe("fast verify gate (Omega-CLTH-Pro v2 Diff-Budget & Hygiene + Security-R
       expect.arrayContaining(["missing-changed-file", "verification-command-failed"])
     );
   });
+
+  it("does not execute a package.json script when no post-edit verification signal exists", async () => {
+    const ws = makeTempDir("omega-vt-no-script-fallback-");
+    writeFileSync(path.join(ws, "app.ts"), "export const app = true;\n", "utf8");
+    writeFileSync(path.join(ws, "package.json"), JSON.stringify({
+      scripts: { test: "echo injected-command-should-not-run && exit 1" }
+    }), "utf8");
+
+    const receipt = await runFastVerifyGate({
+      workspaceRoot: ws,
+      goal: "edit app.ts",
+      filesChanged: ["app.ts"],
+      diffStats: [{ path: "app.ts", added: 1, removed: 0 }],
+      toolResults: []
+    });
+
+    expect(receipt.verdict).toBe("warn");
+    expect(receipt.findings).toEqual([
+      expect.objectContaining({ code: "missing-verification-signal", severity: "warn" })
+    ]);
+    expect(receipt.checks.some((check) => check.id === "fast:package-script")).toBe(false);
+  });
+
 });
 
 describe("deep OMEGA-VERIFY-TREE (CLTH v5.2 Monotone Checkpoint Ascent + Rollback)", () => {

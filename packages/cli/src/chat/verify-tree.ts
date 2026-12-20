@@ -145,6 +145,8 @@ export interface VerifyTreeAcceptanceCheck {
   readonly run?: () => Promise<VerifyTreeCheckExecutionResult> | VerifyTreeCheckExecutionResult;
 }
 
+export type VerifyTreeCheckStatus = "pass" | "fail" | "timeout";
+
 export interface VerifyTreeCheckExecutionResult {
   readonly passed: boolean;
   readonly exitCode?: number;
@@ -156,6 +158,8 @@ export interface VerifyTreeCheckOutcome {
   readonly id: string;
   readonly description: string;
   readonly passed: boolean;
+  /** Present for checks backed by a command; timeout is exit code 124 from the bounded verifier. */
+  readonly status?: VerifyTreeCheckStatus;
   readonly exitCode?: number;
   readonly detail?: string;
   readonly durationMs: number;
@@ -237,10 +241,10 @@ export interface RunDeepVerifyTreeInput extends RunFastVerifyGateInput {
   }) => Promise<readonly VerifyTreeAcceptanceCheck[]> | readonly VerifyTreeAcceptanceCheck[];
   /** Repair round executor invoked when checks fail and rounds remain. */
   readonly runRepairRound?: (input: VerifyTreeRepairPromptInput) => Promise<void>;
-  /** Custom shell command runner (defaults to bounded local child_process spawn). */
+  /** Custom shell command runner for explicit deep acceptance checks. */
   readonly runCommand?: (command: string, workspaceRoot: string, timeoutMs: number) => Promise<VerifyTreeCheckExecutionResult>;
-  readonly maxRepairRounds?: number;
   readonly checkTimeoutMs?: number;
+  readonly maxRepairRounds?: number;
 }
 
 export interface VerifyTreeLaunchParseResult {
@@ -874,7 +878,6 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
   const maxDiffLines = input.budget?.maxDiffLines ?? DEFAULT_VERIFY_DIFF_BUDGET.maxDiffLines;
   const maxDiffFiles = input.budget?.maxDiffFiles ?? DEFAULT_VERIFY_DIFF_BUDGET.maxDiffFiles;
   const maxSingleFileLines = input.budget?.maxSingleFileLines ?? DEFAULT_VERIFY_DIFF_BUDGET.maxSingleFileLines;
-
   // Check 1: Changed files exist on disk (for non-deleted paths).
   const missingFiles: string[] = [];
   for (const entry of diff.files) {
@@ -973,6 +976,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
         id: "fast:test-signal",
         description: "workspace verification command passed after last edit",
         passed: false,
+        status: "fail",
         detail: `failed: ${signal.failedCommand ?? "verification command"}`,
         durationMs: 0
       });
@@ -999,6 +1003,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
         id: "fast:test-signal",
         description: "workspace test/lint/typecheck signal observed after last edit",
         passed: true,
+        status: "pass",
         durationMs: 0
       });
     }
@@ -1122,6 +1127,7 @@ export function executeBoundedVerifyCommand(
     const child = spawn(command, {
       cwd: workspaceRoot,
       shell: true,
+      detached: process.platform !== "win32",
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, CI: "1", GIT_TERMINAL_PROMPT: "0" }
     });
@@ -1139,7 +1145,13 @@ export function executeBoundedVerifyCommand(
       resolve(res);
     };
     const timer = setTimeout(() => {
-      try { child.kill("SIGKILL"); } catch { /* already gone */ }
+      try {
+        if (child.pid !== undefined && process.platform !== "win32") {
+          process.kill(-child.pid, "SIGKILL");
+        } else {
+          child.kill("SIGKILL");
+        }
+      } catch { /* already gone */ }
       finish({
         passed: false,
         exitCode: 124,
@@ -1194,6 +1206,10 @@ export function deriveDefaultAcceptanceChecks(workspaceRoot: string): readonly V
   return checks;
 }
 
+function statusForCheckResult(result: VerifyTreeCheckExecutionResult): VerifyTreeCheckStatus {
+  return result.exitCode === 124 ? "timeout" : result.passed ? "pass" : "fail";
+}
+
 async function runAcceptanceSuite(
   checks: readonly VerifyTreeAcceptanceCheck[],
   workspaceRoot: string,
@@ -1213,6 +1229,7 @@ async function runAcceptanceSuite(
         id: check.id,
         description: check.description,
         passed: result.passed === true,
+        status: statusForCheckResult(result),
         ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
         ...(result.detail !== undefined ? { detail: redactSensitiveText(result.detail).slice(0, 240) } : {}),
         durationMs: result.durationMs ?? Math.max(0, Date.now() - started)
