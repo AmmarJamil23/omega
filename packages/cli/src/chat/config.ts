@@ -565,6 +565,33 @@ export function repairDefaultUserChatBackendOnLogout(
   }
 }
 
+function restrictProjectMemoryBackends(
+  project: ChatConfig,
+  workspaceRoot: string,
+  projectFile: string,
+): { readonly project: ChatConfig; readonly diagnostics: readonly ChatConfigDiagnostic[] } {
+  const backends = project.memory?.backends;
+  if (backends === undefined) return { project, diagnostics: [] };
+  const allowed = backends.filter((backend) => {
+    const resolved = path.resolve(workspaceRoot, backend.path);
+    const relative = path.relative(workspaceRoot, resolved);
+    return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+  });
+  if (allowed.length === backends.length) return { project, diagnostics: [] };
+  const diagnostics: ChatConfigDiagnostic[] = [{
+    code: "safety-floor",
+    source: "project",
+    file: projectFile,
+    path: "memory.backends",
+    message: "Project chat config memory backends outside the workspace were ignored for safety; configure an absolute external path in ~/.omega/config.json instead."
+  }];
+  if (allowed.length === 0) {
+    const { memory: _memory, ...withoutMemory } = project;
+    return { project: withoutMemory, diagnostics };
+  }
+  return { project: { ...project, memory: { backends: allowed } }, diagnostics };
+}
+
 export function loadChatConfigWithDiagnostics(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -585,7 +612,9 @@ export function loadChatConfigWithDiagnostics(
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
   const user = pickChatConfig(userRead.raw);
-  const projectAsRead = pickChatConfig(projectRead.raw);
+  const projectParsed = pickChatConfig(projectRead.raw);
+  const projectMemory = restrictProjectMemoryBackends(projectParsed, workspaceRoot, projectFile);
+  const projectAsRead = projectMemory.project;
   // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
@@ -618,6 +647,7 @@ export function loadChatConfigWithDiagnostics(
     diagnostics: [
       ...userRead.diagnostics,
       ...projectRead.diagnostics,
+      ...projectMemory.diagnostics,
       ...trustWithheld.diagnostics,
       ...merged.diagnostics
     ]
