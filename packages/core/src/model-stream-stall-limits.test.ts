@@ -8,6 +8,7 @@ import {
   DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS,
   MODEL_FIRST_BYTE_TIMEOUT_ENV,
   MODEL_STREAM_IDLE_TIMEOUT_ENV,
+  isHostedOllamaBaseUrl,
   isLocalModelBaseUrl,
   isModelStreamStalledError,
   onModelStreamStallRetry,
@@ -108,6 +109,10 @@ describe("stream-idle guard limits", () => {
     expect(isLocalModelBaseUrl("http://[::ffff:192.168.1.10]:1234/v1")).toBe(true);
     expect(isLocalModelBaseUrl("https://[2001:db8::1]/v1")).toBe(false);
     expect(isLocalModelBaseUrl("https://model.local/v1")).toBe(true);
+    expect(isHostedOllamaBaseUrl("https://ollama.com/v1")).toBe(true);
+    expect(isHostedOllamaBaseUrl("https://api.ollama.com/v1")).toBe(true);
+    expect(isHostedOllamaBaseUrl("https://ollama.com.evil.example/v1")).toBe(false);
+    expect(isHostedOllamaBaseUrl("http://127.0.0.1:11434")).toBe(false);
     expect(resolveModelStreamStallLimits({ firstByteTimeoutMs: 42, streamIdleTimeoutMs: 84 }, { local: true })).toEqual({
       firstByteMs: 42,
       idleMs: 84

@@ -996,6 +996,51 @@ describe("chat stream timeout propagation", () => {
       else process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = oldStreamIdle;
     }
   });
+
+  it("applies config overrides to an explicit Anthropic model selection", async () => {
+    const oldFirstByte = process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+    const oldStreamIdle = process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+    process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = "100";
+    process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = "100";
+    let calls = 0;
+    const fetchImpl = markTestFetch((async () => {
+      calls += 1;
+      return new Response(new ReadableStream<Uint8Array>({ start() {} }), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" }
+      });
+    }) as typeof fetch);
+    try {
+      const resolved = await resolveChatBackend({
+        env: {
+          OMEGA_HOME: EMPTY_OMEGA_HOME,
+          ANTHROPIC_API_KEY: "sk-anthropic-test-fixture-12345678",
+          ANTHROPIC_BASE_URL: "http://127.0.0.1:9/v1",
+          OMEGA_MODEL_RETRY: "off"
+        },
+        fetch: fetchImpl
+      }, ["--model", "anthropic/claude-sonnet-4-5"], {
+        config: { firstByteTimeoutMs: 20, streamIdleTimeoutMs: 0 }
+      });
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) throw new Error(resolved.message);
+      let error: unknown;
+      try {
+        for await (const _event of resolved.provider.stream!(request)) {
+          // The endpoint intentionally never yields a body byte.
+        }
+      } catch (caught) {
+        error = caught;
+      }
+      expect(calls).toBe(1);
+      expect(String(error)).toContain("0.02 s");
+    } finally {
+      if (oldFirstByte === undefined) delete process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = oldFirstByte;
+      if (oldStreamIdle === undefined) delete process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = oldStreamIdle;
+    }
+  });
 });
 
 describe("--backend claude-code", () => {

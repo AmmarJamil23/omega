@@ -454,6 +454,8 @@ function buildTransport(input: {
         authMode: material.kind === "oauth" ? "oauth" : "apiKey",
         token,
         ...(resolvedAnthropicBase !== undefined && resolvedAnthropicBase.length > 0 ? { baseUrl: resolvedAnthropicBase } : {}),
+        ...(input.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: input.firstByteTimeoutMs } : {}),
+        ...(input.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: input.streamIdleTimeoutMs } : {}),
         ...(input.fetch !== undefined ? { fetch: input.fetch } : {})
       });
     }
