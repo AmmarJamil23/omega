@@ -21,15 +21,16 @@ const APPROVE: StudioInterruptDecision = "approve";
 
 /**
  * The approvals Approve group decides the first fingerprint group in arrival order. Same-run rows use the existing
- * atomic batch; independent member runs are decided separately. Waits and breakpoints stay per item.
+ * atomic batch; independent member runs are decided separately. Tool calls, waits and breakpoints stay per item.
  */
 function approvalFingerprint(item: StudioInterrupt): string {
-  return societyApprovalFingerprint(item).fingerprint;
+  // Tool, argument shape and risk: the step's label is not part of the request, so it does not split a group.
+  return societyApprovalFingerprint({ toolName: item.tool?.toolName ?? item.kind, arguments: item.input, risk: item.tool?.risk }).fingerprint;
 }
 
 /** The first fingerprint group in arrival order. A different request is never pulled into the group. */
 export function approvable(pending: readonly StudioInterrupt[]): readonly StudioInterrupt[] {
-  const approvals = pending.filter((item) => item.status === "pending" && item.resolution === null && (item.kind === "approval" || item.kind === "tool") && offersReviewDecision(item, "approve") && takesPlainApprove(item));
+  const approvals = pending.filter((item) => item.status === "pending" && item.resolution === null && item.kind === "approval" && offersReviewDecision(item, "approve") && takesPlainApprove(item));
   const first = approvals[0];
   if (first === undefined) return [];
   const fingerprint = approvalFingerprint(first);
