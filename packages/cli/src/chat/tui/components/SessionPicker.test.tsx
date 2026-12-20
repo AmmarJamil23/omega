@@ -98,7 +98,7 @@ describe("SessionPicker (render + keys)", () => {
     );
     stdin.write("d");
     expect(onDelete).not.toHaveBeenCalled();
-    expect(lastFrame() ?? "").toContain("press d again to permanently delete");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("press d again to permanently delete"));
     stdin.write("d");
     await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith("7b1e04aa90"));
   });
