@@ -172,6 +172,8 @@ export interface TuiStatus {
     readonly estimated: boolean;
   };
   readonly bgTasks: number;
+  /** Shared background-lane attention summary used by the tray and terminal title. */
+  readonly backgroundAttention?: import("../lane-attention.js").LaneAttentionSummary;
   /** True while a turn is in flight (drives the spinner). */
   readonly busy: boolean;
   /**

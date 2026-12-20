@@ -391,6 +391,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { resetTerminalTitle } from "./notify.js";
+import { backgroundTaskAttention } from "../background-tasks.js";
+import { summarizeLaneAttention, type LaneAttentionSummary } from "../lane-attention.js";
 import { turnFailureHeadline } from "./notify-policy.js";
 import { PROVIDER_RECOVERY_FAILURE_HEADLINE } from "./provider-recovery-copy.js";
 import { dispatchBackendSlashCommand, offlineSlashRefusal } from "./backend-bridge.js";
@@ -5345,6 +5347,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // `cause` rides a "no" back to the gate (ChatConfirmRequest.reportDecline) so the model is told
   // whether the operator chose deny or nobody answered — two outcomes with different next steps.
   const pendingApprovals = new Map<string, { resolve: (allowed: boolean, cause?: ChatConfirmDeclineCause) => void; request: ChatConfirmRequest }>();
+  const backgroundAttentionSummary = (): LaneAttentionSummary => summarizeLaneAttention(
+    (backgroundRuntime?.tasks ?? []).map((task) => {
+      const origin = [...pendingApprovals.values()]
+        .find((pending) => pending.request.origin?.startsWith(`background lane ${task.id} ·`))?.request.origin;
+      return backgroundTaskAttention({ ...task, ...(origin !== undefined ? { approvalOrigin: origin } : {}) });
+    }),
+  );
   // F3 — did the operator ask for task-tree orchestration on the CURRENT turn? Resolved with the turn's
   // route (submit) and bound to that turn's epoch, so it dies with the turn: an interrupt, a newer turn
   // or an idle slash command (no model turn active) all read `false`. See taskTreeOrchestrationRequested.
@@ -7628,7 +7637,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
         autonomyTools.attachBackgroundRuntime(background);
         buildProcessSnapshot = () => ({
-          backgroundTasks: background.tasks.map((t) => ({ id: t.id, label: t.task, state: t.status, startedAt: t.startedAt, detail: t.target })),
+          backgroundTasks: background.tasks.map((t) => {
+            const approvalOrigin = [...pendingApprovals.values()]
+              .find((pending) => pending.request.origin?.startsWith(`background lane ${t.id} ·`))?.request.origin;
+            return {
+              id: t.id,
+              label: t.task,
+              state: t.status,
+              startedAt: t.startedAt,
+              detail: t.target,
+              attention: backgroundTaskAttention({ ...t, ...(approvalOrigin !== undefined ? { approvalOrigin } : {}) }),
+            };
+          }),
           // W2-05 — LIVE controller-owned shell children only. The process table can also include
           // detached test/runtime helpers, so it is not itself an ownership boundary.
           // f0000 — plus the shell work the controller itself knows is running (see liveShellJobs).
@@ -7715,6 +7735,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             contextMax: snap.max,
             contextSegments: snap.composition,
             bgTasks: background.tasks.filter((t) => t.status === "running").length,
+            backgroundAttention: backgroundAttentionSummary(),
           };
         };
 
