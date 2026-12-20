@@ -9,7 +9,7 @@ export const CACHE_TTL_MS = { "5m": 5 * 60_000, "1h": 60 * 60_000 } as const;
  * cache written by the last request expires, so the warning shows without waiting for another status update.
  */
 export function useCacheExpiryClock(
-  status: Pick<TuiStatus, "busy" | "cacheWriteTracking" | "cacheWriteTtl" | "lastRequestAtMs">
+  status: Pick<TuiStatus, "busy" | "cacheWriteTracking" | "cacheWriteTtl" | "lastRequestAtMs">,
 ): number {
   const [clockMs, setClockMs] = useState(() => Date.now());
   useEffect(() => {
