@@ -305,7 +305,7 @@ export class ModelRegistry {
         capabilities,
         limits,
         ...(price !== undefined ? { price } : {}),
-        ...(status !== undefined ? { status } : {}),
+        ...(lifecycle?.status !== undefined ? { status: lifecycle.status } : {}),
         modelKnown: layers.length > 0
       }
     };
