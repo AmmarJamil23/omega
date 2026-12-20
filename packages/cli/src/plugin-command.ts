@@ -39,6 +39,7 @@ import {
   updatePluginRegistry,
   recomputePluginIntegrity,
 } from "./plugin-store.js";
+import { resolvePluginSettings, savePluginSetting, type PluginSettingSource } from "./plugin-settings.js";
 
 export const OMEGA_PLUGINS_LIST_PROTOCOL = "omega-plugins-list/v1" as const;
 export const OMEGA_PLUGINS_ADD_PROTOCOL = "omega-plugins-add/v1" as const;
@@ -51,6 +52,8 @@ export interface PluginCommandIo {
   readonly env?: NodeJS.ProcessEnv;
   /** Test/non-TTY seam for the install confirmation. Absent ⇒ a real readline prompt. */
   readonly confirm?: (question: string) => Promise<boolean>;
+  /** Test seam for plugin configuration prompts. Absent ⇒ a real readline prompt on a TTY. */
+  readonly prompt?: (question: string) => Promise<string>;
   readonly now?: () => string;
   readonly isTty?: boolean;
   /** Test seam — inject the on-disk integrity re-digest instead of walking the plugin tree. */
@@ -80,8 +83,10 @@ const positional = (args: readonly string[]): string[] => args.filter((a) => !a.
  * reassurance we cannot back, and it is the reading an operator would act on.
  */
 function availabilityOf(plugin: InstalledOmegaPlugin, io: PluginCommandIo) {
+  const env = io.env ?? process.env;
   return resolveOmegaPluginAvailability(plugin, {
-    env: (io.env ?? process.env) as Record<string, string | undefined>,
+    env: env as Record<string, string | undefined>,
+    configOf: (entry) => resolvePluginSettings(entry, env).values,
     omegaVersion: omegaCliVersion(),
     integrityOf: io.integrityOf ?? pluginIntegrityCheck
   });
@@ -101,7 +106,7 @@ function usage(): string {
     "  omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims",
     "  omega plugins verify [<id>] [--json] [--repin]  re-digest the plugin on disk and report drift;",
     "                                            --repin re-records a pre-dist/ fingerprint that still matches",
-    "  omega plugins enable|disable <id>         toggle without uninstalling",
+    "  omega plugins enable|disable <id>         enable prompts for missing declared config values",
     "  omega plugins remove <id>                 uninstall",
     "",
     "A plugin contributes tools by declaring an MCP server. That server runs as a SEPARATE process",
@@ -302,6 +307,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   const env = io.env ?? process.env;
   const now = io.now?.() ?? new Date().toISOString();
   const record = installedPluginRecord({ root, manifest, integrity, enabled: !args.includes("--disabled"), now });
+  if (record.enabled && !args.includes("--yes") && !(await promptPluginConfig(record, io, out))) return 1;
   try {
     await updatePluginRegistry(env, (current) => ({ registry: upsertOmegaPlugin(current, record), result: undefined }));
   } catch (error) {
@@ -354,6 +360,56 @@ async function askConfirm(io: PluginCommandIo, question: string): Promise<boolea
   }
 }
 
+async function promptPluginConfig(
+  plugin: InstalledOmegaPlugin,
+  io: PluginCommandIo,
+  out: (t: string) => void
+): Promise<boolean> {
+  const env = io.env ?? process.env;
+  const settings = resolvePluginSettings(plugin, env);
+  for (const entry of plugin.manifest.config) {
+    if (settings.values[entry.name]?.trim().length > 0) continue;
+    const value = await askValue(io, `${entry.name}${entry.description.length > 0 ? ` (${entry.description})` : ""}${entry.required ? "" : " [optional, press Enter to skip]"}: `, entry.secret);
+    if (value.trim().length === 0) {
+      if (entry.required) {
+        out(`Cannot enable ${plugin.id}: ${entry.name} is required.\n`);
+        return false;
+      }
+      continue;
+    }
+    try {
+      await savePluginSetting(plugin, entry, value, env);
+    } catch (error) {
+      out(`Cannot save ${entry.name}: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
+      return false;
+    }
+  }
+  return true;
+}
+
+async function askValue(io: PluginCommandIo, question: string, masked: boolean): Promise<string> {
+  if (io.prompt !== undefined) return io.prompt(question);
+  const tty = io.isTty ?? process.stdin.isTTY === true;
+  if (!tty) {
+    (io.stdout ?? ((t: string) => process.stdout.write(t)))(
+      "Refusing to enable a plugin with missing configuration off a TTY. Re-run it interactively or set the variables in the environment.\n"
+    );
+    return "";
+  }
+  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  try {
+    const answer = rl.question(question);
+    if (masked) {
+      (rl as unknown as { _writeToOutput(value: string): void })._writeToOutput = (value: string) => {
+        if (/^\r?\n$/u.test(value)) process.stdout.write(value);
+      };
+    }
+    return await answer;
+  } finally {
+    rl.close();
+  }
+}
+
 function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {
   const unknown = unknownFlags(args, READ_FLAGS);
   if (unknown.length > 0) {
@@ -372,10 +428,12 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
     return 1;
   }
   const availability = availabilityOf(plugin, io);
+  const settings = resolvePluginSettings(plugin, env);
   // The resolution is the REAL one the chat runtime uses, so `inspect` reports what would actually
   // start — not a re-description of the manifest.
   const resolution = resolveOmegaPluginMcpServers([plugin], {
     env: env as Record<string, string | undefined>,
+    configOf: (entry) => resolvePluginSettings(entry, env).values,
     omegaVersion: omegaCliVersion(),
     // Integrity included, exactly as startup applies it. Without this, `inspect` would list a server
     // as "would start now" for a plugin the runtime is in fact refusing — the one lie this command exists to prevent.
@@ -405,7 +463,13 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
       availability,
       engines: plugin.manifest.engines,
       omegaVersion: omegaCliVersion(),
-      config: plugin.manifest.config.map((c) => ({ name: c.name, required: c.required, secret: c.secret, description: c.description })),
+      config: plugin.manifest.config.map((c) => ({
+        name: c.name,
+        required: c.required,
+        secret: c.secret,
+        description: c.description,
+        source: settings.sources[c.name] as PluginSettingSource
+      })),
       declaredServers: contributedServerNames(plugin),
       resolvedServers: servers,
       skipped: resolution.skipped,
@@ -420,6 +484,10 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
   out(`  root: ${plugin.root}\n  installed: ${plugin.installedAt}\n`);
   out(`  status: ${describeOmegaPluginAvailability(availability)}\n`);
   out(`  integrity: sha256:${cutShaped(plugin.integrity.fingerprint, 16, HEX_SHAPE)} over ${plugin.integrity.files.length} file(s)\n`);
+  if (plugin.manifest.config.length > 0) {
+    out("\n  Configuration sources (values never shown):\n");
+    for (const entry of plugin.manifest.config) out(`    ${entry.name}: ${settings.sources[entry.name] ?? "missing"}${entry.secret ? " [secret]" : ""}\n`);
+  }
   out(`\n  Servers that WOULD start now (${servers.length}):\n`);
   for (const server of servers) {
     out(`    ${server.name} [${server.transport}] ${server.command ?? server.url ?? ""} ${(server.args ?? []).join(" ")}\n`);
@@ -552,6 +620,12 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
     return 2;
   }
   const env = io.env ?? process.env;
+  const currentPlugin = readPluginRegistry(env).plugins.find((plugin) => plugin.id === id);
+  if (currentPlugin === undefined) {
+    out(`No plugin named '${maskEchoedSpan(id)}' is installed.\n`);
+    return 1;
+  }
+  if (enable && !(await promptPluginConfig(currentPlugin, io, out))) return 1;
   let found: boolean;
   try {
     found = await updatePluginRegistry(env, (current) => {
