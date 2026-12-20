@@ -98,6 +98,10 @@ export interface SocietyRunOptions {
    *  society node and member execution — the whole run aborts, not just the outer turn. */
   readonly signal?: AbortSignal;
   readonly getWorkBlockReason?: RunSocietyTreeOptions["getWorkBlockReason"];
+  /** Host-side controls for pause, hold, stop and steer on the active tree. */
+  readonly control?: RunSocietyTreeOptions["control"];
+  /** Canonical replayable stream, before the legacy SocietyEvent translation. */
+  readonly onStreamEvent?: (event: SocietyTreeStreamEvent) => void;
   readonly maxWallClockMs?: number;
   /** Node dispatch boundary, forwarded verbatim to `runSocietyTree`. See `beforeMemberTask` for why these exist here. */
   readonly beforeNode?: RunSocietyTreeOptions["beforeNode"];
@@ -412,6 +416,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   };
 
   const onEvent = (event: SocietyTreeStreamEvent): void => {
+    opts.onStreamEvent?.(event);
     ensurePlan(event);
     // Child-node delegation shares this event kind but has no memberId. Keep its plan above,
     // without inventing a running member that can never receive a member completion event.
@@ -476,6 +481,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     ...(verifyNode !== undefined ? { verifyNode: async (input) => reportSocietyCheck(out, input.nodeId, await verifyNode(input)) } : {}),
     ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
     ...(opts.getWorkBlockReason !== undefined ? { getWorkBlockReason: opts.getWorkBlockReason } : {}),
+    ...(opts.control !== undefined ? { control: opts.control } : {}),
     ...(opts.beforeNode !== undefined ? { beforeNode: opts.beforeNode } : {}),
     ...(opts.afterNode !== undefined ? { afterNode: opts.afterNode } : {}),
     ...(opts.beforeMemberTask !== undefined ? { beforeMemberTask: opts.beforeMemberTask } : {}),

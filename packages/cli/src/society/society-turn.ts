@@ -51,6 +51,10 @@ export interface SocietyChatTurnInput {
    *  or CONTRIBUTE — an abandoned turn must not pollute the shared brain with a soft prior. */
   readonly signal?: AbortSignal;
   readonly getWorkBlockReason?: SocietyRunOptions["getWorkBlockReason"];
+  /** Host-side controls for the active in-process tree. */
+  readonly control?: SocietyRunOptions["control"];
+  /** Canonical replayable event stream, before the UI-facing SocietyEvent projection. */
+  readonly onStreamEvent?: SocietyRunOptions["onStreamEvent"];
   /** Core society lifecycle boundaries, threaded straight through to `runSociety` so the ROUTED fan-out
    *  records its lanes in the same place the tool-invoked route does. See `SocietyRunOptions`. */
   readonly beforeNode?: SocietyRunOptions["beforeNode"];
@@ -461,6 +465,8 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       ...(input.budget !== undefined ? { budget: input.budget } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(input.getWorkBlockReason !== undefined ? { getWorkBlockReason: input.getWorkBlockReason } : {}),
+      ...(input.control !== undefined ? { control: input.control } : {}),
+      ...(input.onStreamEvent !== undefined ? { onStreamEvent: input.onStreamEvent } : {}),
       ...(input.beforeNode !== undefined ? { beforeNode: input.beforeNode } : {}),
       ...(input.afterNode !== undefined ? { afterNode: input.afterNode } : {}),
       ...(input.beforeMemberTask !== undefined ? { beforeMemberTask: input.beforeMemberTask } : {}),

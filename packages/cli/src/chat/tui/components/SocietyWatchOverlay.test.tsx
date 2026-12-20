@@ -6,6 +6,7 @@ import { defaultTuiTheme } from "../theme.js";
 import { societyWatchFromTree, EMPTY_WATCH_LEDGER, type SocietyWatchLine } from "../society-watch-ledger.js";
 import { foldSocietyTree } from "../../../society/fold-tree.js";
 import type { SocietyEvent } from "../../../society/contract.js";
+import { SocietyBoardModel, type SocietyBoardEvent } from "@omega/studio-protocol";
 
 const EVENTS: SocietyEvent[] = [
   { kind: "plan", nodeId: "root", title: "ship the release", at: 1_000 },
@@ -15,6 +16,18 @@ const EVENTS: SocietyEvent[] = [
   { kind: "agent.start", nodeId: "build", agentId: "a2", label: "scribe", task: "draft notes", at: 1_200 },
   { kind: "agent.end", nodeId: "build", agentId: "a2", ok: true, summary: "notes drafted", at: 2_000 },
 ];
+
+function boardEvent(sequence: number, kind: string, memberId: string, metadata: Record<string, string | number | boolean> = {}): SocietyBoardEvent {
+  return {
+    protocol: "omega-society-tree-event/v0",
+    runId: "watch",
+    sequence,
+    timestamp: new Date(1_000 + sequence).toISOString(),
+    kind,
+    nodeId: "team-build",
+    metadata: { memberId, ...metadata },
+  };
+}
 
 describe("SocietyWatchOverlay", () => {
   it("renders a header with member + working counts and each member section", () => {
@@ -85,5 +98,75 @@ describe("SocietyWatchOverlay", () => {
     expect(out[0]).toEqual({ kind: "delegated", text: "start" });
     expect(out).toContainEqual({ kind: "activity", text: "four" });
     expect(out).not.toContainEqual({ kind: "activity", text: "one" });
+  });
+
+  it("renders only the viewport window for a 5,000-member board", () => {
+    const board = new SocietyBoardModel({ clock: () => 10_000 });
+    for (let i = 0; i < 5_000; i += 1) {
+      board.apply(boardEvent(i, "agent.task.delegated", `member-${i}`, { objective: `task-${i}` }));
+    }
+    const out = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} viewportRows={40} onClose={() => {}} />).lastFrame() ?? "";
+    const renderedRows = out.split("\n").filter((line) => line.includes("team team-build") || line.includes("member-"));
+    expect(renderedRows.length).toBeLessThanOrEqual(40);
+  });
+
+  it("routes pause, resume, stop, steer and hold keys through the control seam", async () => {
+    const board = new SocietyBoardModel({ clock: () => 10_000 });
+    board.apply(boardEvent(0, "agent.task.delegated", "member-1", { objective: "ship" , taskId: "task-1" }));
+    const calls: string[] = [];
+    const control = {
+      pause: (id: string) => { calls.push(`pause:${id}`); },
+      resume: (id: string) => { calls.push(`resume:${id}`); },
+      stop: (id: string) => { calls.push(`stop:${id}`); },
+      hold: () => { calls.push("hold"); },
+      release: () => { calls.push("release"); },
+      steer: (id: string, note: string) => { calls.push(`steer:${id}:${note}`); },
+    };
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const mount = async () => {
+      const rendered = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} control={control} onClose={() => {}} />);
+      await tick();
+      return rendered;
+    };
+    const pauseView = await mount();
+    pauseView.stdin.write("\r"); // expand the team row into its member row
+    await tick();
+    pauseView.stdin.write("p");
+    await tick();
+    pauseView.unmount();
+    const stopView = await mount();
+    stopView.stdin.write("x");
+    await tick();
+    stopView.stdin.write("y");
+    await tick();
+    stopView.unmount();
+    const steerView = await mount();
+    steerView.stdin.write("s");
+    await tick();
+    steerView.stdin.write("note");
+    await tick();
+    steerView.stdin.write("\r");
+    await tick();
+    steerView.unmount();
+    const holdView = await mount();
+    holdView.stdin.write("H");
+    await tick();
+    holdView.stdin.write("H");
+    await tick();
+    holdView.unmount();
+    expect(calls).toContain("pause:task-1");
+    expect(calls).toContain("stop:task-1");
+    expect(calls).toContain("steer:task-1:note");
+    expect(calls).toContain("hold");
+    expect(calls).toContain("release");
+  });
+
+  it("shows a control event in the Needs-you member row", () => {
+    const board = new SocietyBoardModel({ clock: () => 10_000 });
+    board.apply(boardEvent(0, "agent.task.delegated", "member-1", { objective: "ship", taskId: "task-1" }));
+    board.apply(boardEvent(1, "agent.control", "member-1", { action: "abandoned", actor: "user", scope: "member", taskId: "task-1", reason: "worker ignored stop" }));
+    const out = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} onClose={() => {}} />).lastFrame() ?? "";
+    expect(out).toContain("abandoned");
+    expect(out).toContain("worker ignored stop");
   });
 });

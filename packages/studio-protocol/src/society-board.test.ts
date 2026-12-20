@@ -103,4 +103,36 @@ describe("SocietyBoardModel", () => {
     expect(model.view({ rows: 1 }).rows[0]?.status).toBe("stalled");
     expect([...model.needsYou]).toEqual(["quiet"]);
   });
+
+  it("pins Needs-you members and keeps control events attached to their task identity", () => {
+    const model = new SocietyBoardModel({ clock: () => 10_000 });
+    model.apply(
+      event(0, "agent.task.delegated", "ordinary", {
+        objective: "ordinary",
+        taskId: "task-ordinary",
+      }),
+    );
+    model.apply(
+      event(1, "agent.task.delegated", "needs-you", {
+        objective: "needs-you",
+        taskId: "task-needs",
+      }),
+    );
+    model.apply(event(2, "agent.approval.requested", "needs-you", { text: "waiting" }));
+    model.apply(
+      event(3, "agent.control", "needs-you", {
+        taskId: "task-needs",
+        action: "paused",
+        actor: "user",
+        scope: "member",
+        reason: "pause",
+      }),
+    );
+
+    const view = model.view({ rows: 1, needsYouFirst: true });
+    expect(view.rows).toHaveLength(1);
+    expect(view.rows[0]?.id).toBe("needs-you");
+    expect(view.rows[0]?.taskId).toBe("task-needs");
+    expect(view.rows[0]?.lines.at(-1)?.text).toBe("pause");
+  });
 });

@@ -72,6 +72,8 @@ import { SocietyActivityPanel } from "./components/SocietyActivityPanel.js";
 import { SocietySummaryLine } from "./components/SocietySummaryLine.js";
 const SocietyWatchOverlay = lazy(() => import("./components/SocietyWatchOverlay.js").then((m) => ({ default: m.SocietyWatchOverlay })));
 import { EMPTY_WATCH_LEDGER, foldSocietyWatch, type SocietyWatchLedger } from "./society-watch-ledger.js";
+import { tuiSocietyControlOf } from "./society-control.js";
+import { SocietyBoardModel, type SocietyBoardEvent } from "@omega/studio-protocol";
 import { CrewStrip } from "./components/CrewStrip.js";
 import { buildCrewStrip } from "./crew-strip.js";
 import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPanel.js";
@@ -1096,6 +1098,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     steerControllerRef.current = tuiSteerOf(controller);
   }
   const steerController = steerControllerRef.current;
+  const societyControl = tuiSocietyControlOf(controller);
   // I10 — queue PREVIEW: a state mirror of the queue's items so the panel above the composer re-renders
   // on change (the queue stays the source of truth for the run-next logic; count drives the indicator).
   const [queuedItems, setQueuedItems] = useState<readonly ChatActiveTurnQueueItem[]>(() => [...turnQueue.snapshot().items]);
@@ -1160,10 +1163,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // it resets when the run clears. Mounted like every overlay.
   const [societyWatchOpen, setSocietyWatchOpen] = useState(false);
   const [societyWatch, setSocietyWatch] = useState<SocietyWatchLedger>(EMPTY_WATCH_LEDGER);
+  const societyBoardRef = useRef<SocietyBoardModel | undefined>(undefined);
+  if (societyBoardRef.current === undefined) societyBoardRef.current = new SocietyBoardModel();
+  const societyBoard = societyBoardRef.current!;
+  const [, bumpSocietyBoard] = useState(0);
+  const applySocietyBoardEvent = (event: SocietyBoardEvent): void => {
+    societyBoard.apply(event);
+    bumpSocietyBoard((version) => version + 1);
+  };
   useEffect(() => {
     const tree = state.societyTree;
     if (tree?.rootId === undefined) {
       setSocietyWatch(EMPTY_WATCH_LEDGER);
+      societyBoardRef.current = new SocietyBoardModel();
+      bumpSocietyBoard((version) => version + 1);
       setSocietyWatchOpen(false);
       return;
     }
@@ -1679,6 +1692,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         approvalSubmission.clear(id);
       },
       onModelOptions: (options) => { flushStream(); dispatch({ type: "modelOptions", options }); },
+      onSocietyBoardEvent: (event) => {
+        applySocietyBoardEvent(event);
+      },
       onSocietyTree: (tree) => {
         flushStream();
         dispatch({ type: "societyTree", tree });
@@ -5605,6 +5621,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // from the accumulated ledger. Same overlay grammar as the pager (bordered card, ↑↓/jk, q/Esc/⌃A).
         <Suspense fallback={null}><SocietyWatchOverlay
           theme={theme}
+          board={societyBoard}
+          viewportRows={Math.max(8, rows - 8)}
+          {...(societyControl !== undefined ? { control: societyControl } : {})}
           ledger={societyWatch}
           motion={motionLevel}
           onClose={() => setSocietyWatchOpen(false)}

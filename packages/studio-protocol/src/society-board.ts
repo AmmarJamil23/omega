@@ -33,6 +33,8 @@ export interface SocietyBoardSpend {
 
 export interface SocietyBoardMember {
   readonly id: string;
+  /** The runtime task identity used by the in-process control seam. */
+  readonly taskId: string | null;
   readonly nodeId: string;
   readonly role: string | null;
   readonly task: string | null;
@@ -94,6 +96,8 @@ export interface SocietyBoardView {
 
 export interface SocietyBoardViewOptions {
   readonly filter?: SocietyBoardFilterInput;
+  /** Pin insertion-ordered Needs-you members before the ordinary member stream. */
+  readonly needsYouFirst?: boolean;
   readonly groupBy?: SocietyBoardGroupBy;
   readonly offset?: number;
   readonly rows?: number;
@@ -109,6 +113,7 @@ export interface SocietyBoardModelOptions {
 
 interface MutableMember {
   id: string;
+  taskId: string | null;
   nodeId: string;
   role: string | null;
   task: string | null;
@@ -213,6 +218,7 @@ function rollupKey(group: SocietyBoardGroupBy, member: MutableMember): string {
 function cloneMember(member: MutableMember): SocietyBoardMember {
   return {
     id: member.id,
+    taskId: member.taskId,
     nodeId: member.nodeId,
     role: member.role,
     task: member.task,
@@ -303,6 +309,7 @@ export class SocietyBoardModel {
   private readonly nodeStatusCounts = new Map<string, number>();
   private readonly roleStatusCounts = new Map<string, number>();
   private readonly sequenceByRun = new Map<string, number>();
+  private readonly memberIdByTaskId = new Map<string, string>();
   private readonly clock: () => number;
   private stallAfterMs: number;
   private lineCap: number;
@@ -356,13 +363,20 @@ export class SocietyBoardModel {
     if (this.startedAt === null || time.ms < Date.parse(this.startedAt)) this.startedAt = time.iso;
     this.updateSpendCap(metadata);
 
-    const memberId = metadataText(metadata, "memberId", "agentId", "taskId");
+    const taskId = metadataText(metadata, "taskId");
+    const memberId =
+      metadataText(metadata, "memberId", "agentId") ??
+      (taskId === undefined ? undefined : this.memberIdByTaskId.get(taskId));
     if (memberId === undefined) {
       this.applySwarmEvent(event.kind, metadata);
       return this;
     }
 
     const member = this.memberFor(memberId, event.nodeId, time.iso);
+    if (taskId !== undefined) {
+      member.taskId = taskId;
+      this.memberIdByTaskId.set(taskId, memberId);
+    }
     this.updateMemberIdentity(member, event.nodeId, metadata, time.iso);
     this.applyMemberSpend(member, metadata);
 
@@ -467,7 +481,10 @@ export class SocietyBoardModel {
       options.rows === undefined ? this.order.length : Math.max(0, Math.floor(options.rows));
     const rows: SocietyBoardMember[] = [];
     let totalRows = 0;
-    for (const id of this.order) {
+    const ids = options.needsYouFirst
+      ? [...this.needsYouIds, ...this.order.filter((id) => !this.needsYouIds.has(id))]
+      : this.order;
+    for (const id of ids) {
       const member = this.membersById.get(id);
       if (member === undefined) continue;
       const visible = cloneMember(member);
@@ -532,6 +549,7 @@ export class SocietyBoardModel {
     this.nodeStatusCounts.clear();
     this.roleStatusCounts.clear();
     this.sequenceByRun.clear();
+    this.memberIdByTaskId.clear();
     this.stallAfterMs = validCap(snapshot.options.stallAfterMs, SOCIETY_BOARD_STALL_AFTER_MS);
     this.lineCap = validCap(snapshot.options.lineCap, SOCIETY_BOARD_LINE_CAP);
     this.spendCapUsd = snapshot.options.spendCapUsd;
@@ -553,6 +571,7 @@ export class SocietyBoardModel {
         overBudget: source.needsYouReasons.includes("over_budget"),
       };
       this.membersById.set(member.id, member);
+      if (member.taskId !== null) this.memberIdByTaskId.set(member.taskId, member.id);
       this.incrementCount(this.nodeStatusCounts, member.nodeId, member.status);
       this.incrementCount(this.roleStatusCounts, member.role ?? "unassigned", member.status);
     }
@@ -572,6 +591,7 @@ export class SocietyBoardModel {
     if (existing !== undefined) return existing;
     const member: MutableMember = {
       id,
+      taskId: null,
       nodeId,
       role: null,
       task: null,
@@ -606,6 +626,11 @@ export class SocietyBoardModel {
       this.incrementCount(this.nodeStatusCounts, member.nodeId, member.status, -1);
       member.nodeId = nodeId;
       this.incrementCount(this.nodeStatusCounts, member.nodeId, member.status);
+    }
+    const taskId = metadataText(metadata, "taskId");
+    if (taskId !== undefined) {
+      member.taskId = taskId;
+      this.memberIdByTaskId.set(taskId, member.id);
     }
     const role = metadataText(metadata, "role", "team", "squad");
     if (role !== undefined && role !== member.role) {
