@@ -223,7 +223,7 @@ import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo } from
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
-import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
+import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelStreamStallStatusOf } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
@@ -7325,7 +7325,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const resolved = resolveMcpOAuthProvider(server);
           if (!resolved.ok) return { ok: false, note: resolved.reason };
           try {
-            await loginMcpServer({ server: server.name, provider: resolved.provider, env: cmdIo.env, openBrowser: defaultOpenBrowser, log: (line) => handlers?.onMessage({ id: `mcp-reauth-progress-${createIdentifierSuffix()}`, role: "system", text: line }) });
+            const scopes = mcpSignInScopes(server.name, cmdIo.env, resolved.provider.scopes);
+            await loginMcpServer({ server: server.name, provider: { ...resolved.provider, scopes }, env: cmdIo.env, openBrowser: defaultOpenBrowser, log: (line) => handlers?.onMessage({ id: `mcp-reauth-progress-${createIdentifierSuffix()}`, role: "system", text: line }) });
             const reconnected = await applyMcpReconnect!(server.name);
             return reconnected.ok
               ? { ok: true, note: `signed in to MCP "${server.name}" — ${reconnected.note}` }

@@ -32,8 +32,7 @@ import {
   type McpSmartRoutingPlan
 } from "./mcp-tool-selection.js";
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, type McpTokenBinding } from "./mcp-token-store.js";
-import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, loginMcpServer, refreshMcpServerToken, resolveMcpOAuthProvider, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
-import { defaultOpenBrowser } from "../auth-command.js";
+import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
 
 /**
@@ -735,25 +734,26 @@ function mcpOAuthTokenProvider(server: string, env: NodeJS.ProcessEnv, binding: 
       sent = getMcpBearerToken(server, env, binding);
     }
     if (reason === "insufficient_scope") {
-      const entry = currentMcpOAuthEntry({ name: server, url: binding.resource } as ChatMcpServerConfig, env);
-      const resolved = resolveMcpOAuthProvider(entry);
-      if (!resolved.ok) throw new McpOAuthError(resolved.reason, 403);
-      const storedScopes = getMcpToken(server, env)?.scopes ?? [];
-      const nextScopes = [...new Set([...storedScopes, ...resolved.provider.scopes, ...(scopes ?? [])])];
-      try {
-        const result = await loginMcpServer({
-          server,
-          provider: { ...resolved.provider, scopes: nextScopes },
-          env,
-          openBrowser: defaultOpenBrowser
-        });
-        return (sent = result.record.accessToken.reveal());
-      } catch (error) {
-        throw new McpOAuthError(`insufficient_scope: ${error instanceof Error ? error.message : String(error)}`, 403);
-      }
+      // A sign-in opens a browser, so it waits for the person (Alt+R or `/mcp reauth`); here the server is only
+      // marked as needing one, with the scopes it asked for remembered for that sign-in.
+      rememberMcpScopeChallenge(server, scopes ?? []);
+      throw new McpOAuthError("insufficient_scope: sign in again to grant the scopes this server requires", 403);
     }
     return (sent = await refreshBoundMcpBearer(server, env, binding, sent, signal));
   };
+}
+
+const challengedMcpScopes = new Map<string, readonly string[]>();
+
+function rememberMcpScopeChallenge(server: string, scopes: readonly string[]): void {
+  const key = server.toLowerCase();
+  challengedMcpScopes.set(key, [...new Set([...(challengedMcpScopes.get(key) ?? []), ...scopes])]);
+}
+
+/** The scopes a sign-in to `server` requests: its configured ones, those it holds now, and any a 403 challenge asked for. */
+export function mcpSignInScopes(server: string, env: NodeJS.ProcessEnv, configured: readonly string[]): string[] {
+  const stored = getMcpToken(server, env)?.scopes ?? [];
+  return [...new Set([...stored, ...configured, ...(challengedMcpScopes.get(server.toLowerCase()) ?? [])])];
 }
 
 /** The stored bearer bound to this server's current OAuth config, while valid for at least 60 more seconds. */

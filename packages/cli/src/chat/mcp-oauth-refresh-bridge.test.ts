@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMcpServerConfig } from "./config.js";
-import { createChatMcpClient, loadChatMcpTools, resetMcpLiveGateForTests } from "./mcp-bridge.js";
+import { createChatMcpClient, loadChatMcpTools, mcpSignInScopes, resetMcpLiveGateForTests } from "./mcp-bridge.js";
 import { classifyMcpReauth, loginMcpServer, logoutMcpServer, McpOAuthError, resolveMcpOAuthProvider, type McpServerOAuthConfig } from "./mcp-oauth.js";
 import { getMcpToken, loadMcpOAuthReceipts } from "./mcp-token-store.js";
 
@@ -179,6 +179,38 @@ describe("MCP OAuth refresh through the bridge", () => {
       [`Bearer ${needle("access", "login")}`, `Bearer ${needle("access", "r1")}`]
     );
     expectNoCredential(call);
+  });
+
+  it("a repeating 403 insufficient_scope asks for re-auth each time and never starts a sign-in itself", async () => {
+    const server = oauthServer();
+    await login(server, env, { expiresInSeconds: 3600, refresh: true });
+    const network = stubNetwork(() => refreshed("r1"));
+    network.accepted.add(needle("access", "login"));
+    const client = createChatMcpClient(server, env);
+    await client.listTools();
+    // The sign-in was granted without the scope a tool needs: the server answers every call with 403.
+    const granted = globalThis.fetch;
+    let denied = 0;
+    vi.stubGlobal("fetch", (async (input: string | URL | Request, init?: RequestInit) => {
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) as { method?: string } : {};
+      if (body.method !== "tools/call") return await granted(input, init);
+      denied += 1;
+      return new Response("forbidden", {
+        status: 403,
+        headers: { "www-authenticate": 'Bearer error="insufficient_scope", scope="notes:write"' }
+      });
+    }) as typeof fetch);
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const outcome = await client.callTool("find", {}).then((result) => result, (error: unknown) => error);
+      const text = outcome instanceof Error ? outcome.message : JSON.stringify(outcome);
+      expect(classifyMcpReauth(new Error(text))).toBe(true);
+      expectNoCredential(outcome);
+    }
+    expect(denied).toBeGreaterThanOrEqual(2);
+    expect(network.token).toHaveLength(0);
+    // The re-auth the person starts asks for the scope the server challenged with.
+    expect(mcpSignInScopes(server.name, env, [])).toContain("notes:write");
   });
 
   it("a failed refresh (invalid_grant) gives the existing re-login signal", async () => {
