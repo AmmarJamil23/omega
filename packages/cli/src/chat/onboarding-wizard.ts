@@ -558,12 +558,19 @@ function renderStep(
       }
     }
     lines.push("", `  ${s.muted("set one:")} ${s.accent("/getstarted use <provider>")} ${s.muted("e.g. /getstarted use anthropic")}`);
+  } else if (step === "project" && hasGit) {
+    lines.push(
+      `  ${s.bold("Scan your project")}`,
+      `  ${s.muted("Let omega scan your repo's structure; inspect stored notes with /memory.")}`,
+      "",
+      `  ${s.accent("/init")} ${s.muted("scan this project (takes a few seconds)")}`
+    );
   } else if (step === "project") {
     lines.push(
-      `  ${s.bold(hasGit ? "Scan your project" : "Look at this folder")}`,
-      `  ${s.muted(hasGit ? "Let omega scan your repo's structure; inspect stored notes with /memory." : "Let omega look at the files here; inspect stored notes with /memory.")}`,
+      `  ${s.bold("Look at this folder")}`,
+      `  ${s.muted("Let omega look at the files here; inspect stored notes with /memory.")}`,
       "",
-      `  ${s.accent("/init")} ${s.muted(hasGit ? "scan this project (takes a few seconds)" : "look at this folder (takes a few seconds)")}`
+      `  ${s.accent("/init")} ${s.muted("look at this folder (takes a few seconds)")}`
     );
   } else if (step === "connect") {
     const tools = connectorExampleLabels(["productivity", "dev"], 3).join(", ");
