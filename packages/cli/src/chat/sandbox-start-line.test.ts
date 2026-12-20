@@ -14,7 +14,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { runDoctorCli } from "../doctor/doctor-command.js";
-import { chatNetworkNoneHost } from "./sandbox-policy.js";
+import { chatNetworkNoneHost, chatSandboxNetworkHost } from "./sandbox-policy.js";
 import * as startLine from "./sandbox-start-line.js";
 
 // The launcher choice (bubblewrap, else Docker, each by its probe) is seamed: a launch test sets what it picks, and by
@@ -68,7 +68,17 @@ const RESTRICTED_PROBE = () => ({
 });
 const DOCKER_PRESENT: SandboxDockerProbe = { usable: true, serverVersion: "29.2.1" };
 const DOCKER_ABSENT: SandboxDockerProbe = { usable: false, reason: "no docker executable on PATH" };
-const ubuntu = (docker: SandboxDockerProbe): SandboxNetworkNoneHostInput => ({ platform: "linux", probeNamespace: RESTRICTED_PROBE, probeDocker: () => docker });
+const RESTRICTED_EGRESS_PROBE = () => ({
+  ok: false as const,
+  reason: "an egress network namespace could not be created (no ip executable)",
+  restriction: { sysctl: "kernel.apparmor_restrict_unprivileged_userns", value: "1", allow: "0" }
+});
+const ubuntu = (docker: SandboxDockerProbe): SandboxNetworkNoneHostInput => ({
+  platform: "linux",
+  probeNamespace: RESTRICTED_PROBE,
+  probeEgressNamespace: RESTRICTED_EGRESS_PROBE,
+  probeDocker: () => docker
+});
 /** A host whose probes throw: a launch that asks them fails, so a launch that passes asked neither. */
 const UNASKED: SandboxNetworkNoneHostInput = {
   platform: "linux",
@@ -263,6 +273,34 @@ describe("line mode: the launch's sandbox line, only when it matters", () => {
   it("keeps the project warning after setup.completedAt is recorded", async () => {
     const transcript = await lineModeLaunch("local-network-none", ubuntu(DOCKER_ABSENT), { setupCompleted: true });
     expect(sandboxHostLines(transcript)).toEqual([`  ${LINE_REFUSED}`]);
+  });
+
+  it("uses the exact egress probe instead of the network-none probe", async () => {
+    const host: SandboxNetworkNoneHostInput = {
+      platform: "linux",
+      probeNamespace: () => { throw new Error("network-none probe must not decide egress"); },
+      probeEgressNamespace: () => ({
+        ok: true as const,
+        executable: "/usr/bin/unshare",
+        args: ["--user", "--map-root-user", "--net", "--pid", "--fork", "--kill-child", "--"],
+        ip: "/usr/sbin/ip",
+        setpriv: "/usr/bin/setpriv"
+      }),
+      probeDocker: () => DOCKER_ABSENT
+    };
+    const root = await workspace("local-network-egress");
+    expect(startLine.chatSandboxStartLine(root, (project) => chatSandboxNetworkHost(project, host))).toBeUndefined();
+  });
+
+  it("warns when egress is refused even if network-none is enforceable", async () => {
+    const host: SandboxNetworkNoneHostInput = {
+      platform: "linux",
+      probeNamespace: () => ({ ok: true as const, executable: "/usr/bin/unshare", args: ["--user", "--map-current-user", "--net", "--"] }),
+      probeEgressNamespace: () => ({ ok: false as const, reason: "no ip executable", missingIp: true }),
+      probeDocker: () => DOCKER_ABSENT
+    };
+    const root = await workspace("local-network-egress");
+    expect(startLine.chatSandboxStartLine(root, (project) => chatSandboxNetworkHost(project, host))).toContain("this project's shell commands are refused");
   });
 
   it("restricted host, no Docker, the project's local network-none sandbox: exactly one line, its commands are refused", async () => {

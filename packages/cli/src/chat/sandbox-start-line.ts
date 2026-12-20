@@ -154,12 +154,14 @@ export function chatProjectSandboxOutcome(project: ChatProjectNetworkSandbox, re
  * the workspace's project sets such a sandbox, and `shell.mountNamespace` only when the session runs chat's own shell on
  * this host, so a launch with neither runs no probe for this.
  */
-export function chatSandboxStartLine(workspaceRoot: string, host: () => SandboxNetworkNoneHostReport, shell?: ChatOwnShell, scriptsLauncher?: ChatCodeScriptsLauncher): string | undefined {
+export type ChatSandboxNetworkHost = (project?: ChatProjectNetworkSandbox) => SandboxNetworkNoneHostReport;
+
+export function chatSandboxStartLine(workspaceRoot: string, host: ChatSandboxNetworkHost, shell?: ChatOwnShell, scriptsLauncher?: ChatCodeScriptsLauncher): string | undefined {
   const project = chatProjectNetworkSandbox(workspaceRoot);
   const shellOnHost = shell?.onHost === true;
   if (project === undefined && !shellOnHost) return undefined;
   const mountNamespace = shellOnHost ? shell.mountNamespace() : undefined;
-  return chatSandboxLineFor(project, project === undefined ? undefined : host(), mountNamespace, scriptsLauncher);
+  return chatSandboxLineFor(project, project === undefined ? undefined : host(project), mountNamespace, scriptsLauncher);
 }
 
 /**
@@ -208,7 +210,7 @@ export async function chatCodeScriptsLauncher(scriptsOn: boolean): Promise<ChatC
  * nothing more. The shell's mount namespace is asked once.
  */
 export async function chatSessionSandboxStartLine(
-  workspaceRoot: string, host: () => SandboxNetworkNoneHostReport, shell: ChatOwnShell | undefined, scriptsOn: boolean
+  workspaceRoot: string, host: ChatSandboxNetworkHost, shell: ChatOwnShell | undefined, scriptsOn: boolean
 ): Promise<string | undefined> {
   let asked: { readonly report: SandboxMountNamespaceReport | undefined } | undefined;
   const once: ChatOwnShell | undefined = shell === undefined ? undefined : {
