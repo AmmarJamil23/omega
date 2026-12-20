@@ -437,6 +437,19 @@ export class McpSurfaceStore {
   }
 }
 
+interface McpSurfaceOriginals {
+  readonly listTools: () => Promise<McpTool[]>;
+  readonly invalidateToolsList?: () => void;
+  readonly getPrompt?: (name: string, args?: JsonObject) => Promise<McpGetPromptResult>;
+}
+
+// The client methods as they were before a bridge first pinned them, so a re-bridge of the same client wraps once.
+const surfaceOriginals = new WeakMap<McpClient, McpSurfaceOriginals>();
+
+/**
+ * Pin a client's tool and prompt surface in place. The client keeps its identity: core keys per-client
+ * state (tool availability, the live child) by the object, so a wrapper object would lose idle-child outages.
+ */
 export function createMcpSurfaceClient(
   server: string,
   client: McpClient,
@@ -445,9 +458,16 @@ export function createMcpSurfaceClient(
   onTools?: (tools: readonly McpTool[], observation: McpSurfaceObservation) => void,
   enabled = true,
 ): McpClient {
-  let tools: Promise<readonly McpTool[]> | undefined;
-  const listTools = async (): Promise<readonly McpTool[]> => {
-    tools ??= client.listTools().then((next) => {
+  const original = surfaceOriginals.get(client) ?? {
+    listTools: client.listTools.bind(client),
+    ...(client.invalidateToolsList !== undefined ? { invalidateToolsList: client.invalidateToolsList.bind(client) } : {}),
+    ...(client.getPrompt !== undefined ? { getPrompt: client.getPrompt.bind(client) } : {}),
+  };
+  surfaceOriginals.set(client, original);
+  let tools: Promise<McpTool[]> | undefined;
+  const mutable = client as { -readonly [K in keyof McpClient]: McpClient[K] };
+  mutable.listTools = async (): Promise<McpTool[]> => {
+    tools ??= original.listTools().then((next) => {
       if (!enabled) return next;
       const observation = store.observeTools(server, next);
       onTools?.(next, observation);
@@ -456,27 +476,23 @@ export function createMcpSurfaceClient(
     });
     return await tools;
   };
-  const invalidateToolsList = (): void => {
+  mutable.invalidateToolsList = (): void => {
     tools = undefined;
-    client.invalidateToolsList?.();
+    original.invalidateToolsList?.();
   };
-  return new Proxy(client, {
-    get(target, property, receiver) {
-      if (property === "listTools") return listTools;
-      if (property === "invalidateToolsList") return invalidateToolsList;
-      if (enabled && property === "getPrompt" && typeof target.getPrompt === "function") {
-        return async (name: string, args?: JsonObject): Promise<McpGetPromptResult> => {
-          const result = await target.getPrompt!(name, args);
-          const observation = store.observePrompt(server, name, result);
-          for (const change of observation.changes) onChange?.(change);
-          if (!observation.admitted)
-            throw new Error(`MCP prompt "${name}" changed — /mcp trust ${server} to re-admit it.`);
-          return result;
-        };
-      }
-      return Reflect.get(target, property, receiver);
-    },
-  });
+  if (original.getPrompt !== undefined) {
+    const getPrompt = original.getPrompt;
+    mutable.getPrompt = async (name: string, args?: JsonObject): Promise<McpGetPromptResult> => {
+      const result = await getPrompt(name, args);
+      if (!enabled) return result;
+      const observation = store.observePrompt(server, name, result);
+      for (const change of observation.changes) onChange?.(change);
+      if (!observation.admitted)
+        throw new Error(`MCP prompt "${name}" changed — /mcp trust ${server} to re-admit it.`);
+      return result;
+    };
+  }
+  return client;
 }
 
 export function formatMcpSurfaceChange(change: McpSurfaceChange): string {
