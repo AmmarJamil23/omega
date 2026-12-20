@@ -117,6 +117,7 @@ function toolCardFromEvent(tool: TuiTool): TuiToolCard {
     ...(tool.raw !== undefined ? { raw: capSettledToolText(tool.raw) } : {}),
     ...(tool.summary !== undefined ? { summary: tool.summary } : {}),
     ...(tool.elapsedMs !== undefined ? { elapsedMs: tool.elapsedMs } : {}),
+    ...(tool.interactiveView !== undefined ? { interactiveView: tool.interactiveView } : {}),
     ...(diffSummary !== undefined ? { diffSummary } : {}),
     ...(diffTruncated ? { diffTruncated: true } : {}),
     ...(diffTotalLines !== undefined ? { diffTotalLines } : {})
@@ -187,7 +188,8 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
       if (eventTool.state === "ok" || eventTool.state === "failed") {
         const remaining = tools.filter((t) => t.id !== eventTool.id);
         const card = toolCardFromEvent(eventTool);
-        if (eventTool.state === "ok" && classifyToolProgressCategory(card) !== "other") {
+        // Interactive MCP Apps remain standalone so the `o` affordance is never hidden in a grouped row.
+        if (eventTool.state === "ok" && eventTool.interactiveView === undefined && classifyToolProgressCategory(card) !== "other") {
           return { ...state, tools: remaining, toolRun: [...state.toolRun, card] };
         }
         const flushed = flushToolRun(state);
