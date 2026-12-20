@@ -8,6 +8,7 @@ import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement } fro
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type ReusableLoginVendor } from "../reusable-login.js";
 import { Branding } from "./components/Branding.js";
+import { isClaudeCodeRoute } from "../claude-code-chat-only.js";
 import { Transcript } from "./components/Transcript.js";
 import { FullscreenTranscript } from "./components/FullscreenTranscript.js";
 import { FULLSCREEN_WHEEL_ROWS, useFullscreenTranscript } from "./use-fullscreen-transcript.js";
@@ -4539,6 +4540,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const historySearchBinding = useMemo(() => resolvedKeymap.get("history-search"), [resolvedKeymap]);
   const clipboardBinding = useMemo(() => resolvedKeymap.get("clipboard-paste"), [resolvedKeymap]);
 
+  const chatOnly = isClaudeCodeRoute(state.status.providerId);
+  useChatOnlyNote(chatOnly, dispatch);
   const messagesEmpty = state.messages.length === 0;
   const brandingHeader = useMemo(() => (
     <Box marginBottom={1} flexDirection="column">
@@ -4550,6 +4553,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       <Branding
         theme={theme}
         model={state.status.model}
+        chatOnly={chatOnly}
         {...(remoteIdentity === undefined && state.status.branch !== undefined ? { branch: state.status.branch } : {})}
         sandbox={state.status.sandbox}
         {...(remoteIdentity === undefined ? { cwd: workspaceRoot ?? process.cwd() } : {})}
@@ -4568,6 +4572,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     cols,
     remoteIdentity,
     state.status.model,
+    chatOnly,
     state.status.branch,
     state.status.sandbox,
     workspaceRoot,
@@ -5744,6 +5749,7 @@ import { PendingLoginLine } from "./components/PendingLoginLine.js";
 // Imported last for the same reason: the live activity line, its settled summary and the background tray.
 import { BackgroundTray } from "./components/BackgroundTray.js";
 import { useLiveActivity } from "./use-live-activity.js";
+import { useChatOnlyNote } from "./use-chat-only-note.js";
 
 /** `/model refresh` or `/models refresh`: the picker query is the one word `refresh` (any case). */
 function isModelListRefreshQuery(query: string | undefined): boolean {
