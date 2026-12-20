@@ -27,9 +27,10 @@ export function deriveRosterRolesFromCandidates(
     const description = candidate.capabilities.replace(/\s+/g, " ").trim();
     return {
       name,
-      description: description.length > MAX_ROLE_DESCRIPTION_CHARS
-        ? `${description.slice(0, MAX_ROLE_DESCRIPTION_CHARS - 3)}...`
-        : description,
+      description:
+        description.length > MAX_ROLE_DESCRIPTION_CHARS
+          ? `${description.slice(0, MAX_ROLE_DESCRIPTION_CHARS - 3)}...`
+          : description,
       required: false,
     };
   });

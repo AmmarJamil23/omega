@@ -19,7 +19,10 @@ export function configHelpText(): string {
   ].join("\n");
 }
 
-export async function configCommand(args: readonly string[], io: ConfigCommandIo = {}): Promise<number> {
+export async function configCommand(
+  args: readonly string[],
+  io: ConfigCommandIo = {},
+): Promise<number> {
   const write = (chunk: string): void => {
     (io.stdout ?? process.stdout).write(chunk);
   };
@@ -30,7 +33,11 @@ export async function configCommand(args: readonly string[], io: ConfigCommandIo
   const subcommand = args[0];
   if (subcommand !== "reset" && subcommand !== "undo") {
     const message = `Unknown config command "${subcommand}". Try: omega config --help`;
-    write(args.includes("--json") ? `${JSON.stringify({ ok: false, error: message })}\n` : `${message}\n`);
+    write(
+      args.includes("--json")
+        ? `${JSON.stringify({ ok: false, error: message })}\n`
+        : `${message}\n`,
+    );
     return 2;
   }
   const result = runFeaturesCommand(args, {

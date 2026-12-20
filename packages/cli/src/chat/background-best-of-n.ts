@@ -57,7 +57,7 @@ export function diffSizeFromStat(stat: string | undefined): number | null {
 }
 
 export function rankBackgroundBestOfCandidates(
-  candidates: readonly BackgroundBestOfCandidate[]
+  candidates: readonly BackgroundBestOfCandidate[],
 ): readonly BackgroundBestOfCandidate[] {
   return [...candidates].sort((left, right) => {
     const leftPassed = left.verification?.passed === true ? 0 : 1;
@@ -80,7 +80,7 @@ export async function runBackgroundVerification(input: {
       cwd: input.cwd,
       timeout: VERIFICATION_TIMEOUT_MS,
       maxBuffer: 1 * 1024 * 1024,
-      shell: "/bin/sh"
+      shell: "/bin/sh",
     });
     const output = verificationOutput(result.stdout, result.stderr);
     return {
@@ -88,10 +88,11 @@ export async function runBackgroundVerification(input: {
       passed: true,
       exitCode: 0,
       ...(output !== undefined ? { output } : {}),
-      durationMs: Date.now() - started
+      durationMs: Date.now() - started,
     };
   } catch (error) {
-    const record = error !== null && typeof error === "object" ? error as Record<string, unknown> : undefined;
+    const record =
+      error !== null && typeof error === "object" ? (error as Record<string, unknown>) : undefined;
     const code = record?.code;
     const exitCode = typeof code === "number" ? code : null;
     const stdout = typeof record?.stdout === "string" ? record.stdout : "";
@@ -102,13 +103,16 @@ export async function runBackgroundVerification(input: {
       passed: false,
       exitCode,
       ...(output !== undefined ? { output } : {}),
-      durationMs: Date.now() - started
+      durationMs: Date.now() - started,
     };
   }
 }
 
 function verificationOutput(stdout: string, stderr: string): string | undefined {
-  const output = [stdout, stderr].filter((part) => part.length > 0).join("\n").trim();
+  const output = [stdout, stderr]
+    .filter((part) => part.length > 0)
+    .join("\n")
+    .trim();
   if (output.length === 0) return undefined;
   return output.length <= VERIFICATION_OUTPUT_MAX_CHARS
     ? output

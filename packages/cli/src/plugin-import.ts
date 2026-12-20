@@ -4,7 +4,7 @@ import {
   OMEGA_PLUGIN_MANIFEST_PROTOCOL,
   parseOmegaPluginManifest,
   type OmegaPluginManifestParse,
-  type OmegaPluginMcpServerContribution
+  type OmegaPluginMcpServerContribution,
 } from "@omega/core";
 
 /** External plugin layouts accepted by `omega plugins add`. */
@@ -36,7 +36,10 @@ function nonEmptyString(value: unknown): string | undefined {
 }
 
 function safeToken(value: string, fallback: string): string {
-  const token = value.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "");
+  const token = value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^-+|-+$/gu, "");
   return token || fallback;
 }
 
@@ -46,7 +49,7 @@ function sourceCandidates(root: string): readonly { format: ExternalPluginFormat
     { format: "codex", file: path.join(root, ".codex-plugin", "plugin.json") },
     { format: "codex", file: path.join(root, ".codex-plugin", "manifest.json") },
     { format: "codex", file: path.join(root, "codex-plugin.json") },
-    { format: "gemini-cli", file: path.join(root, "gemini-extension.json") }
+    { format: "gemini-cli", file: path.join(root, "gemini-extension.json") },
   ];
 }
 
@@ -64,16 +67,21 @@ function directoryHasFiles(root: string, relative: string, suffix?: string): boo
   const dir = path.join(root, relative);
   try {
     if (!statSync(dir).isDirectory()) return false;
-    return suffix === undefined || readdirSync(dir).some((entry) => entry.toLowerCase().endsWith(suffix));
+    return (
+      suffix === undefined || readdirSync(dir).some((entry) => entry.toLowerCase().endsWith(suffix))
+    );
   } catch {
     return false;
   }
 }
 
-function readMcpConfig(root: string, source: ExternalPluginSource): Record<string, unknown> | undefined {
+function readMcpConfig(
+  root: string,
+  source: ExternalPluginSource,
+): Record<string, unknown> | undefined {
   const candidates = [
     path.join(root, ".mcp.json"),
-    ...(source.format === "gemini-cli" ? [path.join(root, "mcp.json")] : [])
+    ...(source.format === "gemini-cli" ? [path.join(root, "mcp.json")] : []),
   ];
   for (const file of candidates) {
     const parsed = readJson(file);
@@ -84,12 +92,15 @@ function readMcpConfig(root: string, source: ExternalPluginSource): Record<strin
 
 function stringRecord(value: unknown): Record<string, string> {
   if (!isRecord(value)) return {};
-  return Object.fromEntries(Object.entries(value).filter(([, item]) => typeof item === "string")) as Record<string, string>;
+  return Object.fromEntries(
+    Object.entries(value).filter(([, item]) => typeof item === "string"),
+  ) as Record<string, string>;
 }
 
 function mcpEntries(source: ExternalPluginSource, root: string): Record<string, unknown> {
   const config = readMcpConfig(root, source);
-  const raw = config?.mcpServers ?? config?.mcp_servers ?? source.raw.mcpServers ?? source.raw.mcp_servers;
+  const raw =
+    config?.mcpServers ?? config?.mcp_servers ?? source.raw.mcpServers ?? source.raw.mcp_servers;
   return isRecord(raw) ? raw : {};
 }
 
@@ -97,7 +108,13 @@ function configName(server: string, key: string): string {
   return `OMEGA_PLUGIN_${safeToken(server, "SERVER").replace(/-/gu, "_").toUpperCase()}_${safeToken(key, "VALUE").replace(/-/gu, "_").toUpperCase()}`;
 }
 
-function adaptMcpServers(source: ExternalPluginSource, root: string): { servers: OmegaPluginMcpServerContribution[]; config: { name: string; description: string; required: true; secret: true }[] } {
+function adaptMcpServers(
+  source: ExternalPluginSource,
+  root: string,
+): {
+  servers: OmegaPluginMcpServerContribution[];
+  config: { name: string; description: string; required: true; secret: true }[];
+} {
   const servers: OmegaPluginMcpServerContribution[] = [];
   const config: { name: string; description: string; required: true; secret: true }[] = [];
   const seenConfig = new Set<string>();
@@ -105,15 +122,25 @@ function adaptMcpServers(source: ExternalPluginSource, root: string): { servers:
     if (!isRecord(rawValue)) continue;
     const name = safeToken(rawName, "server").replace(/-/gu, "_");
     const command = nonEmptyString(rawValue.command);
-    const url = nonEmptyString(rawValue.url) ?? nonEmptyString(rawValue.httpUrl) ?? nonEmptyString(rawValue.serverUrl);
+    const url =
+      nonEmptyString(rawValue.url) ??
+      nonEmptyString(rawValue.httpUrl) ??
+      nonEmptyString(rawValue.serverUrl);
     if ((command === undefined) === (url === undefined)) continue;
-    const args = Array.isArray(rawValue.args) ? rawValue.args.filter((value): value is string => typeof value === "string") : [];
+    const args = Array.isArray(rawValue.args)
+      ? rawValue.args.filter((value): value is string => typeof value === "string")
+      : [];
     const rawEnv = stringRecord(rawValue.env);
     const env: Record<string, string> = {};
     for (const key of Object.keys(rawEnv).sort()) {
       const variable = /^[A-Z][A-Z0-9_]*$/u.test(key) ? key : configName(name, key);
       if (!seenConfig.has(variable)) {
-        config.push({ name: variable, description: `Imported MCP configuration for ${rawName}.${key}`, required: true, secret: true });
+        config.push({
+          name: variable,
+          description: `Imported MCP configuration for ${rawName}.${key}`,
+          required: true,
+          secret: true,
+        });
         seenConfig.add(variable);
       }
       env[key] = `\${config:${variable}}`;
@@ -123,7 +150,12 @@ function adaptMcpServers(source: ExternalPluginSource, root: string): { servers:
     for (const key of Object.keys(headers).sort()) {
       const variable = configName(name, `header_${key}`);
       if (!seenConfig.has(variable)) {
-        config.push({ name: variable, description: `Imported MCP header for ${rawName}.${key}`, required: true, secret: true });
+        config.push({
+          name: variable,
+          description: `Imported MCP header for ${rawName}.${key}`,
+          required: true,
+          secret: true,
+        });
         seenConfig.add(variable);
       }
       safeHeaders[key] = `\${config:${variable}}`;
@@ -134,13 +166,16 @@ function adaptMcpServers(source: ExternalPluginSource, root: string): { servers:
       ...(url !== undefined ? { url } : {}),
       args,
       env,
-      headers: safeHeaders
+      headers: safeHeaders,
     });
   }
   return { servers, config };
 }
 
-function contributionPaths(root: string, source: ExternalPluginSource): {
+function contributionPaths(
+  root: string,
+  source: ExternalPluginSource,
+): {
   readonly skills: boolean;
   readonly commands: boolean;
   readonly agents: boolean;
@@ -150,9 +185,14 @@ function contributionPaths(root: string, source: ExternalPluginSource): {
   return {
     skills: directoryHasFiles(root, "skills"),
     commands: directoryHasFiles(root, "commands", ".md"),
-    agents: directoryHasFiles(root, "agents", ".md") || directoryHasFiles(root, path.join(".claude", "agents"), ".md"),
-    hooks: existsSync(path.join(root, "hooks", "hooks.json")) || existsSync(path.join(root, "hooks.json")),
-    context: source.format === "gemini-cli" && nonEmptyString(source.raw.contextFileName) !== undefined
+    agents:
+      directoryHasFiles(root, "agents", ".md") ||
+      directoryHasFiles(root, path.join(".claude", "agents"), ".md"),
+    hooks:
+      existsSync(path.join(root, "hooks", "hooks.json")) ||
+      existsSync(path.join(root, "hooks.json")),
+    context:
+      source.format === "gemini-cli" && nonEmptyString(source.raw.contextFileName) !== undefined,
   };
 }
 
@@ -166,7 +206,11 @@ function externalVersion(source: ExternalPluginSource): string {
   return version !== undefined && SEMVER.test(version) ? version : "0.0.0";
 }
 
-function unsupportedContributions(root: string, source: ExternalPluginSource, paths: ReturnType<typeof contributionPaths>): Array<{ contribution: string; path: string; reason: string }> {
+function unsupportedContributions(
+  root: string,
+  source: ExternalPluginSource,
+  paths: ReturnType<typeof contributionPaths>,
+): Array<{ contribution: string; path: string; reason: string }> {
   const entries: Array<{ contribution: string; path: string; reason: string }> = [];
   const seen = new Set<string>();
   const add = (contribution: string, relativePath: string, reason: string): void => {
@@ -174,8 +218,18 @@ function unsupportedContributions(root: string, source: ExternalPluginSource, pa
     seen.add(contribution);
     entries.push({ contribution, path: relativePath, reason });
   };
-  if (paths.hooks || source.raw.hooks !== undefined) add("hooks", "hooks/hooks.json", "Omega does not execute imported lifecycle hooks until their trust adapter is available");
-  if (paths.context) add("context", nonEmptyString(source.raw.contextFileName) ?? "context", "Gemini context files have no direct Omega skill or instruction equivalent");
+  if (paths.hooks || source.raw.hooks !== undefined)
+    add(
+      "hooks",
+      "hooks/hooks.json",
+      "Omega does not execute imported lifecycle hooks until their trust adapter is available",
+    );
+  if (paths.context)
+    add(
+      "context",
+      nonEmptyString(source.raw.contextFileName) ?? "context",
+      "Gemini context files have no direct Omega skill or instruction equivalent",
+    );
   const unsupported = ["mods", "monitors", "bin", "lsp", "providers", "ui"] as const;
   for (const contribution of unsupported) {
     if (source.raw[contribution] !== undefined || existsSync(path.join(root, contribution))) {
@@ -190,20 +244,32 @@ function unsupportedContributions(root: string, source: ExternalPluginSource, pa
  * that is copied into the native manifest; text contributions are recorded with a compatibility grade
  * and are loaded by their existing guidance/command/agent readers.
  */
-export function adaptExternalPlugin(root: string, source: ExternalPluginSource = readExternalPluginSource(root)!): OmegaPluginManifestParse {
-  if (source === undefined) return { ok: false, errors: ["no supported Claude Code, Codex or Gemini CLI plugin manifest was found"] };
+export function adaptExternalPlugin(
+  root: string,
+  source: ExternalPluginSource = readExternalPluginSource(root)!,
+): OmegaPluginManifestParse {
+  if (source === undefined)
+    return {
+      ok: false,
+      errors: ["no supported Claude Code, Codex or Gemini CLI plugin manifest was found"],
+    };
   const name = externalName(source, root);
   const token = safeToken(name, source.format);
   const id = `${source.format === "claude-code" ? "claude" : source.format === "gemini-cli" ? "gemini" : "codex"}.${token}`;
   const paths = contributionPaths(root, source);
   const mcp = adaptMcpServers(source, root);
-  const imported = ["mcpServers", ...(paths.skills ? ["skills"] : []), ...(paths.commands ? ["commands"] : []), ...(paths.agents ? ["agents"] : [])];
+  const imported = [
+    "mcpServers",
+    ...(paths.skills ? ["skills"] : []),
+    ...(paths.commands ? ["commands"] : []),
+    ...(paths.agents ? ["agents"] : []),
+  ];
   const notLoaded = unsupportedContributions(root, source, paths);
   const compatibility = {
     source: source.format,
-    grade: notLoaded.length === 0 ? "full" as const : "partial" as const,
+    grade: notLoaded.length === 0 ? ("full" as const) : ("partial" as const),
     imported,
-    notLoaded
+    notLoaded,
   };
   const contributes: Record<string, unknown> = { mcpServers: mcp.servers };
   if (paths.skills) contributes.skills = { path: "skills" };
@@ -217,11 +283,15 @@ export function adaptExternalPlugin(root: string, source: ExternalPluginSource =
     name,
     version: externalVersion(source),
     description: nonEmptyString(source.raw.description) ?? `Imported ${source.format} plugin`,
-    ...(nonEmptyString(source.raw.homepage) !== undefined ? { homepage: nonEmptyString(source.raw.homepage) } : {}),
-    ...(nonEmptyString(source.raw.author) !== undefined ? { publisher: nonEmptyString(source.raw.author) } : {}),
+    ...(nonEmptyString(source.raw.homepage) !== undefined
+      ? { homepage: nonEmptyString(source.raw.homepage) }
+      : {}),
+    ...(nonEmptyString(source.raw.author) !== undefined
+      ? { publisher: nonEmptyString(source.raw.author) }
+      : {}),
     engines: { omega: "*" },
     config: mcp.config,
     contributes,
-    compatibility
+    compatibility,
   });
 }

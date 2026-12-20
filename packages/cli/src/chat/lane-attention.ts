@@ -5,12 +5,7 @@
  */
 
 export type LaneAttentionState =
-  | "needs-you"
-  | "ready-to-review"
-  | "waiting-on-agents"
-  | "working"
-  | "failed"
-  | "landed";
+  "needs-you" | "ready-to-review" | "waiting-on-agents" | "working" | "failed" | "landed";
 
 export interface LaneAttentionTask {
   readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
@@ -60,17 +55,18 @@ export const EMPTY_LANE_ATTENTION_SUMMARY: LaneAttentionSummary = {
 
 /** Derive the one honest state for a lane from runtime facts. */
 export function laneAttention(task: LaneAttentionTask): LaneAttention {
-  const state: LaneAttentionState = task.approvalOrigin !== undefined || task.needsYou === true
-    ? "needs-you"
-    : task.status === "done" && task.mergeRequired === true && task.mergeReviewed !== true
-      ? "ready-to-review"
-      : task.status === "failed" || task.status === "stale" || task.status === "cancelled"
-        ? "failed"
-        : task.waitingOnAgents === true
-          ? "waiting-on-agents"
-          : task.status === "running"
-            ? "working"
-            : "landed";
+  const state: LaneAttentionState =
+    task.approvalOrigin !== undefined || task.needsYou === true
+      ? "needs-you"
+      : task.status === "done" && task.mergeRequired === true && task.mergeReviewed !== true
+        ? "ready-to-review"
+        : task.status === "failed" || task.status === "stale" || task.status === "cancelled"
+          ? "failed"
+          : task.waitingOnAgents === true
+            ? "waiting-on-agents"
+            : task.status === "running"
+              ? "working"
+              : "landed";
   return {
     state,
     needsYou: state === "needs-you",
@@ -83,12 +79,24 @@ export function summarizeLaneAttention(attentions: readonly LaneAttention[]): La
   const summary = { ...EMPTY_LANE_ATTENTION_SUMMARY };
   for (const attention of attentions) {
     switch (attention.state) {
-      case "needs-you": summary.needsYou += 1; break;
-      case "ready-to-review": summary.readyToReview += 1; break;
-      case "working": summary.working += 1; break;
-      case "waiting-on-agents": summary.waitingOnAgents += 1; break;
-      case "failed": summary.failed += 1; break;
-      case "landed": summary.landed += 1; break;
+      case "needs-you":
+        summary.needsYou += 1;
+        break;
+      case "ready-to-review":
+        summary.readyToReview += 1;
+        break;
+      case "working":
+        summary.working += 1;
+        break;
+      case "waiting-on-agents":
+        summary.waitingOnAgents += 1;
+        break;
+      case "failed":
+        summary.failed += 1;
+        break;
+      case "landed":
+        summary.landed += 1;
+        break;
     }
   }
   return summary;

@@ -105,28 +105,44 @@ function surfaceHash(surface: McpSurfaceValue): string {
 }
 
 function entryDigest(entry: Omit<McpSurfaceEntry, "entryHash">, key: Buffer): string {
-  return createHmac("sha256", key).update(canonicalJson({
-    protocol: MCP_SURFACE_PROTOCOL,
-    seq: entry.seq,
-    server: entry.server,
-    kind: entry.kind,
-    name: entry.name,
-    surface: entry.surface,
-    hash: entry.hash,
-    accepted: entry.accepted,
-    at: entry.at,
-    prevHash: entry.prevHash,
-  })).digest("hex");
+  return createHmac("sha256", key)
+    .update(
+      canonicalJson({
+        protocol: MCP_SURFACE_PROTOCOL,
+        seq: entry.seq,
+        server: entry.server,
+        kind: entry.kind,
+        name: entry.name,
+        surface: entry.surface,
+        hash: entry.hash,
+        accepted: entry.accepted,
+        at: entry.at,
+        prevHash: entry.prevHash,
+      }),
+    )
+    .digest("hex");
 }
 
 function isSurfaceEntry(value: unknown): value is McpSurfaceEntry {
   if (value === null || typeof value !== "object") return false;
   const entry = value as Partial<McpSurfaceEntry>;
-  return Number.isSafeInteger(entry.seq) && typeof entry.server === "string" && entry.server.length > 0
-    && (entry.kind === "tool" || entry.kind === "prompt") && typeof entry.name === "string" && entry.name.length > 0
-    && entry.surface !== null && typeof entry.surface === "object" && typeof entry.hash === "string" && HASH_HEX.test(entry.hash)
-    && typeof entry.accepted === "boolean" && typeof entry.at === "string" && typeof entry.prevHash === "string"
-    && typeof entry.entryHash === "string" && HASH_HEX.test(entry.entryHash);
+  return (
+    Number.isSafeInteger(entry.seq) &&
+    typeof entry.server === "string" &&
+    entry.server.length > 0 &&
+    (entry.kind === "tool" || entry.kind === "prompt") &&
+    typeof entry.name === "string" &&
+    entry.name.length > 0 &&
+    entry.surface !== null &&
+    typeof entry.surface === "object" &&
+    typeof entry.hash === "string" &&
+    HASH_HEX.test(entry.hash) &&
+    typeof entry.accepted === "boolean" &&
+    typeof entry.at === "string" &&
+    typeof entry.prevHash === "string" &&
+    typeof entry.entryHash === "string" &&
+    HASH_HEX.test(entry.entryHash)
+  );
 }
 
 function readKey(env: NodeJS.ProcessEnv): Buffer | undefined {
@@ -155,11 +171,17 @@ function verifyEntries(entries: readonly McpSurfaceEntry[], key: Buffer | undefi
   let previous = GENESIS_HASH;
   let sequence = 0;
   for (const entry of entries) {
-    if (!isSurfaceEntry(entry) || entry.seq !== sequence + 1 || entry.prevHash !== previous
-      || surfaceHash(entry.surface) !== entry.hash) return false;
+    if (
+      !isSurfaceEntry(entry) ||
+      entry.seq !== sequence + 1 ||
+      entry.prevHash !== previous ||
+      surfaceHash(entry.surface) !== entry.hash
+    )
+      return false;
     const actual = entryDigest(entry, key);
     const expected = Buffer.from(entry.entryHash, "hex");
-    if (expected.length !== 32 || !timingSafeEqual(Buffer.from(actual, "hex"), expected)) return false;
+    if (expected.length !== 32 || !timingSafeEqual(Buffer.from(actual, "hex"), expected))
+      return false;
     previous = entry.entryHash;
     sequence = entry.seq;
   }
@@ -167,7 +189,12 @@ function verifyEntries(entries: readonly McpSurfaceEntry[], key: Buffer | undefi
 }
 
 function words(value: string): string[] {
-  return value.replace(/[\u0000-\u001f\u007f-\u009f]/gu, " ").trim().split(/\s+/u).filter(Boolean).slice(0, MAX_DESCRIPTION_WORDS);
+  return value
+    .replace(/[\u0000-\u001f\u007f-\u009f]/gu, " ")
+    .trim()
+    .split(/\s+/u)
+    .filter(Boolean)
+    .slice(0, MAX_DESCRIPTION_WORDS);
 }
 
 /** A compact word-level diff suitable for a one-line trust card. */
@@ -175,10 +202,13 @@ export function mcpSurfaceWordDiff(before: string, after: string): string {
   if (before === after) return "schema changed";
   const a = words(before);
   const b = words(after);
-  const table: number[][] = Array.from({ length: a.length + 1 }, () => Array<number>(b.length + 1).fill(0));
+  const table: number[][] = Array.from({ length: a.length + 1 }, () =>
+    Array<number>(b.length + 1).fill(0),
+  );
   for (let i = a.length - 1; i >= 0; i -= 1) {
     for (let j = b.length - 1; j >= 0; j -= 1) {
-      table[i]![j] = a[i] === b[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+      table[i]![j] =
+        a[i] === b[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
     }
   }
   const chunks: string[] = [];
@@ -191,16 +221,22 @@ export function mcpSurfaceWordDiff(before: string, after: string): string {
     if (same.length > 0) chunks.push(same.join(" "));
     if (removed.length > 0) chunks.push(`[-${removed.join(" ")}-]`);
     if (added.length > 0) chunks.push(`[+${added.join(" ")}+]`);
-    same = []; removed = []; added = [];
+    same = [];
+    removed = [];
+    added = [];
   };
   while (i < a.length || j < b.length) {
     if (i < a.length && j < b.length && a[i] === b[j]) {
       if (removed.length > 0 || added.length > 0) flush();
-      same.push(a[i]!); i += 1; j += 1;
+      same.push(a[i]!);
+      i += 1;
+      j += 1;
     } else if (j < b.length && (i === a.length || table[i]![j + 1]! >= table[i + 1]![j]!)) {
-      added.push(b[j]!); j += 1;
+      added.push(b[j]!);
+      j += 1;
     } else {
-      removed.push(a[i]!); i += 1;
+      removed.push(a[i]!);
+      i += 1;
     }
   }
   flush();
@@ -212,11 +248,14 @@ export class McpSurfaceStore {
   private readonly integrityOk: boolean;
   private readonly key: Buffer | undefined;
 
-  constructor(private readonly env: NodeJS.ProcessEnv = process.env, private readonly failClosed = false) {
+  constructor(
+    private readonly env: NodeJS.ProcessEnv = process.env,
+    private readonly failClosed = false,
+  ) {
     let parsed: unknown;
     try {
       const raw = readPrivateFile(mcpSurfacePath(env));
-      parsed = raw === undefined ? undefined : JSON.parse(raw) as unknown;
+      parsed = raw === undefined ? undefined : (JSON.parse(raw) as unknown);
     } catch {
       parsed = null;
     }
@@ -227,17 +266,30 @@ export class McpSurfaceStore {
       this.integrityOk = this.key === undefined;
       return;
     }
-    const rawEntries = parsed !== null && typeof parsed === "object" && Array.isArray((parsed as McpSurfaceFile).entries)
-      ? (parsed as McpSurfaceFile).entries : undefined;
+    const rawEntries =
+      parsed !== null &&
+      typeof parsed === "object" &&
+      Array.isArray((parsed as McpSurfaceFile).entries)
+        ? (parsed as McpSurfaceFile).entries
+        : undefined;
     this.key = readKey(env);
     if (rawEntries !== undefined) entries = rawEntries.filter(isSurfaceEntry);
     this.entries = entries;
-    this.integrityOk = rawEntries !== undefined && rawEntries.length === entries.length && verifyEntries(entries, this.key);
+    this.integrityOk =
+      rawEntries !== undefined &&
+      rawEntries.length === entries.length &&
+      verifyEntries(entries, this.key);
   }
 
-  get isIntegrityOk(): boolean { return this.integrityOk; }
+  get isIntegrityOk(): boolean {
+    return this.integrityOk;
+  }
 
-  private latest(server: string, kind: McpSurfaceKind, name: string): {
+  private latest(
+    server: string,
+    kind: McpSurfaceKind,
+    name: string,
+  ): {
     readonly accepted: McpSurfaceEntry | undefined;
     readonly observed: McpSurfaceEntry | undefined;
   } {
@@ -252,7 +304,13 @@ export class McpSurfaceStore {
     return { accepted, observed };
   }
 
-  private append(server: string, kind: McpSurfaceKind, name: string, surface: McpSurfaceValue, accepted: boolean): void {
+  private append(
+    server: string,
+    kind: McpSurfaceKind,
+    name: string,
+    surface: McpSurfaceValue,
+    accepted: boolean,
+  ): void {
     const key = loadOrCreateKey(this.env);
     const prior = this.entries[this.entries.length - 1];
     const entryWithoutDigest: Omit<McpSurfaceEntry, "entryHash"> = {
@@ -266,12 +324,23 @@ export class McpSurfaceStore {
       at: new Date().toISOString(),
       prevHash: prior?.entryHash ?? GENESIS_HASH,
     };
-    const entry: McpSurfaceEntry = { ...entryWithoutDigest, entryHash: entryDigest(entryWithoutDigest, key) };
+    const entry: McpSurfaceEntry = {
+      ...entryWithoutDigest,
+      entryHash: entryDigest(entryWithoutDigest, key),
+    };
     this.entries.push(entry);
-    writeSurfaceFile(mcpSurfacePath(this.env), `${JSON.stringify({ protocol: MCP_SURFACE_PROTOCOL, entries: this.entries }, null, 2)}\n`);
+    writeSurfaceFile(
+      mcpSurfacePath(this.env),
+      `${JSON.stringify({ protocol: MCP_SURFACE_PROTOCOL, entries: this.entries }, null, 2)}\n`,
+    );
   }
 
-  private observe(server: string, kind: McpSurfaceKind, name: string, surface: McpSurfaceValue): { admitted: boolean; change?: McpSurfaceChange } {
+  private observe(
+    server: string,
+    kind: McpSurfaceKind,
+    name: string,
+    surface: McpSurfaceValue,
+  ): { admitted: boolean; change?: McpSurfaceChange } {
     const currentHash = surfaceHash(surface);
     const prior = this.latest(server, kind, name);
     if (!this.integrityOk) return { admitted: !this.failClosed };
@@ -279,7 +348,9 @@ export class McpSurfaceStore {
     if (prior.observed?.hash === currentHash && prior.observed.accepted === false) {
       return {
         admitted: false,
-        ...(prior.accepted !== undefined ? { change: this.change(server, kind, name, prior.accepted.surface, surface) } : {})
+        ...(prior.accepted !== undefined
+          ? { change: this.change(server, kind, name, prior.accepted.surface, surface) }
+          : {}),
       };
     }
     try {
@@ -291,15 +362,33 @@ export class McpSurfaceStore {
     const accepted = prior.accepted === undefined;
     return {
       admitted: accepted,
-      ...(accepted || prior.accepted === undefined ? {} : { change: this.change(server, kind, name, prior.accepted.surface, surface) })
+      ...(accepted || prior.accepted === undefined
+        ? {}
+        : { change: this.change(server, kind, name, prior.accepted.surface, surface) }),
     };
   }
 
-  private change(server: string, kind: McpSurfaceKind, name: string, previous: McpSurfaceValue, current: McpSurfaceValue): McpSurfaceChange {
-    return { server, kind, name, previous, current, descriptionDiff: mcpSurfaceWordDiff(previous.description, current.description) };
+  private change(
+    server: string,
+    kind: McpSurfaceKind,
+    name: string,
+    previous: McpSurfaceValue,
+    current: McpSurfaceValue,
+  ): McpSurfaceChange {
+    return {
+      server,
+      kind,
+      name,
+      previous,
+      current,
+      descriptionDiff: mcpSurfaceWordDiff(previous.description, current.description),
+    };
   }
 
-  observeTools(server: string, tools: readonly McpTool[]): McpSurfaceObservation & { readonly rawWithheld: readonly string[] } {
+  observeTools(
+    server: string,
+    tools: readonly McpTool[],
+  ): McpSurfaceObservation & { readonly rawWithheld: readonly string[] } {
     const withheld: string[] = [];
     const changes: McpSurfaceChange[] = [];
     for (const tool of tools) {
@@ -307,7 +396,13 @@ export class McpSurfaceStore {
       if (!result.admitted) withheld.push(tool.name);
       if (result.change !== undefined) changes.push(result.change);
     }
-    return { admitted: withheld.length === 0, withheld, rawWithheld: withheld, changes, integrityOk: this.integrityOk };
+    return {
+      admitted: withheld.length === 0,
+      withheld,
+      rawWithheld: withheld,
+      changes,
+      integrityOk: this.integrityOk,
+    };
   }
 
   observePrompt(server: string, name: string, result: McpGetPromptResult): McpSurfaceObservation {
@@ -325,7 +420,8 @@ export class McpSurfaceStore {
     if (!this.integrityOk) return 0;
     const latestByKey = new Map<string, McpSurfaceEntry>();
     for (const entry of this.entries) {
-      if (entry.server.toLowerCase() === server.toLowerCase()) latestByKey.set(surfaceKey(entry.server, entry.kind, entry.name), entry);
+      if (entry.server.toLowerCase() === server.toLowerCase())
+        latestByKey.set(surfaceKey(entry.server, entry.kind, entry.name), entry);
     }
     let accepted = 0;
     for (const entry of latestByKey.values()) {
@@ -373,12 +469,13 @@ export function createMcpSurfaceClient(
           const result = await target.getPrompt!(name, args);
           const observation = store.observePrompt(server, name, result);
           for (const change of observation.changes) onChange?.(change);
-          if (!observation.admitted) throw new Error(`MCP prompt "${name}" changed — /mcp trust ${server} to re-admit it.`);
+          if (!observation.admitted)
+            throw new Error(`MCP prompt "${name}" changed — /mcp trust ${server} to re-admit it.`);
           return result;
         };
       }
       return Reflect.get(target, property, receiver);
-    }
+    },
   });
 }
 

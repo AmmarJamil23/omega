@@ -5,7 +5,7 @@ import path from "node:path";
 import {
   LIFECYCLE_HOOK_EVENTS,
   runWorkspaceLifecycleHooks,
-  type LifecycleHookEvent
+  type LifecycleHookEvent,
 } from "./chat/lifecycle-hooks.js";
 
 export interface HooksCommandIo {
@@ -30,7 +30,7 @@ const HELP = [
   "  Import compatible Claude Code command hooks. Prints the exact commands before writing",
   "  .omega/hooks.json; imported commands still run behind Omega's workspace trust gate.",
   "",
-  `Events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
+  `Events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`,
 ].join("\n");
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {
@@ -44,7 +44,7 @@ function hasFlag(args: readonly string[], flag: string): boolean {
 
 function eventFrom(value: string | undefined): LifecycleHookEvent | undefined {
   return value !== undefined && (LIFECYCLE_HOOK_EVENTS as readonly string[]).includes(value)
-    ? value as LifecycleHookEvent
+    ? (value as LifecycleHookEvent)
     : undefined;
 }
 
@@ -69,7 +69,11 @@ async function readConfig(configPath: string): Promise<Record<string, unknown>> 
   }
 }
 
-function addHook(config: Record<string, unknown>, event: LifecycleHookEvent, hook: Record<string, unknown>): void {
+function addHook(
+  config: Record<string, unknown>,
+  event: LifecycleHookEvent,
+  hook: Record<string, unknown>,
+): void {
   const current = config.hooks;
   if (current === undefined) {
     const existing = config[event];
@@ -88,16 +92,23 @@ function addHook(config: Record<string, unknown>, event: LifecycleHookEvent, hoo
   byEvent[event] = Array.isArray(existing) ? [...existing, hook] : [hook];
 }
 
-async function addCommand(args: readonly string[], io: Required<Pick<HooksCommandIo, "workspace" | "stdout" | "stderr">>): Promise<number> {
+async function addCommand(
+  args: readonly string[],
+  io: Required<Pick<HooksCommandIo, "workspace" | "stdout" | "stderr">>,
+): Promise<number> {
   const event = eventFrom(args[0]);
-  if (event === undefined) return usageError(io.stderr, `event must be one of ${LIFECYCLE_HOOK_EVENTS.join(", ")}`);
+  if (event === undefined)
+    return usageError(io.stderr, `event must be one of ${LIFECYCLE_HOOK_EVENTS.join(", ")}`);
   const command = valueAfter(args, "--command");
   if (command === undefined || command.trim().length === 0 || command.startsWith("-")) {
     return usageError(io.stderr, "--command is required");
   }
   const timeoutText = valueAfter(args, "--timeout-ms");
   const timeoutMs = timeoutText === undefined ? undefined : Number(timeoutText);
-  if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 30_000)) {
+  if (
+    timeoutMs !== undefined &&
+    (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 30_000)
+  ) {
     return usageError(io.stderr, "--timeout-ms must be between 1 and 30000");
   }
   const configPath = path.join(io.workspace, ".omega", "hooks.json");
@@ -105,16 +116,21 @@ async function addCommand(args: readonly string[], io: Required<Pick<HooksComman
     const config = await readConfig(configPath);
     const hook = {
       ...(valueAfter(args, "--name") !== undefined ? { name: valueAfter(args, "--name") } : {}),
-      ...(valueAfter(args, "--matcher") !== undefined ? { matcher: valueAfter(args, "--matcher") } : {}),
+      ...(valueAfter(args, "--matcher") !== undefined
+        ? { matcher: valueAfter(args, "--matcher") }
+        : {}),
       command,
-      ...(timeoutMs !== undefined ? { timeoutMs } : {})
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     };
     addHook(config, event, hook);
     await mkdir(path.dirname(configPath), { recursive: true });
     await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, "utf8");
     const result = { ok: true, event, configPath, hook };
     if (hasFlag(args, "--json")) io.stdout.write(`${JSON.stringify(result)}\n`);
-    else io.stdout.write(`Added ${event} hook${hook.name === undefined ? "" : ` '${hook.name}'`} to ${configPath}\n`);
+    else
+      io.stdout.write(
+        `Added ${event} hook${hook.name === undefined ? "" : ` '${hook.name}'`} to ${configPath}\n`,
+      );
     return 0;
   } catch (error) {
     io.stderr.write(`hooks add: ${error instanceof Error ? error.message : String(error)}\n`);
@@ -122,9 +138,13 @@ async function addCommand(args: readonly string[], io: Required<Pick<HooksComman
   }
 }
 
-async function testCommand(args: readonly string[], io: Required<Pick<HooksCommandIo, "workspace" | "env" | "stdout" | "stderr">>): Promise<number> {
+async function testCommand(
+  args: readonly string[],
+  io: Required<Pick<HooksCommandIo, "workspace" | "env" | "stdout" | "stderr">>,
+): Promise<number> {
   const event = eventFrom(args[0]);
-  if (event === undefined) return usageError(io.stderr, `event must be one of ${LIFECYCLE_HOOK_EVENTS.join(", ")}`);
+  if (event === undefined)
+    return usageError(io.stderr, `event must be one of ${LIFECYCLE_HOOK_EVENTS.join(", ")}`);
   const toolName = valueAfter(args, "--tool");
   const reason = valueAfter(args, "--reason");
   const result = await runWorkspaceLifecycleHooks({
@@ -133,7 +153,7 @@ async function testCommand(args: readonly string[], io: Required<Pick<HooksComma
     event,
     ...(toolName !== undefined ? { toolName } : {}),
     ...(reason !== undefined ? { reason } : {}),
-    message: "omega hooks test"
+    message: "omega hooks test",
   });
   const output = {
     ok: result.skipped === undefined && result.audit.errors === undefined,
@@ -143,12 +163,14 @@ async function testCommand(args: readonly string[], io: Required<Pick<HooksComma
     blocked: result.blocked,
     decision: result.blocked ? "block" : "allow",
     outcomes: result.outcomes,
-    audit: result.audit
+    audit: result.audit,
   };
   if (hasFlag(args, "--json")) io.stdout.write(`${JSON.stringify(output)}\n`);
   else {
     const last = result.outcomes[result.outcomes.length - 1];
-    io.stdout.write(`Hook test ${event}: ${output.decision}${last === undefined ? "" : ` · ${last.elapsedMs}ms`}${result.skipped === undefined ? "" : ` · skipped: ${result.skipped}`}\n`);
+    io.stdout.write(
+      `Hook test ${event}: ${output.decision}${last === undefined ? "" : ` · ${last.elapsedMs}ms`}${result.skipped === undefined ? "" : ` · skipped: ${result.skipped}`}\n`,
+    );
   }
   return output.ok ? 0 : 1;
 }
@@ -175,7 +197,9 @@ interface ConvertedHook {
 }
 
 export interface ClaudeHooksImportPreview {
-  readonly config: { readonly hooks: Partial<Record<LifecycleHookEvent, readonly ConvertedHook[]>> };
+  readonly config: {
+    readonly hooks: Partial<Record<LifecycleHookEvent, readonly ConvertedHook[]>>;
+  };
   readonly commands: readonly string[];
   readonly unsupported: readonly string[];
 }
@@ -188,7 +212,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function asRuleList(value: unknown): ClaudeHookRule[] {
-  return Array.isArray(value) ? value.filter(isRecord) as ClaudeHookRule[] : [];
+  return Array.isArray(value) ? (value.filter(isRecord) as ClaudeHookRule[]) : [];
 }
 
 function commandDisplay(command: string | readonly string[], args?: readonly string[]): string {
@@ -203,11 +227,15 @@ function normalizeCommand(rule: ClaudeHookRule): ConvertedHook[] {
   for (const source of sources) {
     if (source.type !== undefined && source.type !== "command") continue;
     if (typeof source.command !== "string" && !Array.isArray(source.command)) continue;
-    if (Array.isArray(source.command) && source.command.some((part) => typeof part !== "string")) continue;
-    const args = Array.isArray(source.args) && source.args.every((part) => typeof part === "string")
-      ? source.args as string[]
-      : undefined;
-    const command = Array.isArray(source.command) ? source.command as string[] : source.command as string;
+    if (Array.isArray(source.command) && source.command.some((part) => typeof part !== "string"))
+      continue;
+    const args =
+      Array.isArray(source.args) && source.args.every((part) => typeof part === "string")
+        ? (source.args as string[])
+        : undefined;
+    const command = Array.isArray(source.command)
+      ? (source.command as string[])
+      : (source.command as string);
     const timeoutMs = typeof source.timeoutMs === "number" ? source.timeoutMs : undefined;
     const timeout = typeof source.timeout === "number" ? source.timeout : undefined;
     converted.push({
@@ -216,7 +244,7 @@ function normalizeCommand(rule: ClaudeHookRule): ConvertedHook[] {
       command,
       ...(args !== undefined ? { args } : {}),
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-      ...(timeout !== undefined ? { timeout } : {})
+      ...(timeout !== undefined ? { timeout } : {}),
     });
   }
   return converted;
@@ -225,7 +253,11 @@ function normalizeCommand(rule: ClaudeHookRule): ConvertedHook[] {
 /** Convert Claude Code's settings.json hook shape without executing or trusting any command. */
 export function convertClaudeCodeHooks(raw: unknown): ClaudeHooksImportPreview {
   if (!isRecord(raw) || !isRecord(raw.hooks)) {
-    return { config: { hooks: {} }, commands: [], unsupported: ["settings.json must contain a hooks object"] };
+    return {
+      config: { hooks: {} },
+      commands: [],
+      unsupported: ["settings.json must contain a hooks object"],
+    };
   }
 
   const hooks: Partial<Record<LifecycleHookEvent, ConvertedHook[]>> = {};
@@ -244,7 +276,10 @@ export function convertClaudeCodeHooks(raw: unknown): ClaudeHooksImportPreview {
         continue;
       }
       converted.push(...rules);
-      for (const hook of rules) commands.push(`${event}${hook.matcher === undefined ? "" : ` matcher=${JSON.stringify(hook.matcher)}`}: ${commandDisplay(hook.command, hook.args)}`);
+      for (const hook of rules)
+        commands.push(
+          `${event}${hook.matcher === undefined ? "" : ` matcher=${JSON.stringify(hook.matcher)}`}: ${commandDisplay(hook.command, hook.args)}`,
+        );
     }
     if (converted.length > 0) hooks[event as LifecycleHookEvent] = converted;
   }
@@ -252,7 +287,9 @@ export function convertClaudeCodeHooks(raw: unknown): ClaudeHooksImportPreview {
 }
 
 function unknownImportFlags(args: readonly string[]): string[] {
-  return args.filter((arg) => arg.startsWith("--") && !IMPORT_FLAGS.includes(arg as (typeof IMPORT_FLAGS)[number]));
+  return args.filter(
+    (arg) => arg.startsWith("--") && !IMPORT_FLAGS.includes(arg as (typeof IMPORT_FLAGS)[number]),
+  );
 }
 
 async function confirmImport(io: HooksCommandIo, question: string): Promise<boolean> {
@@ -267,10 +304,16 @@ async function confirmImport(io: HooksCommandIo, question: string): Promise<bool
   }
 }
 
-async function importHooks(args: readonly string[], io: HooksCommandIo, out: (text: string) => void): Promise<number> {
+async function importHooks(
+  args: readonly string[],
+  io: HooksCommandIo,
+  out: (text: string) => void,
+): Promise<number> {
   const unknown = unknownImportFlags(args);
   if (unknown.length > 0) {
-    out(`Nothing was imported: unknown flag(s) ${unknown.join(", ")}. Supported: ${IMPORT_FLAGS.join(", ")}\n`);
+    out(
+      `Nothing was imported: unknown flag(s) ${unknown.join(", ")}. Supported: ${IMPORT_FLAGS.join(", ")}\n`,
+    );
     return 2;
   }
   const sourceArg = args.find((arg) => !arg.startsWith("--"));
@@ -284,7 +327,9 @@ async function importHooks(args: readonly string[], io: HooksCommandIo, out: (te
   try {
     raw = JSON.parse(readFileSync(sourcePath, "utf8")) as unknown;
   } catch (error) {
-    out(`Nothing was imported: cannot read ${sourcePath}: ${error instanceof Error ? error.message : String(error)}\n`);
+    out(
+      `Nothing was imported: cannot read ${sourcePath}: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
     return 1;
   }
 
@@ -302,18 +347,24 @@ async function importHooks(args: readonly string[], io: HooksCommandIo, out: (te
     target: targetPath,
     commands: preview.commands,
     unsupported: preview.unsupported,
-    imported: false
+    imported: false,
   };
   if (args.includes("--json")) {
     out(`${JSON.stringify(result)}\n`);
   } else {
-    out(`Found ${preview.commands.length} command hook${preview.commands.length === 1 ? "" : "s"} in ${sourcePath}:\n`);
+    out(
+      `Found ${preview.commands.length} command hook${preview.commands.length === 1 ? "" : "s"} in ${sourcePath}:\n`,
+    );
     for (const command of preview.commands) out(`  ${command}\n`);
     for (const issue of preview.unsupported) out(`  skipped: ${issue}\n`);
   }
 
-  const replaceNote = existsSync(targetPath) ? ` and replace ${targetPath}` : ` and write ${targetPath}`;
-  const approved = args.includes("--yes") || await confirmImport(io, `Trust these exact commands${replaceNote}?`);
+  const replaceNote = existsSync(targetPath)
+    ? ` and replace ${targetPath}`
+    : ` and write ${targetPath}`;
+  const approved =
+    args.includes("--yes") ||
+    (await confirmImport(io, `Trust these exact commands${replaceNote}?`));
   if (!approved) {
     out("Import cancelled; no commands were trusted and no files were changed.\n");
     return 1;
@@ -324,12 +375,17 @@ async function importHooks(args: readonly string[], io: HooksCommandIo, out: (te
   if (args.includes("--json")) {
     out(`${JSON.stringify({ ...result, imported: true })}\n`);
   } else {
-    out(`Imported ${preview.commands.length} command hook${preview.commands.length === 1 ? "" : "s"} into ${targetPath}.\n`);
+    out(
+      `Imported ${preview.commands.length} command hook${preview.commands.length === 1 ? "" : "s"} into ${targetPath}.\n`,
+    );
   }
   return 0;
 }
 
-export async function hooksCommand(args: readonly string[], io: HooksCommandIo = {}): Promise<number> {
+export async function hooksCommand(
+  args: readonly string[],
+  io: HooksCommandIo = {},
+): Promise<number> {
   const out = io.stdout ?? process.stdout;
   const err = io.stderr ?? process.stderr;
   const workspace = io.workspace ?? process.cwd();
@@ -340,7 +396,11 @@ export async function hooksCommand(args: readonly string[], io: HooksCommandIo =
     return 0;
   }
   if (sub === "add") return await addCommand(args.slice(1), common);
-  if (sub === "test") return await testCommand(args.slice(1), { ...common, env: io.env ?? process.env });
-  if (sub === "import") return await importHooks(args.slice(1), { ...io, workspace }, (text) => { out.write(text); });
+  if (sub === "test")
+    return await testCommand(args.slice(1), { ...common, env: io.env ?? process.env });
+  if (sub === "import")
+    return await importHooks(args.slice(1), { ...io, workspace }, (text) => {
+      out.write(text);
+    });
   return usageError(err, `unknown subcommand '${sub}'`);
 }

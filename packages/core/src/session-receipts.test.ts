@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   signOmegaSessionReceipt,
   verifyOmegaSessionReceipt,
-  type OmegaSessionReceiptInput
+  type OmegaSessionReceiptInput,
 } from "./session-receipts.js";
 
 const input: OmegaSessionReceiptInput = {
@@ -17,8 +17,8 @@ const input: OmegaSessionReceiptInput = {
     models: ["model-1"],
     mcpServers: [{ name: "filesystem", sha256: "b".repeat(64) }],
     skills: [{ name: "review", sha256: "c".repeat(64) }],
-    managedSettingsSha256: "d".repeat(64)
-  }
+    managedSettingsSha256: "d".repeat(64),
+  },
 };
 
 describe("signed session receipts", () => {
@@ -36,7 +36,17 @@ describe("signed session receipts", () => {
     const pair = generateKeyPairSync("ed25519");
     const receipt = signOmegaSessionReceipt(input, pair.privateKey);
 
-    expect(verifyOmegaSessionReceipt({ ...receipt, predicate: { ...receipt.predicate, models: ["different-model"] } })).toMatchObject({ ok: false });
-    expect(verifyOmegaSessionReceipt({ ...receipt, subject: [{ ...receipt.subject[0]!, digest: { sha256: "e".repeat(64) } }] })).toMatchObject({ ok: false });
+    expect(
+      verifyOmegaSessionReceipt({
+        ...receipt,
+        predicate: { ...receipt.predicate, models: ["different-model"] },
+      }),
+    ).toMatchObject({ ok: false });
+    expect(
+      verifyOmegaSessionReceipt({
+        ...receipt,
+        subject: [{ ...receipt.subject[0]!, digest: { sha256: "e".repeat(64) } }],
+      }),
+    ).toMatchObject({ ok: false });
   });
 });

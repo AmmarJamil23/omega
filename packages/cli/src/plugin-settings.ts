@@ -7,7 +7,7 @@ import { RedactedSecret } from "./connect/redacted-secret.js";
 import {
   readChatConfigFileForWrite,
   userChatConfigPath,
-  writeChatConfigFileAtomically
+  writeChatConfigFileAtomically,
 } from "./chat/config.js";
 
 export type PluginSettingSource = "env" | "store" | "config" | "missing";
@@ -22,7 +22,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Read only the non-secret plugin settings from user config. */
-export function readPluginConfigValues(env: NodeJS.ProcessEnv = process.env): Record<string, Record<string, string>> {
+export function readPluginConfigValues(
+  env: NodeJS.ProcessEnv = process.env,
+): Record<string, Record<string, string>> {
   const file = userChatConfigPath(env);
   if (!existsSync(file)) return {};
   try {
@@ -46,7 +48,7 @@ export function readPluginConfigValues(env: NodeJS.ProcessEnv = process.env): Re
 /** Resolve environment first, then the private Connect store or ordinary user config. */
 export function resolvePluginSettings(
   plugin: InstalledOmegaPlugin,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
 ): ResolvedPluginSettings {
   const secrets = readPluginSecretValuesSync(env)[plugin.id] ?? {};
   const config = readPluginConfigValues(env)[plugin.id] ?? {};
@@ -57,10 +59,18 @@ export function resolvePluginSettings(
     if (typeof fromEnv === "string" && fromEnv.trim().length > 0) {
       values[entry.name] = fromEnv;
       sources[entry.name] = "env";
-    } else if (entry.secret && typeof secrets[entry.name] === "string" && secrets[entry.name]!.length > 0) {
+    } else if (
+      entry.secret &&
+      typeof secrets[entry.name] === "string" &&
+      secrets[entry.name]!.length > 0
+    ) {
       values[entry.name] = secrets[entry.name];
       sources[entry.name] = "store";
-    } else if (!entry.secret && typeof config[entry.name] === "string" && config[entry.name]!.length > 0) {
+    } else if (
+      !entry.secret &&
+      typeof config[entry.name] === "string" &&
+      config[entry.name]!.length > 0
+    ) {
       values[entry.name] = config[entry.name];
       sources[entry.name] = "config";
     } else {
@@ -75,11 +85,11 @@ export async function savePluginSetting(
   plugin: InstalledOmegaPlugin,
   entry: OmegaPluginConfigVar,
   value: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
   if (entry.secret) {
     await new OmegaConnectStore({ env }).setPluginSecrets(plugin.id, {
-      [entry.name]: new RedactedSecret(value, `${plugin.id}:${entry.name}`)
+      [entry.name]: new RedactedSecret(value, `${plugin.id}:${entry.name}`),
     });
     return;
   }
@@ -93,4 +103,3 @@ export async function savePluginSetting(
   raw.plugins = plugins;
   writeChatConfigFileAtomically(file, raw);
 }
-

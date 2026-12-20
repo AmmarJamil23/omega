@@ -9,16 +9,20 @@ export interface InstalledPluginRoot {
 
 export function installedPluginRoots(
   env: NodeJS.ProcessEnv = process.env,
-  options: { readonly includeNeedsConfig?: boolean } = {}
+  options: { readonly includeNeedsConfig?: boolean } = {},
 ): readonly InstalledPluginRoot[] {
   const roots: InstalledPluginRoot[] = [];
   for (const plugin of readPluginRegistry(env).plugins) {
     const availability = resolveOmegaPluginAvailability(plugin, {
       env: env as Record<string, string | undefined>,
       omegaVersion: omegaCliVersion(),
-      integrityOf: pluginIntegrityCheck
+      integrityOf: pluginIntegrityCheck,
     });
-    if (availability.status !== "available" && !(options.includeNeedsConfig === true && availability.status === "needs-config")) continue;
+    if (
+      availability.status !== "available" &&
+      !(options.includeNeedsConfig === true && availability.status === "needs-config")
+    )
+      continue;
     roots.push({ id: plugin.id, root: plugin.root });
   }
   return roots;

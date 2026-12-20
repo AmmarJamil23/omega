@@ -14,7 +14,7 @@ export const BUILT_IN_THEME_NAMES = [
   "forge",
   "nebula",
   "matrix",
-  "ice"
+  "ice",
 ] as const;
 
 /** The live theme catalog shared by slash completion, picker UI, and theme resolution. */

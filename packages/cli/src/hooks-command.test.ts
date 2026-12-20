@@ -11,11 +11,21 @@ function capture() {
   let err = "";
   return {
     io: {
-      stdout: { write: (value: string) => { out += value; return true; } },
-      stderr: { write: (value: string) => { err += value; return true; } }
+      stdout: {
+        write: (value: string) => {
+          out += value;
+          return true;
+        },
+      },
+      stderr: {
+        write: (value: string) => {
+          err += value;
+          return true;
+        },
+      },
     },
     out: () => out,
-    err: () => err
+    err: () => err,
   };
 }
 
@@ -29,21 +39,45 @@ describe("omega hooks CLI", () => {
     const workspace = await mkdtemp(path.join(tmpdir(), "omega-hooks-cli-"));
     dirs.push(workspace);
     const added = capture();
-    const addCode = await hooksCommand([
-      "add", "PreToolUse", "--name", "guard-danger", "--matcher", "danger_*",
-      "--command", `printf '%s' '{\"decision\":\"block\",\"reason\":\"guarded\"}'`, "--json"
-    ], { ...added.io, workspace });
+    const addCode = await hooksCommand(
+      [
+        "add",
+        "PreToolUse",
+        "--name",
+        "guard-danger",
+        "--matcher",
+        "danger_*",
+        "--command",
+        `printf '%s' '{\"decision\":\"block\",\"reason\":\"guarded\"}'`,
+        "--json",
+      ],
+      { ...added.io, workspace },
+    );
     expect(addCode).toBe(0);
-    expect(JSON.parse(added.out())).toMatchObject({ ok: true, hook: { name: "guard-danger", matcher: "danger_*" } });
-    expect(await readFile(path.join(workspace, ".omega", "hooks.json"), "utf8")).toContain("guard-danger");
-    const env = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? workspace, OMEGA_HOME: path.join(workspace, ".omega-home") };
-    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "hooks-command-test", env });
+    expect(JSON.parse(added.out())).toMatchObject({
+      ok: true,
+      hook: { name: "guard-danger", matcher: "danger_*" },
+    });
+    expect(await readFile(path.join(workspace, ".omega", "hooks.json"), "utf8")).toContain(
+      "guard-danger",
+    );
+    const env = {
+      PATH: process.env.PATH ?? "",
+      HOME: process.env.HOME ?? workspace,
+      OMEGA_HOME: path.join(workspace, ".omega-home"),
+    };
+    recordDirectoryTrustDecision({
+      workspaceRoot: workspace,
+      decision: "trusted",
+      sessionId: "hooks-command-test",
+      env,
+    });
 
     const tested = capture();
     const testCode = await hooksCommand(["test", "PreToolUse", "--tool", "danger_rm", "--json"], {
       ...tested.io,
       workspace,
-      env
+      env,
     });
     expect(testCode).toBe(0);
     const result = JSON.parse(tested.out()) as {
@@ -51,7 +85,11 @@ describe("omega hooks CLI", () => {
       decision: string;
       audit: { lastOutcome?: { outcome: string; elapsedMs: number; matcher?: string } };
     };
-    expect(result).toMatchObject({ blocked: true, decision: "block", audit: { lastOutcome: { outcome: "blocked", matcher: "danger_*" } } });
+    expect(result).toMatchObject({
+      blocked: true,
+      decision: "block",
+      audit: { lastOutcome: { outcome: "blocked", matcher: "danger_*" } },
+    });
     expect(result.audit.lastOutcome?.elapsedMs).toEqual(expect.any(Number));
   });
 });
@@ -73,13 +111,13 @@ describe("Claude Code hook import", () => {
     const preview = convertClaudeCodeHooks({
       hooks: {
         PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "./check.sh" }] }],
-        SessionStart: [{ hooks: [{ type: "command", command: "./start.sh" }] }]
-      }
+        SessionStart: [{ hooks: [{ type: "command", command: "./start.sh" }] }],
+      },
     });
 
-    expect(preview.commands).toEqual(["PreToolUse matcher=\"Bash\": ./check.sh"]);
+    expect(preview.commands).toEqual(['PreToolUse matcher="Bash": ./check.sh']);
     expect(preview.config.hooks.PreToolUse).toEqual([
-      { matcher: "Bash", type: "command", command: "./check.sh" }
+      { matcher: "Bash", type: "command", command: "./check.sh" },
     ]);
     expect(preview.unsupported).toEqual(["SessionStart: event is not supported by Omega"]);
   });
@@ -88,24 +126,40 @@ describe("Claude Code hook import", () => {
     const project = tempProject();
     const settings = path.join(project, ".claude", "settings.json");
     mkdirSync(path.dirname(settings), { recursive: true });
-    writeFileSync(settings, JSON.stringify({
-      hooks: {
-        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "printf 'exact'" }] }]
-      }
-    }), "utf8");
+    writeFileSync(
+      settings,
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [
+            { matcher: "Bash", hooks: [{ type: "command", command: "printf 'exact'" }] },
+          ],
+        },
+      }),
+      "utf8",
+    );
     const output: string[] = [];
     let question = "";
     const exitCode = await hooksCommand(["import", ".claude/settings.json"], {
       workspace: project,
-      stdout: { write: (text: string) => { output.push(text); return true; } },
-      confirm: async (prompt) => { question = prompt; return true; },
-      isTty: true
+      stdout: {
+        write: (text: string) => {
+          output.push(text);
+          return true;
+        },
+      },
+      confirm: async (prompt) => {
+        question = prompt;
+        return true;
+      },
+      isTty: true,
     });
 
     expect(exitCode).toBe(0);
     expect(output.join("")).toContain("printf 'exact'");
     expect(question).toContain("Trust these exact commands");
-    const imported = JSON.parse(readFileSync(path.join(project, ".omega", "hooks.json"), "utf8")) as {
+    const imported = JSON.parse(
+      readFileSync(path.join(project, ".omega", "hooks.json"), "utf8"),
+    ) as {
       hooks: { PreToolUse: Array<{ command: string }> };
     };
     expect(imported.hooks.PreToolUse[0]?.command).toBe("printf 'exact'");
@@ -114,13 +168,22 @@ describe("Claude Code hook import", () => {
   it("does not write the target when the operator declines", async () => {
     const project = tempProject();
     const settings = path.join(project, "settings.json");
-    writeFileSync(settings, JSON.stringify({ hooks: { Stop: [{ command: "echo stop" }] } }), "utf8");
+    writeFileSync(
+      settings,
+      JSON.stringify({ hooks: { Stop: [{ command: "echo stop" }] } }),
+      "utf8",
+    );
     const output: string[] = [];
     const exitCode = await hooksCommand(["import", "settings.json"], {
       workspace: project,
-      stdout: { write: (text: string) => { output.push(text); return true; } },
+      stdout: {
+        write: (text: string) => {
+          output.push(text);
+          return true;
+        },
+      },
       confirm: async () => false,
-      isTty: true
+      isTty: true,
     });
 
     expect(exitCode).toBe(1);

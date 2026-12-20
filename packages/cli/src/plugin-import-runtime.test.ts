@@ -30,16 +30,30 @@ describe("foreign plugin runtime adapters", () => {
     mkdirSync(path.join(plugin, ".claude-plugin"), { recursive: true });
     mkdirSync(path.join(plugin, "skills", "review"), { recursive: true });
     mkdirSync(path.join(plugin, "commands"), { recursive: true });
-    writeFileSync(path.join(plugin, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "Review Tools", version: "1.0.0" }));
-    writeFileSync(path.join(plugin, "skills", "review", "SKILL.md"), "---\nname: review\ndescription: Review changes\n---\nReview changes carefully.\n");
+    writeFileSync(
+      path.join(plugin, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "Review Tools", version: "1.0.0" }),
+    );
+    writeFileSync(
+      path.join(plugin, "skills", "review", "SKILL.md"),
+      "---\nname: review\ndescription: Review changes\n---\nReview changes carefully.\n",
+    );
     writeFileSync(path.join(plugin, "commands", "review.md"), "Review the current diff.");
     const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
-    expect(await pluginCommand(["add", plugin, "--yes"], { env, cwd: workspace, stdout: () => {} })).toBe(0);
+    expect(
+      await pluginCommand(["add", plugin, "--yes"], { env, cwd: workspace, stdout: () => {} }),
+    ).toBe(0);
     process.env.OMEGA_HOME = home;
 
-    const skills = await discoverSkillFiles({ workspaceRoot: workspace, env, projectAllowed: false });
+    const skills = await discoverSkillFiles({
+      workspaceRoot: workspace,
+      env,
+      projectAllowed: false,
+    });
     expect(skills.entries.map((entry) => entry.name)).toContain("review");
     const commands = discoverExtensionCommands(workspace, new Set());
-    expect(commands.accepted.map((command) => command.name)).toContain("/plugin:claude.review-tools:review");
+    expect(commands.accepted.map((command) => command.name)).toContain(
+      "/plugin:claude.review-tools:review",
+    );
   });
 });
