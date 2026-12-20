@@ -151,6 +151,7 @@ describe("telegram long-poll ingress: long runs", () => {
     const fetch = (async (url: string) => {
       if (String(url).includes("getMe")) { return { json: async () => ({ ok: true }) }; }
       if (down) { down = false; throw new Error("ECONNRESET"); }
+      await wait(1);
       return { json: async () => ({ ok: true, result: [] }) };
     }) as unknown as typeof globalThis.fetch;
     const poller = createTelegramPoller({
