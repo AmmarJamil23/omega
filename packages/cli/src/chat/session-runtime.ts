@@ -120,7 +120,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
   const userId = resolveChatUserId(options.args);
   const sessionStore: DurableRunStore = options.io.sessionStore
     ?? openChatSessionStore(options.args, options.workspaceRoot);
-  const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
+  const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId, options.io.env ?? process.env);
   const restored = restoreTranscript(sessionRecord);
   const history: Message[] = [...restored];
   const restoredInputHistory = restored

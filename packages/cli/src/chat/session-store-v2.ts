@@ -14,7 +14,7 @@
  * — never clobbers newer v2 state) and crash-safe (receipt LAST); the legacy file is never touched.
  */
 import { createHash } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   checkpointDurableRunRecord,
@@ -31,6 +31,7 @@ import {
   type JsonObject
 } from "@omega/core";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
+import type { ChatSessionRetentionStore } from "./session-retention.js";
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
@@ -92,7 +93,7 @@ export function chatSessionIndexEntry(record: DurableRunRecord): ChatSessionInde
   };
 }
 
-export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup {
+export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionRetentionStore {
   private readonly legacyPath: string;
   private readonly root: string;
   private readonly recordsDir: string;
@@ -138,6 +139,41 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       }
     }
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  /** Remove selected chat records, their index rows, and matching legacy rows under one lock. */
+  async removeSessionRecords(ids: readonly string[]): Promise<number> {
+    await this.ensureReady();
+    const requested = new Set(ids);
+    if (requested.size === 0) return 0;
+    return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      const removed = new Set<string>();
+      for (const file of await this.listRecordFiles()) {
+        const record = await this.readRecordFile(file);
+        if (record !== undefined && requested.has(record.id)) {
+          await rm(path.join(this.recordsDir, file), { force: true });
+          removed.add(record.id);
+        }
+      }
+
+      const legacy = await readFile(this.legacyPath, "utf8").then((text) => JSON.parse(text) as unknown).catch(() => undefined);
+      if (Array.isArray(legacy)) {
+        const kept = legacy.filter((entry) => !isDurableRunRecord(entry) || !requested.has(entry.id));
+        if (kept.length !== legacy.length) {
+          for (const entry of legacy) {
+            if (isDurableRunRecord(entry) && requested.has(entry.id)) removed.add(entry.id);
+          }
+          await this.writeJsonAtomic(this.legacyPath, kept);
+        }
+      }
+
+      const index = await this.readIndex();
+      if (index.ok) {
+        const kept = index.index.entries.filter((entry) => !requested.has(entry.id));
+        if (kept.length !== index.index.entries.length) await this.writeIndexLocked(kept);
+      }
+      return removed.size;
+    });
   }
 
   async update(id: string, patch: DurableRunPatch): Promise<DurableRunRecord> {
