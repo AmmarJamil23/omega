@@ -3130,6 +3130,10 @@ The carry on a checkpoint (`packages/core/src/runtime.ts:1339-1345`) and the opt
 
 </details>
 
+### shellJobs
+
+`shellJobs` gives the run a background shell table that outlives it. Without it, each run makes its own table and stops every background job still running when the run ends. Pass one table from `createRunShellJobs({ persistent: true })` to every run of a host session, and a `shell` job started with `background: true` keeps running after its run, so a later run's `shell_output` and `shell_kill` reach it. Starts still go through approval and the sandbox's checks. The host owns that table: call its `reap()` when the session ends, or its jobs run until the process exits. A blocking shell call's left-behind process groups are still cleaned up at the end of each run.
+
 ### Per-run opt-outs: suppressEmbodimentEpisodeWrites, suppressAdaptiveToolObservations and skipAdversarialVerify
 
 A runtime shared by several surfaces can turn parts of its helpers off for one call:

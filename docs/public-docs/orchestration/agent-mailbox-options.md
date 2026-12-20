@@ -583,6 +583,7 @@ Both built-in stores, `InMemoryAgentMailboxStore` and `FileAgentMailboxStore`, e
 - `defaultClaimLeaseMs` is the lease a claim holds when the claim sets no [`leaseMs`](#agentmailboxclaimoptions); with neither, 300,000 ms. An integer of at least 1.
 - `maxDeliveryAttempts` is the most claims a delivery gets. When a claim reaches a delivery that has used them all and is claimable again (its lease lapsed), the store dead-letters it and moves on to the next delivery. A dead-lettered delivery is `failed`, and `metadata.deadLetter` records `reason: "max_delivery_attempts"`, `attempts`, `maxDeliveryAttempts`, `at` and `lastClaimedBy`. An integer of at least 1.
 - `allowedIntentKinds` lists the message intents the session accepts. `appendDelivery` refuses any other intent with `agent_mailbox_intent_not_allowed`. An empty list accepts none.
+- `allowedPeerEdges` lists the directed `{ fromId, toId }` routes the session accepts; an empty list accepts none. With it set, a send, a claim and an acknowledgement each need a `caller`, the authenticated identity of whoever makes the call, that matches the sender, the claimant or the acknowledger. A missing caller throws `agent_mailbox_caller_required`, a different one `agent_mailbox_caller_mismatch`, and a route not on the list `agent_mailbox_peer_not_allowed`. `omega agent-mailbox open --peer-edge sender->recipient` adds one edge per flag.
 - `metadata` is recorded.
 
 `createAgentMailboxSession` throws a `RangeError` for a number outside those ranges. A session that already holds one, as a session object given to `saveSession` or in a `FileAgentMailboxStore` file, is refused on load, and the number is not used at any point. The call throws a `RangeError` that names the session, the field and the value: `Agent mailbox session s1 was refused on load: its stored policy maxDeliveryAttempts must be an integer of at least 1, got 0.` A `FileAgentMailboxStore` reads its whole file on every call, so every call on that file throws while the file holds that session.
@@ -1476,6 +1477,8 @@ export async function main() {
 - The delivery's metadata gains `claimTakeover`: `{ from, to, reason, at }`.
 
 Use a takeover when the holder is gone and another agent finished its work, for example a supervisor that completed a dead worker's task. When the work still needs doing, let the lease lapse and claim the delivery again instead.
+
+`caller` is the authenticated identity of whoever acknowledges; when it is given and differs from `by`, the acknowledgement throws `agent_mailbox_caller_mismatch`. `requireCaller`, when `true`, also refuses an acknowledgement without a `caller`, with `agent_mailbox_caller_required`. `requireRecipientMatch`, when `true`, refuses one whose `by` is not the delivery's recipient, with `agent_mailbox_peer_not_allowed`. Both are off by default; the built-in stores turn both on for a session whose policy sets `allowedPeerEdges`.
 
 <details><summary>Source</summary>
 
