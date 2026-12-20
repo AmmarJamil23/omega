@@ -1380,12 +1380,23 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     options.io.stdout?.write(`tools: ${platform.notes.join("; ")}\n`);
   }
 
-  const rebuildToolsForProvider = (provider: ModelProvider): readonly ToolDefinition[] =>
-    withChatExplorationBudget(filterBenchmarkIsolationTools(buildBaseTools(provider), runtimeEnv)
+  // The runtime registers the startup built-ins once, and its registry refuses a second tool of the same name. A live
+  // model switch rebuilds them for the new route (their output caps scale with its context window), so each startup
+  // built-in runs the latest rebuild's executor: the registered tools follow the switch, inside the same wrappers.
+  const latestBaseTools = new Map<string, ToolDefinition>();
+  const followRebuilds = (tools: readonly ToolDefinition[]): ToolDefinition[] => tools.map((tool) => {
+    latestBaseTools.set(tool.name, tool);
+    return { ...tool, execute: (input, context) => (latestBaseTools.get(tool.name) ?? tool).execute(input, context) };
+  });
+  const rebuildToolsForProvider = (provider: ModelProvider): readonly ToolDefinition[] => {
+    const rebuilt = buildBaseTools(provider);
+    for (const tool of rebuilt) latestBaseTools.set(tool.name, tool);
+    return withChatExplorationBudget(filterBenchmarkIsolationTools(rebuilt, runtimeEnv)
       .map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool)));
+  };
   const baseTools = withChatExplorationBudget(filterBenchmarkIsolationTools(
     [
-      ...buildBaseTools(options.provider),
+      ...followRebuilds(buildBaseTools(options.provider)),
       ...mcp.tools,
       ...platform.tools,
       ...(terminalBenchReleasePolicy.releaseGate ? [] : (options.extraTools ?? []))
