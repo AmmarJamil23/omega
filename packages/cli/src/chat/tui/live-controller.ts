@@ -14,7 +14,6 @@ import {
   type CompactedGovernedProcessBaseline,
 } from "./governed-process-baseline.js";
 import {
-  FileMemoryStore,
   InMemoryTraceSink,
   computedResultFidelityGate,
   computedResultFidelityGateReceipt,
@@ -2133,6 +2132,14 @@ function dispatchMemoryForTurn(
     };
   }
   return next;
+}
+
+/** A write gate can refuse automatic promotion without making an already-presented turn fail. */
+function isSkippableAcceptedMemoryWriteError(error: unknown): boolean {
+  return error instanceof KnownCredentialMemoryWriteRefusedError
+    || (error !== null
+      && (typeof error === "object" || typeof error === "function")
+      && (error as { readonly code?: unknown }).code === "MEMORY_WRITE_BLOCKED");
 }
 
 /** Promote only the host-accepted presentation after provisional high-risk passes have settled. */
@@ -11846,9 +11853,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 isCurrent: () => !signal.aborted && ownsTurn(),
               });
             } catch (error) {
-              // A held credential is never promoted to memory; the answer was already delivered, so the
-              // turn stays successful and only the automatic memory write is skipped.
-              if (!(error instanceof KnownCredentialMemoryWriteRefusedError)) throw error;
+              // A held credential or refused memory-gate write is never promoted to memory; the answer
+              // was already delivered, so the turn stays successful and only the automatic write is skipped.
+              if (!isSkippableAcceptedMemoryWriteError(error)) throw error;
               acceptedMemories = [];
             }
             if (signal.aborted || !ownsTurn()) {

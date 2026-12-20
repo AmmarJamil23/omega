@@ -21,17 +21,24 @@ export function createChatMemoryStore(filePath: string): FileMemoryStore {
 /**
  * Apply chat's stricter poison policy even to an injected store. Hosts commonly inject an
  * InMemoryMemoryStore in tests or embedding applications; configuring only the default FileMemoryStore
- * would leave those chat-controlled writes admitted.
+ * would leave those chat-controlled writes admitted. This gate is poison-only: the wrapped store still
+ * owns secret and PII handling, including an explicit `writeGate: false` opt-out.
  */
 export function withChatMemoryWritePolicy<S extends MemoryStore>(inner: S): S {
-  const gate = createMemoryWriteGate({ blockOn: { poison: true } });
+  const gate = createMemoryWriteGate({
+    blockOn: { secrets: false, poison: true, contradictions: false, detectorErrors: true },
+    redactSecrets: false,
+    redactPii: false,
+  });
   return new Proxy(inner, {
     get(target, property, receiver) {
+      // Chat currently writes durable records through `put`; putExact/update/restore are not
+      // exposed by chat. If a future chat path adds one of those mutations, screen it here too.
       if (property === "put") {
-        return (
+        return async (
           record: Parameters<MemoryStore["put"]>[0],
           opts?: Parameters<MemoryStore["put"]>[1],
-        ): ReturnType<MemoryStore["put"]> =>
+        ): Promise<Awaited<ReturnType<MemoryStore["put"]>>> =>
           target.put(screenMemoryRecordFactWrite(gate, record), opts);
       }
       const value = Reflect.get(target, property, receiver);

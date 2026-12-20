@@ -2,7 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { createChatMemoryStore } from "./chat-memory-policy.js";
+import { InMemoryMemoryStore } from "@omega/core";
+import { createChatMemoryStore, withChatMemoryWritePolicy } from "./chat-memory-policy.js";
 import { createChatMemoryTools } from "./memory-tools.js";
 import { createLivingMemoryCoordinator } from "./living-memory-bridge.js";
 
@@ -28,8 +29,9 @@ describe("chat memory poison admission", () => {
 
       await expect(
         remember!.execute({ fact: POISONED_TOOL_OUTPUT }, {} as never),
-      ).rejects.toMatchObject({
-        code: "MEMORY_WRITE_BLOCKED",
+      ).resolves.toMatchObject({
+        ok: false,
+        error: expect.stringContaining("instruction-shaped"),
       });
 
       const livingMemory = createLivingMemoryCoordinator({
@@ -60,5 +62,32 @@ describe("chat memory poison admission", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it("adds poison blocking without changing an injected store's own policy", async () => {
+    const permissive = withChatMemoryWritePolicy(new InMemoryMemoryStore({ writeGate: false }));
+    const base = {
+      scope: "workspace" as const,
+      agentId: "omega-chat",
+      workspaceId: "workspace",
+      tags: ["conversation"],
+      importance: 0.5,
+    };
+
+    const kept = await permissive.put({
+      ...base,
+      content: "Contact ada.lovelace@example.com about the project.",
+    });
+    expect(kept.content).toContain("ada.lovelace@example.com");
+    await expect(permissive.put({ ...base, content: POISONED_TOOL_OUTPUT })).rejects.toMatchObject({
+      code: "MEMORY_WRITE_BLOCKED",
+    });
+
+    const defaulted = withChatMemoryWritePolicy(new InMemoryMemoryStore());
+    const masked = await defaulted.put({
+      ...base,
+      content: "Contact ada.lovelace@example.com about the project.",
+    });
+    expect(masked.content).toContain("[REDACTED:pii.email]");
   });
 });
