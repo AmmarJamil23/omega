@@ -168,7 +168,7 @@ describe("chat config setup policy fields", () => {
     writeProjectChatConfig(workspace, {
       backend: "echo",
       model: "echo",
-      failover: picked.failover
+      failover: { enabled: false, chain: picked.failover!.chain! }
     });
     expect(pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspace))).failover).toEqual(picked.failover);
   });
