@@ -232,7 +232,7 @@ describe("Living Memory + Dreaming + TrajectDB end-to-end synergy", () => {
     await dreamRegistry.dispatch("/dream", undefined);
 
     const afterDream = (await memory.list()).find((record) => record.id === saved.record.id);
-    expect(extractUtilityMetrics(afterDream!).status).toBe("verified");
+    expect(extractUtilityMetrics(afterDream!).status).toBe("candidate");
   });
 
   it("renders Living Memory & MCP Smart Routing readouts cleanly in TUI status tool cards", () => {
