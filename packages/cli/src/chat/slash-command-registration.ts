@@ -173,6 +173,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly clear: ChatSlashCommand<Ctx>;
   readonly editHistory: readonly ChatSlashCommand<Ctx>[];
   readonly memoryTransparency: ChatSlashCommand<Ctx>;
+  readonly memoryIngest: ChatSlashCommand<Ctx>;
   readonly memoryDream?: ChatSlashCommand<Ctx>;
   readonly memoryEvolve?: ChatSlashCommand<Ctx>;
   readonly trajectdb?: ChatSlashCommand<Ctx>;
@@ -312,6 +313,7 @@ export function createBuiltinSlashCommands<Ctx>(
     input.clear,
     ...input.editHistory,
     input.memoryTransparency,
+    input.memoryIngest,
     ...(input.memoryDream !== undefined ? [input.memoryDream] : []),
     ...(input.memoryEvolve !== undefined ? [input.memoryEvolve] : []),
     ...(input.trajectdb !== undefined ? [input.trajectdb] : []),
