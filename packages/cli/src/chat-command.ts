@@ -1443,7 +1443,8 @@ async function runChatCommand(
     env: effectiveEnv,
     ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {}),
     writeTerminal: (decision) => {
-      if (!json) notifyTerminal(decision, (text) => writeOut(io, text));
+      // Escape sequences belong on a terminal: piped or captured output stays plain text.
+      if (!json && isInteractiveChatIo(io)) notifyTerminal(decision, (text) => writeOut(io, text));
     },
     onNotify: (payload) => {
       void runWorkspaceLifecycleHooks({
