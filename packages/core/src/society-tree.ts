@@ -115,12 +115,33 @@ export const OMEGA_SOCIETY_TREE_EVENT_PROTOCOL = "omega-society-tree-event/v0" a
 // Extended event kinds (augment the base set)
 // ---------------------------------------------------------------------------
 
+/** Actions represented by a control event in the canonical society stream. */
+export type SocietyControlAction =
+  | "paused"
+  | "resumed"
+  | "held"
+  | "released"
+  | "steered"
+  | "stopping"
+  | "stopped"
+  | "abandoned";
+
+/** Metadata carried by an `agent.control` event. */
+export interface SocietyControlEventMetadata {
+  readonly action: SocietyControlAction;
+  readonly actor: string;
+  readonly taskId?: string;
+  readonly scope: string;
+  readonly reason: string;
+}
+
 /** Event kinds introduced by the recursive-tree layer. */
 export type SocietyTreeEventKind =
   | AgentInteractionEventKind
   | "agent.society.expanded"
   | "agent.society.contracted"
   | "agent.task.progress"
+  | "agent.control"
   | "agent.mesh.message";
 
 /** One canonical, replayable tree progress event. `(runId, sequence)` is its stable identity. */
@@ -135,7 +156,7 @@ export type SocietyTreeStreamEvent = {
   readonly timestamp: string;
   /**
    * What happened: a base interaction event kind, or one the tree adds (`agent.society.expanded`,
-   * `agent.society.contracted`, `agent.task.progress`, `agent.mesh.message`).
+   * `agent.society.contracted`, `agent.task.progress`, `agent.control`, `agent.mesh.message`).
    */
   readonly kind: SocietyTreeEventKind;
   /** The tree node the event is about. */
@@ -177,6 +198,71 @@ function eventStateFor(options: RunSocietyTreeOptions, event?: SocietyTreeEventD
 function throwIfJournalFailed(options: RunSocietyTreeOptions): void {
   const failure = eventStates.get(options)?.journalFailure;
   if (failure !== undefined) throw failure.error;
+}
+
+/** Progress deltas are trailing-edge throttled so a fast model stream cannot flood either board. */
+export const SOCIETY_PROGRESS_COALESCE_WINDOW_MS = 120;
+
+export interface SocietyProgressCoalescer {
+  push(event: SocietyMemberEvent): void;
+  /** Flush pending trailing deltas before a node settles. */
+  flush(): void;
+}
+
+/**
+ * Keep the latest member delta and emit it at most once per coalescing window.
+ *
+ * This is deliberately independent of wall-clock injection: the stream is live, so a timer is the only way to
+ * release a long-running stream while it is still producing deltas. `flush` is required by the tree before a
+ * member/node settles and makes the last delta lossless even when a burst ends before the timer fires.
+ */
+export function createSocietyProgressCoalescer(emit: (event: SocietyMemberEvent) => void): SocietyProgressCoalescer {
+  type Delta = Extract<SocietyMemberEvent, { kind: "member.delta" }>;
+  type Pending = { event: Delta; timer: ReturnType<typeof setTimeout> };
+  const pending = new Map<string, Pending>();
+  let failed = false;
+  let failure: unknown;
+
+  const deliver = (event: SocietyMemberEvent): void => {
+    if (failed) return;
+    try { emit(event); }
+    catch (error) { failed = true; failure = error; }
+  };
+  const flushMember = (memberId: string): void => {
+    const current = pending.get(memberId);
+    if (current === undefined) return;
+    clearTimeout(current.timer);
+    pending.delete(memberId);
+    deliver(current.event);
+  };
+  const push = (event: SocietyMemberEvent): void => {
+    if (event.kind !== "member.delta") {
+      // Completion/assignment must remain after the final progress event for this member.
+      flushMember(event.memberId);
+      deliver(event);
+      return;
+    }
+    const current = pending.get(event.memberId);
+    if (current !== undefined) {
+      current.event = event;
+      return;
+    }
+    let entry: Pending;
+    entry = {
+      event,
+      timer: setTimeout(() => {
+        if (pending.get(event.memberId) !== entry) return;
+        pending.delete(event.memberId);
+        deliver(entry.event);
+      }, SOCIETY_PROGRESS_COALESCE_WINDOW_MS),
+    };
+    pending.set(event.memberId, entry);
+  };
+  const flush = (): void => {
+    for (const memberId of [...pending.keys()]) flushMember(memberId);
+    if (failed) throw failure;
+  };
+  return { push, flush };
 }
 
 /** Emit one canonical object to trace, journal, then the live hook, retaining it for the result snapshot. */
@@ -1553,6 +1639,7 @@ async function executeNodeTree(
   let runResult: SocietyRunResult;
   let escalated = false;
   let escalationReason = "";
+  const progress = createSocietyProgressCoalescer((event) => forwardMemberEvent(options, updatedNode.id, event));
 
   try {
     // A node whose chain already spent its tokens (a sibling, a child or an ancestor spent them) starts nothing.
@@ -1567,10 +1654,14 @@ async function executeNodeTree(
         ...(policy.quorum !== undefined ? { quorum: policy.quorum } : {}),
         ...(policy.tenantId !== undefined ? { tenantId: policy.tenantId } : {}),
       },
-      // Inject the per-agent live stream → tagged to this node id → up to the tree's onEvent.
-      { ...runtimeOptions, onMemberEvent: (e) => forwardMemberEvent(options, updatedNode.id, e) }
+      // Inject the per-agent live stream → tagged to this node id → through the trailing-edge coalescer.
+      { ...runtimeOptions, onMemberEvent: (e) => progress.push(e) }
     );
+    // A short stream can end before the timer fires. Never let its final delta disappear from the replayable stream.
+    progress.flush();
   } catch (err) {
+    // Flush on failure too, then let the existing journal failure path decide whether to reject the run.
+    try { progress.flush(); } catch { /* journal failure is re-raised below */ }
     // Member lifecycle boundaries are durability barriers, not ordinary society execution failures.
     // Preserve the original adapter rejection instead of translating it into a soft escalation result.
     if (memberLifecycleFailure !== undefined) throw memberLifecycleFailure.error;

@@ -19,7 +19,7 @@ import {
 } from "@omega/core";
 import { createSocietyExecutionRecorder, type SocietyExecutionRecorder } from "./execution-diagnostics.js";
 import { foldSocietyTree, reportSocietyCheck } from "./fold-tree.js";
-import type { SocietyEvent, SocietyTree } from "./contract.js";
+import type { SocietyControlAction, SocietyEvent, SocietyTree } from "./contract.js";
 import { presentSocietyFinalAnswer } from "./final-answer.js";
 import { roleOfMemberLabel } from "./roster.js";
 import type { FixedSocietyMemberRunner } from "./tool-member-runner.js";
@@ -214,6 +214,13 @@ function deriveCandidates(roles: readonly string[]): SocietyCandidate[] {
 
 function str(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function controlAction(value: unknown): SocietyControlAction | undefined {
+  return value === "paused" || value === "resumed" || value === "held" || value === "released"
+    || value === "steered" || value === "stopping" || value === "stopped" || value === "abandoned"
+    ? value
+    : undefined;
 }
 
 function initialTeamCharters(input: {
@@ -422,6 +429,17 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     } else if (event.kind === "agent.task.completed" && memberId !== undefined) {
       const summary = str(event.metadata?.["summary"]);
       out({ kind: "agent.end", nodeId: event.nodeId, agentId: memberId, ok: event.metadata?.["ok"] !== false, ...(summary !== undefined ? { summary } : {}), at: Date.now() });
+    } else if (event.kind === "agent.control") {
+      const action = controlAction(event.metadata?.["action"]);
+      const actor = str(event.metadata?.["actor"]);
+      const scope = str(event.metadata?.["scope"]);
+      const rawReason = event.metadata?.["reason"];
+      const reason = typeof rawReason === "string" ? rawReason : undefined;
+      if (action !== undefined && actor !== undefined && scope !== undefined && reason !== undefined) {
+        const taskId = str(event.metadata?.["taskId"]);
+        out({ kind: "agent.control", nodeId: event.nodeId, action, actor, scope,
+          ...(taskId === undefined ? {} : { taskId }), reason, at: Date.now() });
+      }
     } else if (event.kind === "agent.mesh.message") {
       // A member DM'd a peer — surface it live so the panel can show the cooperation happening.
       const from = str(event.metadata?.["from"]);
