@@ -8176,7 +8176,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 maxRetries: providerTransportRetryPolicy.maxRetries,
                 baseDelayMs: providerTransportRetryPolicy.baseDelayMs,
                 maxDelayMs: providerTransportRetryPolicy.maxDelayMs,
-                maxRetryAfterMs: providerTransportRetryPolicy.maxRetryAfterMs
+                ...(providerTransportRetryPolicy.maxRetryAfterMs === undefined
+                  ? {}
+                  : { maxRetryAfterMs: providerTransportRetryPolicy.maxRetryAfterMs })
               }
             },
             memoryContext: {
