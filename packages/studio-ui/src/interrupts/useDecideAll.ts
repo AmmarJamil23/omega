@@ -5,8 +5,13 @@
 // A refusal (including another decision that won) is said in words and nothing is recorded; the panel keeps its buttons.
 
 import { useCallback, useState } from "react";
-import { resolveInterrupt, resolveInterrupts, type StudioInterrupt, type StudioInterruptDecision } from "@omega/studio-protocol/client";
-import { societyApprovalFingerprint } from "@omega/studio-protocol";
+import {
+  resolveInterrupt,
+  resolveInterrupts,
+  societyApprovalFingerprint,
+  type StudioInterrupt,
+  type StudioInterruptDecision,
+} from "@omega/studio-protocol/client";
 import { useWaiting } from "../changes/ProjectProvider.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { markDecidedHere, unmarkDecidedHere } from "./decided-here.js";
