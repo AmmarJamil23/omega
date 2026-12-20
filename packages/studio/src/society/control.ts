@@ -37,7 +37,7 @@ function notSettled(status: string): StudioProtocolError {
 
 function checkApprover(context: StudioRouteContext, actor: string): void {
   const user = studioServerAuthUser(context);
-  const identities = approverIdentitiesOf(actor, user);
+  const identities = [actor, ...approverIdentitiesOf(actor, user)];
   if (identities.some((identity) => context.state.societyApprovers.includes(identity))) return;
   throw approvalRefusalError("APPROVAL_NOT_ALLOWED", { operation: "controlSociety" });
 }
