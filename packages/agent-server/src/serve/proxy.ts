@@ -122,6 +122,20 @@ export function forwardRequest(req: IncomingMessage, res: ServerResponse, option
     let answerStream: IncomingMessage | undefined;
     let settled = false;
     const done = () => { if (!settled) { settled = true; resolve(); } };
+    const body = Object.hasOwn(options, "body") ? options.body : undefined;
+    // Studio can answer before it has read the whole piped body (an early refusal such as 413 body_too_large). Once that
+    // answer is complete the rest of the body is never sent upstream, so the caller's request stays paused with its bytes
+    // unread on its keep-alive connection, and the caller's next request on that connection ends in a reset instead of an
+    // answer. So the forward stops there: the unfinished upstream request is dropped with its connection, and the rest of
+    // the caller's body is read and discarded (the front's request timeout bounds it), which keeps the connection usable.
+    let bodyDropped = false;
+    const dropUnsentBody = () => {
+      if (body !== undefined || upstream.writableEnded) return;
+      bodyDropped = true;
+      req.unpipe(upstream);
+      upstream.destroy();
+      if (!req.readableEnded) req.resume();
+    };
     upstream.on("response", (answer) => {
       const headers: OutgoingHttpHeaders = { ...responseHeaders(answer.headers), ...(options.responseHeaders ?? {}) };
       answerStream = answer;
@@ -129,6 +143,7 @@ export function forwardRequest(req: IncomingMessage, res: ServerResponse, option
       if (onAnswer !== undefined) {
         if (res.destroyed) { answer.resume(); done(); return; }
         void onAnswer(answer).catch(() => { if (!res.headersSent) res.destroy(); }).finally(done);
+        answer.once("end", dropUnsentBody);
         return;
       }
       if (res.destroyed) answer.resume();
@@ -139,11 +154,13 @@ export function forwardRequest(req: IncomingMessage, res: ServerResponse, option
         res.flushHeaders();
         answer.pipe(res);
       }
+      answer.once("end", dropUnsentBody);
       answer.on("end", done);
       answer.on("close", done);
       answer.on("error", () => { res.destroy(); done(); });
     });
     upstream.on("error", (error) => {
+      if (bodyDropped) { done(); return; } // the answer was complete: dropping the unsent body is not a failure
       if (!res.headersSent && !res.destroyed) options.onUnavailable(res, error);
       else res.destroy();
       done();
@@ -164,7 +181,6 @@ export function forwardRequest(req: IncomingMessage, res: ServerResponse, option
       if (!res.writableFinished) upstream.destroy();
       done();
     });
-    const body = Object.hasOwn(options, "body") ? options.body : undefined;
     if (body !== undefined) upstream.end(body);
     else req.pipe(upstream);
   });
