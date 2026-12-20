@@ -29,6 +29,15 @@ describe("first-task workspace census", () => {
     ]);
   });
 
+  it("describes images as images instead of calling them notes", () => {
+    const census = censusWorkspaceEntries([
+      { name: "one.png", isFile: true },
+      { name: "two.jpg", isFile: true },
+    ], false);
+
+    expect(firstTaskLines(census)[2]).toBe("2 images → make a visual brief — shows the plan first");
+  });
+
   it("uses the fixture folder only when it has no git marker and is mostly documents", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "omega-first-task-"));
     try {

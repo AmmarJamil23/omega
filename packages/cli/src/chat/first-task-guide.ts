@@ -99,9 +99,11 @@ export function firstTaskLines(census: WorkspaceCensus | undefined): readonly st
   const spreadsheetLine = census.spreadsheets > 0
     ? `${countLabel(census.spreadsheets, "spreadsheet")} → merge + summary sheet — shows the plan first`
     : "spreadsheets → merge + summary sheet — shows the plan first";
-  const notesLine = census.notes + census.images > 0
-    ? `${census.notes + census.images > 1 ? `${census.notes + census.images} ` : ""}notes → turn them into a weekly report — shows the plan first`
-    : "notes → turn them into a weekly report — shows the plan first";
+  const notesLine = census.notes > 0
+    ? `${countLabel(census.notes, "note")} → turn them into a weekly report — shows the plan first`
+    : census.images > 0
+      ? `${countLabel(census.images, "image")} → make a visual brief — shows the plan first`
+      : "notes → turn them into a weekly report — shows the plan first";
   return [pdfLine, spreadsheetLine, notesLine];
 }
 
