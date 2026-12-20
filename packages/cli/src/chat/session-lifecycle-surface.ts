@@ -29,7 +29,9 @@ import {
 import {
   buildSessionHandoffTranscriptDigest,
   fileSessionHandoffStore,
+  resolveSessionHandoffRepository,
   sessionHandoffReturnReview,
+  type SessionHandoffHostedProvider,
   type SessionHandoffRecord,
   type SessionHandoffStore,
   type SessionHandoffTarget
@@ -523,12 +525,18 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
   let previewed: { readonly sessionId: string; readonly instruction: string } | undefined;
   return {
     name: "/offload",
-    summary: "record a session handoff in the offload queue (executes only when a runner is armed) - /offload <task> | confirm | list | review [id]",
+    aliases: ["/cloud"],
+    summary: "run this session in your hosted E2B or Daytona sandbox — /cloud <task> | /offload <task>",
     acceptsArgs: true,
     source: "builtin",
-    match: (line) => slashToken(line) === "/offload",
+    match: (line) => slashToken(line) === "/offload" || slashToken(line) === "/cloud",
     run: async (line) => {
-      const parsed = parseOffloadArgs(line, input.json);
+      const cloudAlias = slashToken(line) === "/cloud";
+      const parsed = parseOffloadArgs(line, input.json, cloudAlias ? "hosted" : undefined);
+      if (cloudAlias && parsed.target !== "hosted") {
+        writeOut(input.io, formatOffloadError(line, parsed.json, "bad-target"));
+        return;
+      }
       const store = input.handoffStore ?? fileSessionHandoffStore(input.workspaceRoot);
       const runnerArmed = offloadRunnerArmed(input);
       if (parsed.sub === "list") {
@@ -565,13 +573,16 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
         return;
       }
       previewed = undefined;
+      const repository = await resolveSessionHandoffRepository(input.workspaceRoot);
       const { record, quarantinedTo } = store.append({
         sessionId,
         projectId: input.projectId,
         instruction,
         target: parsed.target,
         turns: countTurns(input.history),
-        transcriptDigest: buildSessionHandoffTranscriptDigest(input.history)
+        transcriptDigest: buildSessionHandoffTranscriptDigest(input.history),
+        ...(repository === undefined ? {} : repository),
+        ...(parsed.hostedProvider === undefined ? {} : { hostedProvider: parsed.hostedProvider })
       });
       writeOut(input.io, formatOffloadPushReceipt(record, store.persistent, quarantinedTo, parsed.json, runnerArmed));
     }
@@ -584,23 +595,28 @@ interface ParsedOffloadArgs {
   readonly instruction: string;
   /** undefined ⇒ an unrecognized `--target` value (push refuses). */
   readonly target: SessionHandoffTarget | undefined;
+  readonly hostedProvider?: SessionHandoffHostedProvider;
   readonly reviewId?: string;
   readonly json: boolean;
 }
 
-function parseOffloadArgs(line: string, globalJson: boolean): ParsedOffloadArgs {
+function parseOffloadArgs(line: string, globalJson: boolean, defaultTarget: SessionHandoffTarget = "daemon"): ParsedOffloadArgs {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const targetRaw = valueAfterFlag(args, "--target");
+  const providerRaw = valueAfterFlag(args, "--provider");
   const target: SessionHandoffTarget | undefined =
-    targetRaw === undefined ? "daemon" : targetRaw === "daemon" || targetRaw === "hosted" ? targetRaw : undefined;
+    targetRaw === undefined ? defaultTarget : targetRaw === "daemon" || targetRaw === "hosted" ? targetRaw : undefined;
+  const hostedProvider: SessionHandoffHostedProvider | undefined =
+    providerRaw === undefined ? undefined : providerRaw === "e2b" || providerRaw === "daytona" ? providerRaw : undefined;
+  const safeTarget = providerRaw !== undefined && hostedProvider === undefined ? undefined : target;
   const positional: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
     if (arg === "--json") {
       continue;
     }
-    if (arg === "--target") {
+    if (arg === "--target" || arg === "--provider") {
       index += 1;
       continue;
     }
@@ -608,15 +624,15 @@ function parseOffloadArgs(line: string, globalJson: boolean): ParsedOffloadArgs 
   }
   const head = positional[0]?.toLowerCase();
   if (head === "list") {
-    return { sub: "list", instruction: "", target, json };
+    return { sub: "list", instruction: "", target: safeTarget, ...(hostedProvider === undefined ? {} : { hostedProvider }), json };
   }
   if (head === "review") {
-    return { sub: "review", instruction: "", target, json, ...(positional[1] !== undefined ? { reviewId: positional[1] } : {}) };
+    return { sub: "review", instruction: "", target: safeTarget, ...(hostedProvider === undefined ? {} : { hostedProvider }), json, ...(positional[1] !== undefined ? { reviewId: positional[1] } : {}) };
   }
   if (head === "confirm" && positional.length === 1) {
-    return { sub: "confirm", instruction: "", target, json };
+    return { sub: "confirm", instruction: "", target: safeTarget, ...(hostedProvider === undefined ? {} : { hostedProvider }), json };
   }
-  return { sub: "push", instruction: positional.join(" ").trim(), target, json };
+  return { sub: "push", instruction: positional.join(" ").trim(), target: safeTarget, ...(hostedProvider === undefined ? {} : { hostedProvider }), json };
 }
 
 function valueAfterFlag(args: readonly string[], flag: string): string | undefined {
@@ -656,6 +672,9 @@ function formatOffloadPushReceipt(
         id: record.id,
         sessionId: record.sessionId,
         target: record.target,
+        ...(record.hostedProvider === undefined ? {} : { hostedProvider: record.hostedProvider }),
+        ...(record.repositoryUrl === undefined ? {} : { repositoryUrl: record.repositoryUrl }),
+        ...(record.commitSha === undefined ? {} : { commitSha: record.commitSha }),
         status: record.status,
         turns: record.turns,
         artifactOnly: true,
@@ -786,6 +805,7 @@ function formatOffloadReview(
         artifactOnly: true,
         ...(offloadAwaitsRunner(record) ? { runner: runnerArmed ? "armed" : "not-armed" } : {}),
         ...(record.runId !== undefined ? { runId: record.runId } : {}),
+        ...(record.artifact !== undefined ? { artifact: record.artifact } : {}),
         ...(review !== undefined ? { review } : {}),
         ...(record.detail !== undefined ? { detail: record.detail } : {})
       }
@@ -797,6 +817,7 @@ function formatOffloadReview(
       "",
       `  offload ${short} — completed`,
       `  ${record.runId !== undefined ? `run ${record.runId} · ` : ""}artifact ready${review.mergeReviewed ? ` (merge receipt ${review.mergeReceiptId})` : ""}`,
+      ...(record.artifact.patchPath === undefined ? [] : [`  patch: ${record.artifact.patchPath}`]),
       "  review it like any background result: this is artifact-only — no direct merge landed.",
       ""
     ].join("\n");

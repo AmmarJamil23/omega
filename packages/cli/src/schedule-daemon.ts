@@ -22,6 +22,15 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import path from "node:path";
 import { drainDueScheduledTaskStore, scheduledPromptRefusal, type ScheduledTask, type ScheduledTaskStore } from "./chat/scheduler.js";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath, workspaceOmegaStoresTrusted } from "./chat/scheduler-store.js";
+import {
+  drainPendingSessionHandoffs,
+  fileSessionHandoffStore,
+  resolveSessionHandoffStorePath,
+  type SessionHandoffFireOutcome,
+  type SessionHandoffRecord,
+  type SessionHandoffStore
+} from "./chat/session-handoff.js";
+import { createHostedSessionHandoffFire } from "./chat/session-handoff-hosted.js";
 
 /** Default drain cadence. Schedules are minute-grained human things; 15s keeps `in 30s` honest. */
 export const SCHEDULE_DAEMON_DEFAULT_TICK_MS = 15_000;
@@ -58,6 +67,8 @@ export interface ScheduleDaemonHeartbeat {
   readonly tickMs: number;
   readonly ticks: number;
   readonly firedTotal: number;
+  /** True when this daemon owns the durable `/offload` queue, including hosted handoffs. */
+  readonly handoffConsumer?: boolean;
 }
 
 export interface ScheduleSurfaceBeacon {
@@ -70,9 +81,16 @@ export interface ScheduleSurfaceBeacon {
 export function readScheduleDaemonHeartbeat(file: string): ScheduleDaemonHeartbeat | undefined {
   const parsed = readBeaconFile(file);
   if (parsed === undefined) return undefined;
-  const { pid, at, tickMs, ticks, firedTotal } = parsed as Partial<ScheduleDaemonHeartbeat>;
+  const { pid, at, tickMs, ticks, firedTotal, handoffConsumer } = parsed as Partial<ScheduleDaemonHeartbeat>;
   if (typeof pid !== "number" || typeof at !== "number" || typeof tickMs !== "number") return undefined;
-  return { pid, at, tickMs, ticks: typeof ticks === "number" ? ticks : 0, firedTotal: typeof firedTotal === "number" ? firedTotal : 0 };
+  return {
+    pid,
+    at,
+    tickMs,
+    ticks: typeof ticks === "number" ? ticks : 0,
+    firedTotal: typeof firedTotal === "number" ? firedTotal : 0,
+    ...(handoffConsumer === true ? { handoffConsumer: true } : {})
+  };
 }
 
 /** True while the daemon heartbeat is fresh — the HUD may honestly claim "⏰ daemon armed". */
@@ -190,7 +208,13 @@ export interface ScheduleDaemonDeps {
    * tick REGARDLESS of a live surface (offloads are explicitly for terminal-less execution). Idempotent
    * by handoff id (claimed → settled). Omit when the workspace has no handoff queue.
    */
-  readonly drainHandoffRuns?: () => Promise<ScheduleDaemonHandoffSummary | undefined>;
+  readonly drainHandoffRuns?: (now?: number) => Promise<ScheduleDaemonHandoffSummary | undefined>;
+  /** Direct queue wiring used by the public daemon when no hosted-product drain is injected. */
+  readonly handoffStore?: SessionHandoffStore;
+  readonly fireHandoff?: (record: SessionHandoffRecord) => Promise<SessionHandoffFireOutcome>;
+  readonly handoffProvider?: "e2b" | "daytona";
+  readonly handoffRunEnv?: Readonly<Record<string, string>>;
+  readonly handoffLimit?: number;
   /** Delivery port for fired-run receipts (service log today; notification sinks plug in here). */
   readonly notify?: (event: ScheduleDaemonNotification) => void;
   /**
@@ -229,9 +253,46 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
   let ticks = 0;
   let firedTotal = 0;
   let drainInFlight = false;
+  const handoffStorePath = resolveSessionHandoffStorePath(deps.workspaceRoot);
+  const hostedHandoffFire = createHostedSessionHandoffFire({
+    workspaceRoot: deps.workspaceRoot,
+    ...(deps.handoffProvider === undefined ? {} : { provider: deps.handoffProvider }),
+    ...(deps.handoffRunEnv === undefined ? {} : { runEnv: deps.handoffRunEnv })
+  });
+  const directHandoffDrain = async (now: number): Promise<ScheduleDaemonHandoffSummary | undefined> => {
+    const handoffStore = deps.handoffStore ?? (
+      existsSync(handoffStorePath)
+        ? fileSessionHandoffStore(deps.workspaceRoot, { env: deps.env ?? process.env })
+        : undefined
+    );
+    if (handoffStore === undefined) return undefined;
+    const fire = deps.fireHandoff ?? (async (record: SessionHandoffRecord): Promise<SessionHandoffFireOutcome> => {
+      if (record.target === "hosted") return hostedHandoffFire(record);
+      return { status: "failed", detail: "No local daemon handoff runner is configured" };
+    });
+    const summary = await drainPendingSessionHandoffs({
+      store: handoffStore,
+      now,
+      fire,
+      ...(deps.handoffLimit === undefined ? {} : { limit: deps.handoffLimit })
+    });
+    return {
+      chainOk: summary.chainOk,
+      drained: summary.drained,
+      completed: summary.completed,
+      failed: summary.failed,
+      records: summary.records.map((record) => ({
+        id: record.id,
+        sessionId: record.sessionId,
+        status: record.status,
+        ...(record.runId === undefined ? {} : { runId: record.runId }),
+        ...(record.artifactRunId === undefined ? {} : { artifactRunId: record.artifactRunId })
+      }))
+    };
+  };
 
   const writeHeartbeat = (at: number): void => {
-    writeBeaconFile(heartbeatPath, { pid, at, tickMs, ticks, firedTotal } satisfies ScheduleDaemonHeartbeat);
+    writeBeaconFile(heartbeatPath, { pid, at, tickMs, ticks, firedTotal, handoffConsumer: true } satisfies ScheduleDaemonHeartbeat);
   };
 
   const tick = async (): Promise<ScheduleDaemonTickReceipt> => {
@@ -290,7 +351,9 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
       let handoff: ScheduleDaemonHandoffSummary | undefined;
       let handoffError: string | undefined;
       try {
-        handoff = await deps.drainHandoffRuns?.();
+        handoff = deps.drainHandoffRuns !== undefined
+          ? await deps.drainHandoffRuns(at)
+          : await directHandoffDrain(at);
       } catch (err) {
         handoffError = maskCaughtErrorText(err, err instanceof Error ? err.message : String(err));
       }
