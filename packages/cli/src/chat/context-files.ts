@@ -513,7 +513,11 @@ async function writeWorkspaceIndex(sandbox: Sandbox, content: string): Promise<v
 }
 
 function validWorkspaceIndexPath(candidate: unknown): candidate is string {
-  if (typeof candidate !== "string" || candidate.length === 0 || candidate.length > WORKSPACE_INDEX_MAX_PATH_CHARS || candidate.includes("\0")) return false;
+  if (typeof candidate !== "string" || candidate.length === 0 || candidate.length > WORKSPACE_INDEX_MAX_PATH_CHARS || /[\u0000-\u001f\u007f]/u.test(candidate)) return false;
+  // Persisted paths are workspace-relative on every platform. Reject drive-qualified and
+  // UNC/absolute spellings before normalizing separators so an index cannot manufacture a
+  // path that a Windows sandbox would interpret outside its root.
+  if (path.isAbsolute(candidate) || /^[A-Za-z]:/u.test(candidate) || candidate.startsWith("\\\\")) return false;
   const normalized = candidate.replace(/\\/g, "/");
   return normalized.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
 }
@@ -523,9 +527,11 @@ function validWorkspaceIndexSymbol(value: unknown): value is ChatWorkspaceSymbol
   const symbol = value as Partial<ChatWorkspaceSymbol>;
   return typeof symbol.path === "string" && typeof symbol.language === "string" &&
     symbol.path.length <= WORKSPACE_INDEX_MAX_PATH_CHARS && symbol.language.length <= 32 &&
+    !/[\u0000-\u001f\u007f]/u.test(symbol.language) &&
     (symbol.kind === "class" || symbol.kind === "function" || symbol.kind === "method" || symbol.kind === "type" || symbol.kind === "interface" || symbol.kind === "const") &&
-    typeof symbol.name === "string" && symbol.name.length <= 256 && typeof symbol.line === "number" && Number.isSafeInteger(symbol.line) && symbol.line > 0 &&
-    typeof symbol.signature === "string" && symbol.signature.length <= 256 && validWorkspaceIndexPath(symbol.path);
+    typeof symbol.name === "string" && symbol.name.length <= 256 && !/[\u0000-\u001f\u007f]/u.test(symbol.name) &&
+    typeof symbol.line === "number" && Number.isSafeInteger(symbol.line) && symbol.line > 0 &&
+    typeof symbol.signature === "string" && symbol.signature.length <= 256 && !/[\u0000-\u001f\u007f]/u.test(symbol.signature) && validWorkspaceIndexPath(symbol.path);
 }
 
 function validWorkspaceIndexEntry(value: unknown): value is WorkspaceIndexEntry {
@@ -608,7 +614,8 @@ function hashWorkspaceBytes(bytes: Uint8Array): string {
 
 async function readWorkspaceFileForIndex(
   sandbox: Sandbox,
-  filePath: string
+  filePath: string,
+  knownSize?: number
 ): Promise<{ readonly hash?: string; readonly text?: string; readonly bytes: number }> {
   if (typeof sandbox.readFileBytes === "function") {
     const bytes = await sandbox.readFileBytes(filePath, WORKSPACE_INDEX_MAX_FILE_BYTES + 1);
@@ -618,6 +625,11 @@ async function readWorkspaceFileForIndex(
       ...(bytes.includes(0) ? {} : { text: Buffer.from(bytes).toString("utf8") }),
       bytes: bytes.byteLength
     };
+  }
+  // The legacy text-only sandbox API has no bounded read primitive. Metadata is enough to
+  // preserve the large-file omission without loading an arbitrarily large file into memory.
+  if (knownSize !== undefined && knownSize > WORKSPACE_INDEX_MAX_FILE_BYTES) {
+    return { hash: `metadata:${knownSize}:truncated`, bytes: knownSize };
   }
   const text = await sandbox.readFile(filePath);
   const bytes = Buffer.byteLength(text, "utf8");
@@ -716,7 +728,12 @@ class WorkspaceInventory {
       if (parsed === null || typeof parsed !== "object") return;
       const document = parsed as Partial<WorkspaceIndexDocument>;
       if (document.protocol !== WORKSPACE_INDEX_PROTOCOL || !Array.isArray(document.entries) || document.entries.length > WORKSPACE_INDEX_MAX_ENTRIES) return;
-      const validEntries = document.entries.filter(validWorkspaceIndexEntry);
+      const validEntries = document.entries.filter(validWorkspaceIndexEntry).map((entry) => {
+        // Ignore decisions are defense-in-depth: the index is workspace state and can be edited
+        // independently of this process. Recompute the policy before a warm map is exposed.
+        if (entry.ignored || isWorkspaceMapAutoContextPath(entry.path)) return entry;
+        return { ...entry, ignored: true };
+      });
       this.entries = new Map(validEntries.map((entry) => [entry.path, entry]));
       this.indexedAt = typeof document.indexedAt === "string" ? document.indexedAt : undefined;
       this.truncated = document.truncated === true;
@@ -832,7 +849,7 @@ class WorkspaceInventory {
         changedPaths += 1;
         let indexed = entry;
         try {
-          const read = await readWorkspaceFileForIndex(this.sandbox, relativePath);
+          const read = await readWorkspaceFileForIndex(this.sandbox, relativePath, entry.size);
           totalReadBytes += read.bytes;
           const symbols = read.text !== undefined && read.text.length <= WORKSPACE_MAP_MAX_SYMBOL_FILE_CHARS &&
             symbolFiles < WORKSPACE_INDEX_MAX_SYMBOL_FILES && symbolCount < WORKSPACE_INDEX_MAX_SYMBOLS
@@ -889,7 +906,6 @@ class WorkspaceInventory {
       ignoredPaths: this.countIgnored(),
       truncated: this.truncated
     };
-    this.hasPersistentIndex = this.persistent;
     if (this.persistent) {
       const document: WorkspaceIndexDocument = {
         protocol: WORKSPACE_INDEX_PROTOCOL,
@@ -900,6 +916,7 @@ class WorkspaceInventory {
       };
       try {
         await writeWorkspaceIndex(this.sandbox, `${JSON.stringify(document)}\n`);
+        this.hasPersistentIndex = true;
       } catch {
         // The map remains useful in memory when the workspace is read-only.
       }
@@ -951,7 +968,7 @@ async function workspaceSourcesFromInventory(
   const sources = new Map<string, string>();
   let symbolFiles = 0;
   for (const entry of entries) {
-    if (entry.ignored || entry.kind !== "file" || languageForPath(entry.path) === undefined) continue;
+    if (entry.ignored || !isWorkspaceMapAutoContextPath(entry.path) || entry.kind !== "file" || languageForPath(entry.path) === undefined) continue;
     let raw: string | undefined;
     try {
       if (typeof sandbox.readFileBytes === "function") {
@@ -978,9 +995,9 @@ async function workspaceMapFromInventory(
   snapshot: WorkspaceInventorySnapshot,
   queryInput?: string
 ): Promise<ChatWorkspaceMap> {
-  const allEntries = snapshot.entries.filter((entry) => !entry.ignored).map((entry) => entry.path);
+  const allEntries = snapshot.entries.filter((entry) => !entry.ignored && isWorkspaceMapAutoContextPath(entry.path)).map((entry) => entry.path);
   const filtered = allEntries.slice(0, WORKSPACE_MAP_MAX_ENTRIES);
-  const symbols = snapshot.entries.filter((entry) => !entry.ignored).flatMap((entry) => entry.symbols ?? []);
+  const symbols = snapshot.entries.filter((entry) => !entry.ignored && isWorkspaceMapAutoContextPath(entry.path)).flatMap((entry) => entry.symbols ?? []);
   const query = normalizeWorkspaceMapQuery(queryInput);
   const matchedEntries = query !== undefined
     ? rankWorkspaceMapEntries(filtered, query).slice(0, WORKSPACE_MAP_MAX_ENTRIES)
@@ -1116,10 +1133,12 @@ export async function searchWorkspaceInventory(
   const query = queryInput.trim().toLowerCase();
   const prefix = pathInput?.trim().replace(/\\/g, "/").replace(/^\.\//u, "") ?? "";
   const matches = snapshot.entries
-    .filter((entry) => !entry.ignored && (prefix.length === 0 || entry.path === prefix || entry.path.startsWith(`${prefix}/`)))
+    .filter((entry) => !entry.ignored && isWorkspaceMapAutoContextPath(entry.path) && (prefix.length === 0 || entry.path === prefix || entry.path.startsWith(`${prefix}/`)))
     .filter((entry) => entry.path.toLowerCase().includes(query))
     .sort((left, right) => left.path.localeCompare(right.path));
-  const bounded = Math.max(1, Math.min(200, Math.floor(maxHits)));
+  const bounded = Number.isFinite(maxHits)
+    ? Math.max(1, Math.min(200, Math.floor(maxHits)))
+    : 50;
   return {
     query: queryInput,
     path: pathInput?.trim() ?? ".",

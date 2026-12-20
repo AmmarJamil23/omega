@@ -229,6 +229,83 @@ describe("persistent workspace inventory", () => {
     }
   });
 
+  it("does not trust persisted ignore decisions for unsafe paths", async () => {
+    const { root, sandbox } = fixture();
+    try {
+      mkdirSync(path.join(root, ".omega"), { recursive: true });
+      writeFileSync(
+        path.join(root, ".omega", "workspace-index.json"),
+        JSON.stringify({
+          protocol: "omega-workspace-inventory/v1",
+          indexedAt: new Date().toISOString(),
+          entries: [
+            {
+              path: ".private.ts",
+              kind: "file",
+              ignored: false,
+              symbols: [
+                {
+                  path: ".private.ts",
+                  language: "typescript",
+                  kind: "function",
+                  name: "privateSymbol",
+                  line: 1,
+                  signature: "function privateSymbol() {}",
+                },
+              ],
+            },
+          ],
+          truncated: false,
+          scan: {
+            scannedEntries: 1,
+            changedPaths: 0,
+            removedPaths: 0,
+            ignoredPaths: 0,
+            truncated: false,
+          },
+        }),
+        "utf8",
+      );
+      const map = await buildWorkspaceMap(sandbox, "private", { waitForInventory: false });
+      expect(map.entries).not.toContain(".private.ts");
+      expect(map.symbols.map((symbol) => symbol.name)).not.toContain("privateSymbol");
+      const search = await searchWorkspaceInventory(sandbox, "private");
+      expect(search.matches).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not use an unbounded text read for a known large file", async () => {
+    const largeFileReads: string[] = [];
+    const sandbox = {
+      listEntriesBounded: async () => ({
+        entries: [
+          {
+            name: "large.ts",
+            kind: "file",
+            size: 2 * 1024 * 1024 + 1,
+            modifiedAt: new Date().toISOString(),
+          },
+        ],
+        complete: true,
+        truncated: false,
+        enumeratedEntries: 1,
+      }),
+      readFile: async (filePath: string) => {
+        if (filePath === "large.ts") largeFileReads.push(filePath);
+        throw new Error("read unavailable");
+      },
+      writeFile: async () => {
+        throw new Error("read-only");
+      },
+    } as unknown as LocalSandbox;
+    const map = await buildWorkspaceMap(sandbox);
+    expect(map.entries).toContain("large.ts");
+    expect(largeFileReads).toEqual([]);
+    expect(map.inventory?.source).toBe("memory");
+  });
+
   it("retains prior paths when a directory listing is truncated", async () => {
     const { root, sandbox } = fixture();
     try {
