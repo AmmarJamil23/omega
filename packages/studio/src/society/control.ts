@@ -9,7 +9,7 @@ import {
   StudioProtocolError,
   type JsonObject,
   type StudioSocietyControlAction,
-  type StudioSocietyControlResult
+  type StudioSocietyControlResult,
 } from "@omega/studio-protocol";
 import { decodePathSegment, parseJsonBody, readBody } from "../http/body.js";
 import { approverIdentitiesOf } from "../approvals/approvers.js";
@@ -29,7 +29,10 @@ interface ControlTarget {
 }
 
 function notSettled(status: string): StudioProtocolError {
-  return new StudioProtocolError("run_not_steerable", `Society run is already ${status}`, 409, { status, settled: true });
+  return new StudioProtocolError("run_not_steerable", `Society run is already ${status}`, 409, {
+    status,
+    settled: true,
+  });
 }
 
 function checkApprover(context: StudioRouteContext, actor: string): void {
@@ -44,29 +47,53 @@ async function controlSociety(context: StudioRouteContext, target: ControlTarget
   const actor = studioReceiptActor(context);
   checkApprover(context, actor);
   let request;
-  try { request = parseStudioSocietyControlRequest(parseJsonBody(await readBody(context.req, context.state.maxBodyBytes))); }
-  catch (error) {
-    if (error instanceof TypeError) throw new StudioProtocolError("invalid_request", error.message, 400);
+  try {
+    request = parseStudioSocietyControlRequest(
+      parseJsonBody(await readBody(context.req, context.state.maxBodyBytes)),
+    );
+  } catch (error) {
+    if (error instanceof TypeError)
+      throw new StudioProtocolError("invalid_request", error.message, 400);
     throw error;
   }
   if ((target.scope === "member" ? MEMBER_ACTIONS : SWARM_ACTIONS).has(request.action) === false) {
-    throw new StudioProtocolError("invalid_request", `${request.action} is not valid for ${target.scope} society control`, 400,
-      { field: "action", scope: target.scope });
+    throw new StudioProtocolError(
+      "invalid_request",
+      `${request.action} is not valid for ${target.scope} society control`,
+      400,
+      { field: "action", scope: target.scope },
+    );
   }
-  if (target.scope === "member" && target.taskId === undefined) throw new StudioProtocolError("invalid_request", "task id is required", 400);
+  if (target.scope === "member" && target.taskId === undefined)
+    throw new StudioProtocolError("invalid_request", "task id is required", 400);
 
   const view = await readRunView(context.state, runId);
   if (SETTLED.has(view.status)) throw notSettled(view.status);
   const controlRequest = {
-    runId, scope: target.scope, action: request.action, ...(target.taskId === undefined ? {} : { taskId: target.taskId }), ...(request.note === undefined ? {} : { note: request.note })
+    runId,
+    scope: target.scope,
+    action: request.action,
+    ...(target.taskId === undefined ? {} : { taskId: target.taskId }),
+    ...(request.note === undefined ? {} : { note: request.note }),
   } as const;
-  const outcome = context.state.dev?.societyControl === undefined
-    ? await controlStudioSociety(controlRequest)
-    : await context.state.dev.societyControl(controlRequest);
-  const receipt = await appendControlReceipt(context, actor, target, request.action, request.note, outcome);
+  const outcome =
+    context.state.dev?.societyControl === undefined
+      ? await controlStudioSociety(controlRequest)
+      : await context.state.dev.societyControl(controlRequest);
+  const receipt = await appendControlReceipt(
+    context,
+    actor,
+    target,
+    request.action,
+    request.note,
+    outcome,
+  );
   const answer: StudioSocietyControlResult = {
-    runId, scope: target.scope, action: request.action, status: outcome.status,
-    ...(target.taskId === undefined ? {} : { taskId: target.taskId })
+    runId,
+    scope: target.scope,
+    action: request.action,
+    status: outcome.status,
+    ...(target.taskId === undefined ? {} : { taskId: target.taskId }),
   };
   context.reply.json(200, answer, { [STUDIO_RECEIPT_HEADER]: receipt });
 }
@@ -77,7 +104,7 @@ async function appendControlReceipt(
   target: ControlTarget,
   action: StudioSocietyControlAction,
   note: string | undefined,
-  outcome: StudioSocietyControlResult
+  outcome: StudioSocietyControlResult,
 ): Promise<string> {
   const runId = decodePathSegment(context.params.runId ?? "", "run id");
   const detail: JsonObject = {
@@ -85,10 +112,12 @@ async function appendControlReceipt(
     action,
     status: outcome.status,
     ...(target.taskId === undefined ? {} : { taskId: target.taskId }),
-    ...(note === undefined ? {} : {
-      noteLength: note.length,
-      noteSha256: `sha256:${createHash("sha256").update(note).digest("hex")}`
-    })
+    ...(note === undefined
+      ? {}
+      : {
+          noteLength: note.length,
+          noteSha256: `sha256:${createHash("sha256").update(note).digest("hex")}`,
+        }),
   };
   const threadId = (await context.state.devStore.records.threads.linkOf(runId))?.threadId ?? null;
   const receipt = await context.state.controls.receipts.append({
@@ -99,17 +128,28 @@ async function appendControlReceipt(
     runId,
     threadId,
     at: context.state.devStore.clock().toISOString(),
-    detail
+    detail,
   });
   return receipt.id;
 }
 
 export const societyControlRoutes: readonly StudioRoute[] = [
   {
-    method: "POST", path: "/studio/v1/runs/{runId}/society/members/{taskId}/control", group: "api", operationId: "controlSocietyMember",
-    handle: (context) => controlSociety(context, { scope: "member", taskId: decodePathSegment(context.params.taskId ?? "", "task id") })
+    method: "POST",
+    path: "/studio/v1/runs/{runId}/society/members/{taskId}/control",
+    group: "api",
+    operationId: "controlSocietyMember",
+    handle: (context) =>
+      controlSociety(context, {
+        scope: "member",
+        taskId: decodePathSegment(context.params.taskId ?? "", "task id"),
+      }),
   },
   {
-    method: "POST", path: "/studio/v1/runs/{runId}/society/control", group: "api", operationId: "controlSociety", handle: (context) => controlSociety(context, { scope: "swarm" })
-  }
+    method: "POST",
+    path: "/studio/v1/runs/{runId}/society/control",
+    group: "api",
+    operationId: "controlSociety",
+    handle: (context) => controlSociety(context, { scope: "swarm" }),
+  },
 ];

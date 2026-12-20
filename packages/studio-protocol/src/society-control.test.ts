@@ -7,12 +7,18 @@ describe("society control request", () => {
   });
 
   it("requires and trims steer notes", () => {
-    expect(parseStudioSocietyControlRequest({ action: "steer", note: "  check the totals  " })).toEqual({ action: "steer", note: "check the totals" });
+    expect(
+      parseStudioSocietyControlRequest({ action: "steer", note: "  check the totals  " }),
+    ).toEqual({ action: "steer", note: "check the totals" });
     expect(() => parseStudioSocietyControlRequest({ action: "steer" })).toThrow("requires");
   });
 
   it("rejects unknown fields and oversized notes", () => {
-    expect(() => parseStudioSocietyControlRequest({ action: "hold", actor: "caller" })).toThrow("unknown field");
-    expect(() => parseStudioSocietyControlRequest({ action: "steer", note: "x".repeat(2_001) })).toThrow("limit is 2000");
+    expect(() => parseStudioSocietyControlRequest({ action: "hold", actor: "caller" })).toThrow(
+      "unknown field",
+    );
+    expect(() =>
+      parseStudioSocietyControlRequest({ action: "steer", note: "x".repeat(2_001) }),
+    ).toThrow("limit is 2000");
   });
 });
