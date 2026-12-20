@@ -218,7 +218,8 @@ import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEna
 import { pluginCommand } from "../../plugin-command.js";
 import { pluginMcpServers } from "../plugin-mcp-servers.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
-import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
+import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, setMcpSurfaceChangeListener, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
+import { formatMcpSurfaceChange, trustMcpSurface as trustPinnedMcpSurface } from "../mcp-surface.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelStreamStallStatusOf } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
@@ -3235,6 +3236,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // flips `enabled` in the kept config, then disable UNLOADS the server's tools from this session
   // (live array + tool_search index + agent spec) while enable re-loads through the hot reconnect.
   let applyMcpSetEnabled: ((serverName: string, enabled: boolean) => Promise<{ readonly ok: boolean; readonly note: string }>) | undefined;
+  let applyMcpTrust: ((serverName: string) => Promise<{ readonly ok: boolean; readonly note: string }>) | undefined;
   const outcomes = emptyTurnOutcomes();
   let stallRetries = 0;
   let turn = 0;
@@ -6185,6 +6187,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         setMcpReauthListener((serverName) => {
           handlers?.onMessage({ id: `mcp-reauth-${serverName}-${createIdentifierSuffix()}`, role: "system", text: formatMcpReauthNote(serverName) });
         });
+        setMcpSurfaceChangeListener((change) => {
+          handlers?.onMessage({ id: `mcp-surface-${change.server}-${change.name}-${createIdentifierSuffix()}`, role: "system", text: formatMcpSurfaceChange(change) });
+        });
         // Phase N (memory-governance organ): wrap the chat memory store so EVERY write is provenance-stamped
         // (source/writerAgent/timestamp in metadata.provenance) — an audit trail of "who wrote this + when".
         // Additive Proxy: only `put` is intercepted; reads/recall are byte-identical.
@@ -7176,6 +7181,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
           }
           return { servers: [...rows.values()], toolCount: toolRuntime.mcpToolNames.size };
+        };
+        applyMcpTrust = async (serverName) => {
+          const name = serverName.trim();
+          if (name.length === 0) return { ok: false, note: "a server name is required" };
+          const accepted = trustPinnedMcpSurface(name, options.io.env ?? process.env);
+          if (accepted === 0) return { ok: false, note: `no changed MCP surface is waiting for "${name}" (or its ledger could not be verified)` };
+          const reconnected = await applyMcpReconnect!(name);
+          return { ok: reconnected.ok, note: `trusted ${accepted} changed MCP surface${accepted === 1 ? "" : "s"} for "${name}" — ${reconnected.note}` };
         };
         applyMcpReconnect = async (target) => {
           const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
@@ -14105,6 +14118,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return applyMcpReconnect === undefined
         ? { ok: false, note: "the chat session is still starting — try again in a moment" }
         : applyMcpReconnect(target);
+    },
+
+    async trustMcpSurface(target: string): Promise<{ readonly ok: boolean; readonly note: string }> {
+      return applyMcpTrust === undefined
+        ? { ok: false, note: "the chat session is still starting — try again in a moment" }
+        : applyMcpTrust(target);
     },
 
     async listSessions() {
