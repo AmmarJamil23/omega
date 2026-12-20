@@ -22,7 +22,6 @@ import {
   computedResultFidelityUnresolvedReceipt,
   createComputedResultFidelityLedger,
   createEvidenceLedger,
-  extractPlaybookFromRecord,
   createToolRepetitionTracker,
   createNonCanonicalOmegaExecutionCompositionAttestation,
   createProvenanceStampingMemoryStore,
@@ -51,7 +50,6 @@ import {
   type MemoryRecord,
   type Message,
   type ModelProvider,
-  type ProceduralPlaybook,
   type ModelResponse,
   type ModelToolChoice,
   type ModelTransportRetryPolicy,
@@ -3044,20 +3042,6 @@ function memoryResultId(r: unknown): string | undefined {
   return undefined;
 }
 
-/** The memory record carried by a search result, when the result uses either supported shape. */
-function memoryResultRecord(r: unknown): MemoryRecord | undefined {
-  if (typeof r !== "object" || r === null) return undefined;
-  const nested = (r as { record?: unknown }).record;
-  if (typeof nested === "object" && nested !== null) return nested as MemoryRecord;
-  return typeof (r as { id?: unknown }).id === "string" ? r as MemoryRecord : undefined;
-}
-
-/** Extract a governed procedural playbook without treating ordinary memory records as instructions. */
-function memoryResultPlaybook(r: unknown): ProceduralPlaybook | undefined {
-  const record = memoryResultRecord(r);
-  return record === undefined ? undefined : extractPlaybookFromRecord(record);
-}
-
 interface TurnRecalledPlaybook {
   readonly recordId: string;
   readonly name: string;
@@ -5566,26 +5550,34 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const observedProvider = releaseRuntimeObservation === undefined
       ? provider
       : instrumentTuiReleaseProviderOperations(provider, releaseRuntimeObservation);
+    const prepared = guardLiveProvider(decorateReasoningProvider(observedProvider));
+    retryingProviders.set(provider, prepared);
+    return prepared;
+  };
+  /**
+   * The held-secret admission gate, transport retry and operation deadline every physical model call of the session
+   * takes. `fresh` must be a wrapper this session owns: the gate is installed on it in place, so its existing
+   * metadata/capability projection is unchanged.
+   */
+  const guardLiveProvider = (fresh: ModelProvider): ModelProvider => {
     // Gate each physical attempt, inside transport retries, and every provider-bound organ.
-    // Modify only the fresh reasoning wrapper; its existing metadata/capability projection is unchanged.
-    const reasoningProvider = decorateReasoningProvider(observedProvider);
-    const generate = reasoningProvider.generate;
-    reasoningProvider.generate = async (request) => {
+    const generate = fresh.generate;
+    fresh.generate = async (request) => {
       assertControllerHeldAdmission();
-      return heldAdmissionApply(generate, reasoningProvider, [request]);
+      return heldAdmissionApply(generate, fresh, [request]);
     };
-    const stream = reasoningProvider.stream;
+    const stream = fresh.stream;
     if (stream !== undefined) {
-      reasoningProvider.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
+      fresh.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
         assertControllerHeldAdmission();
-        yield* heldAdmissionApply(stream, reasoningProvider, [request]) as AsyncIterable<ModelStreamEvent>;
+        yield* heldAdmissionApply(stream, fresh, [request]) as AsyncIterable<ModelStreamEvent>;
       };
     }
     const retrying =
       providerRetryMaxRetries === 0
-        ? reasoningProvider
+        ? fresh
         : createRetryingModelProvider(
-            reasoningProvider,
+            fresh,
             {
               ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {},
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
@@ -5595,11 +5587,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               onRetryResume: transportRetryHud.onRetryResume,
             },
           );
-    const prepared = providerDeadlinePolicy.providerOperationDeadlineMs === undefined
+    return providerDeadlinePolicy.providerOperationDeadlineMs === undefined
       ? retrying
       : withModelProviderOperationDeadline(retrying, providerDeadlinePolicy.providerOperationDeadlineMs);
-    retryingProviders.set(provider, prepared);
-    return prepared;
   };
   const applyLiveProviderRebind = (
     rebind: TuiResolvedProviderRebind,
@@ -7899,6 +7889,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           },
           getActiveProviderId: () => activeProviderId, setActiveProviderId: (next) => { activeProviderId = next; },
           resolveCompactionProvider: async (target) => {
+            // Compaction stays on the active route where a second route could escape a session guarantee: the
+            // Terminal-Bench release route, and the --max-budget-usd cap, which prices the active route's calls.
+            if (providerDeadlinePolicy.providerOperationDeadline === "none" || tuiHardBudgetFlag.budgetUsd !== undefined) return undefined;
             const resolved = await resolveTuiProviderRebind({
               vendor: activeProvider,
               model: target,
@@ -7908,7 +7901,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
             });
             if (!resolved.ok) return undefined;
-            return { model: resolved.rebind.model, provider: resolved.rebind.provider };
+            // A fresh provider for this summary only: gated and retried like every live call, but never the session's
+            // route (no /effort or /fast bookkeeping, and no reasoning level chosen for the active model).
+            return { model: resolved.rebind.model, provider: guardLiveProvider(resolved.rebind.provider) };
           },
           // /status, /config and /doctor read the route a live /model switch committed, not the startup --backend.
           getActiveRoute: () => ({ backend: activeBackend, provider: activeProvider }),
@@ -9396,19 +9391,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   h.onMessage({ id: `mem-${turn}`, role: "system", text: `◇ recalled ${facts.length} thing${facts.length === 1 ? "" : "s"} I remember about you${via}` });
                 }
               }
-              const recalledPlaybooks: Array<{ readonly recordId: string; readonly playbook: ProceduralPlaybook }> = [];
-              for (const hit of hits as unknown[]) {
-                try {
-                  const playbook = memoryResultPlaybook(hit);
-                  const recordId = memoryResultId(hit);
-                  if (playbook === undefined || recordId === undefined || playbook.status === "archived") continue;
-                  if (recalledPlaybooks.some((item) => item.recordId === recordId)) continue;
-                  recalledPlaybooks.push({ recordId, playbook });
-                  if (recalledPlaybooks.length >= 3) break;
-                } catch {
-                  // A malformed memory row must not suppress ordinary fact recall for this turn.
-                }
-              }
+              const recalledPlaybooks = selectRecalledPlaybooks(hits as unknown[]);
               if (recalledPlaybooks.length > 0) {
                 turnRecalledPlaybooks = recalledPlaybooks.map(({ recordId, playbook }) => ({
                   recordId,
@@ -12109,7 +12092,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 });
               }
             }
-            if (searchedSessions !== undefined || turnRecalledFactCount > 0 || turnRecalledPlaybooks.length > 0) {
+            // Facts alone never add this line: they are recalled on every turn, and the chip above already names a changed set.
+            if ((searchedSessions !== undefined || turnRecalledPlaybooks.length > 0) && !signal.aborted && ownsTurn()) {
               const outcome = verifyReceipt?.verdict === "pass"
                 ? "helped" as const
                 : verifyReceipt?.verdict === "fail"
@@ -14398,7 +14382,7 @@ import { withChatTurnAuthor } from "../session-controls.js";
 
 import { isCompactionSummaryMessage } from "../transcript-turns.js";
 import { isRuntimeSteeringText } from "./resumed-transcript.js";
-import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
+import { createLivingMemoryCoordinator, selectRecalledPlaybooks, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
 import type { McpSmartRoutingPlan } from "../mcp-tool-selection.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js";
 import { ownField } from "../../own-fields.js";

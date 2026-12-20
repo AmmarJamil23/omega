@@ -14,7 +14,8 @@ import { createDreamSlashCommand } from "./dream-slash-command.js";
 import {
   createLivingMemoryCoordinator,
   DEFAULT_DREAM_READY_THRESHOLD,
-  formatLivingMemoryStatusLine
+  formatLivingMemoryStatusLine,
+  selectRecalledPlaybooks
 } from "./living-memory-bridge.js";
 import { formatTuiMemoryBoard } from "./memory-operator.js";
 import { createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
@@ -233,6 +234,49 @@ describe("Living Memory + Dreaming + TrajectDB end-to-end synergy", () => {
 
     const afterDream = (await memory.list()).find((record) => record.id === saved.record.id);
     expect(extractUtilityMetrics(afterDream!).status).toBe("candidate");
+  });
+
+  it("stops offering a playbook the feedback loop demoted after recorded failures", async () => {
+    const memory = new InMemoryMemoryStore();
+    const tenant = { scope: "workspace" as const, workspaceId: "proj-demoted", agentId: "omega-chat" };
+    const save = async (slug: string) => {
+      const episode = await recordActionEpisode(memory, tenant, {
+        episodeId: `episode-${slug}`,
+        goal: `Run ${slug}`,
+        actions: [{ tool: "shell", argsSummary: slug, status: "ok" }],
+        resolution: `Run ${slug} and check its health.`,
+        outcome: "success"
+      });
+      return (await saveProceduralPlaybook(memory, tenant, distillProceduralPlaybook([episode.episode], { slug })!)).record.id;
+    };
+    const failing = await save("restart-worker");
+    const healthy = await save("drain-queue");
+    const coordinator = createLivingMemoryCoordinator({
+      memory,
+      projectId: tenant.workspaceId,
+      agentId: tenant.agentId,
+      dreamStateDir: makeTempDir("omega-demoted-dream-")
+    });
+    const offered = async () => selectRecalledPlaybooks((await memory.list()).map((record) => ({ record, score: 1 })))
+      .map(({ recordId }) => recordId);
+    expect(await offered()).toEqual(expect.arrayContaining([failing, healthy]));
+
+    for (const sessionId of ["session-fail-1", "session-fail-2"]) {
+      coordinator.recordRecall(1, [failing]);
+      const captured = await coordinator.captureTaskEpisode({
+        goal: "Restart the worker",
+        status: "completed",
+        verifyVerdict: "fail",
+        toolsUsed: ["shell"],
+        filesChanged: ["restart-worker.sh"],
+        recalledPlaybookIds: [failing],
+        sessionId
+      });
+      expect(captured.captured).toBe(true);
+    }
+    const demoted = (await memory.list()).find((record) => record.id === failing);
+    expect(extractUtilityMetrics(demoted!).status).toBe("demoted");
+    expect(await offered()).toEqual([healthy]);
   });
 
   it("renders Living Memory & MCP Smart Routing readouts cleanly in TUI status tool cards", () => {

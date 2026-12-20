@@ -12,17 +12,49 @@
 import {
   applyPlaybookLifecycleTransitions,
   DreamingEngine,
+  extractPlaybookFromRecord,
   recordPlaybookOutcome,
   recordPlaybookRecall,
   type DreamReceipt,
   type LivingTenantBinding,
   type MemoryRecord,
-  type MemoryStore
+  type MemoryStore,
+  type ProceduralPlaybook
 } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
 import type { TrajectDbBridge } from "./trajectdb-bridge.js";
+
+/** A procedural playbook a turn's memory recall put in front of the model, with the record that holds it. */
+export interface RecalledPlaybook {
+  readonly recordId: string;
+  readonly playbook: ProceduralPlaybook;
+}
+
+/**
+ * The playbooks a turn offers the model from its memory search hits (`{ record }` results or bare records): at most
+ * three, one per record, and never one the feedback loop archived or demoted after recorded failures (the living
+ * brief leaves those out too). A malformed hit is skipped and never stops the rest of the recall.
+ */
+export function selectRecalledPlaybooks(hits: readonly unknown[]): RecalledPlaybook[] {
+  const selected: RecalledPlaybook[] = [];
+  for (const hit of hits) {
+    try {
+      const nested = typeof hit === "object" && hit !== null ? (hit as { record?: unknown }).record : undefined;
+      const record = (typeof nested === "object" && nested !== null ? nested : hit) as MemoryRecord | null | undefined;
+      if (typeof record !== "object" || record === null || typeof record.id !== "string") continue;
+      const playbook = extractPlaybookFromRecord(record);
+      if (playbook === undefined || playbook.status === "archived" || playbook.status === "demoted") continue;
+      if (selected.some((item) => item.recordId === record.id)) continue;
+      selected.push({ recordId: record.id, playbook });
+      if (selected.length >= 3) break;
+    } catch {
+      // A malformed memory row must not suppress the rest of this turn's recall.
+    }
+  }
+  return selected;
+}
 
 export const DEFAULT_DREAM_READY_THRESHOLD = 5;
 export const LIVING_MEMORY_EPISODE_TAG = "episode";
