@@ -686,6 +686,7 @@ let {
   permissionsCliCommand
 } = {} as typeof import("./permissions-command.js");
 let { proofCommand } = {} as typeof import("./proof-command.js");
+let { receiptCommand } = {} as typeof import("./receipt-command.js");
 let { portableCommand } = {} as typeof import("./portable-command.js");
 let { realtimeCommand } = {} as typeof import("./realtime-command.js");
 let { osCommand } = {} as typeof import("./os-command.js");
@@ -1054,6 +1055,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 
   if (command === "proof" || command === "proofs") {
     ({ proofCommand } = await import("./proof-command.js")); process.exitCode = await proofCommand(args.slice(1));
+    return;
+  }
+
+  if (command === "receipt" || command === "receipts") {
+    ({ receiptCommand } = await import("./receipt-command.js")); process.exitCode = await receiptCommand(args.slice(1));
     return;
   }
 
@@ -10195,6 +10201,8 @@ ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu
   omega proof validate .omega/proofs/builder-command-brief/proof-receipt.json [--require-passed] [--json]
   omega proof save .omega/proofs/builder-command-brief/proof-receipt.json [--source builder] [--tag command-brief] [--json]
   omega proof list [--source builder] [--tag command-brief] [--json]
+  omega receipt [--last] [--out .omega/session-receipt.json] [--events-file .omega/session-events.json] [--json]
+  omega receipt verify .omega/session-receipt.json [--json]
   omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]
   omega realtime media-frame-speech-input <sessionId> --server http://127.0.0.1:8787 --frames-file frames.json [--append-frames] [--base64] [--stream] [--json]
   omega realtime stats <sessionId> --server http://127.0.0.1:8787 --latency-ms 42 --packet-loss 0.01 [--json]

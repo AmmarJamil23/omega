@@ -1,0 +1,234 @@
+import { createHash, createPrivateKey, generateKeyPairSync, type KeyObject } from "node:crypto";
+import { execFile } from "node:child_process";
+import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
+import path from "node:path";
+import {
+  signOmegaSessionReceipt,
+  verifyOmegaSessionReceipt,
+  type OmegaSessionReceiptApprovalDecision,
+  type OmegaSessionReceiptCommand,
+  type OmegaSessionReceiptDigest,
+  type OmegaSessionReceiptEgressDecision,
+  type OmegaSessionReceiptInput
+} from "@omega/core";
+import { connectHomeDir } from "./connect/store.js";
+import { loadManagedSettings } from "./chat/managed-settings.js";
+
+const execFileAsync = promisify(execFile);
+const RECEIPT_KEY_FILE = "session-receipt-signing.key";
+const DEFAULT_RECEIPT_FILE = ".omega/session-receipt.json";
+
+type ReceiptIo = {
+  readonly stdout?: Pick<NodeJS.WriteStream, "write">;
+  readonly stderr?: Pick<NodeJS.WriteStream, "write">;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly cwd?: string;
+};
+
+export async function receiptCommand(args: readonly string[], io: ReceiptIo = {}): Promise<number> {
+  const command = args[0];
+  if (command === "help" || command === "--help" || command === "-h") {
+    (io.stdout ?? process.stdout).write(helpText());
+    return 0;
+  }
+  if (command === "verify") return verifyReceipt(args.slice(1), io);
+  if (command !== undefined && command !== "create" && command !== "--last") {
+    throw new Error(`Unknown receipt command: ${command}. Use 'omega receipt [--last]' or 'omega receipt verify <file>'.`);
+  }
+  return createReceipt(args, io);
+}
+
+async function createReceipt(args: readonly string[], io: ReceiptIo): Promise<number> {
+  const env = io.env ?? process.env;
+  const cwd = path.resolve(io.cwd ?? process.cwd());
+  const eventsPath = valueAfter(args, "--events-file") ?? env.OMEGA_SESSION_RECEIPT_EVENTS ?? path.join(".omega", "session-events.json");
+  const events = await readEvidenceFile(path.resolve(cwd, eventsPath));
+  const subject = await changedFileSubjects(cwd);
+  const managedSettings = loadManagedSettings(env);
+  const managedSettingsSha256 = managedSettings.sourcePath === undefined
+    ? null
+    : await digestFile(managedSettings.sourcePath);
+  const input: OmegaSessionReceiptInput = {
+    subject,
+    predicate: {
+      sessionId: stringValue(events?.sessionId) ?? env.OMEGA_SESSION_ID ?? "last-session",
+      generatedAt: new Date().toISOString(),
+      commands: commandsFrom(events, env),
+      egressDecisions: await egressFrom(events, cwd),
+      approvalDecisions: await approvalsFrom(events, cwd),
+      models: modelsFrom(events, env),
+      mcpServers: await digestFiles(fileList(args, env, "--mcp-file", "OMEGA_RECEIPT_MCP_FILES"), cwd),
+      skills: await digestFiles(fileList(args, env, "--skill-file", "OMEGA_RECEIPT_SKILL_FILES"), cwd),
+      managedSettingsSha256
+    }
+  };
+  const key = await loadOrCreateReceiptKey(env);
+  const receipt = signOmegaSessionReceipt(input, key);
+  const outputPath = path.resolve(cwd, valueAfter(args, "--out") ?? DEFAULT_RECEIPT_FILE);
+  await writeJsonAtomic(outputPath, receipt);
+
+  if (args.includes("--json")) {
+    (io.stdout ?? process.stdout).write(`${JSON.stringify({ action: "receipt.create", receiptPath: outputPath, keyFingerprint: receipt.signature.keyid, receipt }, null, 2)}\n`);
+  } else {
+    (io.stdout ?? process.stdout).write(`Session receipt written: ${outputPath}\nPublic key fingerprint: ${receipt.signature.keyid}\n`);
+  }
+  return 0;
+}
+
+async function verifyReceipt(args: readonly string[], io: ReceiptIo): Promise<number> {
+  const file = valueAfter(args, "--file") ?? positional(args)[0];
+  if (file === undefined) throw new Error("Usage: omega receipt verify <receipt.json> [--json]");
+  const receiptPath = path.resolve(io.cwd ?? process.cwd(), file);
+  const value = JSON.parse(await readFile(receiptPath, "utf8")) as unknown;
+  const verification = verifyOmegaSessionReceipt(value);
+  if (args.includes("--json")) {
+    (io.stdout ?? process.stdout).write(`${JSON.stringify({ action: "receipt.verify", receiptPath, ...verification }, null, 2)}\n`);
+  } else {
+    (io.stdout ?? process.stdout).write(verification.ok
+      ? `Receipt verified (Ed25519; public key fingerprint ${verification.keyFingerprint})\n`
+      : `Receipt verification failed: ${verification.reason ?? "invalid receipt"}\n`);
+  }
+  return verification.ok ? 0 : 1;
+}
+
+async function changedFileSubjects(cwd: string): Promise<OmegaSessionReceiptInput["subject"]> {
+  const output = await git(cwd, ["diff", "--name-only", "--diff-filter=ACMR", "HEAD", "--"]);
+  const untracked = await git(cwd, ["ls-files", "--others", "--exclude-standard"]);
+  const paths = [...new Set([...output, ...untracked].map((item) => item.trim()).filter(Boolean))];
+  if (paths.length === 0) throw new Error("omega receipt found no changed files in the current git worktree");
+  return Promise.all(paths.map(async (relative) => ({ name: relative, digest: { sha256: await digestFile(path.resolve(cwd, relative)) } })));
+}
+
+async function git(cwd: string, args: readonly string[]): Promise<string[]> {
+  try {
+    const result = await execFileAsync("git", args, { cwd, encoding: "utf8" });
+    return String(result.stdout).split("\n").filter(Boolean);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`omega receipt could not inspect git: ${message}`);
+  }
+}
+
+async function digestFile(file: string): Promise<string> {
+  return createHash("sha256").update(await readFile(file)).digest("hex");
+}
+
+async function digestFiles(files: readonly string[], cwd: string): Promise<OmegaSessionReceiptDigest[]> {
+  const output: OmegaSessionReceiptDigest[] = [];
+  for (const file of [...new Set(files)]) {
+    const absolute = path.resolve(cwd, file);
+    try {
+      output.push({ name: path.relative(cwd, absolute) || path.basename(absolute), sha256: await digestFile(absolute) });
+    } catch {
+      // An explicitly named MCP or skill file that disappeared is not evidence of what was loaded.
+    }
+  }
+  return output;
+}
+
+function commandsFrom(events: EvidenceFile | undefined, env: NodeJS.ProcessEnv): OmegaSessionReceiptCommand[] {
+  const fromFile = arrayValue(events?.commands).flatMap((item) => {
+    if (!isRecord(item) || typeof item.command !== "string" || item.command.trim() === "") return [];
+    return [{ command: item.command, ...(stringValue(item.sandboxMode) !== undefined ? { sandboxMode: stringValue(item.sandboxMode) } : {}), ...(stringValue(item.profile) !== undefined ? { profile: stringValue(item.profile) } : {}) }];
+  });
+  if (fromFile.length > 0) return fromFile;
+  return [{ command: env.OMEGA_CURRENT_COMMAND ?? "omega receipt", sandboxMode: env.OMEGA_SANDBOX_MODE ?? "unknown", ...(env.OMEGA_PROFILE !== undefined ? { profile: env.OMEGA_PROFILE } : {}) }];
+}
+
+async function egressFrom(events: EvidenceFile | undefined, cwd: string): Promise<OmegaSessionReceiptEgressDecision[]> {
+  const fromFile = egressItems(arrayValue(events?.egressDecisions));
+  if (fromFile.length > 0) return fromFile;
+  const evidence = await readEvidenceFile(path.resolve(cwd, ".omega/egress-decisions.json"));
+  return egressItems(arrayValue(evidence?.egressDecisions));
+}
+
+function egressItems(items: readonly unknown[]): OmegaSessionReceiptEgressDecision[] {
+  return items.flatMap((item) => {
+    if (!isRecord(item) || typeof item.host !== "string" || !Number.isInteger(item.port) || typeof item.allowed !== "boolean") return [];
+    return [{ host: item.host, port: item.port, allowed: item.allowed, ...(stringValue(item.reason) !== undefined ? { reason: stringValue(item.reason) } : {}) }];
+  });
+}
+
+async function approvalsFrom(events: EvidenceFile | undefined, cwd: string): Promise<OmegaSessionReceiptApprovalDecision[]> {
+  const fromFile = approvalItems(arrayValue(events?.approvalDecisions));
+  if (fromFile.length > 0) return fromFile;
+  const audit = await readEvidenceFile(path.resolve(cwd, ".omega/audit-log.json"));
+  return approvalItems(arrayValue(audit?.entries));
+}
+
+function approvalItems(items: readonly unknown[]): OmegaSessionReceiptApprovalDecision[] {
+  return items.flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const authorization = isRecord(item.authorization) ? item.authorization : item;
+    const id = stringValue(item.entryId) ?? stringValue(item.id);
+    const decision = stringValue(authorization.decision);
+    if (id === undefined || decision === undefined) return [];
+    return [{ id, decision, ...(stringValue(authorization.action) !== undefined ? { action: stringValue(authorization.action) } : {}), ...(stringValue(authorization.resource) !== undefined ? { resource: stringValue(authorization.resource) } : {}), ...(stringValue(item.recordedAt) !== undefined ? { recordedAt: stringValue(item.recordedAt) } : {}) }];
+  });
+}
+
+function modelsFrom(events: EvidenceFile | undefined, env: NodeJS.ProcessEnv): string[] {
+  const values = [...arrayValue(events?.models).filter((item): item is string => typeof item === "string"), ...(env.OMEGA_RECEIPT_MODELS?.split(",") ?? []), ...(env.OMEGA_MODEL === undefined ? [] : [env.OMEGA_MODEL]), ...(env.OMEGA_MODEL_ID === undefined ? [] : [env.OMEGA_MODEL_ID])];
+  return [...new Set(values.map((item) => item.trim()).filter(Boolean))];
+}
+
+function fileList(args: readonly string[], env: NodeJS.ProcessEnv, flag: string, envName: string): string[] {
+  return [...valuesAfter(args, flag), ...(env[envName]?.split(",") ?? [])].map((item) => item.trim()).filter(Boolean);
+}
+
+interface EvidenceFile {
+  readonly sessionId?: unknown;
+  readonly commands?: unknown;
+  readonly egressDecisions?: unknown;
+  readonly approvalDecisions?: unknown;
+  readonly auditLog?: unknown;
+  readonly entries?: unknown;
+  readonly models?: unknown;
+}
+
+async function readEvidenceFile(file: string): Promise<EvidenceFile | undefined> {
+  try {
+    const parsed = JSON.parse(await readFile(file, "utf8")) as unknown;
+    return isRecord(parsed) ? parsed as EvidenceFile : Array.isArray(parsed) ? { commands: parsed } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function loadOrCreateReceiptKey(env: NodeJS.ProcessEnv): Promise<KeyObject> {
+  const file = path.join(connectHomeDir(env), RECEIPT_KEY_FILE);
+  try {
+    const key = createPrivateKey(await readFile(file, "utf8"));
+    if (key.type !== "private" || key.asymmetricKeyType !== "ed25519") throw new Error("not Ed25519");
+    return key;
+  } catch (error) {
+    if (error instanceof Error && error.message === "not Ed25519") throw error;
+    const generated = generateKeyPairSync("ed25519", { privateKeyEncoding: { format: "pem", type: "pkcs8" } });
+    await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    const temporary = `${file}.tmp-${process.pid.toString(36)}`;
+    await writeFile(temporary, generated.privateKey, { encoding: "utf8", mode: 0o600 });
+    await chmod(temporary, 0o600);
+    await rename(temporary, file);
+    return createPrivateKey(generated.privateKey);
+  }
+}
+
+async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
+  await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+  const temporary = `${file}.tmp-${process.pid.toString(36)}`;
+  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  await chmod(temporary, 0o600);
+  await rename(temporary, file);
+}
+
+function helpText(): string {
+  return `omega receipt\n\nCommands:\n  omega receipt [--last] [--out <file>] [--events-file <file>] [--mcp-file <file>] [--skill-file <file>] [--json]\n  omega receipt verify <receipt.json> [--json]\n\nCreates a portable in-toto Statement v1 signed by a machine-local Ed25519 key. The receipt includes changed-file digests and available session evidence; verification needs only the public key embedded in the receipt.\n`;
+}
+
+function positional(args: readonly string[]): string[] { return args.filter((arg) => !arg.startsWith("--")); }
+function valueAfter(args: readonly string[], flag: string): string | undefined { const index = args.indexOf(flag); return index >= 0 ? args[index + 1] : undefined; }
+function valuesAfter(args: readonly string[], flag: string): string[] { return args.flatMap((arg, index) => arg === flag && args[index + 1] !== undefined ? [args[index + 1]!] : []); }
+function arrayValue(value: unknown): unknown[] { return Array.isArray(value) ? value : []; }
+function stringValue(value: unknown): string | undefined { return typeof value === "string" && value.trim() !== "" ? value : undefined; }
+function isRecord(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === "object" && !Array.isArray(value); }
