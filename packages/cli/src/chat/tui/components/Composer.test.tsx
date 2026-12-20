@@ -120,6 +120,16 @@ describe("applyComposerKey (pure reducer)", () => {
     expect(mid.cursor).toBe(1);
   });
 
+  it("CSI 3~ forward-deletes at the cursor without moving it", () => {
+    const r = applyComposerKey({ value: "abcd", historyIndex: 0, cursor: 1 }, "[3~", k({ delete: true }), []);
+    expect(r.value).toBe("acd");
+    expect(r.cursor).toBe(1);
+    // A normal Backspace/DEL at the same cursor still erases the preceding grapheme.
+    const backspace = applyComposerKey({ value: "abcd", historyIndex: 0, cursor: 1 }, "", k({ delete: true }), []);
+    expect(backspace.value).toBe("bcd");
+    expect(backspace.cursor).toBe(0);
+  });
+
   it("backspace on empty value is a no-op", () => {
     const r = applyComposerKey({ value: "", historyIndex: 0 }, "", k({ backspace: true }), []);
     expect(r.value).toBe("");
@@ -1403,6 +1413,23 @@ describe("cursor blink cost (WOW-7 — an idle prompt must not repaint forever)"
       );
       // Clearing the draft releases it — a timer that outlives its reason is the same leak by another name.
       expect(vi.getTimerCount()).toBe(baseline);
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("motion off keeps a non-empty cursor visible without a blink timer", () => {
+    vi.useFakeTimers();
+    try {
+      const baseline = vi.getTimerCount();
+      const view = render(
+        <Composer theme={defaultTuiTheme} value="fix" motion="off" onChange={() => {}} onSubmit={() => {}} />
+      );
+      expect(vi.getTimerCount()).toBe(baseline);
+      vi.advanceTimersByTime(2_000);
+      expect(view.lastFrame() ?? "").toContain("fix");
+      expect(view.lastFrame() ?? "").toContain("▍");
       view.unmount();
     } finally {
       vi.useRealTimers();

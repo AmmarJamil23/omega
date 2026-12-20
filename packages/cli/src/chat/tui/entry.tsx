@@ -48,7 +48,7 @@ import {
   terminalProfileKey,
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from "./theme.js";
-import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
+import { consumeKeyboardEnhanceRestore, enableKeyboardEnhance, KEYBOARD_ENHANCE_DISABLE, writeTtyControlSequence } from "./terminal-input.js";
 import type { ChatCommandIo } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import { TERMINAL_BENCH_RELEASE_GATE_ENV } from "../../terminal-bench-release-policy.js";
@@ -277,7 +277,7 @@ interface TuiLifecycleProcess {
  * + xterm modifyOtherKeys), and bracketed paste. Restored synchronously on signal/crash because
  * React cleanups do not run there.
  */
-export const TUI_INPUT_MODES_RESTORE = `\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
+export const TUI_INPUT_MODES_RESTORE = `\x1b[?25h\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
 
 interface TuiLifecycleOutput {
   write(value: string): unknown;
@@ -443,7 +443,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     // queued, and the `process.exit` at the end of `terminate` throws the queue away. That is how a
     // SIGTERM/SIGHUP could leave the terminal in the alternate screen: the sequence was written and
     // silently discarded. Blocking again makes this write land before anything can exit.
-    const restore = `${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
+    const restore = `${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?25h\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
     if (restore.length > 0) {
       writeTerminalRestore(options.output, restore);
     }
@@ -822,6 +822,12 @@ export async function prepareChatTuiLaunch(
   const out = process.stdout;
   const altScreen = fullscreen && out.isTTY === true;
   if (altScreen && !hooks?.alreadyInAltScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
+  // Terminal modes must be enabled before stdout becomes non-blocking and before Ink can paint its first
+  // frame. React effects run after that frame, which used to interleave [2004h/CSI-u with the banner.
+  if (out.isTTY === true) {
+    writeTtyControlSequence(out, "\x1b[?2004h");
+    enableKeyboardEnhance(out);
+  }
   setTuiStdoutNonBlocking(out);
   // The window/tab title: "omega · <task>" instead of "node" (terminal-title.ts). Off without a terminal, in CI, on
   // TERM=dumb and with OMEGA_NO_TERMINAL_TITLE set, and then notifications write no title either.

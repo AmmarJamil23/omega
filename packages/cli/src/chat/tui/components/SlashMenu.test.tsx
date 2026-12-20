@@ -401,7 +401,7 @@ describe("SlashMenu (render)", () => {
     const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
     expect(frame).toContain("/help");
     expect(frame).toContain("/model");
-    expect(flattened).toContain("… 2 more — keep typing to search, or /help all");
+    expect(flattened).not.toMatch(/more —/);
     // The heavy chrome is gone: no tab strip, no journey/flow guides, no learn card on the core view.
     expect(frame).not.toContain("outcomes");
     expect(frame).not.toContain("pick an outcome");
@@ -538,10 +538,10 @@ describe("SlashMenu (render)", () => {
     expect(frame.split("\n").length).toBeLessThanOrEqual(8);
   });
 
-  it("caps at SLASH_MENU_MAX rows and shows an overflow hint", () => {
+  it("caps at SLASH_MENU_MAX rows without a duplicate overflow hint", () => {
     const many: SlashMenuEntry[] = Array.from({ length: SLASH_MENU_MAX + 4 }, (_, i) => ({ name: `/cmd${i}`, summary: `s${i}` }));
     const { lastFrame } = render(<SlashMenu theme={defaultTuiTheme} entries={many} selected={0} columns={60} />);
-    expect(lastFrame() ?? "").toContain("4 more");
+    expect(lastFrame() ?? "").not.toMatch(/\d+ more/);
   });
 
   // QA #16 — narrow terminals used to wrap command names/summaries mid-word into the arrow column.
@@ -583,7 +583,7 @@ describe("SlashMenu (render)", () => {
     ];
     (core as SlashMenuEntry[] & { hiddenCount?: number }).hiddenCount = 12;
     const frame = render(<SlashMenu theme={defaultTuiTheme} entries={core} selected={0} columns={40} />).lastFrame() ?? "";
-    expect(frame).toContain("… 12 more — /help all");
+    expect(frame).not.toMatch(/more —/);
     expect(frame).not.toContain("keep typing to search");
   });
 });
@@ -756,7 +756,7 @@ describe("Composer slash dropdown (integration)", () => {
     expect(frame).toContain("/login");
     expect(frame).toContain("/exit");
     expect(frame).not.toContain("/heapdump");
-    expect(flattened).toContain("… 1 more — keep typing to search, or /help all");
+    expect(flattened).not.toMatch(/more —/);
   });
 
   it("right arrow switches group tabs in the command-center slash menu", async () => {
@@ -940,10 +940,9 @@ describe("SlashMenu scrolling render", () => {
     expect(frame).not.toContain("/cmd0");        // the top rows scrolled off
   });
 
-  it("shows ↑/↓ more indicators reflecting scroll position", () => {
+  it("does not add duplicate ↑/↓ counters while scrolling", () => {
     const frame = render(<SlashMenu theme={defaultTuiTheme} entries={many} selected={10} columns={60} />).lastFrame() ?? "";
-    expect(frame).toMatch(/↑ \d+ more/);
-    expect(frame).toMatch(/↓ \d+ more/);
+    expect(frame).not.toMatch(/[↑↓] \d+ more/);
   });
 
   it("no indicators when the whole list fits", () => {
@@ -1002,17 +1001,17 @@ describe("SlashMenu fits the terminal height (X01: ROB-04)", () => {
     expect(slashMenuRowPlan({ total: 14, selected: 5, budget: 2, fixedRows: 3, hiddenLine: true, previewRows: 5 }).rows).toBe(1);
   });
 
-  it("a capped menu scrolls inside itself with '↓ N more' and never paints more rows than its budget", () => {
+  it("a capped menu scrolls inside itself without duplicate more rows", () => {
     const many: readonly SlashMenuEntry[] = Array.from({ length: 14 }, (_, i) => ({ name: `/cmd${i}`, summary: `summary ${i}` }));
     for (const budget of [12, 9, 6]) {
       const frame = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={many} selected={0} columns={100} maxRows={budget} />).lastFrame());
       expect(frame.split("\n").length, frame).toBeLessThanOrEqual(budget);
-      expect(frame).toMatch(/↓ \d+ more/);
+      expect(frame).not.toMatch(/[↑↓] \d+ more/);
       expect(frame).toContain("▸ /cmd0");
     }
     const scrolled = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={many} selected={9} columns={100} maxRows={8} />).lastFrame());
     expect(scrolled).toContain("▸ /cmd9");
-    expect(scrolled).toMatch(/↑ \d+ more/);
+    expect(scrolled).not.toMatch(/[↑↓] \d+ more/);
   });
 
   it("a list of 8 or fewer stays whole at 100x18 (ordinals 1 to 7, nothing scrolled away): a digit picks a row on screen", () => {
