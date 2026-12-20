@@ -173,6 +173,7 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
   const toolResults = rawResults.map(toToolResultRecord).map((result) => ({
     ...result,
     id: safe(result.id, FAILED_TURN_CALL_ID_MAX_CHARS),
+    name: safe(result.name, FAILED_TURN_CALL_ID_MAX_CHARS),
     summary: safe(result.summary, FAILED_TURN_ERROR_MAX_CHARS),
     ...(result.error !== undefined ? { error: safe(result.error, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
     ...(result.refusal !== undefined ? {
@@ -196,7 +197,7 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     const stderrFile = typeof evidence?.stderrFile === "string" ? safe(evidence.stderrFile, 512) : undefined;
     return [{
       id: safe(result.id, FAILED_TURN_CALL_ID_MAX_CHARS),
-      name: result.name,
+      name: safe(result.name, FAILED_TURN_CALL_ID_MAX_CHARS),
       ...(stdout !== undefined ? { stdout } : {}),
       ...(stderr !== undefined ? { stderr } : {}),
       ...(typeof content.exitCode === "number" ? { exitCode: content.exitCode } : {}),
@@ -225,7 +226,7 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
       }
       return {
         id: safe(call.id, FAILED_TURN_CALL_ID_MAX_CHARS),
-        name: call.name,
+        name: safe(call.name, FAILED_TURN_CALL_ID_MAX_CHARS),
         argumentKeys: call.argumentKeys.slice(0, FAILED_TURN_CALL_MAX_KEYS).map((key) => safe(key, FAILED_TURN_CALL_KEY_MAX_CHARS)),
         ...(call.argumentDigest !== undefined ? { argumentDigest: safe(call.argumentDigest, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
         ...(argumentsValue !== undefined ? { arguments: argumentsValue } : {})
