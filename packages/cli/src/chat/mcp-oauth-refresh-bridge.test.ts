@@ -186,28 +186,25 @@ describe("MCP OAuth refresh through the bridge", () => {
     await login(server, env, { expiresInSeconds: 3600, refresh: true });
     const network = stubNetwork(() => refreshed("r1"));
     network.accepted.add(needle("access", "login"));
-    // The sign-in was granted without the scope a tool needs: once `scopeDenied`, the server answers every call 403.
+    // The sign-in was granted without the scope a tool needs: the server answers every tool call with 403.
     const granted = globalThis.fetch;
-    let scopeDenied = false;
     let denied = 0;
     vi.stubGlobal("fetch", (async (input: string | URL | Request, init?: RequestInit) => {
       const body = typeof init?.body === "string" ? JSON.parse(init.body) as { method?: string } : {};
-      if (!scopeDenied || body.method !== "tools/call") return await granted(input, init);
+      if (body.method !== "tools/call") return await granted(input, init);
       denied += 1;
       return new Response("forbidden", {
         status: 403,
         headers: { "www-authenticate": 'Bearer error="insufficient_scope", scope="notes:write"' }
       });
     }) as typeof fetch);
-    const client = createChatMcpClient(server, env);
-    await client.listTools();
-    scopeDenied = true;
+    const loaded = await loadChatMcpTools([server], { env });
+    const find = loaded.tools[0]!;
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const outcome = await client.callTool("find", {}).then((result) => result, (error: unknown) => error);
-      const text = outcome instanceof Error ? outcome.message : JSON.stringify(outcome);
-      expect(classifyMcpReauth(new Error(text))).toBe(true);
-      expectNoCredential(outcome);
+      const result = await find.execute({}, {} as never);
+      expect(result).toMatchObject({ status: "needs_reauth", server: "notes" });
+      expectNoCredential(result);
     }
     expect(denied).toBeGreaterThanOrEqual(2);
     expect(network.token).toHaveLength(0);

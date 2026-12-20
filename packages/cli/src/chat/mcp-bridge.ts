@@ -261,7 +261,7 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
 function wrapMcpReauth(serverName: string, tool: ToolDefinition): ToolDefinition {
   const inner = tool.execute.bind(tool);
   const onError = (error: unknown): JsonValue => {
-    if (!classifyMcpReauth(error)) {
+    if (!classifyMcpReauth(error) && !mcpScopeDenied(serverName, error)) {
       throw error;
     }
     notifyMcpReauthOnce(serverName);
@@ -748,6 +748,11 @@ const challengedMcpScopes = new Map<string, readonly string[]>();
 function rememberMcpScopeChallenge(server: string, scopes: readonly string[]): void {
   const key = server.toLowerCase();
   challengedMcpScopes.set(key, [...new Set([...(challengedMcpScopes.get(key) ?? []), ...scopes])]);
+}
+
+/** A 403 from a server that has challenged for more scope: the sign-in lacks a scope this call needs. */
+function mcpScopeDenied(server: string, error: unknown): boolean {
+  return challengedMcpScopes.has(server.toLowerCase()) && /\b403\b/u.test(error instanceof Error ? error.message : String(error));
 }
 
 /** The scopes a sign-in to `server` requests: its configured ones, those it holds now, and any a 403 challenge asked for. */
