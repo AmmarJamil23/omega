@@ -1134,7 +1134,7 @@ function validateCanonicalTransportPolicy(
   path: string
 ): CanonicalAgentControllerReceipt["identity"]["transportPolicy"] {
   const policy = requireRecord(value, path, "invalid_reference");
-  assertExactKeys(policy, ["protocol", "maxRetries", "baseDelayMs", "maxDelayMs"], ["totalRetryBudgetMs"], path);
+  assertExactKeys(policy, ["protocol", "maxRetries", "baseDelayMs", "maxDelayMs"], ["maxRetryAfterMs", "totalRetryBudgetMs"], path);
   if (policy.protocol !== OMEGA_MODEL_RETRY_PROTOCOL) {
     throw new OmegaAgentCompositionError("unsupported_protocol", "Canonical controller receipt uses an unsupported transport policy.", `${path}.protocol`);
   }
@@ -1144,10 +1144,13 @@ function validateCanonicalTransportPolicy(
   if (maxDelayMs < baseDelayMs) {
     throw new OmegaAgentCompositionError("invalid_reference", "Canonical controller transport maxDelayMs must be at least baseDelayMs.", path);
   }
+  const ceiling = Object.hasOwn(policy, "maxRetryAfterMs")
+    ? { maxRetryAfterMs: requireNonNegativeFiniteNumber(policy.maxRetryAfterMs, `${path}.maxRetryAfterMs`) }
+    : {};
   const budget = Object.hasOwn(policy, "totalRetryBudgetMs")
     ? { totalRetryBudgetMs: requireNonNegativeFiniteNumber(policy.totalRetryBudgetMs, `${path}.totalRetryBudgetMs`) }
     : {};
-  return { protocol: OMEGA_MODEL_RETRY_PROTOCOL, maxRetries, baseDelayMs, maxDelayMs, ...budget };
+  return { protocol: OMEGA_MODEL_RETRY_PROTOCOL, maxRetries, baseDelayMs, maxDelayMs, ...ceiling, ...budget };
 }
 
 function validateCanonicalResolvedRuntimeManifest(

@@ -245,12 +245,15 @@ export function resolveModelTransportRetryPolicy(
 ): ModelTransportRetryPolicy {
   const budget = Object.hasOwn(options, "totalRetryBudgetMs") ? ownField(options, "totalRetryBudgetMs") : undefined;
   const totalRetryBudgetMs = typeof budget === "number" && Number.isFinite(budget) ? Math.max(0, budget) : undefined;
+  // Recorded only when the caller sets it, so a default policy keeps its existing identity.
+  const ceiling = Object.hasOwn(options, "maxRetryAfterMs") ? ownField(options, "maxRetryAfterMs") : undefined;
+  const maxRetryAfterMs = typeof ceiling === "number" && Number.isFinite(ceiling) ? Math.max(0, ceiling) : undefined;
   return Object.freeze({
     protocol: OMEGA_MODEL_RETRY_PROTOCOL,
     maxRetries: finiteNonNegativeInteger(options.maxRetries, totalRetryBudgetMs === undefined ? DEFAULT_MODEL_TRANSPORT_RETRY_POLICY.maxRetries : Number.MAX_SAFE_INTEGER),
     baseDelayMs: finiteNonNegativeNumber(options.baseDelayMs, DEFAULT_MODEL_TRANSPORT_RETRY_POLICY.baseDelayMs),
     maxDelayMs: finiteNonNegativeNumber(options.maxDelayMs, DEFAULT_MODEL_TRANSPORT_RETRY_POLICY.maxDelayMs),
-    maxRetryAfterMs: finiteNonNegativeNumber(options.maxRetryAfterMs, DEFAULT_MODEL_MAX_RETRY_AFTER_MS),
+    ...(maxRetryAfterMs === undefined ? {} : { maxRetryAfterMs }),
     ...(totalRetryBudgetMs === undefined ? {} : { totalRetryBudgetMs })
   });
 }
