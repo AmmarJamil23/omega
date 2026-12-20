@@ -393,7 +393,6 @@ export interface CustomThemeDiagnostic {
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const CUSTOM_THEME_ID = /^[a-z][a-z0-9-]{0,31}$/;
-const CUSTOM_THEME_SPECIAL_VALUES = new Set(["", "bold", "dim"]);
 const CUSTOM_THEME_RESERVED_NAMES = new Set<string>(BUILT_IN_THEME_NAMES);
 let customThemeCatalog: ReadonlyMap<string, CustomTuiTheme> = new Map();
 let customThemeDiagnostics: readonly CustomThemeDiagnostic[] = [];
@@ -440,12 +439,9 @@ function parseCustomTheme(filePath: string, source: string): { readonly theme?: 
   if (missing.length > 0) {
     return { diagnostic: { path: filePath, message: `missing color token(s): ${missing.join(", ")}` } };
   }
-  const invalid = CUSTOM_THEME_TOKEN_NAMES.filter((key) => {
-    const value = tokens[key] as string;
-    return key === "panel" ? !HEX_COLOR.test(value) : !HEX_COLOR.test(value) && !CUSTOM_THEME_SPECIAL_VALUES.has(value);
-  });
+  const invalid = CUSTOM_THEME_TOKEN_NAMES.filter((key) => !HEX_COLOR.test(tokens[key] as string));
   if (invalid.length > 0) {
-    return { diagnostic: { path: filePath, message: `invalid color token(s): ${invalid.join(", ")}; use #rrggbb, "", "bold", or "dim"` } };
+    return { diagnostic: { path: filePath, message: `invalid color token(s): ${invalid.join(", ")}; use #rrggbb values` } };
   }
 
   const panel = tokens.panel as string;
@@ -454,9 +450,7 @@ function parseCustomTheme(filePath: string, source: string): { readonly theme?: 
   for (const key of CUSTOM_THEME_TOKEN_NAMES) {
     const value = tokens[key] as string;
     const minimum = key === "text" || key === "brand" || key === "userPrefix" ? 4.5 : 3;
-    const next = key === "panel" || CUSTOM_THEME_SPECIAL_VALUES.has(value)
-      ? value
-      : adjustedColor(value, panel, minimum);
+    const next = key === "panel" ? value : adjustedColor(value, panel, minimum);
     if (next !== value) adjustments.push(`${key} ${value}→${next}`);
     normalized[key] = next;
   }
