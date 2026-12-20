@@ -264,7 +264,7 @@ function queryForBackend(route: ChatMemoryBackendConfig | undefined, query: Memo
   const kinds = route.kinds === undefined
     ? query.kinds
     : query.kinds === undefined || query.kinds.length === 0
-      ? route.kinds
+      ? [...route.kinds]
       : query.kinds.filter((kind) => route.kinds!.includes(kind));
   return {
     ...query,
