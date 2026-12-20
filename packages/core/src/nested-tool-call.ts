@@ -143,6 +143,12 @@ export interface NestedRuntimeCallControls {
   readonly getRegistry: () => ToolRegistry;
   /** The runtime's `toolTimeoutMs`. */
   readonly timeoutMs: number | undefined;
+  /** Optional per-tool timeout default, used before the runtime-wide default. */
+  readonly timeoutMsForTool?: (name: string) => number | undefined;
+  /** Hard ceiling for this call, including tool annotations and model requests. */
+  readonly maxTimeoutMs?: number;
+  /** Human-readable timeout setting name for failed results. */
+  readonly timeoutSource?: string;
   /** The run's `toolCallLimits` counter: an inner call counts like a call from the model. */
   readonly limiter: { admit(calls: readonly ToolCall[], turn: number): void } | undefined;
   readonly turn: number;
@@ -244,7 +250,13 @@ export async function runNestedRuntimeToolCall(
     tool.name,
     { ...runArguments, callId: call.id },
     nestedContext,
-    controls.timeoutMs !== undefined ? { timeoutMs: controls.timeoutMs } : {}
+    {
+      ...(controls.timeoutMsForTool?.(tool.name) ?? controls.timeoutMs) !== undefined
+        ? { timeoutMs: controls.timeoutMsForTool?.(tool.name) ?? controls.timeoutMs }
+        : {},
+      ...(controls.maxTimeoutMs !== undefined ? { maxTimeoutMs: controls.maxTimeoutMs } : {}),
+      ...(controls.timeoutSource !== undefined ? { timeoutSource: controls.timeoutSource } : {})
+    }
   ).catch((error: unknown): ToolResult => {
     if (!isToolSuspension(error)) throw error;
     return { id: call.id, name: tool.name, ok: false, content: null,
