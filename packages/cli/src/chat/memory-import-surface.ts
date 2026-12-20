@@ -209,6 +209,9 @@ export async function importAutoMemory(
   };
 }
 
+/** Where Claude Code keeps per-project auto-memory, as shown to the user. */
+const CLAUDE_PROJECTS_DISPLAY = path.posix.join("~", ".claude", "projects");
+
 async function isDirectory(candidate: string): Promise<boolean> {
   try {
     return (await stat(candidate)).isDirectory();
@@ -224,7 +227,7 @@ async function scanSources(
   const home = env.HOME ?? env.USERPROFILE;
   if (home === undefined || home.length === 0) {
     return {
-      claude: missingSource("claude", "~/.claude/projects/<repo>/memory"),
+      claude: missingSource("claude", `${CLAUDE_PROJECTS_DISPLAY}/<repo>/memory`),
       codex: missingSource("codex", "~/.codex/memories"),
     };
   }
@@ -235,7 +238,7 @@ async function scanSources(
   const codexProject = path.join(codexBase, encoded);
   const codexRoot = (await isDirectory(codexProject)) ? codexProject : codexBase;
   return {
-    claude: await scanSource("claude", claudeRoot, `~/.claude/projects/${encoded}/memory`),
+    claude: await scanSource("claude", claudeRoot, `${CLAUDE_PROJECTS_DISPLAY}/${encoded}/memory`),
     codex: await scanSource(
       "codex",
       codexRoot,
