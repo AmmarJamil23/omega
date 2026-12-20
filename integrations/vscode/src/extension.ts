@@ -113,7 +113,7 @@ export function activateWithApi(
   });
 
   const diffProvider = new OmegaDiffProvider(vscode, workspaceRoot);
-  const chatProvider = new OmegaChatViewProvider({ vscode, acp, diffProvider, workspaceRoot });
+  const chatProvider = new OmegaChatViewProvider({ vscode, acp, diffProvider, workspaceRoot, initialMode: defaultMode });
 
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(OMEGA_DIFF_SCHEME, diffProvider),
