@@ -39,12 +39,7 @@ import { profileConnectStore } from "../profiles.js";
 import { vertexCredentialPresent } from "../vertex-backend.js";
 import { loadGatewayAuth } from "../../gateway-auth-store.js";
 import { CONNECT_VENDORS, defaultModelForVendor } from "../../connect/backend.js";
-import {
-  hasUsableStoredCredential,
-  isUnusedClaudeToken,
-  type ConnectConfig,
-  type ConnectVendor,
-} from "../../connect/store.js";
+import { hasUsableStoredCredential, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
 import {
   nodeTerminalBackgroundIo,
@@ -54,6 +49,7 @@ import {
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from "./theme.js";
 import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
+import { loadTuiLaunchPrerequisites } from "./startup-prerequisites.js";
 import type { ChatCommandIo } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import { TERMINAL_BENCH_RELEASE_GATE_ENV } from "../../terminal-bench-release-policy.js";
@@ -266,25 +262,6 @@ export async function createManagedTuiClientForHealthyEndpoint(
   } catch {
     return undefined;
   }
-}
-
-export interface TuiLaunchPrerequisites {
-  readonly managedClient: ManagedTuiClient | undefined;
-  readonly connectConfig: ConnectConfig | undefined;
-}
-
-/** Start independent startup I/O together so a managed health check cannot delay local login loading. */
-export async function loadTuiLaunchPrerequisites(
-  loadManagedClient: () => Promise<ManagedTuiClient | undefined>,
-  loadConnectConfig: () => Promise<ConnectConfig | undefined>,
-): Promise<TuiLaunchPrerequisites> {
-  const managedClientPromise = loadManagedClient();
-  const connectConfigPromise = loadConnectConfig();
-  const [managedClient, connectConfig] = await Promise.all([
-    managedClientPromise,
-    connectConfigPromise,
-  ]);
-  return { managedClient, connectConfig };
 }
 
 type TuiTerminationSignal = "SIGTERM" | "SIGHUP" | "disconnect";
