@@ -2327,9 +2327,9 @@ async function runChatCommand(
         try {
           const editorContext = await fetchIdeBridgeContext(descriptor);
           editorSelection = {
-            activeFile: editorContext.activeFile,
+            ...(editorContext.activeFile !== undefined ? { activeFile: editorContext.activeFile } : {}),
             workspaceRoot: editorContext.workspaceRoot,
-            selection: editorContext.selection
+            ...(editorContext.selection !== undefined ? { selection: editorContext.selection } : {})
           };
         } catch (error) {
           editorSelection = {
@@ -2338,8 +2338,9 @@ async function runChatCommand(
         }
       }
     }
+    const mentionOptions = editorSelection !== undefined ? { editorSelection } : {};
     const mentionResult = prompt.includes("@")
-      ? await resolveFileMentions(prompt, mentionSandbox, { editorSelection })
+      ? await resolveFileMentions(prompt, mentionSandbox, mentionOptions)
       : { input: prompt, notices: [] as readonly string[] };
     const contextResult = await applyPinnedContext(mentionResult.input, pinnedContexts, mentionSandbox);
     if (stopping) break;
