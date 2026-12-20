@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { freshChatRoot } from "./chat-forge-scripted.test-helper.js";
-import { SKILL_FILE_GUIDANCE_LINE, SKILL_FILE_LIMITS, SKILL_FILE_PERMISSION_KEYS, SKILL_FILE_ROOTS, discoverSkillFiles, parseSkillFileMirror } from "./skill-files.js";
+import { SKILL_FILE_GUIDANCE_LINE, SKILL_FILE_LIMITS, SKILL_FILE_PERMISSION_KEYS, SKILL_FILE_ROOTS, computeSkillFolderHash, discoverSkillFiles, parseSkillFileMirror } from "./skill-files.js";
 
 const disposers: (() => void)[] = [];
 afterEach(() => {
@@ -151,5 +151,24 @@ describe("skill-files mirror: parse and limits", () => {
 
   it("does not throw when the workspace does not exist", async () => {
     await expect(discoverSkillFiles({ workspaceRoot: "/nonexistent/omega-dx1-workspace", env: {}, projectAllowed: true })).resolves.toEqual({ entries: [], skipped: [] });
+  });
+
+  it("withholds a changed folder when skills-lock.json v2 no longer matches", async () => {
+    const root = freshChatRoot("dx1-lock-");
+    disposers.push(() => root.dispose());
+    const folder = path.join(root.project, ".agents", "skills", "locked-skill");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path.join(folder, "SKILL.md"), md("locked-skill", "Locked skill.", "Follow the locked instructions."));
+    writeFileSync(path.join(folder, "notes.txt"), "v1\r\n");
+    const hash = await computeSkillFolderHash(folder);
+    writeFileSync(path.join(root.project, "skills-lock.json"), JSON.stringify({ version: 2, skills: { "locked-skill": { source: "local", sourceType: "local", computedHash: hash } } }));
+
+    const loaded = await discoverSkillFiles({ workspaceRoot: root.project, env: {}, projectAllowed: true });
+    expect(loaded.entries.map((entry) => entry.name)).toEqual(["locked-skill"]);
+
+    writeFileSync(path.join(folder, "notes.txt"), "changed\n");
+    const drifted = await discoverSkillFiles({ workspaceRoot: root.project, env: {}, projectAllowed: true });
+    expect(drifted.entries).toEqual([]);
+    expect(drifted.skipped).toMatchObject([{ name: "locked-skill", reason: expect.stringContaining("skill lock: does not match skills-lock.json") }]);
   });
 });
