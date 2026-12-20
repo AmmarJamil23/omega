@@ -90,6 +90,7 @@ import { createHistoryCharCount, type HistoryCharCount } from "./tui/history-cha
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
+import { createIncognitoSlashCommand } from "./incognito-surface.js";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import path from "node:path";
 import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
@@ -247,6 +248,9 @@ export interface ChatSlashCompositionInput {
   readonly mentionSandbox: LocalSandbox;
   readonly memory: MemoryStore;
   readonly operatorState: ChatOperatorState;
+  /** Current privacy mode; `/incognito` turns this on for the rest of the process. */
+  readonly isIncognito?: () => boolean;
+  readonly enableIncognito?: () => void;
   readonly sessionStore: DurableRunStore;
   readonly sessionRecord: DurableRunRecord;
   readonly history: Message[];
@@ -1054,6 +1058,7 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     sessionStore: input.sessionStore,
+    memory: input.memory,
     agent: input.getAgent().spec,
     sessionId: input.sessionId,
     projectId: input.projectId,
@@ -1111,6 +1116,23 @@ export function createChatSlashComposition(
         await persistTaskTreeReceipts(input.sessionStore, liveRecordId, target);
       }
       return restored.length;
+    }
+  });
+  const incognitoSlashCommand = createIncognitoSlashCommand<ChatSlashContext>({
+    io,
+    json: input.json,
+    isIncognito: input.isIncognito ?? (() => false),
+    enableIncognito: () => {
+      input.enableIncognito?.();
+      input.history.length = 0;
+      historyCharCount.clear();
+      input.invalidateContextLedger?.();
+      input.setLastAssistantMessage("");
+      input.setLastRunOutput(undefined);
+      input.setLastTraceSink(undefined);
+      input.setLastCognitionClass(undefined);
+      input.setLastWorkflowReceipt(undefined);
+      input.setTurn(0);
     }
   });
   const editHistorySlashCommands = createEditHistorySlashCommands<ChatSlashContext>({
@@ -2000,6 +2022,7 @@ export function createChatSlashComposition(
     operatorControls: [
       ...operatorControlSlashCommands,
       sideQuestionSlashCommand,
+      incognitoSlashCommand,
       createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState),
       createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }),
       cdSlashCommand,
