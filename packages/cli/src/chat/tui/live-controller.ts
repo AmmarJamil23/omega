@@ -215,8 +215,6 @@ import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } fro
 import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo } from "./oauth-login-relay.js";
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
-import { pluginCommand } from "../../plugin-command.js";
-import { pluginMcpServers } from "../plugin-mcp-servers.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
 import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, setMcpSurfaceChangeListener, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
 import { formatMcpSurfaceChange, trustMcpSurface as trustPinnedMcpSurface } from "../mcp-surface.js";
@@ -3232,8 +3230,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // MCP.4 hot-reconnect — assigned inside init() where the live `tools`/app/agent are in scope. Re-bridges a
   // configured-but-not-yet-loaded MCP server's tools INTO the running session (no restart) and re-registers the agent.
   let applyMcpReconnect: ((target: string | undefined) => Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }>) | undefined;
-  // Plugin lifecycle commands use the same live MCP bridge as `/mcp reconnect`.
-  let applyPluginCommand: ((argv: readonly string[], write: (text: string) => void) => Promise<number>) | undefined;
   // W1-08 — `/mcp enable|disable <name>` live toggle, assigned beside applyMcpReconnect (same live scope):
   // flips `enabled` in the kept config, then disable UNLOADS the server's tools from this session
   // (live array + tool_search index + agent spec) while enable re-loads through the hot reconnect.
@@ -7348,62 +7344,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return { ok: reconnected.ok, note: formatMcpEnabledNote(server.name, reconnected) };
         };
 
-        // `/plugins enable|disable|reload` is a real in-session lifecycle. The registry
-        // write remains the CLI command's single source of truth; this refresh then tears down the old
-        // plugin MCP servers and bridges the newly resolved set through the existing approval gate.
-        applyPluginCommand = async (argv, write) => {
-          const verb = argv[0]?.toLowerCase();
-          if (verb !== "reload") {
-            const exitCode = await pluginCommand(argv, {
-              env: options.io.env ?? process.env,
-              cwd: options.workspaceRoot,
-              stdout: write
-            });
-            if (exitCode !== 0 || (verb !== "enable" && verb !== "disable")) return exitCode;
-          }
-          const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
-          const configured = configuredServers("user", cmdIo);
-          const refreshed = pluginMcpServers({
-            env: cmdIo.env,
-            configuredServerNames: configured.map((server) => server.name)
-          });
-          const previous = pluginMcpServersRef;
-          const allServerNames = [
-            ...configured.map((server) => server.name),
-            ...previous.map((server) => server.name),
-            ...refreshed.servers.map((server) => server.name)
-          ];
-          for (const server of previous) {
-            unloadMcpServerTools(server.name, tools, toolRuntime.mcpToolNames as Set<string>, allServerNames);
-            loadedMcpServers.delete(server.name.toLowerCase());
-            for (const key of mcpDiagnosticsByName.keys()) {
-              if (key.toLowerCase() === server.name.toLowerCase()) mcpDiagnosticsByName.delete(key);
-            }
-          }
-          pluginMcpServersRef = refreshed.servers;
-          const existingNames = new Set(tools.map((tool) => tool.name));
-          const bridged = refreshed.servers.length === 0
-            ? { tools: [], diagnostics: [] as readonly ChatMcpBridgeDiagnostic[] }
-            : await loadChatMcpTools(refreshed.servers, options.io, { supervisor: mcpSupervisor });
-          const fresh = bridged.tools.filter((tool) => !existingNames.has(tool.name));
-          for (const tool of fresh) {
-            tools.push(tool);
-            (toolRuntime.mcpToolNames as Set<string>).add(tool.name);
-          }
-          toolRuntime.addSearchableTools(fresh);
-          for (const diagnostic of bridged.diagnostics) mcpDiagnosticsByName.set(diagnostic.name, diagnostic);
-          for (const server of refreshed.servers) {
-            if (bridged.diagnostics.some((diagnostic) => diagnostic.name.toLowerCase() === server.name.toLowerCase() && diagnostic.status === "imported")) {
-              loadedMcpServers.add(server.name.toLowerCase());
-            }
-          }
-          rebuildToolSearchIndex(tools);
-          agent = buildComposedLiveAgent();
-          omega.app.registerAgent(agent);
-          write(`✓ plugin bridge reloaded — ${refreshed.servers.length} server(s), +${fresh.length} tool${fresh.length === 1 ? "" : "s"}. Callable now — no restart.\n`);
-          return 0;
-        };
-
         const session = await createChatSessionRuntime({
           args: options.args,
           workspaceRoot: options.workspaceRoot,
@@ -7903,7 +7843,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           mcpToolNames: toolRuntime.mcpToolNames, mcpNotes: toolRuntime.mcpNotes, mcpDiagnostics: toolRuntime.mcpDiagnostics,
           getMcpServers: liveMcpServerConfig, getMcpDiagnostics: liveMcpDiagnostics,
           getMcpSmartRouting: liveMcpSmartRoutingFn,
-          ...(applyPluginCommand !== undefined ? { managePlugins: applyPluginCommand } : {}),
           verifyTree: liveVerifyTree,
           getEgressHosts: () => [...sessionEgressHostSources.keys()].sort(),
           getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
