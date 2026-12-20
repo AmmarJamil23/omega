@@ -512,21 +512,18 @@ describe("findChatSessionRecord + restoreTranscript (SE1b)", () => {
     expect(findChatSessionRecord([a, b], "missing")).toBeUndefined();
   });
 
-  it("restores user/assistant messages and structured tool turns", () => {
+  it("restoreTranscript reconstructs user/assistant messages (skipping malformed entries)", () => {
     const rec = recordWithMetadata({
       chatSessionId: "sess-a",
       transcript: [
         { role: "user", content: "hi" },
-        { role: "assistant", content: "", toolCalls: [{ id: "call-1", name: "read_file", arguments: { path: "a.txt" } }] },
-        { role: "tool", name: "read_file", toolCallId: "call-1", content: "file contents" },
         { role: "assistant", content: "hello" },
+        { role: "tool", content: "ignored" },
         { role: "user", content: 123 }
       ] as unknown as JsonValue
     });
     expect(restoreTranscript(rec)).toEqual([
       { role: "user", content: "hi" },
-      { role: "assistant", content: "", toolCalls: [{ id: "call-1", name: "read_file", arguments: { path: "a.txt" } }] },
-      { role: "tool", name: "read_file", toolCallId: "call-1", content: "file contents" },
       { role: "assistant", content: "hello" }
     ]);
   });

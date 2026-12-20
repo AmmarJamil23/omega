@@ -4434,7 +4434,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // operation and receives receipts, never the failed operation or a replayable journal.
   const turnToolTraceMessages: Message[] = [];
   const turnCommittedToolTraceMessages: Message[] = [];
-  const turnPersistedToolTraceKeys = new Set<string>();
   const turnToolTraceResults: ToolResult[] = [];
   // X-6 (b) — the per-run tool accumulator, kept so it can be OFFERED TO THE MODEL. The core
   // runtime's own `toolResults` array (runtime.ts) fed the screen and the evals and stopped there,
@@ -8970,20 +8969,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             onTurnCommitted: ({ messages }) => {
               if (signal.aborted) return;
               const committed = committedToolTraceMessages(messages, turnToolTraceResults);
-              const freshCommitted = committed.filter((message) => {
-                const key = message.role === "assistant"
-                  ? `assistant:${message.toolCalls?.map((call) => call.id).join(",") ?? ""}`
-                  : `tool:${message.toolCallId ?? message.id ?? ""}`;
-                if (turnPersistedToolTraceKeys.has(key)) return false;
-                turnPersistedToolTraceKeys.add(key);
-                return true;
-              });
-              if (freshCommitted.length > 0) {
-                turnCommittedToolTraceMessages.splice(0, turnCommittedToolTraceMessages.length, ...freshCommitted);
-                // The runtime checkpoint is the authoritative pair of assistant tool calls and
-                // tool results. Keep it in the chat history too, so persistence and a resumed
-                // model see the same evidence that the live turn used.
-                appendHistory(...freshCommitted);
+              if (committed.length > 0) {
+                turnCommittedToolTraceMessages.splice(0, turnCommittedToolTraceMessages.length, ...committed);
               }
             },
             ...(recoveryReadOnly ? { strictToolAllowlist: true } : {}),
@@ -9438,7 +9425,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       turnStructuredEditStart = structuredEditUndoCursor();
       turnToolTraceMessages.length = 0;
       turnCommittedToolTraceMessages.length = 0;
-      turnPersistedToolTraceKeys.clear();
       turnToolTraceResults.length = 0;
       outstandingForegroundToolCalls.clear();
       turnScriptRunId = undefined; turnToolCalls = 0; // W1-02 — fresh turn, fresh no-trace window for auto-retry
