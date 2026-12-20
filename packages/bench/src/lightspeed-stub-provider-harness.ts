@@ -108,7 +108,7 @@ function textContent(message: Message): Json {
   if (typeof message.content === "string") return message.content;
   return message.content.map((part) => {
     if (part.type === "text") return { type: "text", text: part.text };
-    return { type: part.type, ...part } as Json;
+    return { ...part } as Json;
   });
 }
 
@@ -260,7 +260,7 @@ function captureRequest(request: ModelRequest, turn: number, sequence: number, p
 
 export class RecordingStubProvider implements ModelProvider {
   readonly id = "stub-lightspeed";
-  readonly supports = ["text", "tools"] as const;
+  readonly supports = ["text"] as const;
   readonly billing = "free" as const;
   readonly billingSource = "caller" as const;
   readonly calls: LightspeedCallCapture[] = [];
@@ -284,7 +284,7 @@ function makeRequest(messages: Message[], memory: readonly string[]): ModelReque
   return {
     agent: AGENT,
     messages: [{ role: "system", content: system }, ...messages],
-    tools: TOOL_SCHEMAS,
+    tools: [...TOOL_SCHEMAS],
     modalities: ["text"],
     maxOutputTokens: 128
   };
