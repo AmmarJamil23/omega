@@ -86,7 +86,8 @@ export async function savePluginSetting(
   const file = userChatConfigPath(env);
   const raw = readChatConfigFileForWrite(file);
   const plugins = isRecord(raw.plugins) ? raw.plugins : {};
-  const values = isRecord(plugins[plugin.id]) ? plugins[plugin.id] : {};
+  const existing = plugins[plugin.id];
+  const values: Record<string, unknown> = isRecord(existing) ? { ...existing } : {};
   values[entry.name] = value;
   plugins[plugin.id] = values;
   raw.plugins = plugins;

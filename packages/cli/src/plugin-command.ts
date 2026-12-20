@@ -368,7 +368,8 @@ async function promptPluginConfig(
   const env = io.env ?? process.env;
   const settings = resolvePluginSettings(plugin, env);
   for (const entry of plugin.manifest.config) {
-    if (settings.values[entry.name]?.trim().length > 0) continue;
+    const current = settings.values[entry.name];
+    if (typeof current === "string" && current.trim().length > 0) continue;
     const value = await askValue(io, `${entry.name}${entry.description.length > 0 ? ` (${entry.description})` : ""}${entry.required ? "" : " [optional, press Enter to skip]"}: `, entry.secret);
     if (value.trim().length === 0) {
       if (entry.required) {
