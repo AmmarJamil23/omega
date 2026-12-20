@@ -228,7 +228,7 @@ Source: `omega help --all`.
 ```text
 omega profiles list [--json]
 omega profiles show [name] [--json]
-omega profiles create <name> [--label <text>]
+omega profiles create|new <name> [--label <text>]
 omega profiles use <name>
 omega profiles connection set [name] [--studio-server <url>] [--control-plane <url>] [--token-file <absolute-path>]
 omega profiles connection show [name] [--json]
@@ -384,6 +384,7 @@ omega sandbox list [--provider omega|modal|e2b|daytona] [--metadata <key=value>]
 omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--metadata <key=value>]... [--json]
 omega sandbox info <sandboxId> [--provider omega|modal|e2b|daytona] [--json]
 omega sandbox exec <sandboxId> [--provider omega|modal] [--cwd <dir>] [--timeout <sec>] [--json] -- <cmd...>
+omega sandbox shell <sandboxId> [--cmd <command>] [--cwd <dir>] [--tty|-t|--no-tty] [--provider omega] [--json]
 omega sandbox code <sandboxId> --code <snippet> [--lang python|js|bash] [--context <id>] [--provider omega] [--json]
 omega sandbox processes list|start|logs|stop <sandboxId> [processId] [--cmd <command>] [--provider omega] [--json]
 omega sandbox auth-proxy list|set <sandboxId> [--host <pattern>] [--secret-ref <ref>] [--scheme bearer|header|aws_sigv4] [--provider omega] [--json]
@@ -535,6 +536,7 @@ Scores alternative approaches to a goal with a deterministic evaluator and picks
 Aliases: `omega experiments`.
 
 ```text
+omega experiment import <result.json> --dataset <name> --workflow <id> [--id <id>] [--name <text>] [--server <url> --token-file <path>] [--timeout <s>] [--json]
 omega experiment list [--server <url> --token-file <path>] [--timeout <s>] [--json]
 omega experiment get <id> [--server <url> --token-file <path>] [--timeout <s>] [--json]
 omega experiment compare <id> --baseline <id> [--server <url> --token-file <path>] [--timeout <s>] [--fail-on-regression] [--json]
@@ -793,6 +795,9 @@ Source: `omega help --all`.
 ### `omega fleet`
 
 ```text
+omega fleet approvals list [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
+omega fleet approvals approve <id>
+omega fleet approvals reject <id>
 omega fleet list [--status <status>] [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]
 omega fleet get <agent> [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]
 omega fleet inspect <agent> [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]
@@ -803,7 +808,6 @@ omega fleet runs [agent] [--status <status>] [--limit <n>] [--workspace] [--url 
 omega fleet logs <runId> [--since <iso>] [--limit <n>] [--os] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
 omega fleet rewind <runId> --step <n|msgId> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]
 omega fleet fork <runId> [--step <n|msgId>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]
-omega fleet approvals [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
 omega fleet approve <approvalId> [--reason <text>] [--edit <json>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
 omega fleet reject <approvalId> --reason <text> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
 omega fleet pause <agentOrRun> [--run | --process] [--reason <text>] [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
@@ -989,6 +993,9 @@ Source: `omega help --all`.
 omega assistants list [--entry <id>] [--json] [--server <url> --token-file <path>]
 omega assistants search [--entry <id>] [--name <text>] [--metadata <json>] [--sort-by id|entry|name|created|updated] [--sort-order asc|desc] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
 omega assistants count [--entry <id>] [--name <text>] [--metadata <json>] [--json] [--server <url> --token-file <path>]
+omega assistants create --entry <id> [--id <id>] [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--if-exists raise|do_nothing] [--default] [--json] [--server <url> --token-file <path>]
+omega assistants update <id> [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--json] [--server <url> --token-file <path>]
+omega assistants delete <id> [--delete-threads] [--json] [--server <url> --token-file <path>]
 ```
 
 Source: `omega help --all`.
@@ -1036,6 +1043,8 @@ Source: `omega help --all`.
 ```text
 omega store namespaces [--prefix <json array>] [--suffix <json array>] [--max-depth <n>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
 omega store get <key> --namespace <json array> [--json] [--server <url> --token-file <path>]
+omega store put <key> --namespace <json array> --value <json object> [--ttl-seconds <n>] [--json] [--server <url> --token-file <path>]
+omega store delete <key> --namespace <json array> [--json] [--server <url> --token-file <path>]
 omega store search --namespace-prefix <json array> [--query <text>] [--filter <json object>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
 ```
 
@@ -1663,7 +1672,8 @@ Source: `omega help --all`.
 ### `omega evolve`
 
 ```text
-omega evolve [--dry-run] [--apply] [status] [--json]
+omega evolve [--dry-run] [--apply] [--json]
+omega evolve status [--state <evolution-state.json>] [--json]
 ```
 
 Source: `omega help --all`.
@@ -1675,7 +1685,7 @@ Source: `omega help --all`.
 ```text
 omega mcp add <name> <command> [args…] [--env K=V] [--trusted] [--scope user|project]   (local/stdio MCP server)
 omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
-omega mcp list | get <name> | remove <name> | add-json <name> '{…}'
+omega mcp list | get <name> | remove <name> | connect <name> | add-json <name> '{…}'
 omega mcp enable <name> [--scope user|project]
 omega mcp disable <name> [--scope user|project]
 omega mcp test <name> [--scope user|project] [--json]

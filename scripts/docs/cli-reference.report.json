@@ -544,6 +544,7 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
+        "omega experiment import <result.json> --dataset <name> --workflow <id> [--id <id>] [--name <text>] [--server <url> --token-file <path>] [--timeout <s>] [--json]",
         "omega experiment start --dataset <name> --workflow <id> [--preset <id>[@<version>] | --no-preset] [--evaluator <name>[@<version>]]... [--name <text>] [--wait] [--idempotency-key <key>] [--server <url> --token-file <path>] [--timeout <s>] [--json]"
       ],
       "collapsedUsage": []
@@ -1224,7 +1225,9 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega assistants search [--entry <id>] [--name <text>] [--metadata <json>] [--sort-by id|entry|name|created|updated] [--sort-order asc|desc] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]"
+        "omega assistants search [--entry <id>] [--name <text>] [--metadata <json>] [--sort-by id|entry|name|created|updated] [--sort-order asc|desc] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]",
+        "omega assistants create --entry <id> [--id <id>] [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--if-exists raise|do_nothing] [--default] [--json] [--server <url> --token-file <path>]",
+        "omega assistants update <id> [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--json] [--server <url> --token-file <path>]"
       ],
       "collapsedUsage": []
     },
