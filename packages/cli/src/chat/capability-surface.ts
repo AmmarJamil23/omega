@@ -514,6 +514,7 @@ export function createCapabilitySlashCommands<Ctx>(
             enabled: hook.enabled,
             ...(inspected.skipped !== undefined ? { skipReason: inspected.skipped === "untrusted_workspace" ? "folder not trusted" : inspected.skipped } : {})
           })));
+          const lastAudit = latestLifecycleHookAudit(input.workspaceRoot);
           writeOut(input.io, formatHooksStatus({
             json: parsed.json,
             preactionDeny: input.preactionDeny,
@@ -523,7 +524,7 @@ export function createCapabilitySlashCommands<Ctx>(
             workspaceRoot: input.workspaceRoot,
             hooks,
             ...(inspected.skipped !== undefined ? { skipped: inspected.skipped === "untrusted_workspace" ? "folder not trusted" : inspected.skipped } : {}),
-            ...(latestLifecycleHookAudit(input.workspaceRoot) !== undefined ? { lastAudit: latestLifecycleHookAudit(input.workspaceRoot) } : {}),
+            ...(lastAudit !== undefined ? { lastAudit } : {}),
             ...themeOpts(input.io)
           }));
         }

@@ -165,6 +165,12 @@ export function latestLifecycleHookAudit(workspaceRoot: string): LifecycleHookAu
   return latestLifecycleHookAudits.get(canonicalWorkspaceRoot(workspaceRoot));
 }
 
+function lastOutcomeField(
+  lastOutcome: LifecycleHookAuditRecord["lastOutcome"] | undefined
+): { readonly lastOutcome?: NonNullable<LifecycleHookAuditRecord["lastOutcome"]> } {
+  return lastOutcome !== undefined ? { lastOutcome } : {};
+}
+
 function hookAuditOutcome(
   outcome: LifecycleHookExecutionOutcome | undefined,
   matcher?: string
@@ -972,10 +978,10 @@ export function inspectWorkspaceLifecycleHooks(input: {
   const parsed = loadWorkspaceLifecycleHooks({ ...input, trusted: true });
   return {
     ...actual,
-    hooksByEvent: parsed.hooksByEvent,
     totalHooks: parsed.totalHooks,
-    errors: parsed.errors,
-    partial: parsed.partial
+    ...(parsed.hooksByEvent !== undefined ? { hooksByEvent: parsed.hooksByEvent } : {}),
+    ...(parsed.errors !== undefined ? { errors: parsed.errors } : {}),
+    ...(parsed.partial !== undefined ? { partial: parsed.partial } : {})
   };
 }
 
@@ -1499,7 +1505,7 @@ export async function runWorkspaceLifecycleHooks(
         hooksExecuted: outcomes.length,
         blocked: true,
         blockReason,
-        lastOutcome: hookAuditOutcome(outcome, hook.matchers.join(", ")),
+        ...lastOutcomeField(hookAuditOutcome(outcome, hook.matchers.join(", "))),
         ...auditConfigErrors
       };
       emitLifecycleHookAudit(input.workspaceRoot, audit, input.onAudit);
@@ -1528,7 +1534,7 @@ export async function runWorkspaceLifecycleHooks(
     hooksEvaluated: eventHooks.length,
     hooksExecuted: outcomes.length,
     blocked: false,
-    ...(outcomes.length > 0 ? { lastOutcome: hookAuditOutcome(outcomes[outcomes.length - 1], matching[matching.length - 1]?.matchers.join(", ")) } : {}),
+    ...lastOutcomeField(hookAuditOutcome(outcomes[outcomes.length - 1], matching[matching.length - 1]?.matchers.join(", "))),
     ...auditConfigErrors
   };
   emitLifecycleHookAudit(input.workspaceRoot, audit, input.onAudit);

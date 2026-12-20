@@ -97,7 +97,7 @@ async function addCommand(args: readonly string[], io: Required<Pick<HooksComman
   }
   const timeoutText = valueAfter(args, "--timeout-ms");
   const timeoutMs = timeoutText === undefined ? undefined : Number(timeoutText);
-  if (timeoutText !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 30_000)) {
+  if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 30_000)) {
     return usageError(io.stderr, "--timeout-ms must be between 1 and 30000");
   }
   const configPath = path.join(io.workspace, ".omega", "hooks.json");
@@ -122,15 +122,17 @@ async function addCommand(args: readonly string[], io: Required<Pick<HooksComman
   }
 }
 
-async function testCommand(args: readonly string[], io: Required<Pick<HooksCommandIo, "workspace" | "stdout" | "stderr">>): Promise<number> {
+async function testCommand(args: readonly string[], io: Required<Pick<HooksCommandIo, "workspace" | "env" | "stdout" | "stderr">>): Promise<number> {
   const event = eventFrom(args[0]);
   if (event === undefined) return usageError(io.stderr, `event must be one of ${LIFECYCLE_HOOK_EVENTS.join(", ")}`);
+  const toolName = valueAfter(args, "--tool");
+  const reason = valueAfter(args, "--reason");
   const result = await runWorkspaceLifecycleHooks({
     workspaceRoot: io.workspace,
     env: io.env,
     event,
-    ...(valueAfter(args, "--tool") !== undefined ? { toolName: valueAfter(args, "--tool") } : {}),
-    ...(valueAfter(args, "--reason") !== undefined ? { reason: valueAfter(args, "--reason") } : {}),
+    ...(toolName !== undefined ? { toolName } : {}),
+    ...(reason !== undefined ? { reason } : {}),
     message: "omega hooks test"
   });
   const output = {

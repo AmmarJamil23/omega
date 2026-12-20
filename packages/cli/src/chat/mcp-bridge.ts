@@ -710,7 +710,11 @@ function pluginMcpSandboxClient(
   return new McpStdioClient({
     ...base,
     cwd: config.root,
-    spawn: (request) => sandbox.spawn({ command: request.command, args: [...request.args], env: request.env }),
+    spawn: (request) => sandbox.spawn({
+      command: request.command,
+      args: [...request.args],
+      env: Object.fromEntries(Object.entries(request.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+    }),
     dispose: () => sandbox.dispose()
   });
 }
